@@ -17,9 +17,39 @@ export function same(left, right) {
   if (left === right) return true
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
   if (Array.isArray(left) !== Array.isArray(right)) return false
+  if (Array.isArray(left)) return left.length === right.length && left.every((v, i) => same(v, right[i]))
   const keys = Object.keys(left), other = Object.keys(right)
   return keys.length === other.length &&
     keys.every((key, index) => key === other[index] && same(left[key], right[key]))
+}
+
+// Mutations run on a private copy. Before keeping a snapshot, share identical
+// branches with the preceding immutable version. A single cell edit in a world
+// of 33 maps should retain only one new terrain row. Object order is semantic
+// in NP Script, so a reordered dictionary must remain a distinct version.
+function shareUnchanged(before, after) {
+  if (before === after || !before || !after || typeof before !== 'object' || typeof after !== 'object') return after
+  const array = Array.isArray(after)
+  if (array !== Array.isArray(before)) return after
+  const keys = array ? null : Object.keys(after)
+  const oldKeys = array ? null : Object.keys(before)
+  const length = array ? after.length : keys.length
+  let identical = length === (array ? before.length : oldKeys.length)
+  let result = after
+  for (let i = 0; i < length; i++) {
+    const key = array ? i : keys[i]
+    if (!array && key !== oldKeys[i]) identical = false
+    const old = array ? before[i] : get(before, key)
+    const value = after[key]
+    if (old === value) continue
+    const shared = shareUnchanged(old, value)
+    if (shared !== old) identical = false
+    if (shared !== value) {
+      if (result === after) result = array ? after.slice() : { ...after }
+      result[key] = shared
+    }
+  }
+  return identical ? before : result
 }
 
 export function check(condition, message) {
@@ -83,9 +113,10 @@ export class Draft {
   get dirty() { return this.value !== this.saved && !same(this.value, this.saved) }
 
   edit(label, mutate) {
-    const next = copy(this.value)
-    mutate(next)
-    if (same(next, this.value)) return false
+    const working = copy(this.value)
+    mutate(working)
+    const next = shareUnchanged(this.value, working)
+    if (next === this.value) return false
     this.past.push({ label, value: this.value })
     if (this.past.length > 50) this.past.shift()
     this.future.length = 0
@@ -219,6 +250,17 @@ export function updateList(values, id, include) {
   return items.includes(id) ? items : [...items, id]
 }
 
+// null always means the home board. Do not copy the boards here, since
+// membership and mode changes must update the original zone records.
+export function sceneBoards(scene) {
+  return [[null, scene], ...entries(scene?.atlas?.boards)]
+}
+
+export function onMap(scene, id) {
+  return sceneBoards(scene).some(([, board]) => list(board?.map?.pieces).includes(id) ||
+    board?.map?.terrain?.id === id)
+}
+
 export function referencesTo(source, id) {
   const result = []
   const scene = source.campaign.scene
@@ -231,17 +273,29 @@ export function referencesTo(source, id) {
     }
   }
   if (list(scene?.participants).includes(id)) result.push('Состав участников')
+  if (list(scene?.practice).includes(id)) result.push('Состав тренировки')
+  list(scene?.timers).forEach((timer, index) => {
+    if (timer?.id === id) result.push('Получатель таймера № ' + (index + 1) + ' · ' + timer.event)
+  })
   for (const [mode, spec] of entries(scene?.modes)) {
     if (list(spec?.participants).includes(id)) result.push('Состав режима · ' + mode)
     if (spec?.enterWhen?.id === id) result.push('Условие входа · ' + mode)
     if (spec?.exitWhen?.id === id) result.push('Условие выхода · ' + mode)
+    list(spec?.after).forEach((rule, index) => {
+      if (rule?.when?.id === id) result.push('После действия · ' + mode + ' · № ' + (index + 1))
+    })
   }
-  list(scene?.zones).forEach((zone, i) => {
-    if (list(zone?.participants).includes(id)) result.push('Состав зоны № ' + (i + 1))
-  })
+  for (const [key, board] of sceneBoards(scene)) {
+    const suffix = scene?.atlas ? ' · ' + (key ?? scene.id) : ''
+    list(board?.zones).forEach((zone, i) => {
+      if (list(zone?.participants).includes(id)) result.push('Состав зоны № ' + (i + 1) + suffix)
+    })
+    if (list(board?.map?.pieces).includes(id)) result.push('Расстановка на карте' + suffix)
+    if (own(board?.map?.presence, id)) result.push('Условие появления на карте' + suffix)
+    if (board?.map?.terrain?.id === id) result.push('Источник сетки стоимости' + suffix)
+  }
+  if (scene?.atlas?.id === id) result.push('Переключатель карт · ' + scene.atlas.field)
   if (list(scene?.hidden).includes(id)) result.push('Скрытые объекты')
-  if (list(scene?.map?.pieces).includes(id)) result.push('Расстановка на карте')
-  if (scene?.map?.terrain?.id === id) result.push('Источник сетки стоимости')
   if (own(source.campaign.ui?.entities, id)) result.push('Подпись и портрет')
   return result
 }
@@ -255,20 +309,52 @@ export function removeEntity(source, id, layerKey) {
   if (ui?.entities) delete ui.entities[id]
   if (Array.isArray(scene?.participants)) setMembership(scene, id, false)
   if (Array.isArray(scene?.hidden)) scene.hidden = updateList(scene.hidden, id, false)
-  if (Array.isArray(scene?.map?.pieces)) scene.map.pieces = updateList(scene.map.pieces, id, false)
+  for (const [, board] of sceneBoards(scene)) {
+    if (board?.map) detachPiece(board.map, id)
+  }
   // Incoming rule references are deliberately left in place for manual reassignment.
 }
 
+export function clearPresence(map, id) {
+  if (!record(map?.presence) || !own(map.presence, id)) return
+  delete map.presence[id]
+  if (!names(map.presence).length) delete map.presence
+}
+
+export function detachPiece(map, id) {
+  if (Array.isArray(map?.pieces)) map.pieces = updateList(map.pieces, id, false)
+  clearPresence(map, id)
+}
+
 function compositions(scene) {
-  return [...entries(scene?.modes).map(([, mode]) => mode), ...list(scene?.zones)]
+  return [...entries(scene?.modes).map(([, mode]) => mode), ...sceneBoards(scene).flatMap(([, b]) => list(b?.zones))]
 }
 
 export function hasSpecificMembership(scene, id) {
-  return compositions(scene).some(group => list(group?.participants).includes(id))
+  return list(scene?.practice).includes(id) || compositions(scene).some(group => list(group?.participants).includes(id))
+}
+
+function excludeFromPractice(scene, id) {
+  if (!list(scene.practice).includes(id)) return
+  const remaining = updateList(scene.practice, id, false)
+  // Deleting the property would implicitly give the player every other hero.
+  check(remaining.length, 'Это последний герой тренировки. Сначала измените её состав в «Кампания → Участники».')
+  scene.practice = remaining
+}
+
+export function setHidden(scene, id, hidden) {
+  if (hidden) excludeFromPractice(scene, id)
+  if (hidden || scene.hidden) scene.hidden = updateList(scene.hidden, id, hidden)
 }
 
 export function setMembership(scene, id, include) {
+  if (include && !list(scene.participants).includes(id)) {
+    const board = sceneBoards(scene).find(([, b]) => own(b?.map?.presence, id))
+    if (board) throw new Error('Сначала отключите условие появления на карте «' +
+      (board[1].label || board[0] || scene.id) + '». Участники должны быть в игре постоянно.')
+  }
   const removed = !include && list(scene.participants).includes(id)
+  if (removed) excludeFromPractice(scene, id)
   scene.participants = updateList(scene.participants, id, include)
   if (!removed) return
   for (const group of compositions(scene)) {
@@ -295,18 +381,33 @@ export function writeAction(source, type, section, before, name, spec, ui) {
   if (section === 'triggers') return
   const renamed = before && before !== name && !actionUsed(source, before)
   if (renamed) {
+    for (const [, tabs] of entries(source.campaign.ui?.panels)) {
+      for (const tab of list(tabs)) for (const row of list(tab?.rows)) {
+        if (list(row?.actions).includes(before))
+          row.actions = row.actions.map(id => id === before ? name : id)
+      }
+    }
     for (const [, mode] of entries(source.campaign.scene?.modes)) {
       for (const key of ['actions', 'movement']) {
         if (list(mode?.[key]).includes(before))
           mode[key] = [...new Set(mode[key].map(id => id === before ? name : id))]
       }
+      for (const rule of list(mode?.after)) if (rule?.action === before) rule.action = name
     }
   }
   const existing = source.campaign.ui?.actions
   if (!names(ui).length && !own(existing, before) && !own(existing, name)) return
   const settings = group(source.campaign, 'ui', 'actions')
   if (renamed) delete settings[before]
-  set(settings, name, ui)
+  // Metadata is shared by all implementations of a named action. Creating
+  // another one must not drop the existing icon, hint or access policy.
+  if (name !== before && own(settings, name)) {
+    const shared = settings[name]
+    const combined = { ...shared, ...ui }
+    if (ui.input?.kind && shared?.input?.kind === ui.input.kind)
+      combined.input = { ...shared.input, ...ui.input }
+    set(settings, name, combined)
+  } else set(settings, name, ui)
 }
 
 export function numeric(value, title = 'Значение') {

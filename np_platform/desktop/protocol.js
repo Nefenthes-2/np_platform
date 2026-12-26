@@ -6,12 +6,14 @@ const types = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'], ['.svg', 'image/svg+xml'], ['.png', 'image/png'],
 ])
-const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
 const screens = [
-  /^\/desktop\/(?:index\.html|app\.js|library\.js|theme\.css|library\.css|mark\.svg)$/,
+  /^\/packages\/engine\/vision\.js$/,
+  /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|style\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
   /^\/examples\/art\/(?:crossing|lighthouse|barfight|workshop)\.png$/,
+  /^\/examples\/art\/(?:expedition|arena|parcel|outpost)\.svg$/,
 ]
 
 export async function page(request) {

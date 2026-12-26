@@ -1,7 +1,10 @@
+import { NPScriptError } from '../../../script.js'
 import { Refusal, counter, record, requireThat } from './protocol.js'
 import { GM, checkControl, fieldAllowed, offers, referencesHidden } from './view.js'
 import { freeCell, afterStep } from './map.js'
 import { stepPreparation } from './movement.js'
+import { targetKnown } from './fog.js'
+import { sameBoardForStep } from './atlas.js'
 
 const refusal = 'Проверьте цель, параметры и доступные ресурсы'
 
@@ -15,7 +18,7 @@ function available(index, input, x, y) {
 function selected(build, live, user, cmd) {
   const { world, state } = live
   const { actor, action } = cmd
-  checkControl(state, user, actor)
+  checkControl(build, state, user, cmd)
   const offer = offers(build, state, world, user, actor).find(row => row.name === action)
   requireThat(offer, 'ACTION', 'Действие недоступно')
   return offer
@@ -41,10 +44,11 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   // клетка не требует ещё одной копии мира с теми же правилами.
   const world = isolated ? live.world : live.world.fork()
   const receipt = start(world)
+  sameBoardForStep(build, world)
   const index = receipt ? afterStep(world, build.scene.map, live.index, receipt) : live.index
   const after = selected(build, { ...live, world }, user, cmd)
   const from = live.index.positions.get(actor), to = index.positions.get(actor)
-  requireThat(after.input?.movement && from.x === to.x && from.y === to.y &&
+  requireThat(after.input?.movement && from && to && from.x === to.x && from.y === to.y &&
     after.via?.source === offer.via?.source && after.via?.status === offer.via?.status, 'RULE', refusal)
   return { offer: after, world, index, receipts: receipt ? [receipt] : [] }
 }
@@ -55,7 +59,8 @@ export function accepts(build, state, user, prepared, actor, args) {
   // В пачке вердикт относится к конкретной клетке. Если вернуть ошибку
   // на всю пачку лишь для закрытого ID, он будет отличим от неизвестного.
   requireThat(user === GM || !Object.values(args).some(value => referencesHidden(value, state.hidden)), 'RULE', refusal)
-  if (input?.kind === 'cell' && !available(index, input, args[input.x], args[input.y])) {
+  if (input?.kind === 'cell' && (!targetKnown(state.sight, input, args[input.x], args[input.y]) ||
+      !available(index, input, args[input.x], args[input.y]))) {
     if (user === GM) throw new Refusal('CELL', 'Клетка недоступна')
     throw new Refusal('RULE', refusal)
   }
@@ -69,6 +74,9 @@ export function accepts(build, state, user, prepared, actor, args) {
     error.retryRoute = result.code === 'COST' || result.code === 'WHEN'
     throw error
   }
+  // Текущая цена клетки в памяти могла измениться после наблюдения.
+  // Возвращая её до движения, мы раскрыли бы изменения за туманом.
+  if (state.sight && input?.movement && state.sight.rows[args[input.y]][args[input.x]] === '1') return []
   return user === GM ? result.costs : result.costs.filter(({ id, field }) =>
     !state.hidden.includes(id) && fieldAllowed(build, state, user, id, build.script.entities[id].type, field))
 }
@@ -85,7 +93,7 @@ export function argsFor(input, args, x, y) {
   return { ...args, [input.x]: x, [input.y]: y }
 }
 
-export function cells(build, live, user, cmd) {
+export function cells(build, live, user, cmd, test) {
   if (cmd.cells !== undefined) requireThat(Array.isArray(cmd.cells) && cmd.cells.length <= 128 &&
     cmd.cells.every(cell => record(cell) && Object.keys(cell).length === 2 && counter(cell.x) && counter(cell.y)),
   'CELLS', 'Укажите до 128 клеток с целыми координатами')
@@ -94,6 +102,9 @@ export function cells(build, live, user, cmd) {
   const requested = cmd.cells ?? directions.map(([dx, dy]) => ({ x: origin.x + dx, y: origin.y + dy }))
   const seen = new Set(), result = []
   for (const { x, y } of requested) {
+    // Пачкой нельзя сканировать занятость ранее исследованных клеток.
+    // Движение по памяти проверяется для одной выбранной цели или пути.
+    if (live.state.sight && live.state.sight.rows[y]?.[x] !== '2') continue
     if (!available(prepared.index, prepared.offer.input, x, y)) continue
     const key = y * prepared.index.width + x
     if (seen.has(key)) continue
@@ -101,9 +112,10 @@ export function cells(build, live, user, cmd) {
     const args = argsFor(prepared.offer.input, cmd.args, x, y)
     try {
       const costs = accepts(build, live.state, user, prepared, cmd.actor, args)
+      test?.(prepared, args)
       result.push({ x, y, costs })
     } catch (error) {
-      if (!(error instanceof Refusal) || error.code === 'LIMIT') throw error
+      if (error.code === 'LIMIT' || !(error instanceof Refusal || error instanceof NPScriptError)) throw error
     }
   }
   return { ok: true, cells: result, revision: live.state.revision }

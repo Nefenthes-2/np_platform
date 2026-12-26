@@ -1,34 +1,25 @@
 import { readFile } from 'node:fs/promises'
 import { fromScript } from '../packages/project/index.js'
+import { library } from './catalog.js'
 
-const files = {
-  crossing: 'crossing.json',
-  lighthouse: 'lighthouse.json',
-  barfight: 'barfight.npscript',
-  workshop: 'workshop.npscript',
-}
 const location = file => new URL('../examples/' + file, import.meta.url)
 
-async function illustrated(doc, makePortrait, ids, portraitRoot) {
+async function illustrated(doc, makePortrait, portraits, portraitRoot) {
   if (makePortrait) {
-    for (const id of ids) {
-      doc.assets[id] = await makePortrait(id + '.png', await readFile(new URL(id + '.png', portraitRoot)))
-      doc.campaign.ui.entities[id].portrait = id
+    for (const [id, key] of Object.entries(portraits)) {
+      doc.assets[key] ??= await makePortrait(key + '.png', await readFile(new URL(key + '.png', portraitRoot)))
+      doc.campaign.ui.entities[id].portrait = key
     }
   }
   return doc
 }
 
 export async function example(key, makePortrait, portraitRoot = location('art/')) {
-  if (!Object.hasOwn(files, key)) throw new Error('В библиотеке нет такого примера.')
-  const data = JSON.parse(await readFile(location(files[key]), 'utf8'))
-  if (key === 'crossing')
-    return illustrated(data, makePortrait, ['ira', 'lev', 'goblin', 'panel'], portraitRoot)
-  if (key === 'lighthouse') {
-    // Иллюстрации для поставки хранятся отдельно, чтобы JSON было удобно читать.
-    // При экспорте у проекта уже есть всё внутри, как у любого авторского проекта.
-    return illustrated(data, makePortrait, ['ira', 'lev', 'panel'], portraitRoot)
-  }
+  const story = library.find(row => row.key === key)
+  if (!story) throw new Error('В библиотеке нет такого примера.')
+  const data = JSON.parse(await readFile(location(story.file), 'utf8'))
+  if (story.file.endsWith('.json'))
+    return illustrated(data, makePortrait, story.portraits, portraitRoot)
   const doc = fromScript(data)
   if (key === 'workshop') {
     doc.description = 'Мастерская без карты. Действие «Работа.Показать» даёт пропуск. Передайте его другому мастеру через поле owner.'
@@ -66,7 +57,7 @@ export async function example(key, makePortrait, portraitRoot = location('art/')
       Bar: { tiles: { label: 'Покрытие', visibility: 'gm' }, fighters: { label: 'Участники' } },
     },
   }
-  return illustrated(doc, makePortrait, pieces, portraitRoot)
+  return illustrated(doc, makePortrait, story.portraits, portraitRoot)
 }
 
 export function emptyProject(id) {

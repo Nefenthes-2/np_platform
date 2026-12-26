@@ -1,10 +1,11 @@
 import {
-  catalogue, check, copy, entityLabel, entries, fieldUI, get, group, identifier, list, own, record, set,
+  catalogue, check, copy, entityLabel, entries, fieldUI, get, group, identifier, list, move, own, record, set,
 } from './model.js'
 import {
-  actionNames, builtins, canonical, conditionFields, flowName, modeIds, modeName, modeSummary, modeUses,
+  actionNames, afterActions, afterLimit, builtins, canonical, conditionFields, flowName, modeIds, modeName, modeSummary, modeUses,
   movementNames, removeMode, setStart, writeMode,
 } from './modes.js'
+import { initiativeFields, initiativeOrder } from './initiative.js'
 import {
   badge, box, button, confirmEdit, dialog, el, heading, hint, input, labeled, mini, pair,
   recordRow, row, section, select, spacer, stack, toggle,
@@ -20,7 +21,7 @@ export function modeOptions(scene, legacy = false) {
 
 // Preserve distinct "use the default", "select none" and "select these IDs".
 // A saved order is meaningful for participants of equal turn priority.
-function choices({ key, title, inherit, available, current, name, empty, help, ordered = false }) {
+export function choices({ key, title, inherit, available, current, name, empty, help, ordered = false }) {
   const selector = inherit && select([['auto', inherit], ['only', 'Только отмеченные']],
     current === undefined ? 'auto' : 'only')
   const rows = box('mk-choices')
@@ -90,8 +91,7 @@ export function rosterChoices(source, current, zone = false) {
     help: 'При равных приоритетах порядок задаёт список. Новых участников добавляйте в кампании.' })
 }
 
-function conditionEditor(source, fields, old, entering) {
-  const title = entering ? 'входа' : 'выхода'
+function conditionEditor(source, fields, old, title) {
   const all = catalogue(source)
   const entity = select([['', 'Без условия'], ...[...fields.keys()].map(id =>
     [id, withId(entityLabel(source, id), id)])], old?.id ?? '')
@@ -132,6 +132,101 @@ function conditionEditor(source, fields, old, entering) {
   }
 }
 
+// The list lives inside the pending mode form. Reordering or cancelling a row
+// cannot commit half a mode or change the project's undo history.
+function afterEditor(ctx, original, conditions, actions, movement, destinations, actionName) {
+  const { source, inspection } = ctx
+  const scene = source.campaign.scene
+  const records = copy(list(original))
+  const replace = original !== undefined && !Array.isArray(original) &&
+    toggle('Заменить повреждённый список переходов', false)
+  const rows = stack(), counter = badge(''), note = hint('')
+  const add = button('Добавить переход', 'plus', () => edit(records.length))
+  add.dataset.maker = 'add-after'
+  const targets = destinations.map(key => [key, withId(modeName(scene, key), key)])
+  const names = actionNames(source, inspection)
+  const available = () => afterActions(names, { actions: actions.read(), movement: movement.read() })
+  const conditionName = rule => rule?.when ? entityLabel(source, rule.when.id) + ' · ' +
+    rule.when.field + ' = ' + (rule.when.equals === false ? 'Нет' : 'Да') : 'Без условия'
+  function edit(index) {
+    const old = records[index]
+    const options = available()
+    const action = select(options.map(name => [name, actionName(name)]), old?.action)
+    const target = select(targets, canonical(old?.to))
+    const condition = conditionEditor(source, conditions, old?.when, 'перехода')
+    const info = hint('')
+    action.onchange = () => {
+      info.textContent = !options.includes(action.value) ? 'Выберите действие режима без перемещения.' :
+        get(source.campaign.ui?.actions, action.value)?.input?.kind === 'cell' ?
+          'Для действия по клетке переход сработает, только если это не шаг. Маршрут переход не запускает.' : ''
+    }
+    action.onchange()
+    const modal = dialog(ctx, 'После действия · № ' + (index + 1), stack(
+      pair(labeled('После действия', action), labeled('Режим назначения', target)), info,
+      conditions.size || old?.when ? condition.node : hint('Для условия добавьте сущность с логическим полем.'),
+      hint('Значение проверяется уже после действия. Переход не даёт игроку права вручную сменить режим.')),
+    () => {
+      check(options.includes(action.value), 'Выберите доступное действие. Список задаётся в разделе «Состав».')
+      check(destinations.includes(target.value), 'Выберите другой режим назначения.')
+      const rule = record(old) ? copy(old) : {}
+      rule.action = action.value
+      if (target.value !== canonical(rule.to)) rule.to = target.value
+      const when = condition.read()
+      check(!when || conditions.get(when.id)?.includes(when.field), 'Выберите логическое поле в условии перехода.')
+      set(rule, 'when', when)
+      records[index] = rule
+      draw()
+    }, { ok: 'К списку', focus: action })
+    modal.addEventListener('close', () => focus(index), { once: true })
+  }
+  function focus(index) {
+    const target = rows.children[index]?.querySelector('.mk-item') ?? add
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'nearest' })
+  }
+  function draw() {
+    const allowed = new Set(available()), unconditional = new Set()
+    counter.textContent = records.length + ' / ' + afterLimit
+    add.hidden = records.length >= afterLimit || !allowed.size
+    note.textContent = !allowed.size ? 'В разделе «Состав» включите хотя бы одно действие без перемещения.' :
+      records.length > afterLimit ? 'Оставьте не больше ' + afterLimit + ' строк.' : ''
+    rows.replaceChildren(...records.map((rule, index) => {
+      const shift = delta => {
+        const control = mini(delta < 0 ? 'Переход выше' : 'Переход ниже', delta < 0 ? 'up' : 'down', () => {
+          move(records, index, delta)
+          draw()
+          focus(index + delta)
+        })
+        control.disabled = index + delta < 0 || index + delta >= records.length
+        return control
+      }
+      const invalid = !allowed.has(rule?.action) ? 'Проверьте доступность действия и перемещение' :
+        !destinations.includes(canonical(rule?.to)) ? 'Выберите другой режим' :
+          own(rule, 'when') && !conditions.get(rule.when?.id)?.includes(rule.when?.field) ? 'Проверьте условие' : ''
+      const problem = invalid || (unconditional.has(rule?.action) ? 'Выше уже есть переход без условия' : '')
+      if (!rule?.when) unconditional.add(rule?.action)
+      const line = recordRow((index + 1) + '. ' + actionName(rule?.action ?? '—') + ' → ' + modeName(scene, rule?.to),
+        [conditionName(rule), problem].filter(Boolean).join(' · '), problem ? 'alert' : 'link', () => edit(index),
+        shift(-1), shift(1), mini('Убрать переход', 'trash', () => {
+          records.splice(index, 1)
+          draw()
+          focus(Math.min(records.length - 1, index))
+        }))
+      line.dataset.after = index
+      return line
+    }))
+  }
+  for (const control of [actions, movement]) control.node.addEventListener('change', draw)
+  draw()
+  const node = section('Переходы после действий', replace && replace.node, row(add, counter), note, rows,
+    hint('Срабатывает первая подходящая строка сверху вниз. Нужны условия выхода и входа. Если они закрыты, перехода не будет.'),
+    hint('Ручное разрешение не требуется. Маршруты и шаги, пауза ведущего и запрет смены режима для игрока исключают автопереход.'))
+  return { node, read() {
+    check(!replace || replace.value, 'Подтвердите замену повреждённого списка в разделе «После действия».')
+    return records.length || Array.isArray(original) && !original.length ? records : undefined
+  } }
+}
+
 function eventEditor(source, def, turn, travel) {
   const value = def[turn ? 'turnStart' : 'stepStart']
   const fromScene = source.campaign.scene?.turnStart
@@ -163,6 +258,56 @@ function eventEditor(source, def, turn, travel) {
   }
 }
 
+function initiativeEditor(ctx, original, flow, roster, zones) {
+  const { source, inspection } = ctx
+  const scene = source.campaign.scene
+  const key = select([])
+  const direction = select([['desc', 'Сначала большие'], ['asc', 'Сначала малые']],
+    original?.descending === false ? 'asc' : 'desc')
+  const order = labeled('Порядок инициативы', direction)
+  const example = hint('')
+  const node = stack(pair(labeled('Инициатива', key), order), example)
+  const selected = () => roster.read() ?? scene?.participants ?? []
+  function preview() {
+    order.hidden = !key.value
+    if (flow.value !== 'turns') {
+      example.textContent = 'Для свободного режима отключите инициативу, выбрав приоритет типа.'
+      return
+    }
+    if (!key.value) {
+      example.textContent = key.options.length === 1 ?
+        'Для инициативы нужно общее поле Number у всех выбранных участников.' :
+        'По умолчанию действует приоритет типа. Можно выбрать общее числовое поле.'
+      return
+    }
+    const actors = initiativeOrder(source, inspection, selected(), key.value, direction.value === 'desc')
+    const names = actors.slice(0, 10).map(({ id, value }) =>
+      entityLabel(source, id) + ' (' + (Number.isFinite(value) ? value : '—') + ')')
+    example.textContent = (names.length ? names.join(' → ') + (actors.length > 10 ? ' …' : '') + '. ' : '') +
+      'Порядок фиксируется при входе в режим. При равенстве действует порядок состава.'
+  }
+  function sync(preserve = true) {
+    const current = preserve ? key.value : original?.field
+    const fields = initiativeFields(source, inspection, selected(), zones)
+    key.replaceChildren(new Option('По приоритету типа', ''), ...fields.map(k => new Option(k, k)))
+    if (current && !fields.includes(current)) key.add(new Option('Нет общего поля · ' + current, current))
+    key.value = current ?? ''
+    node.hidden = flow.value !== 'turns' && !key.value
+    preview()
+  }
+  sync(false)
+  key.onchange = direction.onchange = preview
+  roster.node.addEventListener('change', () => sync())
+  roster.node.addEventListener('click', event => { if (event.target.closest('button')) preview() })
+  return { node, sync, read() {
+    if (!key.value) return undefined
+    const result = record(original) ? copy(original) : {}
+    result.field = key.value
+    if (direction.value === 'asc' || own(result, 'descending')) result.descending = direction.value !== 'asc'
+    return result
+  } }
+}
+
 export function modeDialog(ctx, previous = null, error, duplicate = false) {
   const { source, inspection } = ctx
   const scene = source.campaign.scene
@@ -180,6 +325,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
   const initial = !fresh && canonical(scene?.mode) === previous
   const start = toggle('Сделать начальным режимом', false)
   const roster = rosterChoices(source, def.participants)
+  const initiative = initiativeEditor(ctx, def.initiative, flow, roster, fresh ? [] : modeUses(scene, previous).zones)
   const actionName = key => withId(get(source.campaign.ui?.actions, key)?.label, key)
   const actions = choices({ key: 'actions', title: 'Действия', inherit: 'Все действия',
     available: actionNames(source, inspection), current: def.actions, name: actionName,
@@ -190,18 +336,20 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
   const destinations = modeIds(scene).filter(key => key === canonical(key) && (fresh || key !== previous))
   const exits = choices({ key: 'to', title: 'Куда игроки могут перейти', available: destinations,
     current: def.to === undefined ? undefined : list(def.to).map(canonical),
-    name: key => withId(modeName(scene, key), key), empty: 'Сменить режим может только ведущий.',
+    name: key => withId(modeName(scene, key), key), empty: 'Игрок не может сменить режим вручную.',
     help: 'Разрешение действует и при входе на клетки зоны. Обратный переход настройте в целевом режиме.' })
   const turn = eventEditor(source, def, true)
   const step = eventEditor(source, def, false, fixed && previous === 'Travel')
   const conditions = conditionFields(source, inspection)
-  const enter = conditionEditor(source, conditions, def.enterWhen, true)
-  const leave = conditionEditor(source, conditions, def.exitWhen, false)
+  const enter = conditionEditor(source, conditions, def.enterWhen, 'входа')
+  const leave = conditionEditor(source, conditions, def.exitWhen, 'выхода')
+  const after = afterEditor(ctx, def.after, conditions, actions, movement, destinations, actionName)
   flow.onchange = () => {
     // Keep explicitly supplied events accessible even when they are inactive.
     // This lets the author repair an invalid import without using JSON.
     turn.node.hidden = flow.value !== 'turns' && !own(def, 'turnStart')
     step.node.hidden = flow.value === 'turns' && !own(def, 'stepStart')
+    initiative.sync()
   }
   flow.onchange()
   const caption = fresh ? duplicate ? 'Копия режима' : 'Новый режим' : 'Режим · ' + modeName(scene, previous)
@@ -212,14 +360,15 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     section('Переходы', exits.node, (conditions.size > 0 || def.enterWhen || def.exitWhen) && pair(enter.node, leave.node),
       hint(conditions.size ? 'При переходе игрока и входе в зону действуют условия выхода из старого режима и входа в новый. Ведущий может сменить режим вручную.' :
         'Для условий перехода добавьте сущность с логическим полем. Подходит и вычисляемое значение.')),
-    section('Участники и действия', roster.node, pair(actions.node, movement.node)),
+    section('Участники и действия', roster.node, initiative.node, pair(actions.node, movement.node)),
+    after.node,
     section('События NP Script', turn.node, step.node))
   const sections = body.querySelectorAll(':scope > section')
-  const shortcuts = row(...[['Переходы', 'link'], ['Состав', 'people'], ['События', 'spark']].map(([title, glyph], i) =>
+  const shortcuts = row(...[['Переходы', 'link'], ['Состав', 'people'], ['После действия', 'route'], ['События', 'spark']].map(([title, glyph], i) =>
     button(title, glyph, () => {
       const target = sections[i]
       target.scrollIntoView({ block: 'start' })
-      const inputs = [...target.querySelectorAll('input:enabled, select:enabled')]
+      const inputs = [...target.querySelectorAll('input:enabled, select:enabled, button:enabled')]
       inputs.find(node => !node.closest('[hidden]'))?.focus({ preventScroll: true })
     }, 'mk-subtle', 'Перейти к разделу «' + title + '»')))
   return dialog(ctx, caption, body, () => {
@@ -230,10 +379,12 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     if (duplicate || typeof def.label !== 'string' || label.value !== def.label.replace(/[\r\n]/g, ''))
       set(next, 'label', label.value.trim() || undefined)
     set(next, 'participants', roster.read())
+    set(next, 'initiative', initiative.read())
     set(next, 'actions', actions.read())
     set(next, 'movement', movement.read())
     set(next, 'enterWhen', enter.read())
     set(next, 'exitWhen', leave.read())
+    set(next, 'after', after.read())
     const to = exits.read()
     // Legacy aliases in imported transitions must survive a no-op edit.
     if (!Array.isArray(def.to) || to?.length !== def.to.length || to.some((v, i) => v !== canonical(def.to[i])))
@@ -247,15 +398,18 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
 
 function deleteDialog(ctx, id) {
   const scene = ctx.source.campaign.scene
-  const { initial, incoming, zones } = modeUses(scene, id)
+  const { initial, incoming, automatic, zones, timers } = modeUses(scene, id)
   const reset = own(builtins, id)
-  const replace = !reset && (initial || zones.length)
+  const replace = !reset && (initial || zones.length || timers.length)
   const options = select([['', 'Выберите режим'], ...modeOptions(scene).filter(([key]) => key !== id)])
   const description = reset ? hint('Встроенный режим сохранится. Его особые настройки, в том числе разрешения игрокам, будут сброшены.') :
     stack(incoming.length ? hint('Разрешения на переход сюда будут удалены из режимов «' +
       incoming.map(key => modeName(scene, key)).join('», «') + '».') : hint('Настройки режима будут удалены.'),
+    automatic.length > 0 && hint('Автопереходы сюда после действий удалятся из режимов «' +
+      automatic.map(key => modeName(scene, key)).join('», «') + '».'),
     replace && labeled('Режим на замену', options,
-      [initial && 'Начальный режим', zones.length > 0 && 'Зон на карте · ' + zones.length].filter(Boolean).join(' · ')))
+      [initial && 'Начальный режим', zones.length > 0 && 'Зон на карте · ' + zones.length,
+        timers.length > 0 && 'Таймеров · ' + timers.length].filter(Boolean).join(' · ')))
   const verb = reset ? 'Сбросить' : 'Удалить'
   confirmEdit(ctx, verb + ' «' + modeName(scene, id) + '»?', description, verb,
     () => ctx.edit(verb + ' режим · ' + id, s => removeMode(s.campaign.scene, id, options.value), { zoneMode: null }))
@@ -277,8 +431,10 @@ export function modesPage(ctx, zones) {
     const current = canonical(scene?.mode) === id
     const to = list(def.to).map(key => modeName(scene, key))
     const desc = flowName(def.flow) + ' · ' + (base ? 'встроенный' : id) +
+      (def.initiative?.field ? ' · инициатива ' + def.initiative.field : '') +
       (def.enterWhen || def.exitWhen ? ' · с условием' : '') +
-      (to.length ? ' → ' + to.join(', ') : ' · переходы только у ГМа')
+      (list(def.after).length ? ' · после действий ' + def.after.length : '') +
+      (to.length ? ' → ' + to.join(', ') : ' · вручную только ГМ')
     const node = recordRow(modeName(scene, id), desc, def.flow === 'turns' ? 'people' : 'compass',
       () => modeDialog(ctx, id), current ? badge('Старт') :
         mini('Начать в режиме · ' + id, 'flag', () => { start.value = id; start.onchange() }),
@@ -310,10 +466,15 @@ export function modeInspector(ctx) {
   return stack(heading('Начало партии', mini('Настроить начальный режим', 'edit', () => modeDialog(ctx, id))),
     box('mk-preview', modeSummary(scene)),
     detail('Состав', party || 'Нет участников'),
+    turns && def.initiative && detail('Инициатива', def.initiative.field +
+      (def.initiative.descending === false ? ' · по возрастанию' : ' · по убыванию')),
     detail('Действия', own(def, 'actions') ? labels(def.actions) || 'Нет действий' : 'Все по правилам'),
     detail('Перемещение', own(def, 'movement') ? labels(def.movement) || 'Без маршрутов' : 'Простой шаг'),
     detail(turns ? 'В начале хода' : 'Перед шагом', event || 'Без события'),
-    detail('Переходы для игроков', exits || 'Только ведущий может сменить режим'),
+    detail('Ручные переходы игроков', exits || 'Вручную только ведущий'),
+    list(def.after).length > 0 && detail('После действий · ' + def.after.length,
+      def.after.slice(0, 3).map(rule => labels([rule?.action]) + ' → ' + modeName(scene, rule?.to)).join(', ') +
+      (def.after.length > 3 ? ' …' : '')),
     def.exitWhen && detail('Условие выхода', entityLabel(source, def.exitWhen.id) + ' · ' +
       def.exitWhen.field + ' = ' + (def.exitWhen.equals === false ? 'Нет' : 'Да')),
     button('К участникам', 'people', () => ctx.go({ tab: 'cast' })))

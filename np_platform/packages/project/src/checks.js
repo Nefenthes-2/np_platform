@@ -40,10 +40,37 @@ export function key(value, path) {
   ensure(value !== '__proto__' && !/[\u0000-\u001f]/u.test(value), 'ID', path, 'недопустимый ID')
 }
 
+export function scriptName(value, path, code, message) {
+  text(value, path)
+  ensure(/^[\p{L}_][\p{L}\p{N}_]*$/u.test(value) &&
+    !['true', 'false', 'null', 'constructor', 'prototype', '__proto__'].includes(value), code, path, message)
+}
+
+const icons = new Set([
+  'route', 'aim', 'chest', 'star', 'compass', 'crown', 'book', 'chat', 'group', 'link',
+  'eye', 'map', 'time', 'dice', 'plus', 'waves', 'sword', 'shield', 'bow', 'flask',
+  'fire', 'flag', 'coin', 'bag', 'hammer', 'leaf', 'stairs',
+])
+
+export function checkIcon(value, path) {
+  if (value !== undefined) ensure(icons.has(value), 'INPUT', path, 'выберите встроенный знак из списка ' + [...icons].join(', '))
+}
+
 export function reference(table, id, path) {
   key(id, path)
   ensure(Object.hasOwn(table, id), 'MISSING_REF', path, 'не найдено «' + id + '»')
   return table[id]
+}
+
+export function references(ids, entities, path) {
+  ensure(Array.isArray(ids), 'SHAPE', path, 'нужен список ID')
+  const seen = new Set()
+  ids.forEach((id, i) => {
+    const at = path + '[' + i + ']'
+    reference(entities, id, at)
+    ensure(!seen.has(id), 'DUPLICATE', at, 'повтор ID «' + id + '»')
+    seen.add(id)
+  })
 }
 
 export function version(number, path) {

@@ -1,0 +1,183 @@
+import { sightGrid, visitVisible } from '../vision.js'
+import { requireThat, record, token } from './protocol.js'
+import { loadMemory, branchMemory, remember } from './exploration.js'
+
+// Вне поля зрения держим только последнее наблюдение настила.
+// Текущие фигуры и источники обзора каждый раз выводятся из мира и прав.
+export function validateMap(build, { index, schema }) {
+  const { map } = build.scene
+  if (!map) return
+  const { fog, landscape } = map
+  if (landscape !== undefined) {
+    requireThat(record(landscape) && record(landscape.legend) && Array.isArray(landscape.rows) &&
+      landscape.rows.length === index.tiles.length && landscape.rows.every(row =>
+        typeof row === 'string' && row.length === index.width && /^[A-Za-z0-9]+$/.test(row) &&
+        [...row].every(code => Object.hasOwn(landscape.legend, code))) &&
+      Object.values(landscape.legend).every(item => record(item) &&
+        (item.opaque === undefined || typeof item.opaque === 'boolean')),
+    'MAP', 'Проверьте размер оформления карты и легенду')
+  }
+  if (fog === undefined) return
+  requireThat(record(fog) && Number.isInteger(fog.radius) && fog.radius >= 1 && fog.radius <= 64 &&
+    (fog.field === undefined || token(fog.field)) &&
+    (fog.memory === undefined || typeof fog.memory === 'boolean'),
+  'MAP', 'Проверьте радиус и память обзора')
+  if (fog.field) {
+    for (const id of map.pieces) {
+      const field = schema.types[build.script.entities[id].type].fields[fog.field]
+      requireThat(!field || ['Number', 'Number?'].includes(field.type), 'MAP', 'Радиус обзора задаёт число')
+    }
+  }
+}
+
+export function openFog(build, live, restored) {
+  validateMap(build, live)
+  const { map } = build.scene
+  const enabled = !!map?.fog && map.fog.memory !== false
+  const memory = loadMemory(live.state, live.index, enabled, restored)
+  return createFog(map, live.index, memory)
+}
+
+export function createFog(map, index, memory) {
+  if (!map?.fog) return null
+  return {
+    grid: sightGrid({ tiles: index.tiles, landscape: map.landscape }),
+    tiles: index.tiles, sources: new Map(), memory, cache: new Map(),
+  }
+}
+
+function gridFor(fog, map, index) {
+  if (index.tiles === fog.tiles) return fog.grid
+  requireThat(index.width === fog.grid.width && index.tiles.length === fog.grid.height,
+    'MAP', 'Размер карты с туманом не должен меняться во время партии')
+  return sightGrid({ tiles: index.tiles, landscape: map.landscape })
+}
+
+function observeSource(build, schema, world, id, player, index, grid, previous) {
+  const { field, radius: fallback } = build.scene.map.fog
+  const { x, y } = index.positions.get(id)
+  const type = build.script.entities[id].type
+  const value = field && Object.hasOwn(schema.types[type].fields, field) ? world.get(id, field) : null
+  const radius = Number.isFinite(value) ? Math.min(64, Math.max(0, value)) : fallback
+  if (previous && previous.x === x && previous.y === y && previous.radius === radius &&
+      previous.player === player) return previous
+  const source = { x, y, radius, player, cells: [] }
+  visitVisible(grid, source, cell => source.cells.push(cell))
+  return source
+}
+
+// Пока проверяется маршрут, назначения остаются теми же. Следим и за
+// остальными фигурами, если шаг изменил их координаты, радиус или преграды.
+export function beginTrail(fog) {
+  if (!fog?.memory || !fog.sources.size) return
+  return { ...fog, memory: branchMemory(fog.memory), sources: new Map(fog.sources) }
+}
+
+export function recordStep(trail, build, live, world, index) {
+  if (!trail) return
+  const grid = gridFor(trail, build.scene.map, index)
+  for (const [id, previous] of trail.sources) {
+    const source = observeSource(build, live.schema, world, id, previous.player, index, grid,
+      grid === trail.grid ? previous : null)
+    if (source !== previous) {
+      remember(trail.memory, id, source.cells, index.tiles, live.state.revision + 1)
+      trail.sources.set(id, source)
+    }
+  }
+  trail.grid = grid
+  trail.tiles = index.tiles
+}
+
+export function nextFog(build, live, previousFog, trail) {
+  const { state, index, schema, world } = live
+  const { map } = build.scene
+  const last = trail ?? previousFog
+  const grid = gridFor(last, map, index)
+  const memory = trail?.memory ?? branchMemory(last.memory)
+  const sources = new Map()
+  if (!state.hidden.includes(map.terrain.id)) {
+    for (const [id, player] of Object.entries(state.assignments)) {
+      if (!index.positions.has(id) || state.pending.includes(id) || state.hidden.includes(id)) continue
+      const previous = grid === last.grid ? last.sources.get(id) : null
+      const source = observeSource(build, schema, world, id, player, index, grid, previous)
+      sources.set(id, source)
+      remember(memory, id, source.cells, index.tiles, state.revision)
+    }
+  }
+  return { grid, tiles: index.tiles, sources, memory, cache: new Map() }
+}
+
+export function knowledge(fog, player) {
+  const sources = []
+  for (const [id, source] of fog.sources) {
+    if (source.player === player) sources.push([id, source])
+  }
+  // Неподтверждённым участникам достаточно одного пустого представления.
+  const key = sources.length ? player : null
+  const cached = fog.cache.get(key)
+  if (cached) return cached
+  const { width, height } = fog.grid
+  const visible = new Uint8Array(width * height)
+  const remembered = sources.map(([id]) => fog.memory?.pieces.get(id)).filter(Boolean)
+  for (const [, source] of sources)
+    for (const cell of source.cells) visible[cell] = 2
+  const tiles = [], rows = []
+  let minCost = Infinity
+  for (let y = 0; y < height; y++) {
+    const row = []
+    let mask = ''
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      let cost = null
+      if (visible[i]) cost = fog.tiles[y][x]
+      else {
+        let when = 0
+        for (const history of remembered) {
+          if (history.when[i] <= when) continue
+          when = history.when[i]
+          cost = history.cost[i]
+          visible[i] = 1
+        }
+      }
+      mask += visible[i]
+      row.push(cost)
+      if (cost > 0 && cost < minCost) minCost = cost
+    }
+    rows.push(mask)
+    tiles.push(row)
+  }
+  const result = { width, minCost, tiles, rows, visible }
+  fog.cache.set(key, result)
+  return result
+}
+
+export function targetKnown(sight, input, x, y) {
+  if (!sight) return true
+  const row = sight.rows[y]
+  return row?.[x] === '2' || (input.movement && row?.[x] === '1' && sight.tiles[y][x] > 0)
+}
+
+export function mapView(index, map, sight) {
+  const result = { tiles: sight?.tiles ?? index.tiles }
+  if (sight) result.fog = { rows: sight.rows }
+  if (!map.landscape) return result
+  const { rows, legend } = map.landscape
+  if (!sight) {
+    result.landscape = { rows, legend }
+    return result
+  }
+  const known = new Set()
+  const publicRows = rows.map((row, y) => {
+    let line = ''
+    for (let x = 0; x < row.length; x++) {
+      if (sight.rows[y][x] === '0') line += ' '
+      else {
+        known.add(row[x])
+        line += row[x]
+      }
+    }
+    return line
+  })
+  result.landscape = { rows: publicRows, legend: Object.fromEntries([...known].map(id => [id, legend[id]])) }
+  return result
+}

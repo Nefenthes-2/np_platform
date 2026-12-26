@@ -151,7 +151,7 @@ test('Условия входа и выхода ссылаются на итог
   assert.deepEqual(await importProject(file), original)
 })
 
-test('Сигнал на занятой клетке не двигает героя, а вход в зону меняет режим и сохраняет состав', () => {
+function patrolWithSignal() {
   const source = patrol()
   const { campaign } = source
   const courier = source.rules.types.Курьер
@@ -166,6 +166,56 @@ test('Сигнал на занятой клетке не двигает геро
   campaign.scene.hidden = []
   campaign.scene.modes.Travel.actions.push('Сигнал')
   campaign.ui.actions.Сигнал = { input: { kind: 'cell', x: 'кX', y: 'кY' } }
+  return source
+}
+
+test('Область сигнала переносится в .npprj как подсказка без изменения правил и маршрутов', async t => {
+  const source = patrolWithSignal()
+  const original = buildProject(source)
+  const { input } = source.campaign.ui.actions.Сигнал
+  assert.ok(!Object.hasOwn(original.ui.actions.Сигнал.input, 'area'))
+  for (const [shape, radius] of [['square', 1], ['diamond', 32], ['circle', 3]]) {
+    input.area = { shape, radius }
+    const build = buildProject(source)
+    assert.deepEqual(build.ui.actions.Сигнал.input.area, { shape, radius })
+    assert.deepEqual(build.script, original.script)
+    assert.deepEqual(build.scene, original.scene)
+    assert.notEqual(build.id, original.id)
+  }
+  const file = join(await folder(t), 'Дозор.npprj')
+  await exportProject(file, source)
+  input.area.radius = 0
+  await assert.rejects(exportProject(file, source), { path: 'campaign.ui.actions.Сигнал.input.area.radius' })
+  const loaded = await importProject(file)
+  assert.deepEqual(loaded.campaign.ui.actions.Сигнал.input.area, { shape: 'circle', radius: 3 })
+  delete input.area
+  assert.equal(buildProject(source).id, original.id)
+})
+
+test('Автор получает путь к ошибке формы, радиуса или привязки области', () => {
+  const source = patrolWithSignal()
+  const { Сигнал, Передать } = source.campaign.ui.actions
+  const path = 'campaign.ui.actions.Сигнал.input.area'
+  for (const [area, member, code] of [
+    [null, '', 'SHAPE'], [[], '', 'SHAPE'],
+    [{ radius: 1 }, '.shape', 'INPUT'], [{ shape: 'cone', radius: 1 }, '.shape', 'INPUT'],
+    [{ shape: 'square' }, '.radius', 'INPUT'], [{ shape: 'circle', radius: 33 }, '.radius', 'INPUT'],
+    [{ shape: 'diamond', radius: 1.5 }, '.radius', 'INPUT'], [{ shape: 'circle', radius: '2' }, '.radius', 'INPUT'],
+    [{ shape: 'square', radius: 1, targets: ['ник'] }, '.targets', 'KEY'],
+  ]) {
+    Сигнал.input.area = area
+    assert.throws(() => buildProject(source), { code, path: path + member })
+  }
+  delete Сигнал.input.area
+  Передать.input.area = { shape: 'square', radius: 1 }
+  assert.throws(() => buildProject(source), { code: 'INPUT', path: 'campaign.ui.actions.Передать.input.area' })
+})
+
+test('Сигнал на занятой клетке не двигает героя, а вход в зону меняет режим и сохраняет состав', () => {
+  const source = patrolWithSignal()
+  const { Сигнал, Идти } = source.campaign.ui.actions
+  Сигнал.input.area = { shape: 'square', radius: 1 }
+  Идти.input.area = { shape: 'diamond', radius: 2 }
   const build = buildProject(source)
   const session = createSession(build, { seed: 230 })
 
@@ -178,8 +228,12 @@ test('Сигнал на занятой клетке не двигает геро
   send('gm', { kind: 'assign', actor: 'вика', player: 'anna' })
   const guest = session.view('anna')
   const actions = guest.entities.вика.actions
-  assert.equal(actions.find(a => a.name === 'Идти').input.movement, true)
-  assert.ok(!actions.find(a => a.name === 'Сигнал').input.movement)
+  const step = actions.find(a => a.name === 'Идти').input
+  const signal = actions.find(a => a.name === 'Сигнал').input
+  assert.equal(step.movement, true)
+  assert.ok(!Object.hasOwn(step, 'area'))
+  assert.ok(!signal.movement)
+  assert.deepEqual(signal.area, Сигнал.input.area)
   const signalled = send('anna', { kind: 'action', actor: 'вика', action: 'Сигнал', args: { кX: 1, кY: 0 } })
   assert.equal(signalled.entities.ник.fields.опыт, 3)
   assert.deepEqual(signalled.entities.вика.position, guest.entities.вика.position)

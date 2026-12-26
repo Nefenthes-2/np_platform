@@ -17,7 +17,7 @@ foreach ($folder in @($root, $language, $dist, $binary)) {
     $dir = Get-Item -LiteralPath $folder -Force
     if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a local directory: $folder" }
 }
-foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
+foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
 $suffix = $Build.Substring($base.Length)
@@ -31,7 +31,7 @@ if ($WebBuild) {
     $webDir = Join-Path $dist $WebBuild
     $webInfo = Get-Item -LiteralPath $webDir -Force
     if (!$webInfo.PSIsContainer -or ($webInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected a local browser directory' }
-    foreach ($name in @('web/run.js','web/server.js','core/index.js','NP-Runner-Web.cmd','examples/crossing.json','packages/runner/view.js')) {
+    foreach ($name in @('web/run.js','web/server.js','core/index.js','NP-Runner-Web.cmd','examples/expedition.json','examples/arena.json','examples/parcel.json','examples/outpost.json','packages/runner/ui/sheets.js','examples/crossing.json','packages/runner/view.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $webDir $name) -PathType Leaf)) { throw "Missing $name in browser distribution" }
     }
     $webZip = Join-Path $dist "$WebBuild.zip"
@@ -82,6 +82,10 @@ function Write-NPArchive($Index, $Path) {
 $windows = [ordered]@{}
 $source = [ordered]@{}
 Add-NPArchiveTree $windows $binary $Build $false
+foreach ($name in @('.gitignore','README.md','README.ru.md')) {
+    $file = Join-Path (Split-Path -Parent $root) $name
+    if (Test-Path -LiteralPath $file -PathType Leaf) { Add-NPArchiveTree $source $file $name $true }
+}
 foreach ($name in @('.gitignore','package.json','package-lock.json','script.js','README.md','README.ru.md','desktop','docs','examples','packages','test','tools','web','NP-Runner-Web.cmd')) {
     Add-NPArchiveTree $source (Join-Path $root $name) "np_platform/$name" $true
 }

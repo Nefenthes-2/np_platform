@@ -1,7 +1,8 @@
 import {
-  ancestry, catalogue, check, copy, entityLabel, entries, fieldsOf, get, group, identifier,
-  inCampaign, list, own, record, same, set, updateList, valuesOf, writeAction,
+  ancestry, catalogue, check, clearPresence, copy, entityLabel, entries, fieldsOf, get, group, identifier,
+  inCampaign, list, names, own, record, same, sceneBoards, set, updateList, valuesOf, writeAction,
 } from './model.js'
+import { layerErrors, resizeLandscape } from './landscape.js'
 
 export function terrainOf(source, inspection, map = source.campaign.scene?.map) {
   const ref = map?.terrain
@@ -17,20 +18,47 @@ export function rectangular(tiles) {
     row.every(cost => Number.isFinite(cost) && cost >= 0))
 }
 
-export function positions(source, inspection, all = catalogue(source)) {
-  const map = source.campaign.scene?.map
+export function presenceFields(source, inspection, type) {
+  return entries(fieldsOf(source, inspection, type)).filter(([, def]) =>
+    def?.type === 'Boolean' && !def.relation)
+}
+
+function checkPresence(source, inspection, all, id, field) {
+  check(!list(source.campaign.scene?.participants).includes(id),
+    'Участникам сцены нельзя задавать условие появления.')
+  check(all.has(id) && presenceFields(source, inspection, all.get(id).entity?.type).some(([name]) => name === field),
+    'Для появления выберите логическое поле этой фигуры, в том числе вычисляемое.')
+}
+
+export function setPresence(source, inspection, id, field) {
+  const map = source.campaign.scene.map
+  if (field == null) return clearPresence(map, id)
+  check(list(map?.pieces).includes(id), 'Условие появления задаётся для фигуры на этой карте.')
+  checkPresence(source, inspection, catalogue(source), id, field)
+  set(group(map, 'presence'), id, field)
+}
+
+// Keep all authored coordinates for selection and the obstacle generator.
+// Only an actual false value releases a cell. Never guess a calculation
+// while the schema/inspection is unavailable.
+export function positions(source, inspection, all = catalogue(source), map = source.campaign.scene?.map) {
   const cells = new Map(), pieces = new Map()
+  const reserve = new Set(), waiting = new Map()
   for (const id of list(map?.pieces)) {
     const entity = all.get(id)?.entity
     const values = valuesOf(source, inspection, id, entity)
     const x = get(values, map.x), y = get(values, map.y)
     pieces.set(id, { x, y })
+    if (own(map.presence, id) && get(values, map.presence[id]) === false) reserve.add(id)
     if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) continue
     const key = x + ',' + y
-    if (!cells.has(key)) cells.set(key, [])
-    cells.get(key).push(id)
+    const group = reserve.has(id) ? waiting : cells
+    if (!group.has(key)) group.set(key, [])
+    group.get(key).push(id)
   }
-  return { cells, pieces }
+  const markers = waiting.size ? new Map(cells) : cells
+  for (const [key, ids] of waiting) markers.set(key, [...(cells.get(key) || []), ...ids])
+  return { cells, pieces, reserve, markers }
 }
 
 export function mapErrors(source, inspection) {
@@ -40,16 +68,28 @@ export function mapErrors(source, inspection) {
   const tiles = terrainOf(source, inspection)
   if (!rectangular(tiles)) return [{ code: 'MAP', path: path + '.terrain',
     message: 'Укажите прямоугольную сетку цен или проверьте ссылку на её источник.' }]
-  const { cells, pieces } = positions(source, inspection)
-  const errors = []
+  const all = catalogue(source)
+  const { cells, pieces, reserve } = positions(source, inspection, all)
+  const errors = layerErrors(map, tiles)
+  if (own(map, 'presence') && !record(map.presence))
+    errors.push({ code: 'MAP', path: path + '.presence', message: 'Условия появления должны быть словарём фигур и полей.' })
+  for (const [id, field] of entries(map.presence)) {
+    try {
+      check(pieces.has(id), 'Этой фигуры нет в списке карты. Уберите условие появления или разместите её.')
+      checkPresence(source, inspection, all, id, field)
+    } catch (e) {
+      errors.push({ code: 'MAP', path: path + '.presence.' + id, id,
+        message: entityLabel(source, id) + ' · ' + e.message })
+    }
+  }
   list(map.pieces).forEach((id, index) => {
     const { x, y } = pieces.get(id)
     let reason
     if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y))
       reason = 'нужны целые координаты ' + map.x + ' и ' + map.y
     else if (tiles[y]?.[x] == null) reason = 'за пределами карты'
-    else if (tiles[y][x] === 0) reason = 'закрытая клетка'
-    else if (cells.get(x + ',' + y).length > 1) reason = 'несколько фигур в клетке'
+    else if (!reserve.has(id) && tiles[y][x] === 0) reason = 'закрытая клетка'
+    else if (!reserve.has(id) && cells.get(x + ',' + y).length > 1) reason = 'несколько фигур в клетке'
     if (reason) errors.push({ code: 'MAP', path: path + '.pieces[' + index + ']', id, x, y,
       message: entityLabel(source, id) + ' (' + (x ?? '—') + ', ' + (y ?? '—') + ') — ' + reason })
   })
@@ -84,7 +124,10 @@ export function configureMap(source, inspection, { x, y, width, height, ref, kee
   const map = scene.map
   const old = keep ? terrainOf(source, inspection) : []
   const tiles = grid(width, height, old)
-  scene.map = { ...map, x, y, pieces: list(map?.pieces), terrain: ref ? copy(ref) : tiles }
+  const linked = ref && ref.id === map?.terrain?.id && ref.field === map?.terrain?.field
+  scene.map = { ...map, x, y, pieces: list(map?.pieces), terrain: linked ? map.terrain : ref ? copy(ref) : tiles }
+  if (map?.landscape && (map.landscape.rows?.length !== height || map.landscape.rows?.[0]?.length !== width))
+    resizeLandscape(scene.map, tiles)
   // Selecting an existing terrain with matching dimensions is just a reference
   // change. It must not shadow the package supplying the original entity.
   if (ref && !same(tiles, terrainOf(source, inspection))) writeTerrain(source, tiles, inspection)
@@ -112,13 +155,16 @@ export function placeable(source, inspection, type) {
 
 export function place(source, inspection, id, x, y) {
   const map = source.campaign.scene.map
+  check(!get(source.campaign.ui?.entities, id)?.ownerField, 'Личные предметы нельзя размещать на карте.')
   const tiles = terrainOf(source, inspection)
   check(Number.isSafeInteger(x) && Number.isSafeInteger(y) && tiles[y]?.[x] != null,
     'За пределами карты.')
-  check(tiles[y][x] > 0, 'Клетка закрыта. Нарисуйте проход или выберите другое место.')
-  const occupants = positions(source, inspection).cells.get(x + ',' + y) ?? []
-  const blocker = occupants.find(other => other !== id)
-  check(!blocker, 'Клетка занята · ' + entityLabel(source, blocker) + '. Выберите свободное место.')
+  const { cells, reserve } = positions(source, inspection)
+  if (!reserve.has(id)) {
+    check(tiles[y][x] > 0, 'Клетка закрыта. Нарисуйте проход или выберите другое место.')
+    const blocker = cells.get(x + ',' + y)?.find(other => other !== id)
+    check(!blocker, 'Клетка занята · ' + entityLabel(source, blocker) + '. Выберите свободное место.')
+  }
   const entity = inCampaign(source, id)
   check(placeable(source, inspection, entity.type),
     'Типу нужны изменяемые числовые поля ' + map.x + ' и ' + map.y + '.')
@@ -126,6 +172,64 @@ export function place(source, inspection, id, x, y) {
   set(fields, map.x, x)
   set(fields, map.y, y)
   map.pieces = updateList(map.pieces, id, true)
+}
+
+// Reuse a direct link only when it already targets the right object for
+// every instance. Never redirect an author's relation to a different object.
+export function bindWorldObject(source, type, id, suggested) {
+  const all = catalogue(source)
+  const target = all.get(id)?.entity?.type
+  check(target && own(source.rules.types, target), 'Проверьте тип объекта «' + id + '».')
+  const actors = [...all].filter(([, { entity }]) => ancestry(source, entity?.type).includes(type))
+  const fields = fieldsOf(source, null, type)
+  const matched = entries(fields).find(([key, f]) => f.relation && f.type === target &&
+    actors.length && actors.every(([, { entity }]) => get(entity.relations, key) === id))
+  if (matched) return 'self.' + identifier(matched[0])
+
+  const reserved = new Set(names(fields))
+  for (const [name, def] of entries(source.rules.types)) {
+    if (!ancestry(source, name).includes(type)) continue
+    for (const key of [...names(def?.fields), ...names(def?.relations)]) reserved.add(key)
+  }
+  let link = suggested, next = 1
+  while (reserved.has(link)) link = suggested + (++next)
+  set(group(source.rules.types[type], 'relations'), link, target)
+  set(group(source.campaign, 'ui', 'fields', type), link, { visibility: 'gm' })
+  for (const [piece] of actors) set(group(inCampaign(source, piece), 'relations'), link, id)
+  return 'self.' + link
+}
+
+function linkTerrain(source, map) {
+  if (!Array.isArray(map.terrain)) return
+  let i = 1
+  const all = catalogue(source)
+  while (own(source.rules.types, 'Сетка' + i) || all.has('terrain' + i)) i++
+  const id = 'terrain' + i, board = 'Сетка' + i
+  set(source.rules.types, board, { fields: { цены: { type: 'List<List<Number>>' } } })
+  set(group(source.campaign, 'entities'), id, { type: board, fields: { цены: map.terrain } })
+  set(group(source.campaign, 'ui', 'fields', board), 'цены', { visibility: 'gm' })
+  map.terrain = { id, field: 'цены' }
+}
+
+function priceByBoard(source, inspection, type) {
+  const scene = source.campaign.scene
+  const { id, field } = scene.atlas
+  const selector = bindWorldObject(source, type, id, 'мир') + '.' + identifier(field)
+  const expressions = []
+  for (const [key, board] of sceneBoards(scene)) {
+    const map = board?.map
+    check(map && rectangular(terrainOf(source, inspection, map)), 'Проверьте сетку «' + (key ?? scene.id) + '».')
+    linkTerrain(source, map)
+    const ref = map.terrain
+    const target = catalogue(source).get(ref.id)?.entity?.type
+    check(get(fieldsOf(source, inspection, target), ref.field)?.type === 'List<List<Number>>',
+      'Проверьте поле стоимости «' + (key ?? scene.id) + '».')
+    const rows = bindWorldObject(source, type, ref.id, 'местность') + '.' + identifier(ref.field)
+    const price = '(y >= 0 && y < count(' + rows + ') ? get(' + rows + '[y], x, 0) : 0)'
+    expressions.push(selector + ' == ' + JSON.stringify(key ?? scene.id) + ' ? ' + price)
+  }
+  // Unknown boards added later require an explicit update of this action.
+  return '(' + expressions.join(' : ') + ' : 0)'
 }
 
 // A cell binding selects the destination. NP Engine checks occupancy. NP Script
@@ -144,15 +248,14 @@ export function stepRecipe(source, inspection, type, name, resource) {
   if (resource) {
     check(get(fields, resource)?.writable && fields[resource].type === 'Number' &&
       resource !== x && resource !== y, 'Укажите изменяемый числовой ресурс.')
-    if (Array.isArray(map.terrain)) {
-      let i = 1
-      while (own(source.rules.types, 'Сетка' + i) || catalogue(source).has('terrain' + i)) i++
-      const id = 'terrain' + i, board = 'Сетка' + i
-      set(source.rules.types, board, { fields: { цены: { type: 'List<List<Number>>' } } })
-      set(group(source.campaign, 'entities'), id, { type: board, fields: { цены: map.terrain } })
-      set(group(source.campaign, 'ui', 'fields', board), 'цены', { visibility: 'gm' })
-      map.terrain = { id, field: 'цены' }
+    if (source.campaign.scene.atlas) {
+      const price = priceByBoard(source, inspection, type)
+      step.when += ' && x == floor(x) && y == floor(y) && ' + price + ' > 0'
+      step.cost = { [resource]: price }
+      return writeAction(source, type, 'actions', null, name, step,
+        { label: name, input: { kind: 'cell', x: 'x', y: 'y' } })
     }
+    linkTerrain(source, map)
     const { id, field } = map.terrain
     const all = catalogue(source)
     const board = all.get(id)?.entity?.type

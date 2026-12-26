@@ -1,16 +1,17 @@
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
+import { actionArea } from './camera.js'
 
 const cellKey = ({ x, y }) => x + ',' + y
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-function costText(view, costs) {
+export function costText(view, costs) {
   return costs?.map(({ id, field, amount }) => {
     const entity = view.entities[id]
     return (entity?.fieldInfo?.[field]?.label ?? field) + ' −' + amount
   }).join(' · ') || 'Без видимых затрат'
 }
 
-function refusal(answer, movement) {
+export function refusal(answer, movement) {
   if (answer.code === 'STALE') return 'Состояние изменилось. Выберите цель заново.'
   if (answer.code === 'TURN') return 'Дождитесь своего хода.'
   if (answer.code === 'CONTROL') return 'Управление изменилось. Проверьте персонажа в комнате.'
@@ -90,7 +91,7 @@ function targetGroup(name, type, view, change) {
 
 // Подсказки принадлежат конкретной версии мира. При обновлении сохраняем
 // намерение игрока, но заново проверяем выбранную цель перед подтверждением.
-export function actionPicker({ panel, board, api, dispatch, cancel, report, inspect }) {
+export function actionPicker({ panel, board, api, dispatch, cancel, report, inspect, canWalk }) {
   let current
 
   function clear() {
@@ -107,6 +108,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     const input = action.input
     const destination = input?.kind === 'cell' && !!view.map
     const movement = destination && input.movement === true
+    const area = destination && actionArea(input)
     const reference = input?.kind === 'entity'
     const selector = destination || reference
     const keyOf = target => destination ? (target?.x != null ? cellKey(target) : null)
@@ -142,11 +144,14 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     confirm.disabled = true
     const list = box('rn-targets')
     if (reference) form.append(list)
+    if (area) form.append(note('Область · ' + area.label + '. Цели определяют правила.'))
     form.append(info, confirm)
     panel.append(form)
     let generation = 0, choice, args, checking = false, submitted = false, dragging = false
-    let frame, timer, routeTimer, requestId, path = new Set()
-    const active = current = { select, hint, confirm, mapGroup, rebase, stop, preview: () => results.get(keyOf(choice)) }
+    let frame, timer, dragTimer, routeTimer, requestId, immediate, path = new Set()
+    const active = current = { select, hint, confirm, mapGroup, rebase, stop,
+      area: () => area && { area, choice },
+      stopAuto: () => { immediate = null }, preview: () => results.get(keyOf(choice)) }
     const placeholder = reference ? 'Выберите цель на карте или в списке.' : movement
       ? 'Выберите клетку. Бирюзой отмечен один шаг.' : 'Выберите клетку на карте.'
 
@@ -206,6 +211,12 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
       inspect()
+      // Только непосредственный свободный шаг по явному клику. Маршрут,
+      // цена, смена ревизии или открытый диалог требуют нового подтверждения.
+      if (immediate && result?.ok && !confirm.disabled && immediate === keyOf(choice)) {
+        immediate = null
+        if (result.free && canWalk(entity.id)) confirm.click()
+      }
     }
 
     function schedule() {
@@ -223,7 +234,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const end = path?.at(-1)
       const stop = end && key !== cellKey(end) ? 'Остановка в (' + end.x + ', ' + end.y + ') · ' : ''
       const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') + costText(view, costs) : refusal(answer, movement)
-      results.set(key, { ok, text, path, kind })
+      const free = kind === 'action' && Array.isArray(costs) && !costs.length
+      results.set(key, { ok, text, path, kind, free })
     }
 
     // Прямые цели проверяем пачкой. Прокладка пути выполняется только
@@ -292,6 +304,10 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         }
         return
       }
+      if (destination && target.cost == null) {
+        results.set(key, { ok: false, text: 'Клетка ещё не разведана.' })
+        return
+      }
       if (movement && (!target.cost || target.entity)) {
         const text = target.entity ? 'Клетка занята · ' + target.entity.label : 'Клетка закрыта. Выберите другую.'
         results.set(key, { ok: false, text })
@@ -305,7 +321,14 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     function hint(target) {
       if (mapGroup) return mapGroup.hint(target.entity?.id)
       if (!selector) return null
-      if (destination && (!movement || (target.cost && !target.entity))) enqueue(target)
+      if (destination && target.cost != null && (!movement || (target.cost && !target.entity))) {
+        // Большая карта не превращается в список сетевых запросов. Дальнюю
+        // цель проверяем отдельно при выборе. Эффекты на клетках сохраняют
+        // свою область применения, в том числе занятые фигурами клетки.
+        const near = !entity.position || Math.max(Math.abs(target.x - entity.position.x),
+          Math.abs(target.y - entity.position.y)) <= 1
+        if (!movement || near || !view.mode) enqueue(target)
+      }
       const key = keyOf(target)
       const result = results.get(key)
       const chosen = !!choice && keyOf(choice) === key
@@ -313,7 +336,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         trail: path.has(key), text: result?.directMiss && chosen ? 'Проверка…' : result?.text }
     }
 
-    function select(target, drag = false) {
+    function select(target, drag = false, auto = false) {
       if (submitted) return
       if (mapGroup) {
         if (!mapGroup.toggle(target.entity?.id)) report('Выберите подходящую фигуру из списка.', true)
@@ -324,18 +347,31 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (destination && target.x == null) return report('Выберите клетку на карте.', true)
       if (drag && dragging && keyOf(choice) === keyOf(target)) return
       dragging = drag
+      immediate = auto && movement && !drag && !fields.length && !groups.length ? keyOf(target) : null
       choice = target
-      enqueue(target, true)
-      resolveChoice()
+      clearTimeout(dragTimer)
+      const assess = () => {
+        if (current !== active || choice !== target) return
+        enqueue(target, true)
+        resolveChoice()
+      }
+      // На быстром пути мимо фишки проходит много дальних клеток.
+      // Движок проверяет остановку курсора и финальную точку отпускания.
+      if (drag && movement && entity.position && !results.has(keyOf(target)) &&
+        Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1)
+        dragTimer = setTimeout(() => { assess(); refresh() }, 80)
+      else assess()
       refresh()
-      if (!drag) confirm.scrollIntoView({ block: 'nearest' })
+      if (!drag && !auto) confirm.scrollIntoView({ block: 'nearest' })
     }
 
     function stop() {
       generation++
+      immediate = null
       cancelAnimationFrame(frame)
       frame = null
       clearTimeout(timer)
+      clearTimeout(dragTimer)
       clearTimeout(routeTimer)
       results.clear()
       tasks.length = 0
@@ -417,10 +453,12 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
   return {
     begin, clear,
     active: () => !!current,
+    stopAuto: () => current?.stopAuto(),
     choosingGroup: () => !!current?.mapGroup,
     rebase: (...args) => current?.rebase(...args),
     pick: (...args) => current?.select(...args),
     hint: target => current?.hint(target),
+    area: () => current?.area(),
     route: () => current?.preview()?.path,
     submit: () => current?.confirm.click(),
   }

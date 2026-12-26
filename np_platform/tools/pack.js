@@ -43,6 +43,7 @@ async function copy(src, dest, allowed) {
   })
 }
 
+const { library } = await import('../desktop/catalog.js')
 const dir = await allocate()
 console.log('Building ' + dir)
 await copy(electron, dir)
@@ -54,7 +55,7 @@ await writeFile(join(app, 'package.json'), JSON.stringify({ name, version, produ
 for (const part of ['desktop', 'packages/engine', 'packages/project', 'packages/maker', 'packages/runner']) {
   await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
 }
-await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.md'])
+await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.svg', '.md'])
 await copy(join(root, '..', 'npscript_core_engine', 'src'), join(app, 'core'), ['.js', '.json'])
 await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
 await copyFile(join(root, 'docs', 'START.txt'), join(dir, 'НАЧАТЬ.txt'))
@@ -64,6 +65,6 @@ const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'ex
 })
 if (child.error) throw child.error
 if (child.status !== 0) throw Error('Campaign export failed')
-for (const key of ['crossing', 'lighthouse', 'barfight', 'workshop'])
+for (const { key } of library)
   if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
 console.log('Ready · ' + relative(root, join(dir, 'NP.exe')))

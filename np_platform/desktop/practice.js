@@ -6,7 +6,7 @@ import { createRunnerService } from '../packages/runner/index.js'
 // normal TLS client. No host state, editor or administrative methods cross the bridge.
 export async function openPractice(build, { seed, change, leave }) {
   const host = createRunnerService()
-  const heroes = build.scene.participants.filter(id => !build.scene.hidden?.includes(id))
+  const heroes = (build.scene.practice ?? build.scene.participants).filter(id => !build.scene.hidden?.includes(id))
   if (!heroes.length) throw Error('Для тренировки нужны участники.')
   let ready, fail, live = false
   const assigned = new Promise((resolve, reject) => { ready = resolve; fail = reject })

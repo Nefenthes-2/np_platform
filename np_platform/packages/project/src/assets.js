@@ -56,12 +56,12 @@ function dimensions(data, mime) {
   return []
 }
 
-export function checkAssets(assets, cover) {
-  const entries = Object.entries(record(assets, 'assets'))
-  ensure(entries.length <= limits.assetCount, 'LIMIT', 'assets', 'слишком много изображений')
+export function checkAssets(assets, cover, root = 'assets') {
+  const entries = Object.entries(record(assets, root))
+  ensure(entries.length <= limits.assetCount, 'LIMIT', root, 'слишком много изображений')
   let size = 0
   for (const [id, asset] of entries) {
-    const path = 'assets.' + id
+    const path = root + '.' + id
     key(id, path)
     record(asset, path, ['name', 'mime', 'data'])
     const { name, mime, data } = asset

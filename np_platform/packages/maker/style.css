@@ -195,7 +195,7 @@
     width: var(--rail); display: grid; justify-items: center; gap: 4px; font-size: 13px; color: var(--muted);
   }
   & .mk-card {
-    flex-shrink: 1; min-width: 158px;
+    flex-shrink: 1; min-width: 192px;
     height: calc(var(--dock) - 25px); gap: 11px; justify-content: flex-start; text-align: left; padding: 6px 12px;
     & .mk-portrait { flex: none; width: clamp(46px, 6.6vh, 64px); height: clamp(46px, 6.6vh, 64px) }
   }
@@ -212,11 +212,11 @@
     & + .mk-bar progress::-webkit-progress-value { background: linear-gradient(#edd29b, #b57843) }
   }
 
-  /* Chart table. Coordinate axes share the scroll plane with the tiles. */
+  /* The viewport, projection and pointer capture share one coordinate system. */
   & .mk-map .mk-left {
-    padding: 13px 8px;
-    & .mk-stack { gap: 9px; align-items: center }
-    & .mk-tool { flex-direction: column; width: 100%; min-height: clamp(50px, 7.5vh, 75px); padding: 5px 1px; gap: 4px; font-size: 13px }
+    padding: 9px 8px;
+    & .mk-stack { gap: 6px; align-items: center }
+    & .mk-tool { flex-direction: column; width: 100%; height: clamp(40px, calc((100vh - var(--dock) - 220px) / 10), 72px); padding: 2px 1px; gap: 3px; font-size: 13px }
     & .mk-tool svg { width: 24px; height: 24px }
   }
   & .mk-map .mk-main { padding: 0; overflow: hidden }
@@ -226,10 +226,16 @@
     background: linear-gradient(#1b302f, #152728); border-bottom: var(--faint);
   }
   & .mk-map-head h2 { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  & .mk-map-head select { flex: 1 1 200px; min-width: 84px; max-width: 280px; text-overflow: ellipsis; color: var(--gold) }
   & .mk-map-foot { font-size: 13px; color: #c4cfbd; border-top: var(--faint) }
-  & .mk-map-foot span:last-child { white-space: nowrap }
+  & .mk-map-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  & .mk-coordinate { color: #efdfb9; text-align: right }
+  & .mk-map-tip { flex-shrink: 2 }
+  & .mk-scale { width: 53px; text-align: center; white-space: nowrap; flex: none }
+  & .mk-map-head > :is(button,.mk-badge) { flex-shrink: 0 }
   & .mk-chart {
-    position: relative; min-height: 0; overflow: hidden;
+    position: relative; min-height: 0; overflow: clip; isolation: isolate;
+    cursor: grab; touch-action: none; user-select: none; overscroll-behavior: contain;
     background:
       radial-gradient(ellipse at 50% 48%, #42655c80, transparent 67%),
       repeating-linear-gradient(45deg, transparent 0 57px, #b6d6a00b 57px 58px),
@@ -241,21 +247,33 @@
       outline: 1px solid #a48b4e29; outline-offset: 3px;
     }
   }
-  & .mk-viewport { display: flex; position: absolute; inset: 0; overflow: auto; padding: 20px; overscroll-behavior: contain }
-  & .mk-board {
-    position: relative; flex: none; margin: auto; touch-action: none; user-select: none; isolation: isolate;
-    &::before {
-      content: ''; position: absolute; inset: 19px -5px -5px 19px; border: 3px ridge #8b7147;
-      background: #211f18; box-shadow: 0 10px 22px #0008, 0 0 0 1px #071413;
+  & .mk-ground, & .mk-stroke, & .mk-board { position: absolute; inset: 0; width: 100%; height: 100% }
+  & .mk-ground, & .mk-stroke { pointer-events: none }
+  & .mk-stroke { z-index: 5 }
+  & .mk-chart.mk-paint { cursor: crosshair }
+  & .mk-chart.mk-panning { cursor: grab }
+  & .mk-chart.mk-dragging { cursor: grabbing }
+  & .mk-navigator { display: flex; gap: 10px; align-items: center; justify-content: center; background: #0c2020; padding: 6px; border: var(--faint) }
+  & .mk-minimap {
+    display: block; width: min(73%, 200px, calc(clamp(78px, 13vh, 135px) * var(--ratio)));
+    height: auto; aspect-ratio: var(--ratio);
+    cursor: crosshair; touch-action: none; box-shadow: 0 0 0 1px var(--line);
+  }
+  & .mk-palette { display: grid; gap: 5px; grid-template-columns: repeat(6,minmax(0,1fr)); max-height: 145px; overflow-y: auto; padding: 2px }
+  & .mk-obstacle-preview { display: grid; place-items: center; background: #081817; border: var(--faint); padding: 6px }
+  & .mk-obstacles { width: 100%; height: clamp(146px, 30vh, 282px); image-rendering: pixelated; object-fit: contain }
+  & .mk-area-preview { display: flex; align-items: center; gap: 12px }
+  & .mk-action-area { width: 66px; height: 66px; padding: 3px; flex: none; background: #0c2020; border: var(--faint) }
+  & .mk-chip.mk-button {
+    padding: 2px; min-height: 30px; background: var(--swatch); text-shadow: 0 1px 3px #000, 0 0 2px #000;
+    border-color: #0007; font-weight: 600; color: white;
+    &:enabled:hover, &[aria-pressed=true]:enabled, &[aria-pressed=true]:enabled:hover {
+      border-color: var(--gold); background: var(--swatch); outline: 1px solid var(--gold); outline-offset: 1px;
     }
   }
-  & .mk-axis {
-    position: absolute; text-align: center; color: #d3bea0; font-size: 13px; display: grid; place-items: center;
-    &.mk-axis-x { width: var(--step); height: 16px }
-    &.mk-axis-y { width: 16px; height: var(--step) }
-  }
+  & input[type=color] { padding: 2px; min-height: 36px }
   & .mk-tile {
-    position: absolute; width: var(--step); height: var(--step);
+    position: absolute; left: 0; top: 0; width: var(--step); height: var(--step); cursor: inherit;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 0; border-radius: 0; overflow: hidden;
     border: 1px solid #112424dc; color: #fbf0d7;
@@ -293,6 +311,16 @@
       font-size: 13px; font-weight: 600; background: #0e2222a6; border-radius: 2px;
     }
     & .mk-secret { left: 4px; right: auto }
+    & .mk-piece-value {
+      position: absolute; top: 1px; right: 1px; max-width: 100%; padding: 0 3px;
+      font-size: 13px; font-weight: 600; background: #101817; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    &.mk-waiting .mk-portrait { opacity: .58; border-style: dashed; border-color: #94e9ff }
+    & .mk-reserve {
+      position: absolute; bottom: 1px; right: 1px; padding: 1px 4px; color: #b8edfc;
+      font-size: 13px; font-weight: 600; background: #102b38; border-radius: 2px;
+    }
   }
   & .mk-small-tiles {
     & .mk-tile-name { display: none }
@@ -310,10 +338,20 @@
     position: absolute; bottom: 1px; left: 1px; padding: 1px 5px;
     font-weight: 600; font-size: 13px; color: #c9ffed; background: #0b3433; border-radius: 2px;
   }
-  & .mk-tile.mk-zone-paint { background: #22715e }
-  & .mk-tile.mk-zone-remove { background: #76552d }
-  & .mk-tile.mk-zone-blocked { background: #773c33 }
+  & :is(.mk-canvas-cells,.mk-distant) .mk-tile {
+    background: transparent; box-shadow: none; border-color: transparent;
+    &[data-visible=false] .mk-portrait, &[data-visible=false] .mk-tile-name { opacity: .38 }
+  }
+  & .mk-distant .mk-tile > * { display: none }
+  & .mk-distant .mk-tile:not(:focus-visible) { outline: none }
   & .mk-choice-group { display: flex; flex-direction: column; gap: 6px }
+  & .mk-sheet-tabs { border-bottom: var(--faint); padding-bottom: 10px }
+  & .mk-sheet-tabs .mk-button { white-space: normal; max-width: 100% }
+  & .mk-sheet-example {
+    display: grid; gap: 6px; border-top: var(--faint); padding-top: 10px;
+    & .mk-badge { white-space: normal }
+    & .mk-description { font-size: 13px }
+  }
   & .mk-mode-form select:disabled { opacity: 1; color: var(--muted) }
   & .mk-mode-form .mk-section { scroll-margin-block: 12px }
   & .mk-choices {
@@ -365,6 +403,9 @@
   }
 }
 @media (max-width: 1200px) {
+  .np-maker .mk-map-head { padding-inline: 8px; gap: 6px }
+  .np-maker .mk-map-head h2 { font-size: 16px }
+  .np-maker .mk-map-head > svg { display: none }
   .np-maker .mk-party { gap: 7px; padding-right: 8px }
   .np-maker .mk-party:has(.mk-card:nth-child(5)) .mk-party-caption { display: none }
   .np-maker .mk-card { padding-inline: 7px; gap: 7px }
@@ -377,10 +418,12 @@
   .np-maker .mk-main .mk-section { padding: 9px }
 }
 @media (max-height: 740px) {
+  .np-maker .mk-map .mk-left .mk-stack > .mk-mini { display: none }
+  .np-maker .mk-obstacles { height: 23vh }
   .np-maker .mk-inspector .mk-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px }
   .np-maker .mk-inspector .mk-stats .mk-row { gap: 2px }
-  .np-maker .mk-map .mk-left .mk-stack { gap: 6px }
-  .np-maker .mk-map .mk-left .mk-tool { min-height: 43px; padding: 2px 1px; gap: 2px }
+  .np-maker .mk-map .mk-left .mk-stack { gap: 4px }
+  .np-maker .mk-map .mk-left .mk-tool { gap: 2px }
   .np-maker .mk-map .mk-left .mk-tool svg { width: 19px; height: 19px }
   .np-maker .mk-card-info { gap: 2px }
   .np-maker .mk-inspector > .mk-stack { gap: 8px }

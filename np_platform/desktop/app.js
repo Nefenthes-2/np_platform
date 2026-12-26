@@ -1,3 +1,4 @@
+import { mountSound } from './sound.js'
 import { mountLibrary } from './library.js'
 import { mountMaker } from '../packages/maker/view.js'
 import { mountRunner } from '../packages/runner/view.js'
@@ -6,6 +7,7 @@ const bridge = window.np
 const $ = selector => document.querySelector(selector)
 const selected = mountLibrary($('#library'))
 
+const sound = mountSound($('.np-context'))
 let tab = 'library', editorReady = false, running = false
 let status = await bridge.status()
 let maker, runner, editorName = '', dirtySent = false
@@ -18,6 +20,7 @@ $('#np-note button').onclick = () => { $('#np-note').hidden = true }
 window.addEventListener('unhandledrejection', event => note(event.reason))
 
 function context() {
+  sound.update(status, tab === 'runner')
   const name = tab === 'maker' ? editorName :
     tab === 'runner' ? status.view?.name : ''
   $('#context').textContent = name || ''
@@ -65,6 +68,7 @@ async function start(result) {
 maker = mountMaker($('#maker'), {
   open: bridge.open, saveDraft: bridge.saveDraft, exportProject: bridge.exportProject,
   inspect: bridge.inspect, parse: bridge.parse, readJSON: bridge.readJSON, format: bridge.format,
+  exportEntity: bridge.exportEntity, pickEntity: bridge.pickEntity, importEntity: bridge.importEntity,
   pickImage: bridge.pickImage, preview: source => start(bridge.preview(source)),
   changed() {
     if (editorReady) {

@@ -87,6 +87,32 @@ export function runSmoke({ app, BrowserWindow, ipcMain, nativeImage, protocol })
       await wait('(await window.np.status()).view.revision > ' + revision)
       await wait('document.querySelector(".rn-picker-panel").hidden')
     }
+    // Состояние меняется от хоста без клика по экрану и потери фокуса.
+    // Отделяем остановку удержания на границе паузы от остановки по blur.
+    async function checkPauseHold() {
+      game.play(await example('expedition'))
+      await wait('document.querySelector(\'[data-cell="12,47"].rn-mark\')')
+      const key = (type, repeat = false) => run('document.dispatchEvent(new KeyboardEvent(' +
+        JSON.stringify(type) + ',{code:"ArrowRight",key:"ArrowRight",bubbles:true,cancelable:true,repeat:' + repeat + '}))')
+      for (const paused of [true,false]) {
+        const { revision, entities } = game.table.status().view
+        const destination = entities.ira.position.x + 1
+        await key('keydown')
+        await wait('document.querySelector(\'[data-cell="' + destination + ',47"].rn-mark\') && !document.querySelector(".rn-game[aria-busy]")')
+        const answer = await game.table.dispatch({kind:'pause',paused})
+        assert.equal(answer.ok,true)
+        await wait('!!document.querySelector(".rn-whose") === ' + paused)
+        await key('keydown',true)
+        await pause(460)
+        await key('keyup')
+        assert.equal(game.table.status().view.entities.ira.position.x,destination)
+        assert.equal(game.table.status().view.revision,revision+2)
+      }
+      await key('keydown')
+      await key('keyup')
+      await wait('document.querySelector(\'[data-cell="15,47"].rn-mark\') && !document.querySelector(".rn-game[aria-busy]")')
+      console.log('Ведущий · смена паузы прерывает удержание в обе стороны, следующее нажатие работает')
+    }
     async function smoke() {
       console.log(dir)
       await win.loadURL(home)
@@ -194,6 +220,7 @@ export function runSmoke({ app, BrowserWindow, ipcMain, nativeImage, protocol })
       assert.equal(await run('document.querySelector(".rn-turn-name").textContent'), 'Очередь пуста')
       assert.equal(await run('!!document.querySelector("[data-runner=endTurn]")'), false)
       await shot('empty-queue')
+      await checkPauseHold()
       game.play(lighthouse)
       const { endpoint } = await game.table.host({ host: '127.0.0.1', port: 0, password: 'для проверки' })
       const { me } = await other.join({ ...endpoint, name: 'Игрок', password: 'для проверки' })

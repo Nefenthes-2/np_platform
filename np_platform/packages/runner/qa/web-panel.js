@@ -27,6 +27,13 @@ async function install() {
         state = { ...state, connection: 'host', endpoint: { host: '127.0.0.1', port: options.port }, members: [gm] }
         return state
       },
+      check: async command => {
+        if (!state.view.map?.board) throw Error('Запрос вне теста связанных карт')
+        if (command.kind === 'cells') return { ok:true, cells:[], revision:state.view.revision }
+        if (command.kind === 'route') return { ok:true, costs:[], revision:state.view.revision,
+          path:[{x:65,y:48},{x:66,y:48}] }
+        return {ok:false}
+      },
       dispatch: async cmd => {
         if (cmd.kind !== 'assign') throw Error('Неожиданная команда')
         const view = structuredClone(state.view)
@@ -43,6 +50,16 @@ async function install() {
       window.runner.showJoin()
       window.runner.update(structuredClone(offline))
     }
+  }
+  // Смена доски с прежним размером и координатами отличима только по её ID.
+  window.panelBoard = (id, label, width = 128, height = 96) => {
+    const view = structuredClone(state.view)
+    view.revision++
+    view.map = { board:{id,label}, tiles: Array.from({length:height},() => Array(width).fill(1)) }
+    for (const actor of Object.values(view.entities)) delete actor.position
+    view.entities.ira.position = width === 128 ? {x:64,y:48} : {x:4,y:3}
+    state = { ...state, view }
+    window.runner.update(state)
   }
   window.people = n => {
     const others = Array.from({ length: n }, (_, i) => ({ id: 'b' + i, name: 'Гость ' + (i + 1), online: true }))
@@ -131,4 +148,34 @@ export async function checkWebPanel({ win, run, wait, click, shot }) {
     assert.ok(await run('$(".rn-end").getBoundingClientRect().right<=innerWidth && $(".rn-strip").scrollHeight<=$(".rn-strip").clientHeight+1'))
     assert.ok(await run('$(".rn-actions").getBoundingClientRect().bottom <= $(".rn-log").getBoundingClientRect().top + 1'))
   }
+
+  await run('loadPanel(null,true)')
+  assert.equal(await run('!!$("[data-board]")'), false)
+  await run('panelBoard("pier","Старая пристань")')
+  await wait('$("[data-board=pier]") && $(\'[data-cell="64,48"].rn-mark\')')
+  await click('[data-action=Шаг]')
+  await click('[data-cell="66,48"]')
+  await wait('document.querySelectorAll(".rn-trail").length===2')
+  // Electron на дисплее с дробным DPI округляет координаты до физических пикселей.
+  const before = await run('(()=>{ const c=$(".rn-scroll"); c.scrollTo(138,400); return [c.scrollLeft,c.scrollTop] })()')
+  assert.ok(Math.abs(before[0]-138) < 1 && Math.abs(before[1]-400) < 1)
+  await run('panelBoard("pier","Старая пристань")')
+  await wait('$(".rn-picker")')
+  assert.deepEqual(await run('[$(".rn-scroll").scrollLeft, $(".rn-scroll").scrollTop]'), before)
+  await run('panelBoard("room","Мастерская <север>")')
+  await wait('$("[data-board=room]") && $(\'[data-cell="64,48"].rn-mark\')')
+  assert.equal(await run('!!$(".rn-picker,.rn-target,.rn-trail,.rn-allowed")'), false)
+  assert.ok(await run('$(".rn-scroll").scrollLeft > 1500 && $(".rn-scroll").scrollTop > 1200'))
+  assert.equal(await run('$("[data-board=room]").title'), 'Мастерская <север> · 128 × 96')
+  assert.equal(await run('$(".rn-board-name").childElementCount'), 0)
+  assert.equal(await run('$(".np-runner").textContent.includes("Старая пристань")'), false)
+  await shot('atlas-wide')
+  await size(680,600)
+  await run('panelBoard("hall","Зал с очень длинным названием пристани и мастерской",9,7)')
+  await wait('$(\'[data-cell="4,3"].rn-mark\')')
+  assert.equal(await run('document.querySelectorAll(".rn-cell").length'), 63)
+  assert.ok(await run('$("[data-board=hall]").title.endsWith(" · 9 × 7")'))
+  assert.ok(await run('$(".rn-captionbar").scrollWidth <= $(".rn-captionbar").clientWidth + 1'))
+  assert.ok(await run('$(".rn-details .rn-detail:last-child").getBoundingClientRect().bottom <= $("[data-runner=details]").getBoundingClientRect().top + 1'))
+  await shot('atlas-small')
 }

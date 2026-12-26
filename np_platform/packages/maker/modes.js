@@ -1,14 +1,16 @@
 // Scene references belong to the authoring layer. Engine alone decides which
 // transitions and actions a player can actually perform at runtime.
 import {
-  catalogue, check, entries, fieldsOf, get, group, identifier, list, names, own, projectKey, record, same, set,
+  catalogue, check, entries, fieldsOf, get, group, identifier, list, names, own, projectKey, record, same, sceneBoards, set,
 } from './model.js'
 import { terrainOf } from './board.js'
+import { checkInitiative } from './initiative.js'
 
 export const builtins = {
   Travel: { label: 'Путешествие', flow: 'free' },
   Fight: { label: 'Бой', flow: 'turns' },
 }
+export const afterLimit = 64
 
 export const canonical = id => id === 'free' ? 'Travel' : id === 'turns' ? 'Fight' : id
 export const modeIds = scene => [...new Set([...names(builtins), ...names(scene?.modes)])]
@@ -65,6 +67,38 @@ export function conditionFields(source, inspection) {
   return options
 }
 
+function checkCondition(rule, conditions, title) {
+  check(record(rule) && conditions.get(rule.id)?.includes(rule.field),
+    'В условии ' + title + ' выберите существующее логическое поле объекта.')
+  check(!own(rule, 'equals') || typeof rule.equals === 'boolean',
+    'В условии ' + title + ' выберите «Да» или «Нет».')
+}
+
+// Automatic transitions are independent of manual player permissions (to).
+// A cell action may be a spell. Only explicit movement is excluded here.
+export function afterActions(actions, def) {
+  const allowed = Array.isArray(def.actions) ? new Set(def.actions) : null
+  const movement = new Set(list(def.movement))
+  return [...actions].filter(name => (!allowed || allowed.has(name)) && !movement.has(name))
+}
+
+function checkAfter(id, def, allowed, actions, conditions) {
+  if (!own(def, 'after')) return
+  check(Array.isArray(def.after) && def.after.length <= afterLimit,
+    'После действий допускается список из ' + afterLimit + ' переходов или меньше.')
+  const available = new Set(afterActions(actions, def))
+  def.after.forEach((rule, index) => {
+    const prefix = 'После действия № ' + (index + 1) + ' · '
+    check(record(rule) && actions.has(rule.action), prefix + 'выберите действие из правил.')
+    check(!list(def.movement).includes(rule.action), prefix + 'перемещение не запускает переход.')
+    check(available.has(rule.action), prefix + 'включите «' + rule.action + '» в доступные действия режима.')
+    const destination = canonical(rule.to)
+    check(allowed.has(destination), prefix + 'выберите существующий режим.')
+    check(destination !== id, prefix + 'нельзя переходить в тот же режим.')
+    if (own(rule, 'when')) checkCondition(rule.when, conditions, 'перехода после действия № ' + (index + 1))
+  })
+}
+
 function checkMode(scene, id, def, allowed, actions, movement, conditions) {
   projectKey(id)
   check(canonical(id) === id, 'Имена free и turns зарезервированы. Выберите другой ID режима.')
@@ -82,11 +116,7 @@ function checkMode(scene, id, def, allowed, actions, movement, conditions) {
   checkRoster(scene, def.participants)
   for (const [key, title] of [['enterWhen', 'входа'], ['exitWhen', 'выхода']]) {
     if (!own(def, key)) continue
-    const rule = def[key]
-    check(record(rule) && conditions.get(rule.id)?.includes(rule.field),
-      'В условии ' + title + ' выберите существующее логическое поле объекта.')
-    check(!own(rule, 'equals') || typeof rule.equals === 'boolean',
-      'В условии ' + title + ' выберите «Да» или «Нет».')
+    checkCondition(def[key], conditions, title)
   }
   for (const [field, values, subject] of [
     ['to', allowed, 'Режим перехода'], ['actions', actions, 'Действие'], ['movement', movement, 'Действие перемещения'],
@@ -104,6 +134,7 @@ function checkMode(scene, id, def, allowed, actions, movement, conditions) {
       seen.add(key)
     }
   }
+  checkAfter(id, def, allowed, actions, conditions)
 }
 
 // Preserve dictionary order on rename and keep aliases untouched. No implicit
@@ -117,6 +148,7 @@ export function writeMode(source, inspection, previous, id, def, start = false) 
   ids.add(id)
   checkMode(scene, id, def, ids, new Set(actionNames(source, inspection)), new Set(movementNames(source, inspection)),
     conditionFields(source, inspection))
+  checkInitiative(source, inspection, def, modeUses(scene, previous ?? id).zones)
   const rename = previous != null && previous !== id
   if (rename) {
     check(own(scene.modes, previous), 'Исходный режим не найден.')
@@ -126,8 +158,12 @@ export function writeMode(source, inspection, previous, id, def, start = false) 
       if (scene.mode === previous) scene.mode = id
       for (const [, other] of entries(scene.modes)) {
         if (Array.isArray(other?.to)) other.to = other.to.map(target => target === previous ? id : target)
+        for (const rule of list(other?.after)) if (rule?.to === previous) rule.to = id
       }
-      for (const zone of list(scene.zones)) if (zone?.mode === previous) zone.mode = id
+      for (const zone of modeUses(scene, previous).zones) zone.mode = id
+      for (const timer of list(scene.timers)) {
+        if (Array.isArray(timer?.modes)) timer.modes = timer.modes.map(key => key === previous ? id : key)
+      }
     }
   } else if (own(scene.modes, id) || !own(builtins, id) || !same(def, { flow: builtins[id].flow })) {
     set(group(scene, 'modes'), id, def)
@@ -139,21 +175,34 @@ export function modeUses(scene, id) {
   return {
     initial: canonical(scene.mode) === id,
     incoming: entries(scene.modes).filter(([, spec]) => list(spec?.to).some(v => canonical(v) === id)).map(([key]) => key),
-    zones: list(scene.zones).filter(zone => canonical(zone?.mode) === id),
+    automatic: entries(scene.modes).filter(([, spec]) => list(spec?.after)
+      .some(rule => canonical(rule?.to) === id)).map(([key]) => key),
+    zones: sceneBoards(scene).flatMap(([, board]) => list(board?.zones)).filter(zone => canonical(zone?.mode) === id),
+    timers: list(scene.timers).filter(timer => list(timer?.modes).some(key => canonical(key) === id)),
   }
 }
 
 export function removeMode(scene, id, replacement) {
   check(own(scene.modes, id), 'Режим не найден.')
   if (!own(builtins, id)) {
-    const { initial, incoming, zones } = modeUses(scene, id)
-    if (initial || zones.length) {
+    const { initial, incoming, automatic, zones, timers } = modeUses(scene, id)
+    if (initial || zones.length || timers.length) {
       check(replacement && replacement !== id && modeIds(scene).includes(replacement), 'Выберите режим на замену.')
       if (initial) setStart(scene, replacement)
       for (const zone of zones) zone.mode = replacement
+      for (const timer of timers) {
+        const already = timer.modes.some(key => canonical(key) === canonical(replacement))
+        timer.modes = already ? timer.modes.filter(key => key !== id) :
+          timer.modes.map(key => key === id ? replacement : key)
+      }
     }
     // Never redirect a player's permissions to an unrelated mode.
     for (const key of incoming) scene.modes[key].to = scene.modes[key].to.filter(v => v !== id)
+    for (const key of automatic) {
+      const def = scene.modes[key]
+      const after = def.after.filter(rule => rule?.to !== id)
+      set(def, 'after', after.length ? after : undefined)
+    }
   }
   delete scene.modes[id]
   if (!names(scene.modes).length) delete scene.modes
@@ -233,14 +282,24 @@ export function modeErrors(source, inspection) {
     const actions = new Set(actionNames(source, inspection)), movement = new Set(movementNames(source, inspection))
     const conditions = conditionFields(source, inspection)
     for (const [id, def] of entries(scene.modes)) {
-      verify('modes.' + id, () => checkMode(scene, id, def, ids, actions, movement, conditions), { modeId: id })
+      verify('modes.' + id, () => {
+        checkMode(scene, id, def, ids, actions, movement, conditions)
+        checkInitiative(source, inspection, def, modeUses(scene, id).zones)
+      }, { modeId: id })
     }
   }
+  return errors.concat(zoneErrors(source, inspection))
+}
+
+export function zoneErrors(source, inspection) {
+  const scene = source.campaign?.scene
+  const errors = []
   if (own(scene, 'zones')) {
-    verify('zones', () => check(Array.isArray(scene.zones), 'Ожидается список зон.'))
+    if (!Array.isArray(scene.zones))
+      return [{ code: 'MODE', path: 'campaign.scene.zones', message: 'Ожидается список зон.' }]
     const tiles = terrainOf(source, inspection), occupied = new Set()
     list(scene.zones).forEach((zone, i) => {
-      verify('zones[' + i + ']', () => {
+      try {
         check(record(zone), 'Ожидается описание зоны.')
         checkZone(scene, zone.mode, zone.participants)
         check(scene.map, 'Для зоны перехода нужна карта.')
@@ -250,7 +309,9 @@ export function modeErrors(source, inspection) {
           check(!reason, reason + ' (' + point?.x + ', ' + point?.y + ').')
           occupied.add(cellKey(point))
         }
-      }, { zoneIndex: i })
+      } catch (e) {
+        errors.push({ code: 'MODE', path: 'campaign.scene.zones[' + i + ']', message: e.message, zoneIndex: i })
+      }
     })
   }
   return errors

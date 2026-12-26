@@ -93,6 +93,20 @@ console.log(game.dispatch('gm', move).duplicate) // true
 
 У действия можно также задать `visibility`. Названия аргументов в `input` должны существовать в параметрах правила. Для остальных параметров Runner строит поля ввода.
 
+### Новые необязательные поля в 0.3.0-expedition.1
+
+| Где | Для чего | Подробности |
+| --- | --- | --- |
+| `scene.map.landscape`, `fog`, `presence` | Рельеф, источники обзора и появление заранее описанной фигуры по флагу | [Видимость](../packages/engine/VISIBILITY.md) |
+| `scene.atlas` | Несколько досок в одном мире со своими картами и разведкой | [Атлас](../packages/engine/BOARDS.md) |
+| `scene.practice`, `timers` | Тренировочный состав, игровой период и адресат события | [Сборка](../packages/project/README.md) |
+| `scene.modes[id].initiative`, `after` | Порядок при входе и переход после конкретного действия | [Режимы](../packages/engine/MODES.md) |
+| `ui.panels`, `ui.fields[type][name].compact` | Вкладки листа и видимость поля в краткой сводке | [Вкладки](../packages/maker/README.md) |
+| `ui.entities[id].ownerField`, `icon`, `greeting` | Личный объект, значок и реплика при подходе | [Проект](../packages/project/README.md) |
+| `ui.actions[name].input.area`, `panelOnly`, `hint`, `icon` | Подсветка геометрии, действие только во вкладке, пояснение и значок | [Стол](../packages/runner/README.md) |
+
+Поля с координатами остаются в полном листе. Ведущий может передать отдельную заготовку сущности через `.npent`. Импорт проверяет типы внешних ссылок и сохраняет старые данные при отмене. [Подробности и границы](EXPEDITION-DESIGN.md).
+
 ## Сборка и сессия
 
 1. [NP Project](../packages/project/index.js) читает `readProject(path)`, при необходимости преобразует `fromScript(script)` и синхронно собирает `buildProject(source)`. В сборке `id` — метка содержимого, `projectId` — ID проекта. В `script` уже объединены сущности. `origins` и `overrides` указывают источник и замены.
@@ -104,13 +118,18 @@ console.log(game.dispatch('gm', move).duplicate) // true
 
 | Команда | Аргументы помимо `kind`, `sessionId`, `revision`, `requestId` | Кто отправляет |
 |---|---|---|
-| `action` | `actor`, `action`, словарь `args` | Управляющий в свой ход или ГМ за него |
+| `action` | `actor`, `action`, словарь `args` | Управляющий в свой ход или ГМ. На паузе ГМ может действовать вне очереди |
 | `endTurn` | `actor` | Управляющий активным участником или ГМ |
 | `assign` | `actor`, `player` или `null` для отзыва | ГМ |
 | `set`, `place` | `actor` и пара `field`, `value` либо `x`, `y` | ГМ |
 | `hide`, `remove` | `actor` с `hidden` для смены видимости, только `actor` для исключения из очереди | ГМ |
 | `apply`, `tick` | `actor` и имя `status` для наложения, только `actor` для тика | ГМ |
-| `skip`, `mode`, `time` | Без аргументов, `mode` либо `amount` соответственно | ГМ |
+| `route` | `actor`, `action`, `args` | Управляющий в рамках текущего режима |
+| `mode` | `mode` с необязательным `participants` у ГМ, у игрока обязательный `actor` | ГМ либо игрок при открытом правилами переходе |
+| `skip`, `time` | Без аргументов либо `amount` соответственно | ГМ |
+| `pause`, `modeAccess` | `paused` или `allowed` соответственно | ГМ |
+| `mark` | `x`, `y`, `text`, необязательный `shared` | ГМ |
+| `ruling` | `actor`, `slot`, `card`, необязательный `change` | ГМ |
 
 Метод `session.check(who, cmd)` проверяет `action`, `cells` или `route`. Для `cells` вернутся доступные клетки, для `route` путь и цена. Подтверждать можно действие или маршрут. Для действия действует следующий контракт. Он возвращает `ok` и при успехе список `costs` из записей `{id, field, amount}`. Доставка повтора той же успешной команды с тем же номером возвращает `duplicate: true` и новый разрешённый вид. Просмотр и сетевые ответы не заменяют снимок `session.save()`.
 

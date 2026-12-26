@@ -3,13 +3,27 @@ import { compileProject } from '../../../script.js'
 import { counter, envelope, record, requireThat, token } from './protocol.js'
 import { argumentIds, describeCommand, transition } from './actions.js'
 import { startTurn } from './turns.js'
-import { indexMap } from './map.js'
+import { absent, afterStep, configurePresence, indexMap, validateZones } from './map.js'
+import { flagHistory } from './history.js'
 import { GM } from './view.js'
 import { initialFlow, modeId, validateConditions } from './modes.js'
 import { configureMovement } from './movement.js'
+import { configureTimers } from './timers.js'
+import { createFog, openFog, nextFog } from './fog.js'
+import {
+  boardFor, boardKey, configureAtlas, loadBoards, replayBoard, sameBoardForStep,
+  saveBoards, validateSize, validateTerrain,
+} from './atlas.js'
+import { fieldIndex } from './fields.js'
+import { configureAudience, recordWitnesses, restrictedEntry } from './audience.js'
+import { saveMemory } from './exploration.js'
+import { markCell, validateMarks } from './marks.js'
+import { verifyAdjustment } from './rulings.js'
 
-export function snapshot({ state, world }) {
-  return structuredClone({ ...state, world: world.save() })
+export function snapshot(live) {
+  const { state, world, fog, index } = live
+  const memory = live.memories ? saveBoards(live) : saveMemory(fog?.memory, index)
+  return structuredClone({ ...state, ...memory, world: world.save() })
 }
 
 function validateWorld(build, world, saved) {
@@ -55,20 +69,77 @@ function validateState(build, world, state) {
     state.roster.includes(id) && token(user) && user !== GM) &&
     Array.isArray(pending) && new Set(pending).size === pending.length && pending.every(id => Object.hasOwn(assignments, id)),
     'STATE', 'Некорректное назначение персонажа')
-  requireThat(Array.isArray(journal) && journal.length === revision &&
-    journal.every((entry, i) => validEntry(build, ids, entry, i + 1)),
+  requireThat(Array.isArray(journal) && journal.length === revision,
     'STATE', 'Нарушена последовательность журнала')
   // Сверяем только управление сессией. Даже событие начала первого хода
   // при проверке снимка вызывать нельзя.
   const expected = {
-    ...initialFlow(build, world),
+    ...initialFlow(build, world, true, state.opening),
     assignments: {}, hidden: [...build.scene.hidden], pending: [], time: 0,
   }
-  for (const entry of journal) {
-    transition(build, world, expected, entry.user, entry.command, entry.motion, true)
+  requireThat(isDeepStrictEqual(expected.opening, state.opening), 'STATE', 'Лишняя начальная инициатива')
+  if (build.atlas && state.initialBoard !== undefined) {
+    requireThat(expected.turns.current && build.modes.get(expected.mode).turnStart &&
+      state.initialBoard !== build.atlas.home && build.atlas.areas.has(state.initialBoard),
+    'STATE', 'Недопустимая начальная карта')
+  }
+  let active = boardFor(build, state.initialBoard ?? build.atlas?.home)
+  const flags = flagHistory(build, world, journal)
+  for (const [i, entry] of journal.entries()) {
+    requireThat(validEntry(active, ids, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    if (flags && active.scene.map?.presence) {
+      const missing = id => absent(active.scene.map, flags, id)
+      if (entry.kind === 'action' || entry.kind === 'route') {
+        requireThat(!missing(entry.command.actor) && (entry.user === GM ||
+          !argumentIds(build.script.entities, entry.command.args).some(missing)),
+        'STATE', 'Действие с отсутствующей фигурой')
+      }
+      requireThat(!entry.public || !entry.refs.some(missing), 'STATE', 'Запись об отсутствующей фигуре')
+    }
+    // У обычного действия первый отчёт относится к самому действию,
+    // последующий — к началу хода уже в новом режиме.
+    const plain = entry.kind === 'action' && !entry.motion
+    if (flags && plain) {
+      requireThat(entry.receipts.length > 0, 'STATE', 'Отсутствует результат действия')
+      flags.advance(entry.receipts[0])
+    }
+    const { scores, after } = transition(active, world, expected, entry.user, entry.command,
+      { motion: entry.motion, replay: true, scores: entry.initiative, flags })
+    requireThat(after === entry.after, 'STATE', 'Неверное правило перехода после действия')
+    if (flags) for (let j = plain ? 1 : 0; j < entry.receipts.length; j++) flags.advance(entry.receipts[j])
+    if (entry.kind === 'ruling')
+      requireThat(verifyAdjustment(entry), 'STATE', 'Поправка расходится с решением ведущего')
+    if (entry.kind === 'mark') {
+      requireThat(!entry.receipts.length && !entry.refs.length &&
+        isDeepStrictEqual(markCell(active, expected, entry.command), entry.command),
+      'STATE', 'Неверная запись об отметке')
+    }
+    requireThat(scores === entry.initiative, 'STATE', 'Лишние значения инициативы')
+    if (restrictedEntry(active, entry)) {
+      const { witnesses } = entry
+      const assigned = new Set(Object.values(expected.assignments))
+      requireThat(Array.isArray(witnesses) && witnesses.length === new Set(witnesses).size &&
+        witnesses.every(id => assigned.has(id)), 'STATE', 'Неверный список свидетелей')
+    } else requireThat(entry.witnesses === undefined, 'STATE', 'Лишний список свидетелей')
+    if (entry.disclosed !== undefined) {
+      const users = new Set(entry.witnesses ?? Object.values(expected.assignments))
+      requireThat(entry.public && (active.atlas || active.conditionalPieces || active.scene.map?.fog || active.owners.size) &&
+        Array.isArray(entry.disclosed) && entry.disclosed.every(item =>
+          record(item) && entry.refs.includes(item.id) && token(item.field) &&
+          (item.players === undefined ? !entry.witnesses : Array.isArray(item.players) &&
+            item.players.every(user => users.has(user)))),
+      'STATE', 'Неверный доступ к значениям журнала')
+    }
     requireThat(!entry.public || !entry.refs.some(id => expected.hidden.includes(id)),
       'STATE', 'Закрытая запись отмечена как общедоступная')
+    active = replayBoard(active, entry)
+    if (flags && entry.public) requireThat(!entry.refs.some(id => absent(active.scene.map, flags, id)),
+      'STATE', 'Запись об исчезнувшей фигуре')
   }
+  if (build.atlas) requireThat(active.board.id === state.board && boardKey(build, world) === state.board,
+    'STATE', 'Текущая карта не совпадает с миром или журналом')
+  requireThat(isDeepStrictEqual(expected.rulings, state.rulings), 'STATE', 'Записи на листах расходятся с журналом')
+  requireThat(isDeepStrictEqual(expected.marks, state.marks), 'STATE', 'Отметки расходятся с журналом')
   requireThat(expected.paused === state.paused && expected.modeAccess === state.modeAccess &&
     expected.mode === state.mode && isDeepStrictEqual(expected.roster, state.roster) &&
     isDeepStrictEqual(expected.turns, turns) && isDeepStrictEqual(expected.assignments, assignments) &&
@@ -77,21 +148,30 @@ function validateState(build, world, state) {
 }
 
 export function open(build, saved, seed, limits) {
-  let world, state
-  if (saved === undefined) {
-    world = compileProject(build.script, { ...limits, seed })
+  const restored = saved !== undefined
+  if (restored) requireThat(saved?.version === 1 && saved.buildId === build.id && record(saved.world),
+    'STATE', 'Версия снимка или сборка игры не совпадает')
+  const { world: data, ...rest } = restored ? structuredClone(saved) : {}
+  const world = compileProject(build.script, { ...limits, ...(restored ? { state: data } : { seed }) })
+  if (restored) validateWorld(build, world, data)
+  const schema = world.schema()
+  if (!build.owners) configureAudience(build, schema)
+  configureAtlas(build, world, schema, restored)
+  configurePresence(build, schema)
+  let state
+  if (!restored) {
     const flow = initialFlow(build, world)
     startTurn(world, flow.turns, build.modes.get(flow.mode).turnStart)
     state = {
       version: 1, buildId: build.id, revision: 0, time: 0, scene: build.scene.id,
       ...flow, assignments: {}, pending: [], hidden: [...build.scene.hidden], journal: [],
     }
+    if (build.atlas) {
+      state.board = boardKey(build, world)
+      // Начальное событие хода, как и дальнейшие события, может выбрать доску.
+      if (state.board !== build.atlas.home) state.initialBoard = state.board
+    }
   } else {
-    requireThat(saved?.version === 1 && saved.buildId === build.id && record(saved.world),
-      'STATE', 'Версия снимка или сборка игры не совпадает')
-    const { world: data, ...rest } = structuredClone(saved)
-    world = compileProject(build.script, { ...limits, state: data })
-    validateWorld(build, world, data)
     state = rest
     if (!Object.hasOwn(state, 'paused')) state.paused = false
     if (!Object.hasOwn(state, 'modeAccess')) state.modeAccess = true
@@ -101,29 +181,56 @@ export function open(build, saved, seed, limits) {
       state.roster = [...state.turns.participants]
     }
   }
-  validateState(build, world, state)
-  if (saved !== undefined) state.pending = Object.keys(state.assignments)
-  const index = indexMap(world, build.scene.map)
-  if (saved === undefined) {
-    for (const zone of build.scene.zones ?? []) {
-      requireThat(zone.cells.every(({ x, y }) => index.tiles[y]?.[x] > 0),
-        'ZONE', 'Клетка зоны должна быть проходимой и находиться на карте')
-    }
-  }
-  const schema = world.schema()
+  build.timers = configureTimers(build, schema)
   validateConditions(build, schema)
+  validateState(build, world, state)
+  if (restored) state.pending = Object.keys(state.assignments)
   if (!build.movement) configureMovement(build, world, schema)
-  return { world, state, schema, index }
+  const active = boardFor(build, state.board)
+  const index = indexMap(world, active.scene.map)
+  validateMarks(active, state, index)
+  if (!restored && !build.atlas) validateZones(build.scene, index)
+  const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
+  if (build.atlas) loadBoards(active, live, restored)
+  else live.fog = openFog(build, live, restored)
+  if (build.atlas || live.fog || build.owners.size || build.conditionalPieces)
+    live.fields = fieldIndex(build, schema)
+  return live
 }
 
 export function draft(live, kind, prepared, { preview = false } = {}) {
-  const { journal, ...rest } = live.state
-  const metadataOnly = ['assign', 'hide', 'time', 'pause', 'modeAccess'].includes(kind)
+  const { journal, marks, rulings, ...rest } = live.state
+  const metadataOnly = ['assign', 'hide', 'mark', 'pause', 'modeAccess'].includes(kind) || (kind === 'time' && !live.timed)
   const world = metadataOnly ? live.world : prepared ?? live.world.fork()
-  return { ...live, world, state: { ...structuredClone(rest), journal: preview ? [] : [...journal] } }
+  const state = { ...structuredClone(rest), journal: preview ? [] : [...journal] }
+  if (marks) state.marks = marks
+  if (rulings) state.rulings = rulings
+  return { ...live, world, state }
 }
 
-export function finish(build, live) {
-  live.index = indexMap(live.world, build.scene.map)
+export function finish(build, live, before, trail) {
   requireThat(counter(live.state.revision) && counter(live.state.turns.round) && counter(live.state.time))
+  const entry = live.state.journal.at(-1)
+  if (entry?.kind === 'mark') return
+  let previousFog = before?.fog
+  if (build.atlas) {
+    if (entry.motion || entry.kind === 'route') sameBoardForStep(build, live.world)
+    live.state.board = boardKey(build, live.world)
+    live.build = boardFor(build, live.state.board)
+    validateTerrain(live.build, live.world, entry)
+  }
+  if (!before && live.build === build)
+    live.index = afterStep(live.world, build.scene.map, live.index, ...entry.receipts)
+  else if (live.world !== before?.world) live.index = indexMap(live.world, live.build.scene.map)
+  if (live.index !== before?.index) validateMarks(live.build, live.state, live.index)
+  if (build.atlas) validateSize(live.build, live.index)
+  if (!before) return
+  if (live.build !== build)
+    previousFog = createFog(live.build.scene.map, live.index, live.memories.get(live.state.board))
+  live.fog = previousFog ? nextFog(live.build, live, previousFog, trail) : null
+  if (live.memories && live.fog?.memory) {
+    live.memories = new Map(live.memories)
+    live.memories.set(live.state.board, live.fog.memory)
+  }
+  recordWitnesses(build, before, live)
 }

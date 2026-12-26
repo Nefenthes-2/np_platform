@@ -3,6 +3,8 @@ import { GM, fieldAllowed, visible } from './view.js'
 import { accepts, argsFor, directions, prepare } from './steps.js'
 import { afterStep } from './map.js'
 import { zoneAt } from './modes.js'
+import { beginTrail, recordStep } from './fog.js'
+import { sameBoardForStep } from './atlas.js'
 
 const maxVisited = 4096
 const unavailable = 'Маршрут недоступен. Проверьте путь и запас ресурсов.'
@@ -79,12 +81,22 @@ function pathTo({ tiles, width, minCost }, blocked, origin, goal, diagonal, avoi
     }
   }
   if (queue.length) throw new Refusal('ROUTE_LIMIT', 'Выберите более близкую клетку')
+  if (diagonal === undefined) return pathTo({ tiles, width, minCost }, blocked, origin, goal, true, avoid, budget)
   throw new Refusal('ROUTE', unavailable)
 }
 
 function canMoveDiagonally(build, live, user, first, cmd, origin) {
+  const { sight } = live.state
+  let remembered = false
   for (const [dx, dy] of directions.slice(4)) {
-    const args = argsFor(first.offer.input, cmd.args, origin.x + dx, origin.y + dy)
+    const x = origin.x + dx, y = origin.y + dy
+    // Занятость соседней клетки за туманом не должна менять форму пути,
+    // который через неё вообще не проходит.
+    if (sight && sight.rows[y]?.[x] !== '2') {
+      if (sight.tiles[y]?.[x] > 0) remembered = true
+      continue
+    }
+    const args = argsFor(first.offer.input, cmd.args, x, y)
     try {
       accepts(build, live.state, user, first, cmd.actor, args)
       return true
@@ -92,7 +104,9 @@ function canMoveDiagonally(build, live, user, first, cmd, origin) {
       if (!(error instanceof Refusal) || error.code === 'LIMIT') throw error
     }
   }
-  return false
+  // Если диагональ известна только по памяти, сначала ищем путь по осям.
+  // При отсутствии такого связного пути можно попробовать диагональный.
+  return remembered ? undefined : false
 }
 
 function mergeCosts(total, costs) {
@@ -106,15 +120,18 @@ function mergeCosts(total, costs) {
 
 // Выполняем маршрут на отдельной ветви. Для check она просто отбрасывается,
 // для dispatch становится кандидатом на публикацию вместе с одной записью.
-export function route(build, live, user, cmd) {
+export function route(build, live, user, cmd, { remember = false } = {}) {
   const first = prepare(build, live, user, cmd)
   const { actor, args } = cmd
   const { offer, index } = first
   const origin = index.positions.get(actor)
   const goal = { x: args[offer.input.x], y: args[offer.input.y] }
-  requireThat(counter(goal.x) && counter(goal.y) && index.tiles[goal.y]?.[goal.x] > 0 &&
+  // Планирование не расширяет карту по мере пробных шагов. Даже оценка
+  // минимальной цены берётся только из известных на старте клеток.
+  const plan = live.state.sight ?? index
+  requireThat(counter(goal.x) && counter(goal.y) && plan.tiles[goal.y]?.[goal.x] > 0 &&
     (origin.x !== goal.x || origin.y !== goal.y), 'ROUTE', unavailable)
-  const blocked = knownObstacles(build, live, user, index)
+  const blocked = knownObstacles(build, live, user, live.state.sight ? live.index : index)
   requireThat(!blocked.has(goal.y * index.width + goal.x), 'ROUTE', unavailable)
   const diagonal = canMoveDiagonally(build, live, user, first, cmd, origin)
   // Цена из формулы NP Script может отличаться от цены настила. При отказе
@@ -123,9 +140,9 @@ export function route(build, live, user, cmd) {
   let original
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
-      const planned = pathTo(index, blocked, origin, goal, diagonal, avoid, budget)
+      const planned = pathTo(plan, blocked, origin, goal, diagonal, avoid, budget)
       const start = attempt ? prepare(build, live, user, cmd) : first
-      return traverse(build, live, user, cmd, start, planned, budget)
+      return traverse(build, live, user, cmd, start, planned, budget, remember)
     } catch (error) {
       if (!error.retryRoute || !error.edge) throw original ?? error
       original ??= error
@@ -135,7 +152,8 @@ export function route(build, live, user, cmd) {
   throw original
 }
 
-function traverse(build, live, user, cmd, first, planned, budget) {
+function traverse(build, live, user, cmd, first, planned, budget, remember) {
+  const trail = remember ? beginTrail(live.fog) : undefined
   const { actor, args, action } = cmd
   const { offer, index } = first
   const origin = index.positions.get(actor)
@@ -143,7 +161,9 @@ function traverse(build, live, user, cmd, first, planned, budget) {
   const world = first.world === live.world ? live.world.fork() : first.world
   let current = { ...first, world }, previous = origin
   let expensive = null, excess = 0, zone
+  let throughMemory = false
   for (const cell of planned) {
+    if (live.state.sight?.rows[cell.y][cell.x] === '1') throughMemory = true
     requireThat(++budget.steps <= routeStepLimit * 2, 'ROUTE_LIMIT', 'Выберите более короткий маршрут')
     const step = argsFor(offer.input, args, cell.x, cell.y)
     if (path.length) {
@@ -156,24 +176,29 @@ function traverse(build, live, user, cmd, first, planned, budget) {
     try {
       costs = accepts(build, live.state, user, current, actor, step)
     } catch (error) {
+      if (throughMemory && error instanceof Refusal && error.code !== 'LIMIT') throw new Refusal('ROUTE', unavailable)
       if (error.retryRoute) error.edge = expensive ?? edge
       throw error
     }
-    const extra = costs.reduce((sum, item) => sum + item.amount, 0) - index.tiles[cell.y][cell.x]
+    const terrain = live.state.sight ?? index
+    const extra = costs.reduce((sum, item) => sum + item.amount, 0) - terrain.tiles[cell.y][cell.x]
     if (extra > excess) {
       excess = extra
       expensive = edge
     }
     mergeCosts(totals, costs)
     const receipt = world.run(actor, action, step)
+    sameBoardForStep(build, world)
     receipts.push(...current.receipts, receipt)
     current.index = afterStep(world, build.scene.map, current.index, receipt)
     const actual = current.index.positions.get(actor)
-    requireThat(actual.x === cell.x && actual.y === cell.y, 'ROUTE', unavailable)
+    requireThat(actual?.x === cell.x && actual.y === cell.y, 'ROUTE', unavailable)
+    recordStep(trail, build, live, world, current.index)
     path.push(cell)
     zone = zoneAt(build, live.state, user === GM, previous, cell, world)
     if (zone !== undefined) break
     previous = cell
   }
-  return { world, offer, receipts, path, costs: [...totals.values()], zone }
+  // Не показываем частичную сумму как цену всего маршрута.
+  return { world, offer, receipts, path, costs: throughMemory ? [] : [...totals.values()], zone, trail }
 }

@@ -80,7 +80,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   }
 
   function historyFor(player) {
-    return chat.filter(e => !e.whisper || e.whisper.id === player.id)
+    return chat.filter(e => !e.whisper || e.whisper.id === player.id || e.from === player.id)
   }
 
   // A roster update replaces the chat as well, including on earlier clients.
@@ -115,12 +115,15 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   }
 
   function say(member, text) {
-    const entry = chatEntry(sequence + 1, member, text, peers)
+    const entry = chatEntry(sequence + 1, member, text, peers, gm)
     sequence++
     chat.push(entry)
     if (chat.length > 200) chat.shift()
     if (entry.whisper) {
-      peers.get(entry.whisper.id).wire.send({ type: 'chat', entry })
+      // Локальный ведущий читает историю напрямую. На сеть выходит
+      // ровно одна копия для участника переписки, в том числе его ответ.
+      const id = entry.whisper.id === gm.id ? entry.from : entry.whisper.id
+      peers.get(id).wire.send({ type: 'chat', entry })
       game.changed()
     } else broadcast({ type: 'chat', entry })
   }

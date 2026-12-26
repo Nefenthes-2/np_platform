@@ -4,7 +4,9 @@ import { app } from 'electron'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFile, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, writeFile } from 'node:fs/promises'
+import { silentWave } from './smoke-audio.js'
+import { unpackSound } from './sound-set.js'
 import { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -16,7 +18,7 @@ export function testDialogs(dir) {
     directory: async () => join(dir, 'Черновик'),
     destination: async (_title, _name, ext) => join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
-      join(dir, 'Партия.' + (filters[0].extensions.includes('npsave') ? 'npsave' : 'npprj')),
+      join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent'].includes(ext)) || 'npprj')),
     confirm: async () => true,
   }
 }
@@ -239,6 +241,13 @@ async function editor(test) {
   await until('document.querySelector("#maker").innerText.includes(".npprj")')
   const standalone = await invoke('open')
   assert.equal(standalone.campaign.ui.entities.ira.portrait, 'ira')
+  assert.equal(await invoke('exportEntity', standalone, 'ira'), true)
+  const template = await invoke('pickEntity')
+  assert.equal(template.type, 'Техник')
+  assert.ok(template.portrait?.data)
+  const variant = await invoke('importEntity', standalone, template, { id: 'guest' })
+  assert.equal(variant.campaign.entities.guest.relations.станция, 'station')
+  assert.ok(!variant.campaign.scene.participants.includes('guest'))
   assert.equal(standalone.rules.types.Техник.fields.лимит.calc, '2 + self.подготовка')
   standalone.rules.types.Техник.fields.лимит.calc = 'self.???'
   assert.match((await invoke('inspect', standalone)).errors[0].path, /лимит/)
@@ -246,7 +255,36 @@ async function editor(test) {
   await click('[data-tab="library"]')
 }
 
-async function play(test, win) {
+async function localSound(test, win, dir) {
+  const { click, js, until } = test
+  const path = join(dir, 'Local.npaudio')
+  await click('#np-sound')
+  const clip = silentWave(800)
+  await js(`(() => {
+    const bytes = Uint8Array.from(atob('${clip.toString('base64')}'), c => c.charCodeAt(0))
+    const files = new DataTransfer()
+    files.items.add(new File([bytes], 'Silence.wav', { type:'audio/wav' }))
+    const field = document.querySelector('[data-sound=common]')
+    field.files = files.files
+    field.dispatchEvent(new Event('change'))
+  })()`)
+  const received = new Promise(resolve => {
+    win.webContents.session.once('will-download', (event, item) => {
+      item.setSavePath(path)
+      item.once('done', (_e, status) => resolve(status))
+    })
+  })
+  await click('[data-sound-save]')
+  assert.equal(await Promise.race([received, pause(8000,'timeout',{ref:false})]), 'completed')
+  const files = await unpackSound(new Blob([await readFile(path)]), 'Barfight')
+  assert.equal(files.length, 1)
+  assert.equal(files[0].id, '')
+  assert.deepEqual(Buffer.from(await files[0].file.arrayBuffer()), clip)
+  await js('document.querySelector(".np-sound-dialog").close()')
+  await until('!document.querySelector(".np-sound-dialog[open]")')
+}
+
+async function play(test, win, dir) {
   const { js, until, click, invoke, shot, perform } = test
   await click('[data-operation="local"]')
   await until('!document.querySelector("#runner").hidden && document.querySelectorAll("#runner [data-cell]").length === 15')
@@ -285,6 +323,7 @@ async function play(test, win) {
   await until('document.querySelectorAll("#runner [data-cell]").length === 50')
   await until('!document.querySelector("#runner").hidden && document.querySelector("#context").innerText === "Barfight"')
   await shot('barfight')
+  await localSound(test, win, dir)
   await perform('Move.Walk', '[data-cell="2,2"]')
   await perform('Move.Walk', '[data-cell="2,3"]')
   await perform('Attack.Punch', '[data-target="goblin"]')
@@ -314,7 +353,9 @@ export async function run(win, dir, issues) {
   win.setContentSize(1440, 900)
   const test = ui(win, dir, issues)
   await test.until('document.body.dataset.ready === "true"', 'Инициализация окна')
-  assert.equal(await test.js('document.styleSheets.length'), 4)
+  assert.deepEqual(await test.js('[...document.styleSheets].map(s=>new URL(s.href).pathname)'), [
+    '/desktop/theme.css','/desktop/library.css','/packages/maker/style.css','/packages/runner/style.css','/desktop/panels.css',
+  ])
   assert.equal(await test.js('typeof require'), 'undefined')
   const peer = process.argv.find(arg => arg.startsWith('--smoke-peer='))
   const resume = process.argv.find(arg => arg.startsWith('--smoke-resume='))
@@ -327,7 +368,7 @@ export async function run(win, dir, issues) {
     await playerCrossing(test)
     await test.click('[data-story="lighthouse"]')
     await editor(test)
-    await play(test, win)
+    await play(test, win, dir)
     const child = launch('--smoke-resume=' + basename(dir))
     try { await child.done() } finally { child.stop() }
     await network(test)

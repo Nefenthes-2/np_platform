@@ -2,9 +2,9 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-Build a tabletop campaign with your own rules, then play as a host or a guest. This is the **0.2.0-player.2 preview**. The interface is currently in Russian.
+Build a tabletop campaign with your own rules, then play as a host or a guest. This is the **0.3.0-expedition.1 preview**. The interface is currently in Russian.
 
-![A player previews a path on the bridge](np_platform/docs/screens/player-path.png)
+![The outpost viewed from a player seat](np_platform/docs/screens/expedition-start.png)
 
 ## Play locally
 
@@ -15,7 +15,7 @@ cd np_platform
 npm run web
 ```
 
-Open the loopback address printed in the terminal. Choose **Мост в тумане → За игрока** to practice as a player. You can also host a game in one tab and join it from another tab on the same computer.
+Open the local address printed in the terminal. Start with **Северный тракт → За игрока** (Northern Road, player practice). Explore a 128 × 96 map with two assigned scouts. Drag the map, use the arrows to walk, Home to focus your character and K for key bindings. Follow the [demo route](np_platform/docs/EXPEDITION.md). Practice ends when you leave. Start a host session to save progress to disk.
 
 ## Edit or play over a LAN
 
@@ -31,7 +31,7 @@ From `np_platform`, run `npm ci` and `npm start` for the desktop application. Us
 | [NP Maker](np_platform/packages/maker/) | Desktop editors for rules, entities and maps |
 | [NP Runner](np_platform/packages/runner/) | Game table, networking and player controls |
 
-Keep both top-level directories together. This checkout includes the [standalone NP Script revision](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36) used by the platform.
+Keep both top-level directories together. The language runtime matches the [standalone revision](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36). The checkout adds a [courier example](npscript_core_engine/docs/courier.md), dice checks and a large-map test.
 
 ## Verify the checkout
 
@@ -44,4 +44,4 @@ cd ../np_platform
 npm test
 ```
 
-See the [player audit](np_platform/docs/PLAYER-AUDIT.md) for what was exercised and the known limitations of this preview.
+[Design and limits](np_platform/docs/EXPEDITION-DESIGN.md) · [Test instructions](np_platform/docs/TESTING.md)

@@ -1,12 +1,16 @@
 import {
   catalogue, check, entityLabel, entries, get, group, hasSpecificMembership, identifier, list, move, names,
-  own, projectKey, record, set, setMembership, updateList,
+  own, projectKey, record, sceneBoards, set, setHidden, setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
 import { mapDialog } from './map.js'
+import { boardContext, boardPatch } from './atlas.js'
+import { atlasDialog } from './atlas-forms.js'
 import { canonical, modeSummary, setStart } from './modes.js'
 import { modeInspector, modeOptions, modesPage } from './mode-forms.js'
 import { zonesSection } from './zones.js'
+import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
+import { timerInspector, timersPage } from './timer-forms.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
   jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
@@ -43,16 +47,18 @@ export function projectDialog(ctx) {
 export function sceneDialog(ctx) {
   const scene = ctx.source.campaign.scene
   const name = input(scene?.id || 'start')
+  name.readOnly = !!scene?.atlas
   const legacy = canonical(scene?.mode) !== scene?.mode
   const mode = select(modeOptions(scene, legacy), scene?.mode)
   const event = input(scene?.turnStart || '', 'Без события')
   dialog(ctx, 'Стартовая сцена', stack(pair(labeled('ID сцены', name), labeled('Режим', mode)),
+    scene?.atlas && hint('ID стартовой карты используется переключателем карт и правилами перехода.'),
     hint('Собственные режимы и переходы настраиваются в разделе «Кампания → Режимы».'),
     labeled('Событие начала хода', event, 'По умолчанию для пошаговых режимов. Укажите то же событие, что в триггерах типов.'),
     button('Подставить turn_start', 'spark', () => { event.value = 'turn_start' }, 'mk-subtle')),
   () => ctx.edit('Стартовая сцена', s => {
     const target = group(s.campaign, 'scene')
-    target.id = projectKey(name.value.trim())
+    if (!target.atlas) target.id = projectKey(name.value.trim())
     setStart(target, mode.value)
     if (event.value.trim() || own(target, 'turnStart'))
       target.turnStart = event.value.trim() ? identifier(event.value.trim()) : null
@@ -140,15 +146,17 @@ function cast(ctx) {
   const all = catalogue(source)
   const scene = source.campaign.scene
   function membership(id, include) {
+    if (include && get(source.campaign.ui?.entities, id)?.ownerField)
+      return ctx.message('Личный предмет не может быть участником. Снимите привязку в его карточке.', true)
     const change = () => ctx.edit('Состав · ' + id, s => {
       const target = group(s.campaign, 'scene')
       setMembership(target, id, include)
     })
     if (!include && hasSpecificMembership(scene, id)) {
       return confirmEdit(ctx, 'Исключить из состава?', entityLabel(source, id) +
-        ' также покинет особые составы режимов и зон.', 'Исключить', change)
+        ' также покинет особые составы режимов, зон и тренировки.', 'Исключить', change)
     }
-    change()
+    try { change() } catch (e) { ctx.message(e.message, true) }
   }
   const participant = list(scene?.participants)
   const queue = participant.map((id, i) =>
@@ -159,7 +167,10 @@ function cast(ctx) {
     recordRow(entityLabel(source, id), entity?.type, portrait(source, id), () => membership(id, true),
       mini('Включить в состав', 'plus', () => membership(id, true))))
   return stack(heading('Участники', button('Создать', 'plus', () => ctx.newEntity())),
-    hint('В пошаговом режиме сначала действует меньший приоритет типа. При равенстве порядок определяется списком.'),
+    hint('По умолчанию сначала действует меньший приоритет типа. В режиме можно выбрать инициативу по полю. При равенстве действует порядок списка.'),
+    recordRow('Состав тренировки', scene?.practice === undefined ? 'Все доступные участники' :
+      list(scene.practice).map(id => entityLabel(source, id)).join(', ') || 'Нужен хотя бы один герой',
+    'play', () => practiceDialog(ctx)),
     section('В составе', queue.length ? queue : hint('Добавьте управляемых персонажей из списка ниже.')),
     section('Остальные сущности', rest.length ? rest : hint('Вне состава никого нет.')))
 }
@@ -169,15 +180,20 @@ function privacy(ctx) {
   const hidden = list(source.campaign.scene?.hidden)
   const keys = new Set([...catalogue(source).keys(), ...hidden])
   return stack(heading('Доступ к сущностям'), hint('Скрытые сущности видны только ГМу. Для отдельных полей задайте видимость в правилах или карточке сущности.'),
-    source.campaign.scene?.map?.terrain?.id && hint('Если скрыть источник сетки, игроки потеряют доступ к карте и выбору клетки.'),
+    sceneBoards(source.campaign.scene).some(([, b]) => b?.map?.terrain?.id) &&
+      hint('Если скрыть объект с сеткой, игроки потеряют доступ к соответствующей карте. Для сокрытия цен задайте видимость поля «Только ГМу».'),
     [...keys].map(id => {
       const secret = hidden.includes(id)
-      const change = () => ctx.edit('Видимость · ' + id, s => {
-        group(s.campaign, 'scene').hidden = updateList(hidden, id, !secret)
-      })
+      const owner = get(source.campaign.ui?.entities, id)?.ownerField
+      const change = () => {
+        const apply = () => ctx.edit('Видимость · ' + id, s => setHidden(group(s.campaign, 'scene'), id, !secret))
+        if (!secret && list(source.campaign.scene?.practice).includes(id))
+          return confirmEdit(ctx, 'Скрыть героя?', 'Герой также покинет состав тренировки.', 'Скрыть', apply)
+        apply()
+      }
       return recordRow(entityLabel(source, id), id, portrait(source, id),
         () => ctx.go({ page: 'entities', id, layer: null }),
-        active(button(secret ? 'Только ГМ' : 'Всем', secret ? 'lock' : 'eye', change), secret))
+        active(button(secret ? 'Только ГМ' : owner ? 'Владельцу' : 'Всем', secret || owner ? 'lock' : 'eye', change), secret))
     }))
 }
 
@@ -207,7 +223,9 @@ function overview(ctx) {
     button('Настроить режимы', 'compass', () => ctx.go({ tab: 'modes' }))),
   recordRow(scene?.map ? 'Карта · ' + (tiles[0]?.length || 0) + ' × ' + tiles.length : 'Без карты',
     scene?.map ? 'Фигур · ' + list(scene.map.pieces).length : 'Создать сетку', 'map', () => mapDialog(ctx),
-    scene?.map && mini('К карте', 'right', () => ctx.go({ page: 'map' }))),
+    scene?.map && mini('К карте', 'right', () => ctx.go({ ...boardPatch(ctx.state, null), page: 'map' }))),
+  scene?.map && recordRow('Карты мира', scene.atlas ? 'Карт · ' + (names(scene.atlas.boards).length + 1) +
+    ' · ' + scene.atlas.id + '.' + scene.atlas.field : 'Добавить связанную карту', 'link', () => atlasDialog(ctx)),
   recordRow('Состав · ' + list(scene?.participants).length, list(scene?.participants).map(id => entityLabel(source, id)).join(', '),
     'people', () => ctx.go({ tab: 'cast' }))),
   row(button('Свойства проекта', 'settings', () => projectDialog(ctx)),
@@ -220,9 +238,10 @@ function overview(ctx) {
 export function campaignPage(ctx) {
   const { source, state } = ctx
   const tabs = [
-    ['overview', 'Проект', 'flag', overview], ['modes', 'Режимы', 'compass', ctx => modesPage(ctx, zonesSection(ctx))],
-    ['packs', 'Правила и пакеты', 'book', packages],
-    ['cast', 'Участники', 'people', cast], ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', assets],
+    ['overview', 'Проект', 'flag', overview], ['modes', 'Режимы', 'compass', ctx => modesPage(ctx, zonesSection(boardContext(ctx)))],
+    ['timers', 'Таймеры', 'time', timersPage], ['packs', 'Правила и пакеты', 'book', packages],
+    ['cast', 'Участники', 'people', cast], ['panels', 'Листы героев', 'book', panelsPage],
+    ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', assets],
   ]
   const current = tabs.find(tab => tab[0] === state.tab) || tabs[0]
   return {
@@ -232,7 +251,9 @@ export function campaignPage(ctx) {
       return tab
     })),
     main: current[3](ctx),
-    side: current[0] === 'modes' ? modeInspector(ctx) : stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),
+    side: current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
+      current[0] === 'panels' ? sheetInspector(ctx) :
+      stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),
       heading('Сводка'), ...[
         ['Типов', names(source.rules.types).length], ['Сущностей', catalogue(source).size],
         ['Пакетов', list(source.packs).length], ['Участников', list(source.campaign.scene?.participants).length],

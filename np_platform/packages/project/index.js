@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { buildProject, checkDraft, fromScript } from './src/build.js'
-import { checkJson, asBytes, parseJson, digest, limits } from './src/json.js'
+import { checkJson, asBytes, parseJson, envelope, payload, limits } from './src/json.js'
 import { ensure, record, text, version } from './src/checks.js'
 import { commit, fileOperation, inspect, readBytes } from './src/files.js'
 
 export { buildProject, fromScript }
+export { encodeEntity, decodeEntity, importEntity, readEntity, exportEntity } from './src/entity.js'
 export { ProjectError } from './src/checks.js'
 export { limits } from './src/json.js'
 
@@ -46,26 +47,12 @@ export async function writeProject(path, source) {
   const snapshot = structuredClone(checkDraft(source))
   return fileOperation(path, async directory => {
     const file = join(directory, 'project.json')
-    await commit(file, asBytes(snapshot, file, true), (bytes, at) => {
+    await commit(file, asBytes(snapshot, file, { pretty: true }), (bytes, at) => {
       const old = checkDraft(parseJson(bytes, at))
       ensure(old.id === snapshot.id, 'CONFLICT', at, 'здесь другой проект. Выберите отдельную папку')
       return old
     }, needsRepair)
   })
-}
-
-function envelope(kind, value) {
-  return { kind, format: 1, checksum: digest(value), value }
-}
-
-function payload(data, kind, file) {
-  record(data, file)
-  ensure(data.kind === kind, 'FORMAT', file, 'нужен файл ' + kind)
-  version(data.format, file + '.format')
-  record(data, file, ['kind', 'format', 'checksum', 'value'])
-  ensure(data.value !== undefined && data.checksum === digest(data.value),
-    'DAMAGED', file, 'данные изменены или повреждены. Проверьте копию .bak')
-  return data.value
 }
 
 function unpack(data, file) {
@@ -101,7 +88,7 @@ function checkState(buildId, state) {
 }
 
 function saved(bytes, file, buildId) {
-  return checkState(buildId, payload(parseJson(bytes, file), 'np-save', file))
+  return checkState(buildId, payload(parseJson(bytes, file, 'save'), 'np-save', file))
 }
 
 export function decodeSave(bytes, build) {
@@ -109,8 +96,8 @@ export function decodeSave(bytes, build) {
 }
 
 export function encodeSave(build, state, label = 'game.npsave') {
-  checkState(build?.id, checkJson(state, 'state'))
-  return asBytes(envelope('np-save', state), label)
+  checkState(build?.id, checkJson(state, 'state', 'snapshot'))
+  return asBytes(envelope('np-save', state), label, { scope: 'save' })
 }
 
 export async function writeSave(path, build, state) {

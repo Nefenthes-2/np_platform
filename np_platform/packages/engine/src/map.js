@@ -1,7 +1,32 @@
-import { requireThat, counter, token } from './protocol.js'
+import { requireThat, counter, record, token } from './protocol.js'
+
+export function configurePresence(build, schema) {
+  const areas = build.atlas?.areas.values() ?? [build]
+  for (const { scene: { map, participants } } of areas) {
+    if (map?.presence === undefined) continue
+    requireThat(record(map.presence) && Array.isArray(map.pieces), 'MAP', 'Для условий появления нужен словарь полей')
+    for (const [id, field] of Object.entries(map.presence)) {
+      const type = build.script.entities[id]?.type
+      requireThat(map.pieces.includes(id) && !participants.includes(id) && token(field) &&
+        schema.types[type]?.fields[field]?.type === 'Boolean',
+      'MAP', 'Для появления нужна фигура вне состава и её логическое поле')
+      build.conditionalPieces = true
+    }
+  }
+}
+
+export function absent(map, world, id) {
+  return map?.presence && Object.hasOwn(map.presence, id) && world.get(id, map.presence[id]) !== true
+}
 
 export function indexMap(world, map) {
   if (map == null) return null
+  return withPositions(world, map, terrainIndex(world, map))
+}
+
+// Вне активной доски нужна только матрица. Общая фигура может сейчас
+// находиться за границами другой карты или на клетке местного жителя.
+export function terrainIndex(world, map) {
   const { x, y, pieces, terrain } = map
   requireThat(token(x) && token(y) && x !== y && Array.isArray(pieces) && new Set(pieces).size === pieces.length,
     'MAP', 'Проверьте поля позиций и список объектов карты')
@@ -9,33 +34,54 @@ export function indexMap(world, map) {
   const width = tiles[0]?.length
   requireThat(width > 0 && tiles.every(row => Array.isArray(row) && row.length === width &&
     row.every(cost => Number.isFinite(cost) && cost >= 0)), 'MAP', 'Нужна прямоугольная сетка стоимости клеток')
+  if (map.landscape) requireThat(map.landscape.rows?.length === tiles.length &&
+    map.landscape.rows[0]?.length === width, 'MAP', 'Размер настила должен совпасть с оформлением')
   let minCost = Infinity
   for (const row of tiles) for (const cost of row) if (cost > 0 && cost < minCost) minCost = cost
-  return withPositions(world, map, { tiles, width, minCost })
+  return { tiles, width, minCost }
 }
 
-function withPositions(world, { x, y, pieces }, { tiles, width, minCost }) {
+export function validateZones(scene, index) {
+  for (const zone of scene.zones ?? []) {
+    requireThat(zone.cells.every(({ x, y }) => index.tiles[y]?.[x] > 0),
+      'ZONE', 'Клетка зоны должна быть проходимой и находиться на карте')
+  }
+}
+
+function withPositions(world, map, { tiles, width, minCost }) {
+  const { x, y, pieces } = map
   const positions = new Map()
   const occupied = new Set()
+  const missing = map.presence && new Set()
   for (const id of pieces) {
     const px = world.get(id, x), py = world.get(id, y)
-    requireThat(counter(px) && counter(py) && tiles[py]?.[px] > 0 && !occupied.has(py * width + px),
+    requireThat(counter(px) && counter(py) && px < width && py < tiles.length,
+      'MAP', 'Недопустимая позиция объекта на карте')
+    if (absent(map, world, id)) {
+      missing.add(id)
+      continue
+    }
+    requireThat(tiles[py][px] > 0 && !occupied.has(py * width + px),
       'MAP', 'Недопустимая позиция объекта на карте')
     occupied.add(py * width + px)
     positions.set(id, { x: px, y: py })
   }
-  return { tiles, positions, occupied, width, minCost }
+  return { tiles, positions, occupied, width, minCost, missing }
 }
 
-// Внутри маршрута отчёт NP Script включает итоговые изменения полей,
-// в том числе вычисляемых. Не копируем большую сетку на каждый шаг,
-// когда изменились только позиции. Перед публикацией проверяем всё заново.
-export function afterStep(world, map, index, receipt) {
-  if (!Array.isArray(receipt?.changes)) return indexMap(world, map)
+// Для пробных шагов и целей перечитываем только изменившиеся слои.
+// Отчёты NP Script включают и изменения вычисляемых полей.
+// Перед публикацией по-прежнему проверяем всю карту с нуля.
+export function afterStep(world, map, index, ...receipts) {
+  if (!map) return null
   let moved = false
-  for (const { id, field } of receipt.changes) {
-    if (id === map.terrain.id && field === map.terrain.field) return indexMap(world, map)
-    if ((field === map.x || field === map.y) && index.positions.has(id)) moved = true
+  for (const receipt of receipts) {
+    if (!Array.isArray(receipt?.changes)) return indexMap(world, map)
+    for (const { id, field } of receipt.changes) {
+      if (id === map.terrain.id && field === map.terrain.field) return indexMap(world, map)
+      if (map.presence?.[id] === field || ((field === map.x || field === map.y) &&
+          (index.positions.has(id) || index.missing?.has(id)))) moved = true
+    }
   }
   return moved ? withPositions(world, map, index) : index
 }

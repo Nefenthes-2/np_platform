@@ -71,6 +71,12 @@ function atSource(path, origins) {
 }
 
 export function buildProject(source) {
+  return inspectProject(source).build
+}
+
+// Библиотеке сущностей нужны исходные слои и типы после наследования.
+// Не публикуем их в сборке и не компилируем одни и те же правила дважды.
+export function inspectProject(source) {
   const data = structuredClone(checkDraft(source))
   const { id: projectId, name, version: release, description, cover, rules, packs = [], campaign, assets = {} } = data
   text(name, 'name')
@@ -96,12 +102,13 @@ export function buildProject(source) {
   // одинаковым приоритетом. Не сортируем его при вычислении метки сборки.
   const id = digest(['np-build', 1, projectId, name, release, description, cover,
     rules, packs, campaign.entities ?? {}, scene, ui, assets])
-  return {
+  const build = {
     id, projectId, name, version: release,
     ...(description !== undefined && { description }),
     ...(cover !== undefined && { cover }),
     script, scene, ui, assets, origins, overrides,
   }
+  return { source: data, build, schema }
 }
 
 export function fromScript(script) {

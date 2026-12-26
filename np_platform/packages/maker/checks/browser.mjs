@@ -11,11 +11,19 @@ import { formatLambda } from '../../../script.js'
 import { buildProject, exportProject, importProject, readJSON, readProject, writeProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
 import { checkModes } from './modes.mjs'
+import { checkCartography } from './cartography.mjs'
+import { checkSheets } from './sheets.mjs'
+import { checkTemplates } from './templates.mjs'
+import { checkTiming } from './timing.mjs'
+import { checkAtlas } from './atlas.mjs'
+import { checkEncounters } from './encounters.mjs'
+import { checkNumbers } from './numbers.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
   ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}) })
 const scratch = await mkdtemp(join(tmpdir(), 'np-maker-check-'))
+const npent = join(scratch, 'piece.npent')
 const illustrated = await example('lighthouse', (name, data) => ({ name, data: data.toString('base64'), mime: 'image/png' }))
 const library = await example('lighthouse')
 let folder = join(scratch, 'draft'), exported = join(scratch, 'export.npprj')
@@ -33,7 +41,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 await page.route('**/*', async route => {
   const { pathname } = new URL(route.request().url())
   if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell, headers: { 'Content-Security-Policy': csp } })
-  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|desktop\/theme\.css)$/.test(pathname)) return route.abort()
+  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/vision\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
   const body = await readFile(new URL(pathname.slice(1), root))
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
 })
@@ -41,6 +49,11 @@ let opened
 await page.exposeFunction('bridge', async (method, ...args) => {
   const source = args[0]
   switch (method) {
+    case 'pickEntity': return (await import('../../project/index.js')).readEntity(npent)
+    case 'exportEntity':
+      await (await import('../../project/index.js')).exportEntity(npent, ...args)
+      return true
+    case 'importEntity': return (await import('../../project/index.js')).importEntity(...args)
     case 'inspect': return inspect(source)
     case 'parse': return parse(...args)
     case 'format': return formatLambda(source)
@@ -92,7 +105,9 @@ async function screenshot(key) {
 async function viewportCheck(key) {
   await page.waitForFunction(() => !document.querySelector('.mk-chart') || document.querySelector('[data-cell]'))
   const issues = await page.evaluate(() => [...document.querySelectorAll('.mk-toolbar,.mk-panel,.mk-main,.mk-left,.mk-inspector,.mk-party,.mk-card,.mk-modal-body')]
-    .filter(n => n.scrollWidth > n.clientWidth + 2).map(n => [n.className, n.scrollWidth, n.clientWidth]))
+    .filter(n => n.scrollWidth > n.clientWidth + 2 &&
+      !(n.classList.contains('mk-party') && getComputedStyle(n).overflowX === 'auto'))
+    .map(n => [n.className, n.scrollWidth, n.clientWidth]))
   await screenshot(key)
   assert.deepEqual(issues, [], key + ' horizontal overflow ' + JSON.stringify(issues))
   assert.equal(await $('body').getByText('Исправьте структуру черновика').count(), 0)
@@ -102,10 +117,61 @@ try {
   await page.evaluate(async () => {
     const { mountMaker } = await import('/packages/maker/view.js')
     const api = window.api = { changed() { window.changed = (window.changed || 0) + 1 } }
-    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'preview', 'pickImage'])
+    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'preview', 'pickImage',
+      'pickEntity', 'importEntity', 'exportEntity'])
       api[key] = (...args) => window.bridge(key, ...args)
     window.maker = mountMaker(document.querySelector('#maker'), api)
   })
+  const suites = new Set(process.argv.slice(2))
+  const run = name => !suites.size || suites.has('--' + name)
+  if (run('legacy')) await checkPreviousScenarios()
+  if (run('large')) {
+    folder = join(scratch, 'pass')
+    exported = join(scratch, 'pass.npprj')
+    await checkCartography({ page, $, press, button, field, source, dirty, load, tick,
+      submit, viewportCheck, previews, exports, library })
+  }
+  if (run('sheets')) {
+    folder = join(scratch, 'sheets')
+    exported = join(scratch, 'sheets.npprj')
+    await checkSheets({ page, $, press, button, field, modal, source, dirty, load, tick,
+      submit, viewportCheck, exports })
+  }
+  if (run('templates')) await checkTemplates({ page, $, press, field, modal, button, source, tick,
+    submit, dirty, load, viewportCheck, illustrated, library })
+  if (run('timing')) {
+    exported = join(scratch, 'timing.npprj')
+    await checkTiming({ page, $, press, field, modal, button, source, tick, submit, dirty,
+      load, viewportCheck, library, exports })
+  }
+  if (run('atlas')) {
+    folder = join(scratch, 'atlas')
+    exported = join(scratch, 'atlas.npprj')
+    await checkAtlas({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, library, exports })
+  }
+  if (run('encounters')) {
+    exported = join(scratch, 'encounters.npprj')
+    await checkEncounters({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, exports })
+  }
+  if (run('numbers')) {
+    exported = join(scratch, 'numbers.npprj')
+    await checkNumbers({ page, $, press, button, source, tick, submit, dirty, load, viewportCheck, library, exports })
+  }
+  await page.evaluate(() => maker.destroy())
+  assert.equal(await $('#maker > *').count(), 0)
+  assert.deepEqual(pageErrors, [])
+} catch (error) {
+  console.error(await page.locator('body').innerText().catch(() => 'closed'))
+  await screenshot('failure')
+  throw error
+} finally {
+  await browser.close()
+  await rm(scratch, { recursive: true, force: true })
+}
+
+async function checkPreviousScenarios() {
   await load(illustrated)
   assert.deepEqual(await source(), illustrated)
   assert.equal(await dirty(), false)
@@ -481,15 +547,5 @@ try {
   exported = join(scratch, 'modes.npprj')
   await checkModes({ page, $, press, button, field, modal, source, dirty, load, tick,
     submit, viewportCheck, previews, exports, built })
-  await page.evaluate(() => maker.destroy())
-  assert.equal(await $('#maker > *').count(), 0)
-  console.log('Workshop, Barfight and controller lifecycle passed')
-  assert.deepEqual(pageErrors, [])
-} catch (error) {
-  console.error(await page.locator('body').innerText().catch(() => 'closed'))
-  await screenshot('failure')
-  throw error
-} finally {
-  await browser.close()
-  await rm(scratch, { recursive: true, force: true })
+  console.log('Workshop and Barfight passed')
 }

@@ -53,6 +53,8 @@ const commands = {
   hide: ['actor', 'hidden'],
   set: ['actor', 'field', 'value'],
   place: ['actor', 'x', 'y'],
+  mark: ['x', 'y', 'text'],
+  ruling: ['actor', 'slot', 'card'],
   apply: ['actor', 'status'],
   tick: ['actor'],
   time: ['amount'],
@@ -65,7 +67,9 @@ export function envelope(request) {
   requireThat(token(sessionId) && (token(requestId) || counter(requestId)) && counter(revision))
   requireThat(token(kind) && Object.hasOwn(commands, kind))
   const keys = ['sessionId', 'requestId', 'revision', 'kind', ...commands[kind]]
-  const optional = kind === 'mode' ? ['participants', 'actor'] : kind === 'cells' ? ['args', 'cells'] : []
+  const optional = kind === 'mode' ? ['participants', 'actor']
+    : kind === 'ruling' ? ['change']
+    : kind === 'cells' ? ['args', 'cells'] : kind === 'mark' ? ['shared'] : []
   requireThat(Object.keys(request).every(key => keys.includes(key) || optional.includes(key)) &&
     keys.every(key => Object.hasOwn(request, key) || (kind === 'action' && key === 'args')))
   if (Object.hasOwn(request, 'actor')) requireThat(token(request.actor))

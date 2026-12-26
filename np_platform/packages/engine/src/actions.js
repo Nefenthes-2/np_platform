@@ -1,20 +1,28 @@
 import { requireThat, counter, token, record, routeStepLimit } from './protocol.js'
-import { place } from './map.js'
+import { afterStep, indexMap, place } from './map.js'
+import { moveClock } from './timers.js'
+import { boardFor, boardKey, sameBoardForStep } from './atlas.js'
+import { markCell } from './marks.js'
+import { adjustment, recordRuling } from './rulings.js'
 import { advance, removeParticipant, startTurn } from './turns.js'
 import { GM, checkControl } from './view.js'
-import { changeMode, modeId, zoneAt } from './modes.js'
+import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
 
 function revoke(state, actor) {
   delete state.assignments[actor]
   state.pending = state.pending.filter(id => id !== actor)
 }
 
-export function transition(build, world, state, user, cmd, motion, replay = false) {
+export function transition(build, world, state, user, cmd, { motion, replay = false, scores, flags } = {}) {
   const { turns } = state
   const { actor, player, hidden, mode, kind } = cmd
   const gm = user === GM
+  // До появления вмешательства ведущего обычный шаг на паузе мог
+  // активировать зону. При загрузке сверяем такой вход по прежним правам.
+  const control = replay && gm && state.paused && motion?.zone !== undefined
+    ? { ...state, paused: false } : state
   if (kind === 'action' || kind === 'route' || kind === 'endTurn' || (kind === 'mode' && !gm))
-    checkControl(state, user, actor)
+    checkControl(build, control, user, cmd)
   else requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
   switch (kind) {
     case 'action':
@@ -24,19 +32,22 @@ export function transition(build, world, state, user, cmd, motion, replay = fals
       const piece = build.scene.map?.pieces.includes(actor)
       if (motion === undefined) {
         requireThat(kind !== 'route' && !(piece && movement?.includes(cmd.action)), 'STATE', 'Отсутствует маршрут')
-        return {}
+        const after = afterAction(build, flags ?? world, state, cmd.action, gm)
+        if (after === undefined) return {}
+        const { to } = build.modes.get(state.mode).after[after]
+        return { ...changeMode(build, world, state, to, undefined, gm, { after, replay, scores }), after }
       }
       requireThat(piece && (!movement || movement.includes(cmd.action)), 'STATE', 'Действие не является перемещением')
-      const index = enteredZone(build, state, gm, cmd, motion)
+      const index = enteredZone(build, control, gm, cmd, motion)
       if (index === undefined) return {}
       const zone = build.scene.zones[index]
-      return changeMode(build, world, state, zone.mode, zone.participants, gm, { zone: true, replay })
+      return changeMode(build, world, state, zone.mode, zone.participants, gm, { zone: true, replay, scores })
     }
     case 'endTurn':
     case 'skip':
       return advance(turns)
     case 'mode':
-      return changeMode(build, world, state, mode, cmd.participants, gm, { replay })
+      return changeMode(build, world, state, mode, cmd.participants, gm, { replay, scores })
     case 'pause':
       requireThat(typeof cmd.paused === 'boolean' && cmd.paused !== state.paused)
       state.paused = cmd.paused
@@ -59,10 +70,11 @@ export function transition(build, world, state, user, cmd, motion, replay = fals
       if (hidden) state.hidden.push(actor)
       else state.hidden = state.hidden.filter(id => id !== actor)
       return {}
-    case 'time':
-      requireThat(counter(cmd.amount) && cmd.amount > 0)
-      state.time += cmd.amount
+    case 'ruling':
+      recordRuling(state, cmd)
       return {}
+    case 'time':
+      return { due: moveClock(build.timers, state, cmd.amount) }
     default:
       return {}
   }
@@ -80,6 +92,8 @@ function administer(build, live, cmd, effects) {
       requireThat(def?.writable && !def.constant && !(index?.positions.has(actor) && [map.x, map.y].includes(field)))
       return [world.set(actor, field, value)]
     }
+    case 'ruling':
+      return adjustment(world, build, schema, cmd)
     case 'place':
       return [place(world, map, index, actor, cmd.x, cmd.y)]
     case 'apply':
@@ -87,6 +101,8 @@ function administer(build, live, cmd, effects) {
       return [world.apply(actor, cmd.status)]
     case 'tick':
       return [world.tick(actor)]
+    case 'time':
+      return effects.due.map(({ id, event, at }) => ({ ...world.emit(id, event), at }))
     default:
       return [
         effects.tick && world.tick(effects.tick),
@@ -113,6 +129,8 @@ export function describeCommand(build, cmd) {
     case 'hide': return label + (cmd.hidden ? ' скрыт' : ' открыт')
     case 'set': return label + ' — изменено поле ' + cmd.field
     case 'place': return label + ' — позиция (' + cmd.x + ', ' + cmd.y + ')'
+    case 'mark': return (cmd.text ? 'Отметка' : 'Отметка снята') + ' (' + cmd.x + ', ' + cmd.y + ')'
+    case 'ruling': return label + (cmd.card ? ' — запись · ' + cmd.card.title : ' — запись снята')
     case 'apply': return label + ' — статус ' + cmd.status
     case 'tick': return label + ' — тик статусов'
     case 'time': return 'Прошло времени — ' + cmd.amount
@@ -167,21 +185,33 @@ function enteredZone(build, state, gm, cmd, motion) {
 export function execute(build, live, user, cmd, prepared) {
   const { state, world, index } = live
   const { kind, actor, action, args = {} } = cmd
-  let receipts, summary, motion
+  let receipts, summary, motion, scores, after
   const refs = actor ? [actor] : []
   if (kind === 'action' || kind === 'route') {
     const { offer } = prepared
     receipts = [...prepared.receipts]
     if (kind === 'action') receipts.push(world.run(actor, action, args))
     if (offer.input?.movement) {
+      sameBoardForStep(build, world)
       const { x, y } = build.scene.map
       const end = { x: world.get(actor, x), y: world.get(actor, y) }
       motion = { from: index.positions.get(actor), path: prepared.path ?? [end] }
       const previous = motion.path.at(-2) ?? motion.from
       const zone = zoneAt(build, state, user === GM, previous, end, world)
       if (zone !== undefined) motion.zone = zone
-      const effects = transition(build, world, state, user, cmd, motion)
-      if (effects.start) receipts.push(...administer(build, live, cmd, effects))
+    }
+    const effects = transition(build, world, state, user, cmd, { motion })
+    scores = effects.scores
+    after = effects.after
+    if (effects.start) {
+      // Начало хода может снова убрать фигуру. Оно не должно исправлять
+      // недопустимое появление на занятой клетке в самом действии.
+      if (kind === 'action' && build.conditionalPieces) {
+        const area = build.atlas ? boardFor(build, boardKey(build, world)) : build
+        if (area !== build) indexMap(world, area.scene.map)
+        else afterStep(world, build.scene.map, index, ...receipts)
+      }
+      receipts.push(...administer(build, live, cmd, effects))
     }
     if (offer.via?.source) refs.push(offer.via.source)
     if (offer.input?.kind === 'cell' && build.scene.map?.terrain?.id) refs.push(build.scene.map.terrain.id)
@@ -190,13 +220,27 @@ export function execute(build, live, user, cmd, prepared) {
   } else {
     if (user === GM && actor !== undefined) requireThat(Object.hasOwn(build.script.entities, actor))
     const effects = transition(build, world, state, user, cmd)
+    if (kind === 'mark') cmd = markCell(build, state, cmd, index)
+    scores = effects.scores
     receipts = administer(build, live, cmd, effects)
     if (kind === 'endTurn') summary = { kind, actor }
   }
   const revision = ++state.revision
   const text = describeCommand(build, cmd)
+  // Личная вещь может измениться по правилу, даже если игрок не указывал
+  // её в параметрах. Не отдаём такую запись постороннему наблюдателю.
+  if (summary && (build.owners.size || build.conditionalPieces)) {
+    const presence = build.scene.map?.presence
+    for (const receipt of receipts) for (const { id } of receipt.changes ?? []) {
+      if ((build.owners.has(id) || (presence && Object.hasOwn(presence, id))) && !refs.includes(id))
+        refs.push(id)
+    }
+  }
   const entry = { revision, kind, text, user, command: structuredClone(cmd), receipts, refs }
+  if (build.board) entry.board = build.board.id
   if (motion) entry.motion = motion
+  if (after !== undefined) entry.after = after
+  if (scores) entry.initiative = scores
   if (summary && !refs.some(id => state.hidden.includes(id))) entry.public = { revision, text, ...summary }
   state.journal.push(entry)
   return entry

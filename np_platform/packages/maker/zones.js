@@ -1,5 +1,6 @@
 import { copy, get, list, record, set } from './model.js'
 import { rectangular, terrainOf } from './board.js'
+import { boardPicker } from './atlas-forms.js'
 import {
   builtins, canonical, cellKey, checkZone, modeIds, modeName, modeUses, paintZone, removeZone, writeMode, zoneCells,
 } from './modes.js'
@@ -17,7 +18,7 @@ function showZone(ctx, index) {
   const zone = list(ctx.source.campaign.scene?.zones)[index]
   const cell = list(zone?.cells)[0]
   ctx.go({ page: 'map', tool: 'zone', zoneIndex: index, zoneErase: false, cursor: null })
-  if (Number.isSafeInteger(cell?.x) && Number.isSafeInteger(cell?.y)) ctx.board?.focusCell(cell.x, cell.y)
+  if (Number.isSafeInteger(cell?.x) && Number.isSafeInteger(cell?.y)) ctx.board?.focusCell(cell.x, cell.y, true)
 }
 
 function deleteZone(ctx, index) {
@@ -46,7 +47,7 @@ export function zonesSection(ctx) {
     node.dataset.zone = i
     return node
   })
-  return section('Зоны перехода', rows.length ? rows :
+  return section('Зоны перехода', scene?.atlas && labeled('Открыть карту', boardPicker(ctx, 'campaign')), rows.length ? rows :
     hint('Когда игрок входит в зону, режим меняется по разрешениям исходного режима.'),
   row(button(scene?.map ? 'Нарисовать зону' : 'К созданию карты', 'zone', () => showZone(ctx, null))))
 }
@@ -143,7 +144,8 @@ export function zoneInspector(ctx) {
   selectZone.onchange = () => ctx.go({ zoneIndex: selectZone.value === '' ? null : Number(selectZone.value), zoneErase: false })
   const target = select(modeOptions(scene), canonical(mode))
   target.onchange = () => ctx.go({ zoneMode: target.value })
-  const issue = index == null ? null : ctx.errors.find(e => e.zoneIndex === index)
+  const issue = index == null ? null : ctx.errors.find(e =>
+    e.zoneIndex === index && (e.boardKey ?? null) === ctx.state.boardKey)
   const start = canonical(scene.mode)
   return stack(heading('Зоны перехода', index != null && mini('Новая зона', 'plus',
     () => ctx.go({ zoneIndex: null, zoneErase: false }))),
@@ -157,8 +159,8 @@ export function zoneInspector(ctx) {
   issue && button(issue.message, 'alert', () => zoneDialog(ctx, index, issue), 'mk-error'),
   index != null && button('Режим и участники', 'people', () => zoneDialog(ctx, index)),
   index != null && hint(policy(scene, mode)),
-  index != null && allowFromStart(ctx, mode),
+  index != null && allowFromStart(ctx.world || ctx, mode),
   modeIds(scene).includes(start) && button('Переходы · ' + modeName(scene, start), 'link',
-    () => modeDialog(ctx, start), 'mk-subtle'),
+    () => modeDialog(ctx.world || ctx, start), 'mk-subtle'),
   button('Все режимы и зоны', 'flag', () => ctx.go({ page: 'campaign', tab: 'modes' })))
 }

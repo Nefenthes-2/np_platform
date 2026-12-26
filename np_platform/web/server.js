@@ -4,20 +4,23 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { limits, readJSON } from '../packages/project/index.js'
 import { browserTable, loopback } from './table.js'
+import { library } from '../desktop/catalog.js'
 
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/style.css',
-  '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js',
+  '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
+  '/desktop/panels.css', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
-  ...['actions.js', 'board.js', 'chart.svg', 'dialogs.js', 'widgets.js'].map(file => '/packages/runner/ui/' + file),
-  ...['crossing', 'lighthouse', 'barfight', 'workshop'].map(id => '/examples/art/' + id + '.png'),
+  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'dialogs.js', 'rulings.js', 'sheets.js', 'widgets.js']
+    .map(file => '/packages/runner/ui/' + file),
+  ...library.map(story => '/examples/art/' + story.cover),
 ])
 const content = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' }
 const uploads = new Set(['npprj', 'json', 'npscript', 'restore'])
 const json = 'application/json'
 const binary = 'application/octet-stream'
 const policies = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',

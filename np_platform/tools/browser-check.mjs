@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gameController } from '../desktop/game.js'
 import { example } from '../desktop/examples.js'
+import { library } from '../desktop/catalog.js'
 import { readProject, exportProject } from '../packages/project/index.js'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
@@ -95,7 +96,16 @@ async function scenarios() {
   await host.goto(service.url)
   await visible(host, 'body[data-ready=true]')
   assert.equal(await host.locator('[data-tab=maker]').count(), 0)
-  assert.equal(await host.locator('[data-story]').count(), 4)
+  assert.deepEqual(await host.locator('[data-story]').evaluateAll(items=>items.map(i=>i.dataset.story)),
+    library.map(item=>item.key))
+  for (const story of library) {
+    await click(host,'[data-story="' + story.key + '"]')
+    await value(host, '#story-title', story.title)
+    await host.locator('#scene-art').evaluate(image=>image.decode())
+    await click(host, '[data-operation=guide]')
+    await value(host, '#guide', story.title)
+    await click(host, '#guide button')
+  }
   await click(host, '[data-story="lighthouse"]')
   await shot(host, 'web-library')
   await click(host, '[data-operation=guide]')

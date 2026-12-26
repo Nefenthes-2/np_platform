@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { addresses, chatText, options } from './src/channel.js'
 import { startRoom } from './src/room.js'
-import { chatEntry } from './src/chat.js'
+import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 
 function pictures(assets, view) {
@@ -109,8 +109,14 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   }
 
   async function sendChat(text) {
+    // Только локальный вызов ведущего через тот же мост. Проверку роли
+    // выполняем до обращения к каналу, результат не попадает в историю.
+    if (text?.kind === 'gmRoll') {
+      requireGM()
+      return { ok: true, roll: freeRoll(chatText(text.formula)) }
+    }
     const value = chatText(text)
-    if (link) await link.request('chat', { text: value })
+    if (link) await link.request('chat', { text: guestMessage(value) })
     else if (room) room.say(value)
     else {
       requireGM()

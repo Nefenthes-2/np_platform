@@ -29,7 +29,7 @@ export function configureMovement(build, world, schema) {
   const result = new Map()
   const { map, turnStart } = build.scene
   if (map) {
-    for (const id of map.pieces) {
+    for (const id of build.atlas?.pieces ?? map.pieces) {
       const typeId = build.script.entities[id].type
       if (result.has(typeId)) continue
       const type = schema.types[typeId]

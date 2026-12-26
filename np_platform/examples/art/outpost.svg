@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 306 306">
+  <title>Заслон. Позиции у старого поста</title>
+  <defs>
+    <pattern id="stone" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 0H34V34H0Z" fill="#435252" stroke="#304042"/>
+      <path d="M8 16l7-1m6 11 4-2" stroke="#516161" stroke-width="1.5"/>
+    </pattern>
+    <g id="wall" fill="#706a59" stroke="#c7ac82" stroke-width="1.6"><path d="M1 1h32v32H1z"/><path d="M1 11h32M1 23h32M13 1v10m9 0v12m-9 0v10"/></g>
+    <g id="guard" fill="#1e6f67" stroke="#bce9cf" stroke-width="2.3"><path d="M-12-10 0-13 12-10V1Q11 10 0 14-11 10-12 1Z"/><path d="M-6-3h12M0-8V7"/></g>
+    <g id="rival" stroke="#ffcb92" stroke-width="2.3" fill="#893e2d"><circle r="13"/><path d="M-6 6 6-6m0 12L-6-6"/></g>
+  </defs>
+  <rect width="306" height="306" fill="#233232"/>
+  <rect y="34" width="306" height="238" fill="url(#stone)"/>
+  <path d="M0 17H306M0 289H306" stroke="#887452" stroke-width="6" stroke-dasharray="27 7"/>
+  <path d="M84 118H185L151 185 84 118" fill="none" stroke="#f8d69b" stroke-width="2.4" stroke-dasharray="5 6"/>
+  <use href="#wall" x="102" y="68"/><use href="#wall" x="170" y="68"/>
+  <use href="#wall" x="102" y="204"/><use href="#wall" x="170" y="204"/>
+  <use href="#guard" x="85" y="119"/>
+  <use href="#guard" x="119" y="187"/>
+  <use href="#rival" x="187" y="119"/>
+  <use href="#rival" x="153" y="187"/>
+  <use href="#rival" x="289" y="153"/>
+</svg>

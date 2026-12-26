@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { portrait } from '../desktop/files.js'
 import { example } from '../desktop/examples.js'
+import { library } from '../desktop/catalog.js'
 import { buildProject, exportProject, importProject } from '../packages/project/index.js'
 import { createSession } from '../packages/engine/index.js'
 
@@ -22,7 +23,7 @@ async function assemble() {
   }
   const out = join(dir, 'campaigns')
   await mkdir(out)
-  for (const key of ['crossing', 'lighthouse', 'barfight', 'workshop']) {
+  for (const { key } of library) {
     const source = await example(key, portrait)
     const file = join(out, key + '.npprj')
     await exportProject(file, source)

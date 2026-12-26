@@ -1,17 +1,15 @@
-import { ensure, key, record, reference, text } from './checks.js'
+import { ensure, key, record, reference, scriptName, text } from './checks.js'
 
 const base = new Map([['Travel', 'free'], ['Fight', 'turns']])
 const aliases = new Map([['free', 'Travel'], ['turns', 'Fight']])
 const modeKeys = [
   'label', 'flow', 'participants', 'actions', 'movement', 'turnStart', 'stepStart', 'to', 'enterWhen', 'exitWhen',
+  'initiative', 'after',
 ]
 
 function event(value, path) {
   if (value === undefined || value === null) return
-  text(value, path)
-  ensure(/^[\p{L}_][\p{L}\p{N}_]*$/u.test(value) &&
-    !['true', 'false', 'null', 'constructor', 'prototype', '__proto__'].includes(value),
-    'EVENT', path, 'нужно имя события NP Script')
+  scriptName(value, path, 'EVENT', 'нужно имя события NP Script')
 }
 
 function condition(value, path, entities, types) {
@@ -60,25 +58,89 @@ function checkActions(mode, path, params, ui) {
   const allowed = mode.actions === undefined ? params : list(mode.actions, path + '.actions', (id, at) => {
     ensure(params.has(id), 'MISSING_REF', at, 'не найдено действие «' + id + '» в правилах')
   })
-  if (mode.movement === undefined) return
-  list(mode.movement, path + '.movement', (id, at) => {
+  const movement = mode.movement === undefined ? undefined : list(mode.movement, path + '.movement', (id, at) => {
     ensure(params.has(id), 'MISSING_REF', at, 'не найдено действие «' + id + '» в правилах')
     ensure(allowed.has(id), 'MODE', at, 'добавьте «' + id + '» в список действий режима')
     // checkedUI уже сверил оба имени параметров и их типы во всех вариантах.
     ensure(Object.hasOwn(ui, id) && ui[id].input?.kind === 'cell', 'INPUT', at,
       'для «' + id + '» нужен выбор клетки в campaign.ui.actions.' + id + '.input')
   })
+  return { allowed, movement }
 }
 
-function checkZones(zones, rows, known, roster) {
-  const root = 'campaign.scene.zones'
+function checkAfter(rules, path, { id, known, params, allowed, movement, entities, types }) {
+  ensure(Array.isArray(rules), 'SHAPE', path, 'нужен список переходов после действия')
+  ensure(rules.length <= 64, 'LIMIT', path, 'для одного режима разрешено не более 64 переходов после действий')
+  // Одно действие может вести в разные режимы. Порядок условий задаёт автор.
+  rules.forEach((rule, i) => {
+    const at = path + '[' + i + ']'
+    record(rule, at, ['action', 'to', 'when'])
+    const action = at + '.action'
+    key(rule.action, action)
+    ensure(params.has(rule.action), 'MISSING_REF', action, 'не найдено действие «' + rule.action + '» в правилах')
+    ensure(allowed.has(rule.action), 'MODE', action, 'добавьте «' + rule.action + '» в список действий режима')
+    ensure(!movement?.has(rule.action), 'MODE', action, 'для перемещения используйте зоны карты')
+    const target = modeRef(rule.to, at + '.to', known)
+    ensure(target !== id, 'MODE', at + '.to', 'нужен переход в другой режим')
+    condition(rule.when, at + '.when', entities, types)
+  })
+}
+
+function checkTimers(timers, known, entities, types) {
+  const root = 'campaign.scene.timers'
+  ensure(Array.isArray(timers), 'SHAPE', root, 'нужен список таймеров')
+  ensure(timers.length <= 64, 'LIMIT', root, 'разрешено не более 64 таймеров')
+  timers.forEach((timer, i) => {
+    const path = root + '[' + i + ']'
+    record(timer, path, ['id', 'event', 'every', 'modes'])
+    const entity = reference(entities, timer.id, path + '.id')
+    scriptName(timer.event, path + '.event', 'EVENT', 'укажите имя события NP Script')
+    const triggers = Object.values(types[entity.type].triggers)
+    ensure(triggers.some(trigger => trigger.event === timer.event), 'EVENT', path + '.event',
+      'у «' + timer.id + '» нет обработчика события «' + timer.event + '» в triggers')
+    ensure(Number.isSafeInteger(timer.every) && timer.every > 0, 'INPUT', path + '.every',
+      'укажите целый период от 1 до ' + Number.MAX_SAFE_INTEGER)
+    if (timer.modes !== undefined) {
+      const modes = list(timer.modes, path + '.modes', (id, at) => modeRef(id, at, known))
+      ensure(modes.size, 'MODE', path + '.modes', 'выберите режим или уберите ограничение modes')
+    }
+  })
+}
+
+function initiativeField(id, field, path, entities, types) {
+  const { fields } = types[entities[id].type]
+  ensure(Object.hasOwn(fields, field) && fields[field].type === 'Number', 'INPUT', path,
+    'для инициативы участнику «' + id + '» требуется поле «' + field + '» типа Number')
+}
+
+function checkInitiative(mode, path, roster, entities, types) {
+  if (mode.initiative === undefined) return
+  ensure(mode.flow === 'turns', 'MODE', path, 'инициатива доступна только в пошаговом режиме')
+  record(mode.initiative, path, ['field', 'descending'])
+  const { field, descending } = mode.initiative
+  scriptName(field, path + '.field', 'INPUT', 'укажите имя числового поля инициативы')
+  if (descending !== undefined) {
+    ensure(typeof descending === 'boolean', 'INPUT', path + '.descending', 'ожидается true или false')
+  }
+  for (const id of mode.participants ?? roster) {
+    initiativeField(id, field, path + '.field', entities, types)
+  }
+}
+
+function checkZones({ zones = [], rows, path: root }, { known, roster, modes, entities, types }) {
   ensure(Array.isArray(zones), 'SHAPE', root, 'нужен список зон')
   const occupied = new Map()
   zones.forEach((zone, i) => {
     const path = root + '[' + i + ']'
     record(zone, path, ['mode', 'cells', 'participants'])
-    modeRef(zone.mode, path + '.mode', known)
+    const modeId = modeRef(zone.mode, path + '.mode', known)
     participants(zone.participants, path + '.participants', roster)
+    // Зона может заменить объявленный состав режима своим списком.
+    const initiative = Object.hasOwn(modes, modeId) && modes[modeId].initiative
+    if (initiative && zone.participants) {
+      zone.participants.forEach((id, j) =>
+        initiativeField(id, initiative.field, path + '.participants[' + j + ']', entities, types))
+    }
     ensure(rows, 'MAP', path, 'для зон нужна карта')
     ensure(Array.isArray(zone.cells) && zone.cells.length > 0, 'SHAPE', path + '.cells', 'отметьте клетки зоны')
     zone.cells.forEach((cell, j) => {
@@ -94,10 +156,10 @@ function checkZones(zones, rows, known, roster) {
   })
 }
 
-export function checkModes(scene, { rows, params, actions, entities, types }) {
+export function checkModes(scene, { boards, params, actions, entities, types }) {
   // Псевдонимы разворачиваются только при проверке ссылок. У старых сборок
   // должны остаться прежние ключи, порядок и метка для чтения сохранений.
-  const { modes = {}, zones = [] } = scene
+  const { modes = {}, timers = [] } = scene
   record(modes, 'campaign.scene.modes')
   const known = new Set([...base.keys(), ...Object.keys(modes)])
   const roster = new Set(scene.participants)
@@ -112,7 +174,11 @@ export function checkModes(scene, { rows, params, actions, entities, types }) {
     ensure(mode.flow === 'free' || mode.flow === 'turns', 'MODE', path + '.flow', 'ожидается free или turns')
     if (base.has(id)) ensure(mode.flow === base.get(id), 'MODE', path + '.flow', 'для ' + id + ' нужен ' + base.get(id))
     participants(mode.participants, path + '.participants', roster)
-    checkActions(mode, path, params, actions)
+    checkInitiative(mode, path + '.initiative', roster, entities, types)
+    const { allowed, movement } = checkActions(mode, path, params, actions)
+    if (mode.after !== undefined) {
+      checkAfter(mode.after, path + '.after', { id, known, params, allowed, movement, entities, types })
+    }
     condition(mode.enterWhen, path + '.enterWhen', entities, types)
     condition(mode.exitWhen, path + '.exitWhen', entities, types)
     event(mode.turnStart, path + '.turnStart')
@@ -123,5 +189,6 @@ export function checkModes(scene, { rows, params, actions, entities, types }) {
       return name
     })
   }
-  checkZones(zones, rows, known, roster)
+  checkTimers(timers, known, entities, types)
+  for (const board of boards) checkZones(board, { known, roster, modes, entities, types })
 }

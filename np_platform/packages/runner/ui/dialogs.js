@@ -1,3 +1,5 @@
+import { sheetRulings } from './rulings.js'
+import { bindingPanel, keyLabel } from './bindings.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
 export function journalRow(entry, view, full = false, members = []) {
@@ -122,8 +124,29 @@ function invitation(port) {
   return box('rn-invitation', link, box('rn-line', url, copy), feedback)
 }
 
-export function dialogs({ layer, body, status, api, update, report, dispatch, choose, acting, chat }) {
-  let active, restore, live, rolling = false
+function adjustment(value) {
+  return !Number.isFinite(value) || !value ? '' : (value < 0 ? ' − ' : ' + ') + Math.abs(value)
+}
+
+export function compareRoll({ value, sign, offset, operator, threshold }, roll) {
+  if (![value, offset, threshold, roll?.total].every(Number.isFinite) || !['+', '-'].includes(sign))
+    throw Error('Проверьте значения поля, броска, поправки и порога.')
+  const sum = value + (sign === '-' ? -roll.total : roll.total) + offset
+  if (!Number.isFinite(sum)) throw Error('Слишком большое значение проверки.')
+  const tests = { '≥': sum >= threshold, '>': sum > threshold, '≤': sum <= threshold, '<': sum < threshold, '=': sum === threshold }
+  if (!Object.hasOwn(tests, operator)) throw Error('Выберите сравнение.')
+  const passed = tests[operator]
+  const verdict = passed ? 'успех' : 'неудача'
+  return {
+    math: value + (sign === '-' ? ' − ' : ' + ') + roll.total + ' (' + roll.formula + ')' + adjustment(offset) + ' = ' + sum,
+    passed,
+    result: (passed ? 'Успех' : 'Неудача') + ' · проверка ' + sum + ' ' + operator + ' ' + threshold,
+    publication: 'Проверка ведущего · ' + verdict + '. Бросок ' + roll.formula + ' → ' + roll.total,
+  }
+}
+
+export function dialogs({ layer, body, status, api, update, report, dispatch, choose, acting, quickActions, bindings, saveBindings, chat }) {
+  let active, restore, live, records, rolling = false
   function close() {
     active = live = null
     layer.hidden = true
@@ -197,6 +220,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const state = status(), { view } = state
     const actor = entity.id
     const parts = [box('rn-line', portrait(state, entity), box('', head(entity.type), note(actor)))]
+    parts.push(...sheetRulings(entity, view, { show, close, send, status, sheet }))
     for (const [field, value] of Object.entries(entity.fields)) {
       const info = entity.fieldInfo[field]
       if (entity.editable?.includes(field)) {
@@ -230,9 +254,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         })
         parts.push(form)
       }
-      const effect = input('', 'text', 'Имя статуса из правил')
-      effect.required = true
-      parts.push(formRow('Статус', effect, 'Наложить', () => ({ kind: 'apply', actor, status: effect.value.trim() })))
+      if (entity.availableStatuses?.length) {
+        const effect = select(entity.availableStatuses.map(name => [name, name]))
+        effect.dataset.runner = 'statusName'
+        const row = formRow('Статус', effect, 'Наложить', () => ({ kind: 'apply', actor, status: effect.value }))
+        row.querySelector('button').dataset.runner = 'applyStatus'
+        parts.push(row)
+      }
     }
     show('sheet', entity.label, ...parts)
     if (view.role === 'player') live = () => {
@@ -246,13 +274,84 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     }
   }
 
+  function mark({ x, y }) {
+    const { view } = status()
+    const find = map => map?.marks?.find(m => m.x === x && m.y === y)
+    const previous = find(view.map)
+    const title = 'Отметка · (' + x + ', ' + y + ')'
+    const gm = view.role === 'gm'
+    let pending = false
+    const refresh = () => {
+      const current = status().view
+      if (!current?.map || current.sessionId !== view.sessionId ||
+          current.map.board?.id !== view.map.board?.id || current.role !== view.role ||
+          current.map.tiles[y]?.[x] == null) return close()
+      const now = find(current.map)
+      if (!gm && (!now?.shared || (current.map.fog && current.map.fog.rows[y]?.[x] !== '2'))) return close()
+      if (!pending && (previous?.text !== now?.text || previous?.shared !== now?.shared)) close()
+    }
+    if (!gm) {
+      if (!previous?.shared || (view.map.fog && view.map.fog.rows[y]?.[x] !== '2')) return
+      show('map-note', title, el('p', 'rn-mark-body', previous.text))
+      live = refresh
+      return
+    }
+    const field = el('textarea')
+    field.rows = 3
+    field.value = previous?.text ?? ''
+    field.dataset.runner = 'markText'
+    field.required = true
+    const shared = input('', 'checkbox')
+    shared.checked = !!previous?.shared
+    shared.dataset.runner = 'markShared'
+    const feedback = note('')
+    feedback.setAttribute('role','status')
+    const save = button('Сохранить', 'check', null, 'rn-primary rn-push')
+    save.dataset.runner = 'saveMark'
+    save.type = 'submit'
+    const erase = button('Стереть метку', 'close', () => commit(true), 'rn-flat')
+    erase.dataset.runner = 'eraseMark'
+    const form = el('form', 'rn-mark-editor', label('Текст отметки', field),
+      el('label', 'rn-check', shared, 'Показывать игрокам в поле зрения'), feedback,
+      box('rn-line rn-wrap', previous && erase, save))
+    function assess() {
+      const length = [...field.value.trim()].length
+      const full = !previous && status().view.map?.marks?.length >= 256
+      feedback.textContent = full ? 'На этой карте уже 256 отметок. Сотрите одну из них.'
+        : (shared.checked ? 'Общая отметка' : 'Только для ведущего') + ' · ' + length + ' из 120'
+      feedback.classList.toggle('rn-negative', length > 120 || full)
+      save.disabled = pending || full || !length || length > 120
+      erase.disabled = pending
+    }
+    async function commit(remove) {
+      if (pending || active !== 'map-note' || !form.isConnected || (!remove && save.disabled)) return
+      pending = true
+      assess()
+      try {
+        await send({kind:'mark', x, y, text:remove ? '' : field.value.trim(), shared:!remove && shared.checked})
+      } finally {
+        pending = false
+        if (form.isConnected) { refresh(); if (form.isConnected) assess() }
+      }
+    }
+    form.addEventListener('input', assess)
+    form.addEventListener('submit', event => { event.preventDefault(); commit(false) })
+    field.addEventListener('keydown', event => {
+      if (event.ctrlKey && event.key === 'Enter' && !event.repeat) { event.preventDefault(); commit(false) }
+    })
+    show('map-note', title, form)
+    live = () => { refresh(); if (form.isConnected) assess() }
+    assess()
+    field.focus()
+  }
+
   function modes() {
     const { view } = status()
     const gm = view.role === 'gm'
     const actor = acting()
-    const choices = view.modes?.filter(m => m.id !== view.mode.id) ?? []
-    if (!choices.length || (!gm && !actor)) return
-    const parts = [note('Сейчас · ' + view.mode.label + (gm ? '' : ' · ' + actor.label))]
+    const choices = view.modes?.filter(m => m.id !== view.mode?.id) ?? []
+    if ((!choices.length && !(gm && typeof view.paused === 'boolean')) || (!gm && !actor)) return
+    const parts = [note('Сейчас · ' + (view.mode?.label ?? (view.turns.mode === 'free' ? 'Путешествие' : 'Бой')) + (gm ? '' : ' · ' + actor.label))]
     if (gm && typeof view.paused === 'boolean') {
       const pause = button(view.paused ? 'Снять паузу' : 'Пауза для игроков', 'time', async () => {
         const answer = await dispatch({ kind: 'pause', paused: !view.paused })
@@ -265,8 +364,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       })
       access.dataset.runner = 'modeAccess'
       parts.push(box('rn-line rn-wrap', pause, access), note(view.paused
-        ? 'Игра на паузе. Расставьте фигуры через их листы. После подготовки снимите паузу.'
-        : 'Пауза остановит игроков на время расстановки. Переходы игроков ограничены правилами кампании.'))
+        ? 'Игроки на паузе. Вы можете действовать за любую фигуру по правилам или включить расстановку без затрат.'
+        : 'Пауза остановит игроков и позволит вам действовать за любую фигуру. Переходы игроков ограничены правилами кампании.'))
     }
     for (const mode of choices) {
       const b = button(mode.label, mode.flow === 'turns' ? 'aim' : 'compass', () => selectMode(mode),
@@ -278,7 +377,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     show('modes', 'Сменить режим', ...parts)
     const check = () => {
       const next = status().view
-      if (next.mode?.id !== view.mode.id || JSON.stringify(next.modes) !== JSON.stringify(view.modes) ||
+      if (next.mode?.id !== view.mode?.id || JSON.stringify(next.modes) !== JSON.stringify(view.modes) ||
         (!gm && acting()?.id !== actor.id) || JSON.stringify(next.roster) !== JSON.stringify(view.roster)) close()
     }
     live = check
@@ -552,7 +651,10 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           b.dataset.request = actor ?? ''
           return b
         }
-        content.push(note(mine.length ? 'Ваши персонажи · ' + mine.join(', ') : 'Дождитесь назначения ведущим.'))
+        const waiting = view.map?.fog && !available.length
+          ? 'Пока нет обзора. Попросите ведущего назначить персонажа, чтобы открыть карту.'
+          : 'Дождитесь назначения ведущим.'
+        content.push(note(mine.length ? 'Ваши персонажи · ' + mine.join(', ') : waiting))
         if (requested && view.entities[requested]) {
           content.push(box('rn-line rn-wrap', note('Запрос отправлен · ' + view.entities[requested].label), submit(null, 'Отозвать запрос')))
         } else if (available.length) {
@@ -583,6 +685,151 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const next = layer.querySelector('.rn-dialog-body')
       if (delta) next.scrollTop = next.scrollHeight - delta
     }
+  }
+
+  function referee() {
+    const { view } = status()
+    if (view?.role !== 'gm') return
+    const { sessionId } = view
+    if (records?.sessionId !== sessionId) records = { sessionId, history: [] }
+    const { history } = records
+    const actors = Object.values(view.entities)
+    const who = select(actors.map(e => [e.id, e.label]), acting()?.id)
+    const stat = select([])
+    const die = select([4,6,8,10,12,20,100].map(n => ['d' + n, 'd' + n]), 'd20')
+    const sign = select([['+', '+ кубик'], ['-', '− кубик']])
+    const offset = input('0', 'number')
+    const op = select(['≥', '>', '≤', '<', '='].map(symbol => [symbol, symbol]))
+    const limit = input('', 'number', 'Порог')
+    for (const [field, name] of [[who,'actor'],[stat,'field'],[die,'die'],[sign,'sign'],[offset,'offset'],[op,'comparison'],[limit,'limit']]) {
+      field.name = name
+      field.required = true
+    }
+    limit.step = offset.step = 'any'
+    const message = box('rn-negative')
+    message.setAttribute('role','alert')
+    const preview = box('rn-check-preview')
+    const perform = button('Проверить', 'dice', null, 'rn-primary')
+    perform.type = 'submit'
+    perform.dataset.runner = 'checkRoll'
+    const pause = button('Пауза для игроков', 'time', toggle)
+    pause.removeAttribute('title')
+    pause.dataset.runner = 'checkPause'
+    const back = button('Общие кубики', 'dice', dice, 'rn-flat')
+    const result = box('rn-check-outcome')
+    const old = el('details', 'rn-check-history')
+    const publicText = box('rn-note')
+    const publish = button('Отправить итог в общий чат', 'send', share)
+    publish.dataset.runner = 'shareCheck'
+    publish.removeAttribute('title')
+    const outcome = input('', 'text', 'Что произошло после проверки?')
+    outcome.maxLength = 400
+    outcome.name = 'note'
+    const resultBlock = box('rn-form rn-check-result', result, label('Заметка только для себя', outcome),
+      publicText, publish)
+    resultBlock.dataset.runner = 'checkResult'
+    const form = el('form', 'rn-form', box('rn-line rn-wrap', back, span('rn-push'), pause),
+      box('rn-check-fields', label('Персонаж или объект', who), label('Числовое поле', stat)),
+      box('rn-check-roll', label('Знак', sign), label('Кубик', die), label('Поправка ±', offset)),
+      box('rn-check-fields', label('Сравнение', op), label('Порог', limit)), preview, perform)
+    show('gm-check','Разовая проверка', form, message, resultBlock, old,
+      note('До 20 последних проверок и их заметки видите только вы, пока стол открыт. Проверка не меняет персонажа или ход. Пауза действует до снятия.'))
+    let waiting = false
+    const alive = () => form.isConnected && status().view?.sessionId === sessionId && status().view?.role === 'gm'
+    const actor = () => status().view?.entities[who.value]
+    const row = () => history[0]
+    function refresh() {
+      if (!alive()) return
+      const e = actor(), chosen = stat.value
+      const fields = Object.keys(e?.fields ?? {}).filter(field => Number.isFinite(e.fields[field]))
+      stat.replaceChildren(...fields.map(field => {
+        const option = el('option', '', (e.fieldInfo[field]?.label ?? field) + ' · ' + e.fields[field])
+        option.value = field
+        return option
+      }))
+      if (fields.includes(chosen)) stat.value = chosen
+      stat.disabled = !fields.length
+      perform.disabled = waiting || !fields.length
+      pause.disabled = waiting
+      pause.querySelector('.rn-caption').textContent = status().view.paused ? 'Снять паузу' : 'Пауза для игроков'
+      explain()
+    }
+    function explain() {
+      const field = actor()?.fields[stat.value]
+      preview.textContent = Number.isFinite(field)
+        ? field + (sign.value === '-' ? ' − ' : ' + ') + die.value + adjustment(offset.valueAsNumber) +
+          ' ' + op.value + ' ' + (limit.value || '?') + ' · закрытый бросок'
+        : 'Числовых полей нет. Выберите другой объект.'
+    }
+    function renderOutcome() {
+      const item = row()
+      resultBlock.hidden = !item
+      old.hidden = history.length < 2
+      if (!item) return
+      result.replaceChildren(head(item.caption), span('', item.math), span(item.passed ? 'rn-good' : 'rn-negative', item.result))
+      outcome.value = item.note
+      publicText.textContent = 'В общий чат попадёт только «' + item.publication + '»'
+      publish.disabled = !!item.sent
+      publish.querySelector('.rn-caption').textContent = item.sent === true ? 'Итог отправлен' :
+        item.sent ? 'Отправляем…' : 'Отправить итог в общий чат'
+      old.replaceChildren(el('summary', '', 'Предыдущие проверки · ' + (history.length - 1)),
+        ...history.slice(1).map(item => box('rn-check-outcome', head(item.caption), span('', item.math),
+          span(item.passed ? 'rn-good' : 'rn-negative', item.result), item.note && note(item.note))))
+    }
+    async function toggle() {
+      if (waiting || !alive()) return
+      waiting = true
+      refresh()
+      const answer = await dispatch({ kind:'pause', paused: !status().view.paused })
+      waiting = false
+      if (!answer?.ok) message.textContent = answer?.message ?? 'Не удалось изменить паузу.'
+      else message.replaceChildren()
+      refresh()
+    }
+    async function share() {
+      const item = row()
+      if (!item || item.sent || !alive()) return
+      item.sent = 'pending'
+      publish.disabled = true
+      message.replaceChildren()
+      try {
+        await api.sendChat(item.publication)
+        item.sent = true
+      } catch (error) {
+        item.sent = false
+        message.textContent = error.message
+      }
+      if (alive() && item === row()) renderOutcome()
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      if (waiting || !alive()) return
+      const e = actor(), field = stat.value, value = e?.fields[field]
+      if (!Number.isFinite(value)) return refresh()
+      const inputs = { value, sign: sign.value, offset: offset.valueAsNumber, operator: op.value, threshold: limit.valueAsNumber }
+      const caption = e.label + ' · ' + e.fieldInfo[field].label + ' · состояние №' + status().view.revision
+      message.replaceChildren()
+      waiting = true
+      refresh()
+      try {
+        // На мост уходит только кубик. Поле, порог и заметка остаются в окне.
+        const { roll } = await api.sendChat({ kind:'gmRoll', formula:die.value })
+        if (!alive()) return
+        const check = compareRoll(inputs, roll)
+        history.unshift({ ...check, caption, sent:false, note:'' })
+        history.length = Math.min(history.length, 20)
+        renderOutcome()
+        resultBlock.scrollIntoView({ block:'nearest' })
+      } catch (error) { message.textContent = error.message }
+      finally { waiting = false; refresh() }
+    })
+    live = refresh
+    who.addEventListener('change',refresh)
+    form.addEventListener('input',explain)
+    outcome.addEventListener('input',() => { if (row()) row().note = outcome.value })
+    refresh()
+    renderOutcome()
+    who.focus({ preventScroll:true })
   }
 
   function dice() {
@@ -622,9 +869,33 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         field.focus()
       } finally { rolling = roll.disabled = false }
     })
+    if (status().view.role === 'gm') {
+      const check = button('Разовая проверка ведущего', 'list', referee)
+      check.dataset.runner = 'referee'
+      form.append(check)
+    }
     show('dice', 'Бросить кубики', form)
     field.focus()
     field.select()
+  }
+
+  function keys() {
+    const { view } = status()
+    const actor = acting()
+    const actions = quickActions(actor)
+    const role = view.role
+    const list = JSON.stringify(actions.map(a => [a.name, a.label]))
+    const apply = draft => {
+      if (active !== 'key-settings' || status().view.role !== role) return
+      close()
+      saveBindings(draft)
+    }
+    show('key-settings', role === 'gm' ? 'Клавиши ведущего' : 'Клавиши игрока',
+      bindingPanel(status(), bindings(), actor, actions, apply))
+    live = () => {
+      if (status().view.role !== role || acting()?.id !== actor?.id ||
+        JSON.stringify(quickActions(acting()).map(a => [a.name, a.label])) !== list) close()
+    }
   }
 
   function help() {
@@ -632,17 +903,29 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const player = view.role === 'player'
     show('help', 'Как играть', ...(view.description ? [head(view.name), note(view.description)] : []),
       note('Выберите персонажа внизу и действие слева или справа. Укажите цель на карте, в списке или по портрету внизу. Проверьте затраты и подтвердите действие.'),
-      note('В путешествии перетащите свою фигуру или нажмите на клетку. Отпускание показывает путь. Подтвердите его в панели действий, чтобы пойти. В бою дождитесь своего хода.'),
-      note('Чтобы сдвинуть карту, потяните за пустую клетку. Ctrl и колесо мыши меняют масштаб. Нажмите на название режима над картой для доступных переходов.'),
+      note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
+      note('Клавиши направлений двигают выбранного персонажа в свободном режиме. Шаг сразу расходует ресурсы по правилам игры. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
+      note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
+      view.map?.fog && note('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.'),
+      view.map && (player ? note('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.')
+        : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. Можно сразу нажать правой кнопкой на клетку. Отметку видите только вы, пока не разрешите показ игрокам.')),
+      !player && note('На паузе выберите любую фигуру для действий вне очереди. Проверки и затраты сохраняются. Завершение хода всегда относится к текущему участнику.'),
+      !player && note('В полном листе нажмите «Добавить запись». Выдайте предмет, опишите состояние или оставьте подсказку. Владелец и остальные игроки увидят только то, что вы откроете.'),
+      !player && note('Для расстановки без затрат и очереди включите «Ставить» и двигайте выбранную фигуру клавишами или мышью. Можно также удерживать Shift при перетаскивании. Чтобы идти по правилам, выберите ходьбу.'),
+      button('Настроить клавиши', 'keys', keys),
+      player && !status().practice && note('В чате нажмите «Ведущему» для личного ответа. Второе нажатие вернёт общий черновик. Команда /gm текст отправляет одно сообщение только ведущему.'),
       player ? note('В комнате можно попросить свободного персонажа из списка ведущего. Он решает, кому передать управление.')
         : note('Для личного сообщения напишите в чат /w Имя текст. Если имя с пробелами, используйте кавычки — /w "Два Слова" текст.'),
       note('Кубики доступны внизу справа. Команда /roll 2d6+3 публикует бросок в чате.'),
-      note('Штриховка означает закрытую клетку. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.'),
-      ...[['1–9', 'Быстрые действия'], ['Стрелки', 'Переход между клетками'], ['Enter', 'Выбор или подтверждение'],
-        ['Esc', 'Отмена или закрытие'], ['Ctrl + Enter', 'Чат'], ['J', 'Журнал'], ['O', 'Объекты'],
-        ['Home', 'Вернуться к персонажу'], ['D', 'Кубики'], ...(!player ? [['Ctrl + S', 'Сохранить']] : []), ['F1', 'Справка']].map(([key, description]) =>
+      !player && note('В «Кубиках» откройте «Разовая проверка ведущего». Выберите поле, знак, кубик, поправку и порог. При необходимости остановите игроков кнопкой паузы. Запишите исход для себя или отправьте краткий итог в чат отдельно.'),
+      note('Тёмная штриховка означает преграду. Золотистая показывает примерную область действия. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.'),
+      ...[[['west','north','south','east'].map(id => keyLabel(bindings()[id], true) || '·').join(' '), 'Шаг влево, вверх, вниз, вправо'],
+        ['Стрелки', 'Перемещение курсора при выборе цели'], ['Enter', 'Выбор или подтверждение'],
+        ['Esc', 'Отмена или закрытие'], ['Ctrl + Enter', 'Чат'], [keyLabel(bindings().journal), 'Журнал'],
+        [keyLabel(bindings().objects), 'Объекты'], [keyLabel(bindings().center), 'Вернуться к персонажу'],
+        [keyLabel(bindings().dice), 'Кубики'], ...(!player ? [['Ctrl + S', 'Сохранить']] : []), ['F1', 'Справка']].filter(([key]) => key).map(([key, description]) =>
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, room, objects, tools, modes, dice, journal, sheet, help, showJoin, active: () => active, refresh: () => live?.() }
+  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, journal, sheet, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
 }

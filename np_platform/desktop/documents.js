@@ -1,7 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { readProject, writeProject, exportProject } from '../packages/project/index.js'
+import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity } from '../packages/project/index.js'
 import { example, emptyProject } from './examples.js'
 
 const projectTypes = [
@@ -93,6 +93,23 @@ export function documentActions(dialogs, game, portrait) {
       if (!path) return null
       await exportProject(path, source)
       return { path }
+    },
+    async exportEntity(source, id) {
+      const label = source.campaign?.ui?.entities?.[id]?.label || id
+      const path = await dialogs.destination('Сохранить заготовку', label, 'npent')
+      if (!path) return false
+      await exportEntity(path, source, id)
+      return true
+    },
+    async pickEntity() {
+      const path = await dialogs.choose('Взять заготовку из файла', [
+        { name: 'Заготовка NP', extensions: ['npent'] },
+        { name: 'Резервная копия NP', extensions: ['bak'] },
+      ])
+      return path ? readEntity(path) : null
+    },
+    importEntity(source, template, options) {
+      return importEntity(source, template, options)
     },
     async pickImage() {
       const path = await dialogs.choose('Портрет', [{ name: 'Изображение', extensions: ['png', 'jpeg', 'jpg', 'webp', 'gif'] }])

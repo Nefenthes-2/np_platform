@@ -80,3 +80,32 @@
   .np-cover-buttons { gap: 10px; }
   #library .np-cover-buttons button { padding: 12px 16px; }
 }
+
+/* Keep six entries selectable even with a short window. */
+.np-shelf { padding: 20px 14px 14px }
+.np-shelf h1 { margin-bottom: 14px }
+.np-shelf-list { grid-auto-rows: min-content; gap: 5px }
+.np-shelf-list img { width: clamp(42px, 6.5vh, 60px); height: clamp(42px, 6.5vh, 60px) }
+#library .np-shelf-list button { padding: 6px 8px; gap: 10px }
+.np-shelf-tools { padding-top: 12px; gap: 6px }
+#library .np-shelf-tools button { padding: 10px 12px }
+#library .np-showcase { padding: clamp(14px, 2vw, 28px); gap: 16px; min-width: 0 }
+.np-cover { align-items: center; background: #142927; box-shadow: none }
+#library .np-cover-content { padding: clamp(18px, 2.4vw, 36px); width: min(61%, 590px); text-shadow: none }
+#library #story-title { font-size: clamp(28px, 2.8vw, 40px); margin: 10px 0 14px }
+#library #story-description { font-size: 15px; max-width: 44ch; line-height: 1.5 }
+#library .np-cover-buttons { gap: 8px }
+#library .np-cover-buttons button { padding: 11px 14px }
+#library #scene-art { inset: 0 0 0 auto; width: 43%; object-position: center; border-left: 1px solid #6c5a3f }
+.np-cover::before { background: linear-gradient(90deg, #142927 57%, transparent 68%) }
+.np-cover::after { display: none }
+.np-stats { gap: 10px 14px; margin: 17px 0 24px }
+@media (max-width: 1080px), (max-height: 620px) {
+  #library #scene-art { width: 34% }
+  #library .np-cover-content { width: 68%; max-height: 100%; overflow: auto }
+  .np-cover::before { background: linear-gradient(90deg, #142927 66%, transparent 85%) }
+}
+@media (max-width: 940px) {
+  #library #scene-art { display: none }
+  #library .np-cover-content { width: 100% }
+}

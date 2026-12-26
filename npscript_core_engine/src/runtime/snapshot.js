@@ -47,7 +47,7 @@ export class SnapshotSize {
   #characters = 'entitiesseedentityOrder'.length
   #sizes = new WeakMap()
 
-  commit(world, rows, restored) {
+  commit(world, rows, restored, undo) {
     let nodes = this.#nodes
     let characters = this.#characters
     const next = new Map()
@@ -69,6 +69,18 @@ export class SnapshotSize {
     }
     if (nodes > limits.nodes || characters > limits.characters)
       fail('LIMIT', 'entities', 'мир превышает допустимый размер снимка')
+    if (undo) {
+      const before = [this.#nodes, this.#characters]
+      const sizes = Array.from(next.keys(), (row) => [row, this.#sizes.get(row)])
+      undo.push(() => {
+        this.#nodes = before[0]
+        this.#characters = before[1]
+        for (const [row, size] of sizes) {
+          if (size) this.#sizes.set(row, size)
+          else this.#sizes.delete(row)
+        }
+      })
+    }
     for (const [row, size] of next) this.#sizes.set(row, size)
     this.#nodes = nodes
     this.#characters = characters

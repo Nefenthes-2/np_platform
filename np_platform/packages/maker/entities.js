@@ -1,12 +1,15 @@
 import {
   catalogue, check, compatible, copy, editableEntity, entityLabel, entries, fieldUI, fieldsOf,
-  get, group, hasSpecificMembership, layers, list, own, projectKey, record, referencesTo, removeEntity,
-  same, set, setMembership, updateList, valuesOf,
+  get, group, hasSpecificMembership, layers, list, onMap, own, projectKey, record, referencesTo, removeEntity,
+  same, sceneBoards, set, setHidden, setMembership, updateList, valuesOf,
 } from './model.js'
+import { ownerFields, ownerLists, writeOwnership } from './items.js'
+import { exportButton, importButton } from './template-forms.js'
 import { placeable } from './board.js'
+import { boardPatch } from './atlas.js'
 import {
   badge, box, button, chooseImage, confirmEdit, dialog, display, el, empty, heading, hint, input,
-  item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, row, section, select, spacer, span,
+  iconPicker, item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, row, section, select, spacer, span,
   stack, title, toggle,
 } from './ui.js'
 import { valueControl } from './script-controls.js'
@@ -111,27 +114,126 @@ export function entityDialog(ctx, preferred, duplicate) {
     }, { ok: 'Создать', focus: label })
 }
 
+function ownershipControls(ctx, id, meta, participant) {
+  const { source, inspection } = ctx
+  const fields = ownerFields(source, inspection, id)
+  const placed = onMap(source.campaign.scene, id)
+  const field = select([['', 'Без привязки'], ...fields.keys()], meta.ownerField || '')
+  const target = box('mk-stack')
+  const node = stack(labeled('Связь с владельцем предмета', field), target)
+  const ownerByField = new Map()
+  const linked = box('mk-stack')
+  let transfers = []
+  let picker
+  function sync() {
+    node.hidden = !meta.ownerField && (!fields.size || placed || participant.value && !field.value)
+  }
+  field.onchange = () => {
+    target.replaceChildren()
+    sync()
+    const binding = fields.get(field.value)
+    if (!binding) return
+    if (!ownerByField.has(field.value)) {
+      const options = binding.owners.map(key => {
+        const label = entityLabel(source, key)
+        return [key, label === key ? key : label + ' · ' + key]
+      })
+      if (binding.optional) options.unshift(['', 'Без владельца'])
+      ownerByField.set(field.value, select(options, binding.current || ''))
+    }
+    picker = ownerByField.get(field.value)
+    picker.onchange = () => {
+      transfers = []
+      linked.replaceChildren()
+      if (binding.current === (picker.value || null)) return
+      const options = ownerLists(source, inspection, id, field.value, picker.value)
+      for (const key of options.keys()) {
+        const change = toggle('Перенести между списками «' + key + '»', false)
+        transfers.push([key, change])
+        linked.append(change.node)
+      }
+      linked.append(hint(options.size ?
+        'Без отметки содержимое списков останется прежним. Другие связи, например надетый предмет, не меняются.' :
+        'Меняется только связь с владельцем. Проверьте списки и другие ссылки на этот предмет.'))
+    }
+    picker.onchange()
+    target.append(labeled('Начальный владелец', picker),
+      linked, hint('Вещь видят ГМ и игрок, управляющий владельцем. Если вещь или владелец скрыты, её видит только ГМ.'),
+      hint('Смена владельца запишет связь в слой кампании. Действия передачи задают правила.'))
+  }
+  field.onchange()
+  return { node, sync, write(s, info) {
+    const lists = transfers.filter(([, toggle]) => toggle.value).map(([key]) => key)
+    writeOwnership(s, inspection, id, info, field.value, picker?.value || null, lists)
+  } }
+}
+
+function greetingControls(ctx, id, previous) {
+  const { source, inspection } = ctx
+  const entity = catalogue(source).get(id)?.entity
+  const fields = entries(fieldsOf(source, inspection, entity?.type))
+    .filter(([, def]) => ['String', 'String?'].includes(def?.type)).map(([k]) => k)
+  if (!fields.length && !previous) return
+  const field = select([['', 'Без реплики'], ...fields], previous?.field || '')
+  const range = input(previous?.range ?? 2, '', 'number')
+  range.min = range.step = 1
+  range.max = 64
+  const distance = labeled('Дальность реплики', range, 'От 1 до 64 клеток.')
+  const note = hint('')
+  const sample = box('mk-preview')
+  field.onchange = () => {
+    const key = field.value
+    range.disabled = distance.hidden = note.hidden = sample.hidden = !key
+    range.required = !!key
+    if (!key) return
+    const meta = fieldUI(source, entity?.type, key)
+    sample.textContent = display(get(valuesOf(source, inspection, id, entity), key))
+    note.textContent = meta.visibility === 'gm' ? 'Это поле видит только ведущий.' :
+      'Игрок получит реплику, только если видит это поле. Аудиофайлы хранятся отдельно.'
+  }
+  field.onchange()
+  return { node: stack(pair(labeled('Поле реплики', field), distance), sample, note), write(info) {
+    if (!field.value) { delete info.greeting; return }
+    check(fields.includes(field.value), 'Выберите текстовое поле String или String?.')
+    const value = Number(range.value)
+    check(Number.isInteger(value) && value >= 1 && value <= 64, 'Дальность реплики от 1 до 64 клеток.')
+    const greeting = record(previous) ? copy(previous) : {}
+    greeting.field = field.value
+    if (value !== 2 || own(greeting, 'range')) greeting.range = value
+    info.greeting = greeting
+  } }
+}
+
 export function appearanceDialog(ctx, id) {
   const meta = get(ctx.source.campaign.ui?.entities, id) || {}
   const name = input(meta.label || id)
   const image = chooseImage(ctx, meta.portrait)
+  const symbol = iconPicker(meta.icon)
   const hidden = toggle('Скрыть от игроков', list(ctx.source.campaign.scene?.hidden).includes(id))
   const participant = toggle('В составе участников', list(ctx.source.campaign.scene?.participants).includes(id))
-  const notice = hint('Исключение из состава также уберёт персонажа из списков режимов и зон.')
+  const owner = ownershipControls(ctx, id, meta, participant)
+  const greeting = greetingControls(ctx, id, meta.greeting)
+  const notice = hint('Исключение из состава также уберёт персонажа из списков режимов, зон и тренировки.')
   notice.hidden = true
   const inScene = participant.value
   participant.control.onchange = () => {
+    owner.sync()
     notice.hidden = !inScene || participant.value || !hasSpecificMembership(ctx.source.campaign.scene, id)
   }
-  dialog(ctx, 'Карточка · ' + id, stack(labeled('Подпись', name), image.node, participant.node, notice, hidden.node), () => {
+  dialog(ctx, 'Карточка · ' + id,
+    stack(pair(labeled('Подпись', name), symbol.node), image.node, hint('Портрет имеет приоритет над значком.'),
+      participant.node, notice, hidden.node, owner.node, greeting?.node), () => {
     ctx.edit('Карточка · ' + id, s => {
       const info = copy(meta)
-      if (meta.label || name.value.trim() !== id) info.label = name.value.trim() || id
+      if (name.value !== (meta.label || id)) info.label = name.value.trim() || id
+      set(info, 'icon', symbol.value || undefined)
       image.write(s, info, 'portrait')
-      if (!same(meta, info)) set(group(s.campaign, 'ui', 'entities'), id, info)
       const scene = group(s.campaign, 'scene')
       setMembership(scene, id, participant.value)
-      if (hidden.value || scene.hidden) scene.hidden = updateList(scene.hidden, id, hidden.value)
+      setHidden(scene, id, hidden.value)
+      owner.write(s, info)
+      greeting?.write(info)
+      if (!same(meta, info)) set(group(s.campaign, 'ui', 'entities'), id, info)
     })
   })
 }
@@ -174,7 +276,7 @@ export function stats(ctx, id, entity) {
   const rows = entries(values).filter(([, v]) => typeof v !== 'object')
     .map(([field, value]) => {
       const meta = fieldUI(source, entity.type, field)
-      return row(span('mk-muted', meta.label || field), spacer(), el('strong', '', display(value)))
+      return row(span('mk-muted', meta.label || field), spacer(), el('strong', '', display(value, meta.signed)))
     })
   return box('mk-stack mk-stats', rows)
 }
@@ -189,7 +291,7 @@ export function entitiesPage(ctx) {
       () => ctx.go({ id: key, layer: null }), key === id)
     b.dataset.entity = key
     return b
-  }), button('Новая сущность', 'plus', add))
+  }), button('Новая сущность', 'plus', add), importButton(ctx))
   if (!all.has(id)) {
     const ready = entries(source.rules.types).some(([, type]) => type && !type.abstract)
     return { left, main: empty('people', 'Кого добавить в кампанию?', ready ? 'Создайте экземпляр одного из типов.' :
@@ -232,7 +334,11 @@ export function entitiesPage(ctx) {
   })
   const participant = list(scene?.participants).includes(id)
   const hidden = list(scene?.hidden).includes(id)
-  const placed = list(scene?.map?.pieces).includes(id)
+  const ownerField = get(source.campaign.ui?.entities, id)?.ownerField
+  const owner = ownerField && get(valuesOf(source, inspection, id, effective), ownerField)
+  const boards = sceneBoards(scene).filter(([, b]) => list(b?.map?.pieces).includes(id))
+  const placed = boards.length > 0
+  const placeOn = boards.find(([key]) => key === ctx.state.boardKey) || boards[0]
   return {
     left,
     main: stack(heading(entityLabel(source, id), badge(id), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
@@ -244,14 +350,19 @@ export function entitiesPage(ctx) {
       entity !== effective ? hint('Этот слой перекрыт слоем «' + origin.title + '». Расчёт справа относится к итоговой сущности.') :
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
     section('Начальные значения', rows.length ? rows : hint('В типе пока нет полей.')),
-    row(button('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
+    row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
     side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(effective?.type))),
-      row(badge(hidden ? 'Только ГМ' : 'Всем'), participant && badge('Участник'), placed && badge('На карте')),
-      placeable(source, inspection, effective?.type) && button(placed ? 'Переместить' : 'Разместить', 'place',
-        () => ctx.go({ page: 'map', tool: 'place', id, layer: null })),
+      row(badge(hidden ? 'Только ГМ' : ownerField ? 'Личный предмет' : 'Всем'),
+        participant && badge('Участник'), placed && badge('На карте')),
+      ownerField && button(owner ? 'Владелец · ' + entityLabel(source, owner) : 'Без владельца', 'lock',
+        () => appearanceDialog(ctx, id)),
+      placed && scene?.atlas && hint('Карты · ' + boards.map(([key, b]) => b.label || key || scene.id).join(', ')),
+      !ownerField && placeable(source, inspection, effective?.type) && button(placed ? 'Переместить' : 'Разместить', 'place',
+        () => ctx.go({ ...boardPatch(ctx.state, placeOn ? placeOn[0] : ctx.state.boardKey),
+          page: 'map', tool: 'place', id, layer: null })),
       !fresh && origin.key !== 'campaign' && button('Скопировать в кампанию из «' + layer.title + '»', 'copy', () =>
         ctx.edit('Замена · ' + id, s => set(group(s.campaign, 'entities'), id, copy(entity)), { layer: 'campaign' })),
-      heading('Итоговые значения'), stats(ctx, id, effective),
+      exportButton(ctx, id), heading('Итоговые значения'), stats(ctx, id, effective),
       !get(inspection?.entities, id) && hint('До успешной проверки видны только исходные значения.')),
   }
 }

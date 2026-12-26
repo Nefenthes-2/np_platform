@@ -10,7 +10,37 @@ export const span = (cls, ...children) => el('span', cls, ...children)
 export const note = text => el('p', 'rn-note', text)
 export const head = text => el('h3', '', text)
 
+const projectSigns = new Set([
+  'route','aim','chest','star','compass','crown','book','chat','group','link','eye','map','time','dice','plus','waves',
+  'sword','shield','bow','flask','fire','flag','coin','bag','hammer','leaf','stairs',
+])
+
 const drawings = {
+  sword: 'M8 13 17 4l5-2-2 5-9 9M6 11l7 7M8 16l-4 4m-2 0 2 2M12 12l6-6',
+  shield: 'M12 2c3 2 6 3 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5c3 0 6-1 9-3Zm0 4v12m-5-8h10',
+  bow: 'M3 3q8-2 15 3t3 15L3 3ZM3 21 21 3m-6 0h6v6M4 16v4h4',
+  flask: 'M8 2h8m-6 0v7L3 19q-1 3 2 3h14q3 0 2-3L14 9V2M7 14c4-3 6 3 10 0M9 18h.5m4-2h.5',
+  fire: 'M9 22a8 8 0 0 1-4-12q0 3 2 4c-1-5 5-7 4-12 5 3 7 7 6 11q2-1 2-4c4 7 1 11-4 13q3-5-3-9c0 4-5 4-3 9Z',
+  flag: 'M5 22V2m0 2c6-6 9 5 16 0v10c-7 5-10-6-16 0M2 22h7',
+  coin: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6l4 6-4 6-4-6ZM4 12h1m14 0h1',
+  bag: 'M9 7 6 2l6 1 6-1-3 5m-8 0h10M9 8C4 11 2 16 4 20c2 3 14 3 16 0 2-4 0-9-5-12m0 0 4 2m-7 3v5m-2-3h4',
+  hammer: 'M5 3h8l6 6 2-1 2 2-5 5-2-2 1-2-6-6-4 2ZM11 8 2 18q-1 3 3 4l9-11',
+  leaf: 'M4 19C-2 9 9 7 20 2q3 17-11 18l-5-1Zm-2 3L16 8m-7 7v-4m3 1h4',
+  stairs: 'M2 20h5v-5h5v-5h5V5h5M3 10l7-7m-6 0h6v6m12 1v10h-9',
+  keys: 'M2 5h20v14H2ZM5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8',
+  place: 'M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4',
+  'land-grass': 'M5 17 2 12m6 5-1-8m3 7 3-6M16 11l-2-5m4 5 2-6m0 7 2-2',
+  'land-forest': 'M9 2l-5 7h3l-5 7h14l-5-7h3ZM9 16v5m8-16 4 6h-2l4 6h-7m1 0v4',
+  'land-rock': 'M1 18 9 5l8 13ZM6 10l3 2 2-3m2 2 3-6 7 13h-4',
+  'land-water': 'M2 6q3-3 6 0t6 0 6 0M3 12q3-3 6 0t6 0 6 0M2 18q3-3 6 0t6 0 6 0',
+  'land-road': 'M4 23C3 13 20 10 11 1M13 23C12 14 26 12 17 1M8 21l1-2m4-4 2-2m1-5V6',
+  'land-sand': 'M1 14q8-11 20-1M2 18c4-5 8-7 14-4M3 6h.5m4-2H8m8 14h.5m5 1h.5',
+  'land-marsh': 'M7 16 6 5m5 11 2-8m-4 8-6-6m3-5-.5-2m8 5 .5-2M2 17c5-3 9 4 15 0t5 0M6 21h7m3-9h5',
+  'land-snow': 'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4 0-2-4m14 8h-4l2 4',
+  'land-floor': 'M2 3h20v18H2ZM2 9h20M2 15h20M9 3v6m6 0v6m-5 0v6',
+  'land-wall': 'M1 5h22v14H1ZM1 12h22M8 5v7m8-7v7m-4 0v7',
+  'land-bridge': 'M5 1v22M19 1v22M4 4h16M4 8h16M4 12h16M4 16h16M4 20h16',
+  'land-ruins': 'M3 20h18M5 17V8h4v9m-5-9h6V5H4Zm11 12v-6l4-3v9M13 5l4-2 2 3-4 2Z',
   dice: 'M12 2 22 8v9l-10 5-10-5V8ZM2 8l10 5 10-5M12 13v9M12 7v.4M6 12v.5M9 16v.5M16 16v.5M19 12v.5',
   open: 'M2 19V5h7l3 3h9v3M2 20l4-9h16l-4 9Z',
   save: 'M3 3h14l4 4v14H3ZM7 3v6h9V3M7 21v-8h10v8M13 5v2',
@@ -87,7 +117,8 @@ export function select(items, value) {
 export const label = (title, control) => el('label', 'rn-label', span('', title), control)
 
 export function portrait(status, entity, cls = '') {
-  const src = status.portraits?.[entity.portrait]
+  const src = entity.portrait && Object.hasOwn(status.portraits ?? {}, entity.portrait)
+    ? status.portraits[entity.portrait] : null
   const frame = span('rn-portrait ' + cls)
   if (typeof src === 'string' && /^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) {
     const pic = el('img')
@@ -100,6 +131,7 @@ export function portrait(status, entity, cls = '') {
   return frame
 
   function initial() {
+    if (projectSigns.has(entity.icon)) return span('rn-initial rn-emblem', icon(entity.icon, 24))
     return span('rn-initial', Array.from(entity.label || entity.id)[0]?.toUpperCase())
   }
 }
@@ -114,7 +146,7 @@ export function readable(view, value) {
 
 export function resources(entity) {
   return Object.entries(entity.fieldInfo).filter(([name, meta]) =>
-    meta.maxField && Number.isFinite(entity.fields[name]) && Number.isFinite(entity.fields[meta.maxField]))
+    meta.compact !== false && meta.maxField && Number.isFinite(entity.fields[name]) && Number.isFinite(entity.fields[meta.maxField]))
 }
 
 export function meter(entity, [name, meta], index = 0) {
@@ -166,6 +198,7 @@ export function editor(view, type, value) {
 }
 
 export function actionIcon(action, index) {
+  if (projectSigns.has(action.icon)) return action.icon
   if (action.input?.kind === 'cell') return action.input.movement ? 'route' : 'aim'
   if (action.input?.kind === 'entity') return action.via?.source && index % 2 ? 'link' : 'aim'
   return action.via?.source ? 'chest' : 'star'

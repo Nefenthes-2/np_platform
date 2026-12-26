@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="750" viewBox="0 0 300 300">
+  <title>Арена. Условные позиции соперников</title>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#655c4d" stroke="#403e34"/></pattern>
+    <path id="block" stroke="#9e9179" stroke-width="1" fill="#353c3a" d="M60 40h20v40h40v20H60zm0 180h40v20H60zM20 140h40v20H20z"/>
+  </defs>
+  <rect width="300" height="300" fill="url(#grid)"/>
+  <path stroke="#b09a6b" stroke-dasharray="3 3" fill="none" d="M150 0V300"/>
+  <circle cx="150" cy="150" r="52" stroke="#b49e6f" fill="none" stroke-width="2"/>
+  <circle cx="150" cy="150" r="48" stroke="#b49e6f" fill="none"/>
+  <use href="#block"/><use href="#block" transform="rotate(180 150 150)"/>
+  <g stroke="#d3bb80" stroke-width="2">
+    <circle cx="90" cy="150" r="15" fill="#173e47"/><circle cx="210" cy="150" r="15" fill="#74352e"/>
+  </g>
+  <path d="M95 150l-9-6v12zm110 0l9-6v12z" fill="#ffe2a0"/>
+</svg>

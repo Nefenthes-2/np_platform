@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 300 300">
+  <title>Почтовый двор. Путь между двумя помещениями</title>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H20V20H0Z" fill="#4d6148" stroke="#394a37"/></pattern>
+    <pattern id="floor" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 0H16V16H0Z" fill="#706354" stroke="#574435"/></pattern>
+  </defs>
+  <rect width="300" height="300" fill="#14282a"/>
+  <rect x="14" y="12" width="272" height="140" rx="3" fill="url(#grid)" stroke="#a99064" stroke-width="3"/>
+  <path d="M22 86h224" stroke="#b09a60" stroke-width="22"/>
+  <path d="M36 87h211v102H100v39" stroke="#f0ddaa" fill="none" stroke-width="3.5" stroke-dasharray="7 7"/>
+  <rect x="28" y="170" width="182" height="114" rx="3" fill="url(#floor)" stroke="#bd9b65" stroke-width="3"/>
+  <path d="M46 187h40v19H46zm0 32h40v20H46zm75-32h68v19h-68zm0 68h68v16h-68z" fill="#493522" stroke="#aa8b5a" stroke-width="2"/>
+  <path d="M54 59a15 15 0 1 1-1 0m176 14h30v26h-30z" fill="#1e6f67" stroke="#bee6c8" stroke-width="3"/>
+  <path d="M130 213h50v32h-50zm0 0 25 17 25-17" stroke="#ffe0a2" stroke-width="3" fill="#94452c"/>
+  <g fill="#4b9da1"><rect x="98" y="34" width="60" height="25" rx="8"/><rect x="58" y="106" width="42" height="28" rx="8"/></g>
+</svg>

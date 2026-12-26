@@ -15,6 +15,28 @@ async function scratch(t) {
   return dir
 }
 
+test('Заготовка в NP Maker переносит связь и оставляет состав партии на усмотрение автора', async t => {
+  const dir = await scratch(t)
+  const source = await example('lighthouse')
+  const target = await example('lighthouse')
+  target.id = 'night-watch'
+  const file = join(dir, 'Техник.npent')
+  const editor = documentActions({
+    destination: (_title, _name, ext) => ext === 'npent' && file,
+    choose: (_title, filters) => filters[0].extensions.includes('npent') && file,
+  })
+  assert.ok(await editor.exportEntity(source, 'ira'))
+  const template = await editor.pickEntity()
+  assert.deepEqual(template.links.map(x=>x.id), ['station'])
+  const draft = await editor.importEntity(target, template, { id:'third' })
+  assert.equal(draft.campaign.entities.third.relations.станция,'station')
+  assert.equal(target.campaign.entities.third,undefined)
+  assert.deepEqual(draft.campaign.scene,target.campaign.scene)
+  const cancel = documentActions({destination:()=>null, choose:()=>null})
+  assert.equal(await cancel.exportEntity(source, 'ira'),false)
+  assert.equal(await cancel.pickEntity(),null)
+})
+
 const step = x => ({ kind: 'action', action: 'Шаг', actor: 'ira', args: { x, y: 1 } })
 
 test('Два открытых редактора сохраняют разные правки, исходник и копия остаются доступны', async t => {
@@ -109,8 +131,8 @@ test('Окно получает представления и обложки, а
   const start = await get(home)
   assert.equal(start.status, 200)
   assert.match(start.headers.get('Content-Security-Policy'), /connect-src 'none'/)
-  for (const path of ['app.js', '../packages/maker/view.js', '../packages/runner/ui/chart.svg', '../examples/art/lighthouse.png'])
+  for (const path of ['app.js', '../packages/maker/view.js', '../packages/engine/vision.js', '../packages/runner/ui/clock.js', '../packages/runner/ui/chart.svg', '../examples/art/lighthouse.png'])
     assert.equal((await get(path)).status, 200, path)
-  for (const path of ['main.js', 'preload.cjs', '../packages/runner/index.js', '../examples/lighthouse.json', '../packages/project/index.js'])
+  for (const path of ['main.js', 'preload.cjs', '../packages/engine/index.js', '../packages/runner/index.js', '../examples/lighthouse.json', '../packages/project/index.js'])
     assert.equal((await get(path)).status, 404, path)
 })

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { parseDice } from '../../../script.js'
 import { chatText } from './channel.js'
 
-function freeRoll(notation) {
+export function freeRoll(notation) {
   const clean = notation.trim().replace(/\s*([+-])\s*/gu, '$1')
   let spec
   try { spec = parseDice(clean) }
@@ -31,18 +31,46 @@ function whispered(text, peers) {
   return { whisper: { id: target.id, name: target.name }, text: chatText(match[3]) }
 }
 
-// Only the host constructs a message. The wire accepts text, never an identity,
-// audience, arrays of results or totals supplied by the sender.
-export function chatEntry(id, member, message, peers) {
-  const text = chatText(message)
+// Никогда не превращаем неизвестную команду в сообщение для всего стола.
+// Второй раз разбираем вход на хосте, даже если клиент уже проверил строку.
+function audience(text) {
+  if (/^\/roll(?:\s|$)/i.test(text)) return 'roll'
+  if (/^\/gm/i.test(text)) {
+    if (!/^\/gm\s+\S/i.test(text)) throw Error('Сообщение не отправлено. Напишите /gm и через пробел текст для ведущего.')
+    return 'gm'
+  }
+  if (/^\/w/i.test(text)) {
+    if (!/^\/w\s+/i.test(text)) throw Error('Сообщение не отправлено. Поставьте пробел после /w и укажите имя в кавычках.')
+    return 'player'
+  }
+  if (/^[\p{Cf}\s]*[\/\\／∕⁄]/u.test(text))
+    throw Error('Сообщение не отправлено. Проверьте команду /gm, /w или /roll.')
+  return 'all'
+}
+
+export function guestMessage(text) {
+  const value = chatText(text)
+  // Сервер, умеющий принимать только строки, отклонит этот объект.
+  // Старому ведущему нельзя посылать /gm как обычную строку.
+  return audience(value) === 'gm' ? { to:'gm', body:chatText(value.slice(3)) } : value
+}
+
+export function chatEntry(id, member, message, peers, host) {
   const base = { id, from: member.id, name: member.name, at: Date.now() }
-  if (/^\/roll(?:\s|$)/i.test(text)) {
+  function toHost(body) {
+    if (member.id === 'gm' || !peers?.has(member.id) || !host)
+      throw Error('Сообщение не отправлено. Команда /gm доступна игроку в комнате.')
+    return { ...base, whisper:{ id:'gm', name:host.name }, text:chatText(body) }
+  }
+  if (message?.to === 'gm') return toHost(message.body)
+  const text = chatText(message)
+  const scope = audience(text)
+  if (scope === 'gm') return toHost(text.slice(3))
+  if (scope === 'roll') {
     const roll = freeRoll(text.slice(5))
     return { ...base, roll, text: roll.formula + ' → ' + roll.total }
   }
-  // Never publish a mistyped whisper as ordinary chat, e.g. /w"Name" message.
-  if (/^\/w/i.test(text)) {
-    if (!/^\/w\s+/i.test(text)) throw Error('Сообщение не отправлено. Поставьте пробел после /w и укажите имя в кавычках.')
+  if (scope === 'player') {
     if (member.id !== 'gm' || !peers) throw Error('Личное сообщение игроку может отправить ведущий сетевой комнаты.')
     return { ...base, ...whispered(text, peers) }
   }

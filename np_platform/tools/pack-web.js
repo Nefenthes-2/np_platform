@@ -2,6 +2,7 @@
 import { cp, copyFile, mkdir, writeFile, readFile, lstat } from 'node:fs/promises'
 import { basename, join, relative, dirname, extname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { library } from '../desktop/catalog.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
@@ -44,6 +45,7 @@ for (const part of ['engine', 'project', 'runner']) {
   await sources('packages/' + part + '/src')
 }
 await sources('packages/runner/ui')
+await copy('packages/engine/vision.js')
 await sources('../npscript_core_engine/src', 'core')
 await writeFile(join(dir, 'script.js'), "export * from './core/index.js'\n")
 await writeFile(join(dir, 'package.json'), JSON.stringify({
@@ -52,15 +54,14 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','game.js','practice.js','theme.css','library.js','library.css','mark.svg'].map(n => 'desktop/' + n),
-  ...['crossing.json','lighthouse.json','barfight.npscript','workshop.npscript'].map(n => 'examples/' + n),
-  ...['crossing','lighthouse','barfight','workshop'].map(n => 'examples/art/' + n + '.png'),
+  ...['examples.js','catalog.js','game.js','practice.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
 const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
 await writeFile(join(dir, 'examples/art/README.md'), art
-  .replace(/Четыре обложки[^\n]+/, 'Обложки и портреты созданы в ImageGen. Здесь приведены исходные запросы. Для игрового стола включены уменьшенные копии портретов.')
+  .replace(/Четыре обложки[^\n]+/, 'Четыре обложки, портреты и жетон созданы в ImageGen. Для игрового стола включены уменьшенные копии портретов.')
   .replace(/\(\.\/(ira|lev|panel|human|bartender|goblin)\.png\)/g, '(../../web/portraits/$1.png)'))
 
 const { serveRunner } = await import(pathToFileURL(join(dir, 'web/server.js')).href)
@@ -84,7 +85,8 @@ try {
     return data.status
   }
   await request('start', {})
-  for (const [key, count] of Object.entries({crossing: 4, lighthouse: 3, barfight: 3, workshop: 0})) {
+  for (const { key, portraits } of library) {
+    const count = new Set(Object.values(portraits)).size
     const state = await request('example', key)
     if (state.view?.role !== 'gm' || Object.keys(state.portraits).length !== count)
       throw Error('Cannot start ' + key)

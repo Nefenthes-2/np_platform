@@ -1,12 +1,14 @@
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
+import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWindow,
+  sight, tileInfo, legendOf, createOverview, insideArea } from './camera.js'
 
-const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
 const key = (x, y) => x + ',' + y
 const moved = (a, b) => !!a && !!b && (a.x !== b.x || a.y !== b.y)
 const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+const middle = point => ({ x: point.x + .5, y: point.y + .5 })
 
-// Клетка сохраняет свой DOM-узел и фокус при изменениях мира. Для больших
-// сцен поддерживаем лишь видимый прямоугольник с небольшим запасом.
+// Камера и фокус — разные вещи. Новое представление мира перерисовывает
+// содержимое видимых клеток, но только ввод за столом двигает камеру.
 export function createBoard(stage, controls) {
   const scroller = box('rn-scroll')
   const board = box('rn-grid')
@@ -14,31 +16,35 @@ export function createBoard(stage, controls) {
   const frame = box('rn-frame', board)
   scroller.append(frame)
   stage.append(scroller)
-  let status, selected, tiles, pieces, session, width, height, size, zoom = 1
-  let cursor = { x: 0, y: 0 }, range = '', tick, free = false, focusPiece
-  let drag, ignoreClick, hover, ghost
+  const mini = createOverview(stage, point => { manual = true; move(point) })
   const cells = new Map(), axes = new Map()
+  let status, selected, pieces, marks, session, width, height, size, legend, map
+  let highlighted = new Set(), previewFrame
+  let cursor = { x: 0, y: 0 }, range = '', tick, free = false, focusPiece
+  let manual = false, custom = false, area, reference, generation = 0, glide
+  let drag, ignoreClick, hover, ghost, dropCell, space = false, usedSpace = false, edgeFrame
   const observer = new ResizeObserver(() => layout())
   observer.observe(stage)
+  stage.addEventListener('pointerdown', stopFollow, true)
   scroller.addEventListener('scroll', () => {
+    if (glide) return
     cancelAnimationFrame(tick)
-    tick = requestAnimationFrame(() => { if (!free && tiles) draw() })
-  })
-  board.addEventListener('keydown', event => {
-    if (free || !arrows[event.key] || event.altKey || event.ctrlKey) return
-    event.preventDefault()
-    step(event.key)
+    tick = requestAnimationFrame(() => { if (map) draw() })
   })
 
   function step(direction) {
-    if (!tiles || !arrows[direction]) return
+    if (!map || !arrows[direction]) return
     const [dx, dy] = arrows[direction]
     focus({ x: clamp(cursor.x + dx, 0, width - 1), y: clamp(cursor.y + dy, 0, height - 1) })
   }
 
-  function focus(point = status?.view.entities[selected]?.position ?? cursor) {
-    if (!tiles) return
-    reveal(point)
+  function focus(point = status?.view.entities[selected]?.position ?? cursor, center = false) {
+    if (!map || !size) return
+    stopFollow()
+    if (center) {
+      manual = false
+      move(middle(point))
+    } else reveal(point)
     draw()
     cells.get(key(point.x, point.y))?.button.focus({ preventScroll: true })
   }
@@ -46,20 +52,29 @@ export function createBoard(stage, controls) {
   function locate(event) {
     const rect = board.getBoundingClientRect()
     const area = scroller.getBoundingClientRect()
-    if (event.clientX < area.left || event.clientX >= area.right ||
-        event.clientY < area.top || event.clientY >= area.bottom) return
+    if (event.clientX < area.left || event.clientX >= area.left + scroller.clientWidth ||
+        event.clientY < area.top || event.clientY >= area.top + scroller.clientHeight) return
     const x = Math.floor((event.clientX - rect.left) / size), y = Math.floor((event.clientY - rect.top) / size)
     return cells.get(key(x, y))?.target
+  }
+
+  function panKey(on) {
+    space = on
+    usedSpace = false
+    scroller.classList.toggle('rn-pan-key', on)
   }
 
   function cancelDrag() {
     const gesture = drag
     drag = null
     if (!gesture) return false
+    cancelAnimationFrame(edgeFrame)
+    if (gesture.started) ignoreClick = gesture.id
     if (scroller.hasPointerCapture(gesture.id)) scroller.releasePointerCapture(gesture.id)
-    scroller.classList.remove('rn-dragging')
+    scroller.classList.remove('rn-dragging', 'rn-moving-figure')
     ghost?.remove()
-    ghost = null
+    dropCell?.classList.remove('rn-drop-ok', 'rn-drop-no')
+    ghost = dropCell = null
     return gesture.started && !!gesture.actor
   }
 
@@ -67,54 +82,103 @@ export function createBoard(stage, controls) {
     if (cancelDrag()) controls.cancel()
   }
 
+  function blur() {
+    stopFollow()
+    panKey(false)
+    abort()
+  }
+
+  function releaseSpace(event) {
+    if (event.code !== 'Space') return
+    if (usedSpace) event.preventDefault()
+    panKey(false)
+  }
+
   scroller.addEventListener('pointerdown', event => {
-    if (free || drag || !event.isPrimary || event.button > 1 || !event.target.closest('.rn-grid')) return
+    if (free || drag || !event.isPrimary || event.button > 1) return
+    const bounds = scroller.getBoundingClientRect()
+    if (event.clientX >= bounds.left + scroller.clientWidth || event.clientY >= bounds.top + scroller.clientHeight) return
+    ignoreClick = null
     const target = locate(event)
-    const actor = !event.button && target?.entity && controls.canDrag(target.entity) ? target.entity : null
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, actor,
-      left: scroller.scrollLeft, top: scroller.scrollTop, started: false }
+    const pan = space || event.button === 1
+    if (space) usedSpace = true
+    const kind = !pan && target?.entity && controls.dragKind(target.entity, event.shiftKey)
+    if (pan) event.preventDefault()
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, actor: kind ? target.entity : null, kind,
+      left: scroller.scrollLeft, top: scroller.scrollTop, started: false, pan }
   })
-  scroller.addEventListener('pointermove', event => {
+
+  function preview(event) {
+    if (!drag?.actor || !ghost) return
+    const rect = stage.getBoundingClientRect()
+    ghost.style.transform = 'translate(' + (event.clientX - rect.left) + 'px,' + (event.clientY - rect.top) + 'px)'
+    const target = locate(event)
+    if (drag.kind === 'place') {
+      dropCell?.classList.remove('rn-drop-ok', 'rn-drop-no')
+      dropCell = target && cells.get(key(target.x, target.y))?.button
+      dropCell?.classList.add(target.cost && !target.entity ? 'rn-drop-ok' : 'rn-drop-no')
+    }
+    if (target) controls.preview(target, drag.kind)
+  }
+
+  // Долгое удержание фишки у края сдвигает окно без отпускания мыши.
+  function slide() {
+    if (!drag?.actor || !drag.point) return
+    const event = drag.point
+    const area = scroller.getBoundingClientRect()
+    function advance(n, limit) {
+      return n < 0 || n >= limit ? 0 : n < 22 ? -8 : n > limit - 22 ? 8 : 0
+    }
+    const dx = advance(event.clientX - area.left, scroller.clientWidth)
+    const dy = advance(event.clientY - area.top, scroller.clientHeight)
+    if (!dx && !dy) return
+    const { scrollLeft, scrollTop } = scroller
+    scroller.scrollBy(dx, dy)
+    if (scrollLeft === scroller.scrollLeft && scrollTop === scroller.scrollTop) return
+    draw()
+    preview(event)
+    edgeFrame = requestAnimationFrame(slide)
+  }
+
+  function pointerMove(event) {
     if (!drag || drag.id !== event.pointerId) return
     if (!event.buttons) return abort()
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y
     if (!drag.started) {
       if (Math.hypot(dx, dy) < 6) return
       drag.started = true
-      scroller.setPointerCapture(event.pointerId)
+      try { scroller.setPointerCapture(event.pointerId) } catch { return abort() }
       scroller.classList.add('rn-dragging')
       if (drag.actor) {
-        const entity = drag.actor
-        if (!controls.beginDrag(entity)) return abort()
-        ghost = portrait(status, entity, 'rn-drag-ghost')
+        const { actor, kind } = drag
+        if (!controls.beginDrag(actor, kind) || !drag) return abort()
+        ghost = portrait(status, actor, 'rn-drag-ghost')
+        scroller.classList.add('rn-moving-figure')
         stage.append(ghost)
       }
     }
     if (!drag.actor) {
+      manual = true
       scroller.scrollTo(drag.left - dx, drag.top - dy)
       return
     }
-    const rect = stage.getBoundingClientRect()
-    ghost.style.transform = 'translate(' + (event.clientX - rect.left) + 'px,' + (event.clientY - rect.top) + 'px)'
-    const target = locate(event)
-    if (target) controls.preview(target)
-  })
-  scroller.addEventListener('pointerup', event => {
+    drag.point = event
+    preview(event)
+    cancelAnimationFrame(edgeFrame)
+    edgeFrame = requestAnimationFrame(slide)
+  }
+
+  function pointerUp(event) {
     if (!drag || drag.id !== event.pointerId) return
-    const target = locate(event), started = drag.started, actor = drag.actor
+    const target = locate(event), { started, actor, kind, pan } = drag
     cancelDrag()
-    if (!started) return
-    ignoreClick = event.pointerId
-    setTimeout(() => { ignoreClick = null }, 0)
-    if (actor) {
-      if (target) controls.drop(target)
-      else controls.cancel()
-    }
-  })
-  scroller.addEventListener('pointerleave', () => { if (drag && !drag.started) cancelDrag() })
-  scroller.addEventListener('pointercancel', abort)
+    if (pan) ignoreClick = event.pointerId
+    if (!started || !actor) return
+    if (target) controls.drop(target, kind)
+    else controls.cancel()
+  }
   scroller.addEventListener('lostpointercapture', event => {
-    if (drag?.id === event.pointerId && !scroller.hasPointerCapture(event.pointerId)) abort()
+    if (drag?.started && drag.id === event.pointerId && !scroller.hasPointerCapture(event.pointerId)) abort()
   })
   scroller.addEventListener('click', event => {
     if (ignoreClick != null && event.detail) {
@@ -122,39 +186,57 @@ export function createBoard(stage, controls) {
       event.stopPropagation()
     }
   }, true)
-  window.addEventListener('blur', abort)
-  scroller.addEventListener('wheel', event => {
-    if (!tiles || !event.ctrlKey || drag) return
+  scroller.addEventListener('contextmenu', event => {
+    if (!map) return
+    const id = event.target.closest('.rn-cell')?.dataset.cell
+    const target = cells.get(id)?.target
+    if (!target || (!target.mark && status.view.role !== 'gm')) return
     event.preventDefault()
-    scale(event.deltaY > 0 ? 0.8 : 1.25, event)
+    if (!drag && !space && controls.canMark()) controls.mark(target)
+  })
+  scroller.addEventListener('dragstart', event => { if (!free) event.preventDefault() })
+  window.addEventListener('pointermove', pointerMove)
+  window.addEventListener('pointerup', pointerUp)
+  window.addEventListener('pointercancel', abort)
+  window.addEventListener('blur', blur)
+  window.addEventListener('keyup', releaseSpace)
+  scroller.addEventListener('wheel', event => {
+    if (!map || event.shiftKey || event.altKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+    event.preventDefault()
+    if (!drag && event.deltaY) scale(event.deltaY > 0 ? 0.8 : 1.25, event)
   }, { passive: false })
 
   function render(next, id, path) {
     const before = status?.view
     status = next
     const { view } = next
-    const changed = view.sessionId !== session
+    const changed = view.sessionId !== session || free !== !view.map || before?.role !== view.role ||
+      before?.map?.board?.id !== view.map?.board?.id
     const position = view.entities[id]?.position
     const prior = before?.entities[id]?.position
     const switching = changed || id !== selected
-    if (changed || free !== !view.map) {
+    if (switching) stopFollow()
+    if (changed) {
       cancelDrag()
-      zoom = 1
+      mini.clear()
+      manual = custom = false
       session = view.sessionId
       scroller.scrollTo(0, 0)
       range = ''
-      hover = focusPiece = null
+      hover = focusPiece = area = size = reference = null
       cursor = { x: 0, y: 0 }
+      highlighted.clear()
       cells.clear()
       axes.clear()
       board.replaceChildren()
     }
-    if (position && (switching || moved(prior, position))) cursor = focusPiece = position
+    if (position && (switching || moved(prior, position))) cursor = position
     selected = id
-    tiles = view.map?.tiles
-    free = !tiles
+    map = view.map
+    free = !map
     scroller.classList.toggle('rn-free', free)
     if (free) {
+      controls.mapControls(false, false)
       frame.removeAttribute('style')
       board.removeAttribute('style')
       board.setAttribute('aria-label', 'Объекты сцены')
@@ -179,12 +261,32 @@ export function createBoard(stage, controls) {
       refresh()
       return
     }
-    board.setAttribute('aria-label', 'Карта. Выбор клетки стрелками, подтверждение Enter')
-    width = tiles[0].length
-    height = tiles.length
-    pieces = new Map(Object.values(view.entities).filter(e => e.position).map(e => [key(e.position.x, e.position.y), e]))
+    board.setAttribute('aria-label', 'Карта. Стрелки для движения, при выборе цели — для курсора. Выбор клетки клавишей Enter.')
+    const resized = width !== map.tiles[0].length || height !== map.tiles.length
+    width = map.tiles[0].length
+    height = map.tiles.length
+    legend = legendOf(map)
+    marks = new Map((map.marks ?? [])
+      .filter(m => (view.role === 'gm' || m.shared === true) && sight(map, m.x, m.y) === 2)
+      .map(m => [key(m.x, m.y), m]))
+    pieces = new Map(Object.values(view.entities)
+      .filter(e => e.position && sight(map, e.position.x, e.position.y) === 2)
+      .map(e => [key(e.position.x, e.position.y), e]))
+    if (changed || resized) {
+      focusPiece = position ?? { x: Math.floor(width / 2), y: Math.floor(height / 2) }
+      cursor = focusPiece
+    } else if (!manual && view.role === 'player' && position && view.entities[id]?.controlled &&
+      !Object.values(before.entities).some(e => e.controlled)) focusPiece = position
+    generation++
+    mini.render(map, legend, pieces, id, view.turns.current)
     layout()
-    if (!changed && before && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Следим только за перемещением выбранной управляемой фигуры. Это
+    // учитывает и телепорты по любому правилу, независимо от окна действия.
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!switching && !drag && area && moved(prior, position) &&
+      (view.entities[id].controlled || (view.role === 'gm' && (view.paused || controls.placing()))))
+      follow(prior, position, reduced)
+    if (!changed && before && !reduced) {
       for (const e of pieces.values()) {
         const origin = before.entities[e.id]?.position
         if (moved(origin, e.position)) animate(e, origin, e.id === id ? path : null)
@@ -209,53 +311,134 @@ export function createBoard(stage, controls) {
     animation.onfinish = animation.oncancel = () => tile.classList.remove('rn-moving')
   }
 
-  function layout() {
-    if (!tiles || !scroller.clientWidth || !scroller.clientHeight) return
-    const fit = clamp(Math.floor(Math.min((stage.clientWidth - 78) / width, (stage.clientHeight - 70) / height)), 24, 190)
-    // У границы масштаба следующий щелчок в обратную сторону должен
-    // менять размер сразу, даже после серии нажатий в одном направлении.
-    zoom = clamp(zoom, 24 / fit, Math.min(4, 262 / fit))
-    size = clamp(Math.floor(fit * zoom), 24, 262)
-    board.style.setProperty('--rn-unit', size + 'px')
-    board.style.width = width * size + 'px'
-    board.style.height = height * size + 'px'
-    board.classList.toggle('rn-small', size < 84)
-    board.classList.toggle('rn-tiny', size < 55)
-    frame.style.width = width * size + 72 + 'px'
-    frame.style.height = height * size + 64 + 'px'
+  function bounds() {
+    return { left: scroller.scrollLeft, top: scroller.scrollTop,
+      width: scroller.clientWidth, height: scroller.clientHeight }
+  }
+
+  function layout(anchor, pixel) {
+    if (!map || !stage.clientWidth || !stage.clientHeight) return
+    const limits = scaleLimits(width, height, { width: stage.clientWidth, height: stage.clientHeight })
+    const next = clamp(custom ? size : limits.initial, limits.min, limits.max)
+    const resizing = area && (area.width !== scroller.clientWidth || area.height !== scroller.clientHeight)
+    if (!anchor && resizing && reference) anchor = reference
+    if (size !== next || board.style.width !== width * next + 'px' || board.style.height !== height * next + 'px') {
+      size = next
+      board.style.setProperty('--rn-unit', size + 'px')
+      board.style.width = width * size + 'px'
+      board.style.height = height * size + 'px'
+      board.classList.toggle('rn-small', size < 84)
+      board.classList.toggle('rn-tiny', size < 55)
+      frame.style.width = width * size + 2 * margin.x + 'px'
+      frame.style.height = height * size + 2 * margin.y + 'px'
+      range = ''
+    }
     if (focusPiece) {
-      reveal(focusPiece)
+      anchor = middle(focusPiece)
       focusPiece = null
     }
-    range = ''
+    if (anchor) move(anchor, pixel)
+    else draw()
+  }
+
+  function move(point, pixel) {
+    if (!map || !size) return
+    stopFollow()
+    scroller.scrollTo(scrollFor(bounds(), width, height, size, point, pixel))
     draw()
   }
 
+  function stopFollow() {
+    if (glide) cancelAnimationFrame(glide.frame)
+    glide = null
+  }
+
+  function follow(from, to, reduced) {
+    const start = bounds()
+    // Новое движение может прийти до последнего кадра предыдущего шага.
+    // Сравниваем с конечным кадром, не перезапуская уже идущий сдвиг.
+    const planned = glide ? { ...start, left: glide.left, top: glide.top } : start
+    const rect = viewport(planned, width, height, size)
+    const inside = p => p.x >= rect.left && p.x + 1 <= rect.right && p.y >= rect.top && p.y + 1 <= rect.bottom
+    if (manual && !inside(from)) return
+    if (!inside(to) || (!glide && mini.covers(cells.get(key(to.x, to.y))?.button))) {
+      move(middle(to))
+      return
+    }
+    const target = followScroll(planned, width, height, size, from, to, manual)
+    if (target.left === planned.left && target.top === planned.top) return
+    stopFollow()
+    if (reduced) {
+      scroller.scrollTo(target)
+      draw()
+      return
+    }
+    const began = performance.now()
+    const motion = glide = target
+    function advance(now) {
+      if (motion !== glide) return
+      const t = clamp((now - began) / 140, 0, 1)
+      const eased = 1 - (1 - t) ** 3
+      scroller.scrollTo(start.left + (target.left - start.left) * eased,
+        start.top + (target.top - start.top) * eased)
+      draw()
+      if (t < 1) motion.frame = requestAnimationFrame(advance)
+      else glide = null
+    }
+    motion.frame = requestAnimationFrame(advance)
+  }
+
   function reveal({ x, y }) {
-    const left = size * x + 36, top = size * y + 32
-    if (left < scroller.scrollLeft || left + size > scroller.scrollLeft + scroller.clientWidth)
-      scroller.scrollLeft = left - (scroller.clientWidth - size) / 2
-    if (top < scroller.scrollTop || top + size > scroller.scrollTop + scroller.clientHeight)
-      scroller.scrollTop = top - (scroller.clientHeight - size) / 2
+    const rect = viewport(bounds(), width, height, size)
+    if (x < rect.left || x + 1 > rect.right || y < rect.top || y + 1 > rect.bottom ||
+        mini.covers(cells.get(key(x, y))?.button)) move(middle({ x, y }))
   }
 
   function scale(factor, event) {
-    if (!tiles || drag) return
+    if (!map || !size || drag) return
     const rect = board.getBoundingClientRect()
-    const anchorX = event && (event.clientX - rect.left) / size
-    const anchorY = event && (event.clientY - rect.top) / size
-    zoom = factor ? zoom * factor : 1
-    if (!event) focusPiece = status.view.entities[selected]?.position ?? cursor
-    layout()
-    if (event) {
-      const after = board.getBoundingClientRect()
-      scroller.scrollBy(after.left + anchorX * size - event.clientX, after.top + anchorY * size - event.clientY)
-      draw()
+    const box = scroller.getBoundingClientRect()
+    const pixel = event && { x: event.clientX - box.left, y: event.clientY - box.top }
+    const point = event ? { x: (event.clientX - rect.left) / size, y: (event.clientY - rect.top) / size } : reference
+    custom = !!factor
+    manual = !!factor
+    if (factor) size = Math.round(size * factor)
+    else focusPiece = status.view.entities[selected]?.position ?? cursor
+    layout(point, pixel)
+  }
+
+  // Только отрисованные клетки, один проход на кадр. Геометрия не
+  // вызывает hint/check и не показывает ничего под туманом.
+  function showArea() {
+    cancelAnimationFrame(previewFrame)
+    previewFrame = null
+    const effect = map && controls.area()
+    if (!effect && !highlighted.size) return
+    const point = hover?.target ?? effect?.choice
+    const next = new Set()
+    if (effect && point && sight(map, point.x, point.y) === 2) {
+      const center = { x: point.x, y: point.y, light: 2 }
+      for (const cell of cells.values()) {
+        if (!insideArea(effect.area, center, cell.target)) continue
+        next.add(cell.button)
+        if (!highlighted.has(cell.button)) cell.button.classList.add('rn-area')
+      }
     }
+    for (const tile of highlighted) if (!next.has(tile)) tile.classList.remove('rn-area')
+    highlighted = next
+  }
+
+  function inspectCell(cell) {
+    hover = cell
+    controls.inspect(cell?.target ?? null)
+    if (!previewFrame && controls.area()) previewFrame = requestAnimationFrame(showArea)
   }
 
   function tileAt(x, y, id) {
-    const tile = button('', '', () => controls.pick(cell.target), 'rn-cell')
+    const tile = button('', '', event => {
+      if (event.target.closest('.rn-pin') && controls.canMark()) controls.mark(cell.target)
+      else controls.pick(cell.target)
+    }, 'rn-cell')
     const cell = { button: tile, target: { x, y } }
     tile.tabIndex = -1
     tile.dataset.cell = id
@@ -264,56 +447,85 @@ export function createBoard(stage, controls) {
       if (prior) prior.tabIndex = -1
       tile.tabIndex = 0
       cursor = { x, y }
-      hover = cell
-      controls.inspect(cell.target)
+      inspectCell(cell)
     })
     tile.addEventListener('blur', () => {
-      if (hover === cell && !tile.matches(':hover')) { hover = null; controls.inspect(null) }
+      if (hover === cell && !tile.matches(':hover')) inspectCell(null)
     })
-    tile.addEventListener('pointerenter', () => { hover = cell; controls.inspect(cell.target) })
-    tile.addEventListener('pointerleave', () => { if (hover === cell) { hover = null; controls.inspect(null) } })
+    tile.addEventListener('pointerenter', () => inspectCell(cell))
+    tile.addEventListener('pointerleave', () => { if (hover === cell) inspectCell(null) })
     return cell
   }
 
-  function paint(cell, entity, cost) {
-    const { button: tile, target } = cell
-    const { x, y } = target
-    const old = target.entity
-    tile.style.left = x * size + 'px'
-    tile.style.top = y * size + 'px'
-    tile.tabIndex = cursor.x === x && cursor.y === y ? 0 : -1
+  function paint(cell, entity) {
+    const { button: tile, target: old } = cell
+    const { x, y } = old
+    const target = cell.target = tileInfo(map, legend, x, y, entity)
+    const { cost, surface, light } = target
+    const mark = marks.get(key(x, y))
+    if (mark) {
+      target.mark = mark
+      target.label = (mark.shared ? 'Общая отметка' : 'Только ведущему') + ' · ' + mark.text + ' · ' + target.label
+    }
+    cell.generation = generation
     tile.classList.toggle('rn-mark', !!entity && entity.id === selected)
     tile.classList.toggle('rn-turn', !!entity && entity.id === status.view.turns.current)
-    tile.classList.toggle('rn-draggable', !!entity && controls.canDrag(entity))
+    tile.classList.toggle('rn-draggable', !!entity && !!controls.dragKind(entity, false))
     tile.classList.toggle('rn-mine', !!entity?.controlled && status.view.role === 'player')
-    const repaint = cost !== target.cost || old?.id !== entity?.id ||
-      old?.hidden !== entity?.hidden || old?.portrait !== entity?.portrait || old?.label !== entity?.label
-    cell.target = { x, y, entity, cost }
-    if (!repaint) return
-    cell.label = '(' + x + ', ' + y + ') · ' + (entity?.label ?? (cost ? 'Местность ×' + cost : 'Закрыто'))
+    if (cost === old.cost && light === old.light && old.label === target.label &&
+        mark?.shared === old.mark?.shared && mark?.text === old.mark?.text &&
+        old.surface?.kind === surface?.kind && old.surface?.color === surface?.color &&
+        old.entity?.id === entity?.id && old.entity?.hidden === entity?.hidden &&
+        old.entity?.portrait === entity?.portrait && old.entity?.icon === entity?.icon) return
+    cell.label = '(' + x + ', ' + y + ') · ' + target.label
     tile.replaceChildren()
-    tile.classList.remove('rn-wall', 'rn-water', 'rn-piece', 'rn-moving')
+    tile.classList.remove('rn-wall', 'rn-water', 'rn-piece', 'rn-moving', 'rn-blocked')
+    if (mark) {
+      tile.dataset.mark = mark.shared ? 'shared' : 'private'
+      tile.append(span('rn-pin', icon('eye', 16)))
+    } else delete tile.dataset.mark
+    tile.classList.toggle('rn-unknown', !light)
+    tile.classList.toggle('rn-memory', light === 1)
+    if (map.fog) tile.dataset.sight = light
+    else delete tile.dataset.sight
+    if (surface) {
+      tile.dataset.terrain = surface.kind
+      tile.style.setProperty('--rn-land', surface.color)
+      tile.classList.toggle('rn-blocked', !cost)
+      if (!entity) tile.append(icon('land-' + surface.kind, 32))
+    } else {
+      delete tile.dataset.terrain
+      tile.style.removeProperty('--rn-land')
+    }
+    if (!light) return
     if (entity) {
       tile.classList.add('rn-piece')
       if (entity.hidden) tile.append(span('rn-veil', icon('blind', 15)))
       tile.append(portrait(status, entity), span('rn-tag', entity.label))
-    } else if (cost === 0) {
+    } else if (cost === 0 && !surface) {
       tile.classList.add('rn-wall')
       tile.append(icon('wall', 30))
-    } else if (cost !== 1) {
-      tile.classList.add('rn-water')
-      tile.append(icon('waves', 26), span('rn-price', cost))
+    } else if (cost && cost !== 1) {
+      if (!surface) {
+        tile.classList.add('rn-water')
+        tile.append(icon('waves', 26))
+      }
+      tile.append(span('rn-price', cost))
     }
   }
 
   function draw() {
-    const x0 = Math.max(0, Math.floor(scroller.scrollLeft / size) - 3)
-    const y0 = Math.max(0, Math.floor(scroller.scrollTop / size) - 3)
-    const x1 = Math.min(width, Math.ceil((scroller.scrollLeft + scroller.clientWidth) / size) + 2)
-    const y1 = Math.min(height, Math.ceil((scroller.scrollTop + scroller.clientHeight) / size) + 2)
-    const bounds = [size, x0, x1, y0, y1].join('/')
-    if (range === bounds) return
-    range = bounds
+    if (!map || !size) return
+    area = bounds()
+    const rect = viewport(area, width, height, size)
+    reference = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 }
+    mini.frame(rect, area)
+    const large = area.width < width * size || area.height < height * size
+    controls.mapControls(large, mini.visible())
+    const { x0, x1, y0, y1 } = cellWindow(rect, width, height)
+    const region = [generation, size, x0, x1, y0, y1].join('/')
+    if (range === region) return
+    range = region
     const fragment = document.createDocumentFragment()
     const active = board.contains(document.activeElement)
     const used = new Set()
@@ -326,7 +538,8 @@ export function createBoard(stage, controls) {
         axes.set(id, tick)
         fragment.append(tick)
       }
-      tick.style[pos] = number * size + 'px'
+      const offset = number * size + 'px'
+      if (tick.style[pos] !== offset) tick.style[pos] = offset
     }
     for (let x = x0; x < x1; x++) axis('rn-col', 'left', x)
     for (let y = y0; y < y1; y++) {
@@ -340,11 +553,19 @@ export function createBoard(stage, controls) {
           cells.set(id, cell)
           fragment.append(cell.button)
         }
-        paint(cell, pieces.get(id), tiles[y][x])
+        if (cell.size !== size) {
+          cell.button.style.left = x * size + 'px'
+          cell.button.style.top = y * size + 'px'
+          cell.size = size
+        }
+        if (cell.generation !== generation) {
+          paint(cell, pieces.get(id))
+          applyHint(cell)
+        }
       }
     }
     for (const [id, cell] of cells) if (!used.has(id)) {
-      if (hover === cell) hover = null
+      if (hover === cell) inspectCell(null)
       cell.button.remove()
       cells.delete(id)
     }
@@ -353,37 +574,62 @@ export function createBoard(stage, controls) {
       axes.delete(id)
     }
     board.append(fragment)
-    const current = cells.get(key(cursor.x, cursor.y)) ?? cells.values().next().value
-    if (current) {
-      current.button.tabIndex = 0
-      if (active && !board.contains(document.activeElement)) current.button.focus({ preventScroll: true })
+    const current = cells.get(key(cursor.x, cursor.y)) ??
+      cells.get(key(Math.floor(reference.x), Math.floor(reference.y))) ?? cells.values().next().value
+    for (const cell of cells.values()) {
+      const tab = cell === current ? 0 : -1
+      if (cell.button.tabIndex !== tab) cell.button.tabIndex = tab
     }
-    refresh()
+    if (active && !board.contains(document.activeElement)) current?.button.focus({ preventScroll: true })
+    showArea()
+  }
+
+  function applyHint({ button, target, label }) {
+    const hint = controls.hint(target)
+    button.classList.toggle('rn-allowed', hint?.ok === true)
+    button.classList.toggle('rn-target', !!hint?.chosen)
+    button.classList.toggle('rn-trail', !!hint?.trail)
+    const title = hint?.text ? label + ' · ' + hint.text : label
+    if (button.title !== title) {
+      button.title = title
+      button.setAttribute('aria-label', title)
+    }
   }
 
   function refresh() {
-    for (const { button, target, label } of cells.values()) {
-      const hint = controls.hint(target)
-      button.classList.toggle('rn-allowed', hint?.ok === true)
-      button.classList.toggle('rn-target', !!hint?.chosen)
-      button.classList.toggle('rn-trail', !!hint?.trail)
-      const title = hint?.text ? label + ' · ' + hint.text : label
-      if (button.title !== title) {
-        button.title = title
-        button.setAttribute('aria-label', title)
-      }
-    }
+    for (const cell of cells.values()) applyHint(cell)
+    showArea()
+  }
+
+  function toggleOverview() {
+    if (!map || !area || (area.width >= width * size && area.height >= height * size)) return false
+    mini.toggle()
+    controls.mapControls(true, mini.visible())
+    return true
   }
 
   return {
-    render, refresh, focus, step, scale, cancelDrag,
+    render, refresh, focus, step, scale, cancelDrag, panKey, toggleOverview,
+    cancelPiece: () => { if (drag?.actor) cancelDrag() },
+    panning: () => !!drag?.started && !drag.actor,
+    at: (x, y) => map && x >= 0 && x < width && y >= 0 && y < height
+      ? tileInfo(map, legend, x, y, pieces.get(key(x, y))) : null,
+    focusCursor: () => board.querySelector('.rn-cell[tabindex="0"]')?.focus({ preventScroll: true }),
     inspected: () => hover?.target,
     visible: () => Array.from(cells.values(), item => item.target),
     destroy() {
+      stopFollow()
+      stage.removeEventListener('pointerdown', stopFollow, true)
       cancelDrag()
       observer.disconnect()
-      window.removeEventListener('blur', abort)
+      mini.clear()
+      window.removeEventListener('pointermove', pointerMove)
+      window.removeEventListener('pointerup', pointerUp)
+      window.removeEventListener('pointercancel', abort)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('keyup', releaseSpace)
       cancelAnimationFrame(tick)
+      cancelAnimationFrame(previewFrame)
     },
   }
 }

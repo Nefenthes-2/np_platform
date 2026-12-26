@@ -3,8 +3,9 @@ import {
   names, numeric, own, readJSON, record, referenceType, same, set, writeAction,
 } from './model.js'
 import { stepRecipe } from './board.js'
+import { areaControls } from './area.js'
 import {
-  box, button, confirmEdit, dialog, display, heading, hint, input, jsonDialog, labeled,
+  area, box, button, confirmEdit, dialog, display, heading, hint, iconPicker, input, jsonDialog, labeled,
   pair, row, select, stack, toggle,
 } from './ui.js'
 import { dictionary, effectBuilder, expression, valueControl, visibilityOptions } from './script-controls.js'
@@ -57,7 +58,7 @@ export function typeDialog(ctx, type) {
   }, { ok: type ? 'Применить' : 'Создать' })
 }
 
-function metadataControls(source, type, field, fields, isNumber) {
+function metadataControls(source, type, field, fields, valueType) {
   const meta = get(get(source.campaign.ui?.fields, type), field) || {}
   const inherited = fieldUI(source, type, field)
   const label = input(meta.label, inherited.label || field || 'Как в правилах')
@@ -65,21 +66,32 @@ function metadataControls(source, type, field, fields, isNumber) {
   const max = select([['', 'Без шкалы'], ...entries(fields)
     .filter(([name, def]) => def.type === 'Number' && name !== field).map(([name]) => name)], meta.maxField || '')
   const scale = labeled('Максимум шкалы', max)
-  const node = stack(heading('В NP Runner'), pair(labeled('Подпись', label), labeled('Кто видит', visibility)), scale)
-  const sync = () => { scale.hidden = !isNumber() }
+  const compact = select([['', 'По умолчанию'], ['true', 'Показывать'], ['false', 'Скрыть']],
+    meta.compact == null ? '' : String(meta.compact))
+  const signed = toggle('Показывать знак числа · +3, −2', inherited.signed)
+  const numericType = () => ['Number', 'Number?'].includes(valueType())
+  const node = stack(heading('В NP Runner'), pair(labeled('Подпись', label), labeled('Кто видит', visibility)),
+    pair(labeled('В краткой карточке', compact, 'Полный лист сохранит поле.'), scale), signed.node)
+  const sync = () => {
+    scale.hidden = valueType() !== 'Number'
+    signed.node.hidden = !numericType()
+  }
   sync()
   return { node, sync, write(s, key) {
     const info = copy(meta)
-    optional(info, 'label', label.value.trim())
+    if (label.value !== String(meta.label || '').replace(/[\r\n]/g, '')) optional(info, 'label', label.value.trim())
     optional(info, 'visibility', visibility.value)
-    optional(info, 'maxField', isNumber() ? max.value : '')
+    optional(info, 'compact', compact.value ? compact.value === 'true' : '')
+    optional(info, 'maxField', valueType() === 'Number' ? max.value : '')
+    if (numericType() && signed.value !== !!inherited.signed) info.signed = signed.value
+    if (!numericType() && info.signed) delete info.signed
     if (!same(meta, info)) set(group(s.campaign, 'ui', 'fields', type), key, names(info).length ? info : undefined)
   } }
 }
 
 export function presentationDialog(ctx, type, field) {
   const fields = fieldsOf(ctx.source, ctx.inspection, type)
-  const meta = metadataControls(ctx.source, type, field, fields, () => fields[field]?.type === 'Number')
+  const meta = metadataControls(ctx.source, type, field, fields, () => get(fields, field)?.type)
   dialog(ctx, type + ' · ' + field, meta.node, () =>
     ctx.edit('Вид поля · ' + field, s => meta.write(s, field)))
 }
@@ -180,7 +192,7 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
       } catch (e) { if (stamp === pending) result.textContent = e.message }
     }, 350)
   }
-  const meta = metadataControls(source, type, field, fields, () => !relation && typeName.value === 'Number')
+  const meta = metadataControls(source, type, field, fields, () => relation ? null : typeName.value)
   function sync() {
     initial.hidden = mode.value !== 'value'
     result.hidden = formula.node.hidden = !['constant', 'formula'].includes(mode.value)
@@ -216,6 +228,12 @@ export function actionDialog(ctx, type, sectionName, before) {
   const name = input(before, trigger ? 'Начало' : 'Например, Настроить')
   name.required = true
   const meta = get(source.campaign.ui?.actions, before) || {}
+  const panelOnly = toggle('Только на вкладках листа', meta.panelOnly)
+  const symbol = iconPicker(meta.icon)
+  const help = area(meta.hint || '', 2)
+  help.className = ''
+  help.maxLength = 2048
+  const oldHelp = help.value
   const label = input(meta.label, 'Как в правилах')
   const visibility = select([['', 'По умолчанию'], ...visibilityOptions], meta.visibility || '')
   const ownFields = fieldsOf(source, inspection, type)
@@ -237,9 +255,11 @@ export function actionDialog(ctx, type, sectionName, before) {
     meta.input?.kind || '')
   const param = input(meta.input?.param || 'target'), x = input(meta.input?.x || 'x'), y = input(meta.input?.y || 'y')
   const entity = labeled('Параметр цели', param)
-  const coords = pair(labeled('Параметр X', x), labeled('Параметр Y', y))
+  const areaHint = areaControls(meta.input?.area)
+  const coords = stack(pair(labeled('Параметр X', x), labeled('Параметр Y', y)), areaHint.node)
   const targetType = select(names(source.rules.types), get(old.params, param.value) || type)
   const target = labeled('Тип цели', targetType)
+  const entityTarget = pair(entity, target)
   const syncTarget = () => {
     const existing = params.find(param.value.trim())
     if (existing && own(source.rules.types, existing.value)) targetType.value = existing.value
@@ -251,8 +271,9 @@ export function actionDialog(ctx, type, sectionName, before) {
     if (existing) existing.value = targetType.value
   }
   binding.onchange = () => {
-    target.hidden = entity.hidden = binding.value !== 'entity'
+    entityTarget.hidden = binding.value !== 'entity'
     coords.hidden = binding.value !== 'cell'
+    areaHint.sync(!trigger && !coords.hidden)
   }
   binding.onchange()
   const readParams = () => {
@@ -281,9 +302,11 @@ export function actionDialog(ctx, type, sectionName, before) {
       'Общая для всех выдаваемых действий типа. self — владелец, source — предмет.' :
       'Сначала добавьте одиночную связь с владельцем.')),
     trigger ? labeled('Фильтр события change', eventField) :
-      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), pair(entity, target), coords,
+      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), entityTarget, coords,
         hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
-    condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError)
+    condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError,
+    !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),
+      hint('Для действия без быстрой кнопки добавьте строку в «Кампания → Листы героев». Права определяют правила.')))
   dialog(ctx, (trigger ? 'Триггер' : grant ? 'Выдаваемое действие' : 'Действие') + ' · ' + type, body, () => {
     const key = identifier(name.value.trim(), !trigger)
     const next = copy(old)
@@ -295,11 +318,19 @@ export function actionDialog(ctx, type, sectionName, before) {
       const p = readParams(), cost = costs.read()
       set(next, 'params', names(p).length || own(old, 'params') ? p : undefined)
       set(next, 'cost', names(cost).length || own(old, 'cost') ? cost : undefined)
-      optional(ui, 'label', label.value.trim())
+      if (label.value !== String(meta.label || '').replace(/[\r\n]/g, '')) optional(ui, 'label', label.value.trim())
       optional(ui, 'visibility', visibility.value)
-      if (binding.value === 'cell') ui.input = { kind: 'cell', x: x.value.trim(), y: y.value.trim() }
-      else if (binding.value === 'entity') ui.input = { kind: 'entity', param: param.value.trim() }
-      else delete ui.input
+      optional(ui, 'icon', symbol.value)
+      if (panelOnly.value || own(meta, 'panelOnly')) ui.panelOnly = panelOnly.value
+      if (help.value !== oldHelp) optional(ui, 'hint', help.value.trim())
+      if (['cell', 'entity'].includes(binding.value)) {
+        if (ui.input?.kind !== binding.value) ui.input = { kind: binding.value }
+        if (binding.value === 'cell') {
+          ui.input.x = x.value.trim()
+          ui.input.y = y.value.trim()
+          set(ui.input, 'area', areaHint.read())
+        } else ui.input.param = param.value.trim()
+      } else if (ui.input != null) delete ui.input
     }
     set(next, 'when', condition.read())
     next.do = effects.read()
@@ -324,7 +355,9 @@ export function stepDialog(ctx, type) {
   const resource = select([['', 'Без затрат'], ...choices])
   dialog(ctx, 'Шаг по сетке', stack(pair(labeled('Имя действия', name), labeled('Списывать цену клетки с поля', resource)),
     hint('Фигура перемещается на соседнюю клетку по стороне. Стены и занятые клетки недоступны.'),
-    hint('При выборе ресурса редактор привяжет тип и его экземпляры к сетке. Для сетки в сцене создаст отдельный тип и сущность с ценами.')),
+    hint('При выборе ресурса редактор привяжет тип и его экземпляры к сетке. Для сетки в сцене создаст отдельный тип и сущность с ценами.'),
+    ctx.source.campaign.scene?.atlas && hint('Для шага с затратами используются цены всех текущих карт. ' +
+      'Редактор добавит недостающие связи с их сетками и переключателем. После расширения мира обновите действие.')),
   () => ctx.edit('Создан шаг по сетке', s => stepRecipe(s, ctx.inspection, type, name.value.trim(), resource.value)))
 }
 

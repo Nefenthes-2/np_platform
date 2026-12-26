@@ -2,15 +2,23 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.2.0-player.2 · Windows x64 player preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.3.0-expedition.1 · Windows x64 expedition preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
 
 **[NP Runner for a local browser](docs/WEB.md)** lets the GM and players use separate tabs on one computer. Use Node.js 20+ and run `npm run web` or double-click [NP-Runner-Web.cmd](NP-Runner-Web.cmd) on Windows. The console prints the address, usually `http://127.0.0.1:47831/`. No Electron installation or additional packages are needed for this mode. NP Maker stays in the desktop app. Run `npm run web:pack` to build a standalone folder for Node.
 
 [Player acceptance and open issues (RU)](docs/PLAYER-AUDIT.md) · [Editing modes (RU)](packages/maker/MODES.md) · [Runtime contract (RU)](packages/engine/MODES.md)
 
-[Library](docs/screens/player-library.png) · [Map editor](docs/screens/maker.png) · [Formula editor](docs/screens/maker-formula.png) · [Barfight](docs/screens/barfight.png)
+[Library](docs/screens/expedition-library.png) · [Map editor](docs/screens/expedition-maker.png) · [Formula editor](docs/screens/maker-formula.png) · [Barfight](docs/screens/barfight.png)
 
-![Reviewing a route on the bridge](docs/screens/player-path.png)
+![The Northern Road from the player seat](docs/screens/expedition-start.png)
+
+## Explore a large board
+
+Choose **Северный тракт → За игрока** in the library. You start at an outpost in a 128 × 96 valley. Open **Застава** and talk to the keeper with **Поговорить**. Accept the job and buy a pass for a peaceful crossing. Skip the pass to fight at the bridge.
+
+Drag the background to pan, zoom at the cursor with the wheel, press **Home** to find your character and **M** for the overview. **Arrow keys** move one step. **K** configures the current profile. A host can place a figure with **P** or pause the table to act out of turn. Players can control only assigned characters.
+
+[Demo routes](docs/EXPEDITION.md) · [Authoring decisions](docs/EXPEDITION-DESIGN.md) · [Fog](packages/engine/VISIBILITY.md) · [Linked boards](packages/engine/BOARDS.md)
 
 ## Try the player seat
 
@@ -36,12 +44,16 @@ Extract the entire Windows package and run **NP.exe**. Keep the libraries and `r
 
 | Example | What it exercises |
 |---|---|
+| [Northern Road](docs/EXPEDITION.md) | Fog, exploration, gear, trade, a branching quest and separate player controls |
+| [Arena](docs/ARENA.md) | Fight a rules-driven opponent, inspect a hit or switch to two players |
+| [The Post Yard](docs/PARCEL.md) | Build a courier, switch maps, unlock a safe and return |
+| [Holding the Post](docs/OUTPOST.md) | Pick several targets, defend, call for help and retreat |
 | [Bridge in the Fog](examples/crossing.json) | Switch modes, follow a route, enter combat and resume exploration on the same board |
 | [Lighthouse](examples/lighthouse.json) | An item grants actions to its owner. Save and resume in the middle of a turn |
 | [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
 | [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
 
-The library includes all four scenarios. The Windows package also contains four ready-to-open `.npprj` files in `campaigns`. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+The library includes all eight scenarios. The Windows package also contains eight ready-to-open `.npprj` files in `campaigns`. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
 
 ## Create and share
 
@@ -52,9 +64,13 @@ Choose “Редактировать” (Edit) or “Создать проект
 | `project.json` | Save in Maker | Source draft in a chosen folder, including incomplete formulas |
 | `.npprj` | Export in Maker | A checked, portable starting project with its assets |
 | `.npsave` | Save in Runner | Host progress, including the current turn and random generator state |
+| `.npent` | Export a template in Maker | Copy a character, relink references and place it in a compatible project |
+| `.npaudio` | Use the speaker button | Local media set for the selected campaign. Each user can load their own copy |
 | `.bak` | Created on replacement | The previous version. Select the corresponding file type when opening |
 
 To resume, open the **same campaign build** and select “Загрузить” (Load) in Runner. Keep the original export with the save. Changing rules, scenes, assets or meaningful key order can change the build identifier. The source project and host save contain private data.
+
+Players can send a private message to the host with `/gm text`. Everyone should use the same build.
 
 ## Host and join
 
@@ -74,13 +90,13 @@ npm run smoke
 npm start
 ```
 
-Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all four campaigns.
+Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all eight campaigns.
 
-Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check` and `npm run player:check` require [Playwright](docs/WEB.md).
+Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check`, `npm run player:check` and `npm run expedition:check` require [Playwright](docs/WEB.md).
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.2.0-player.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.2.0-player.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.3.0-expedition.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.3.0-expedition.1` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 

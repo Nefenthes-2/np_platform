@@ -1,0 +1,342 @@
+import { check, entityLabel } from './model.js'
+import { paint, place } from './board.js'
+import { paintNumbers } from './numbers.js'
+import { checkOtherPositions } from './atlas.js'
+import { brushFor, flood, line, materialAt, paintLandscape, rectangle } from './landscape.js'
+import { cameraFrame, clamp, panCamera, pointAt, revealCamera, zoomCamera } from './camera.js'
+import { cellDescription, jumpDialog } from './map-forms.js'
+import { mapRenderer } from './map-render.js'
+import { brushZone } from './zones.js'
+import { box } from './ui.js'
+
+const motionThreshold = 6
+
+// The camera and in-progress brush are UI state. Never inspect a project,
+// rebuild the editor or mutate the draft merely because a pointer moved.
+export function chart(ctx, tiles, placement, caption, status, removePiece, layer) {
+  const { state, source, inspection } = ctx
+  const { markers: cells, reserve } = placement
+  const map = source.campaign.scene.map
+  const cols = tiles[0].length, rows = tiles.length
+  const wrap = box('mk-chart')
+  wrap.setAttribute('role', 'group')
+  wrap.setAttribute('aria-label', 'Карта · ' + cols + ' × ' + rows)
+  const renderer = mapRenderer(ctx, tiles, placement, wrap, layer)
+  const selectedBrush = () => layer && !layer.ready ? null : brushFor(map, state)
+  wrap.dataset.maker = 'map-viewport'
+  wrap.classList.toggle('mk-paint', !!selectedBrush())
+  let frame, hover, motion, active, animation = 0, redraw = false, disposed = false
+  let space = false, refresh = false
+  let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
+
+  function updateFrame() {
+    frame = cameraFrame(wrap.clientWidth, wrap.clientHeight, cols, rows, state.camera)
+  }
+  function draw() {
+    animation = 0
+    if (disposed || !frame || !frame.width || !frame.height) return
+    if (redraw) {
+      redraw = false
+      const { x0, x1, y0, y1, step, left, top } = frame
+      if (!(focus.x >= x0 && focus.x < x1 && focus.y >= y0 && focus.y < y1)) {
+        focus = { x: Math.floor((x0 + x1) / 2), y: Math.floor((y0 + y1) / 2) }
+      }
+      const hadFocus = wrap.contains(document.activeElement)
+      active = renderer.draw(frame, focus)
+      if (hadFocus && document.activeElement !== active) active?.focus({ preventScroll: true })
+      wrap.dataset.step = step
+      wrap.dataset.left = left
+      wrap.dataset.top = top
+      caption.textContent = (step < 10 ? step.toFixed(1) : Math.round(step)) + ' px'
+      caption.title = 'Размер клетки. Колесо меняет масштаб у указателя, 0 вписывает всю карту.'
+    }
+    renderer.preview(frame, motion?.stroke, hover, selectedBrush())
+  }
+  function schedule(full = false) {
+    redraw ||= full
+    if (!animation && !disposed) animation = requestAnimationFrame(draw)
+  }
+  function now() {
+    if (animation) cancelAnimationFrame(animation)
+    redraw = true
+    draw()
+  }
+  function fit() {
+    if (!wrap.clientWidth || !wrap.clientHeight) return
+    updateFrame()
+    now()
+  }
+  function changeCamera(next) {
+    state.camera = next
+    updateFrame()
+    schedule(true)
+  }
+  function zoom(factor, x, y) {
+    if (!frame || motion) return
+    changeCamera(zoomCamera(frame, factor, x, y))
+    showPoint(x == null ? null : pointAt(frame, x, y))
+  }
+  function focusCell(x, y, center = false) {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= cols || y >= rows) return
+    state.mapFocus = focus = { x, y }
+    if (!frame) return
+    const next = revealCamera(frame, x, y, center)
+    if (center || next.cx !== frame.cx || next.cy !== frame.cy) {
+      state.camera = next
+      updateFrame()
+    }
+    now()
+    active?.focus({ preventScroll: true })
+    showPoint(focus)
+  }
+  function local(event) {
+    const rect = wrap.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  }
+  function showPoint(point) {
+    if (point?.x === hover?.x && point?.y === hover?.y) return
+    hover = point
+    if (!point) status.textContent = 'X, Y'
+    else {
+      const { x, y } = point
+      const key = x + ',' + y
+      const zone = renderer.zones.get(key)
+      const names = cells.get(key)?.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
+      status.textContent = layer?.ready ? x + ', ' + y + ' · ' + layer.field + ' = ' + layer.values[y][x] +
+        ' · цена ' + tiles[y][x] : [cellDescription(map, tiles, x, y), names,
+          zone == null ? '' : 'Зона № ' + (zone + 1)].filter(Boolean).join(' · ')
+    }
+    status.title = status.textContent
+    schedule()
+  }
+
+  function sample({ x, y }) {
+    const cost = tiles[y][x]
+    const entry = materialAt(map, x, y)
+    if (layer?.ready) {
+      ctx.go({ numberValue: layer.values[y][x], numberErase: false })
+    } else if (state.tool === 'land') {
+      ctx.go({ material: map.landscape?.rows?.[y]?.[x] ?? (cost === 0 ? 'x' : 'g'), landPrice: cost })
+    } else if (state.tool === 'sight') {
+      ctx.go({ opacity: entry?.opaque == null ? 'auto' : entry.opaque ? 'block' : 'clear' })
+    } else {
+      ctx.go({ tool: cost === 0 ? 'wall' : cost === 1 ? 'floor' : 'waves', price: cost || state.price })
+    }
+  }
+
+  function startStroke(point, brush, shift) {
+    const method = brush.tool === 'zone' ? 'brush' : shift ? 'rect' : state.method
+    const size = brush.tool === 'zone' ? 1 : state.brushSize
+    const points = method === 'fill' ? flood(map, layer?.ready ? layer.values : tiles, point, brush.tool) : new Map()
+    if (method === 'brush') line(points, point, point, cols, rows, size)
+    return { brush, start: point, last: point, points, method, size }
+  }
+  function updateStroke(stroke, point) {
+    if (!point || stroke.method === 'fill' ||
+        stroke.last.x === point.x && stroke.last.y === point.y) return
+    if (stroke.method === 'brush') line(stroke.points, stroke.last, point, cols, rows, stroke.size)
+    stroke.last = point
+    schedule()
+  }
+  function commit(stroke) {
+    const { points, start, last, method, brush } = stroke
+    if (method === 'rect') rectangle(points, start, last, cols, rows)
+    state.mapFocus = last
+    if (brush.tool === 'zone') return brushZone(ctx, tiles, [...points.values()])
+    if (brush.tool === 'numbers') {
+      check(Number.isFinite(brush.value), 'Укажите число для кисти или выберите ластик.')
+      const world = ctx.world || ctx
+      return world.edit(layer.id + '.' + layer.field + ' = ' + brush.value + ' · клеток ' + points.size,
+        s => paintNumbers(s, inspection, state.boardKey, layer, points.values(), brush.value), { cursor: last })
+    }
+    const title = brush.tool === 'land' ? 'Ландшафт · ' + brush.code :
+      brush.tool === 'sight' ? 'Зрение' : 'Кисть · цена ' + brush.cost
+    ctx.edit(title + ' · клеток ' + points.size, s => {
+      if (brush.tool === 'land' || brush.tool === 'sight') {
+        paintLandscape(s.campaign.scene.map, tiles, points.values(), brush)
+      }
+      if (brush.cost !== undefined) paint(s, inspection, points.values(), brush.cost)
+    }, { cursor: last })
+  }
+  function activate(point) {
+    const { x, y } = point
+    const stack = cells.get(x + ',' + y) || []
+    const current = state.cursor?.x === x && state.cursor?.y === y ? stack.indexOf(state.id) : -1
+    const id = stack.length ? stack[(current + 1) % stack.length] : undefined
+    state.mapFocus = point
+    if (layer && !layer.ready) return ctx.message(layer.reason)
+    const brush = selectedBrush()
+    if (brush) return commit(startStroke(point, brush, false))
+    if (state.tool === 'place') {
+      check(state.id, 'Сначала выберите фигуру справа.')
+      checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, state.id, x, y)
+      ctx.edit('Расстановка · ' + entityLabel(source, state.id),
+        s => place(s, inspection, state.id, x, y), { cursor: point })
+    } else if (state.tool === 'erase' && id) {
+      check(stack.length === 1 || current >= 0, 'Здесь несколько фигур. Выберите нужную в обзоре или в списке справа.')
+      removePiece(stack[current] || id)
+    } else {
+      if (frame.step < 15) state.camera = revealCamera(frame, x, y, true)
+      ctx.go({ cursor: point, id: id || state.id, layer: null })
+    }
+  }
+  function finish() {
+    const pointer = motion?.pointer
+    motion = null
+    if (pointer != null && wrap.hasPointerCapture(pointer)) wrap.releasePointerCapture(pointer)
+    wrap.classList.remove('mk-dragging')
+    schedule()
+  }
+  function refreshIfNeeded() {
+    if (refresh && !disposed) ctx.render()
+  }
+  function cancel() {
+    if (!motion) return false
+    const stroke = motion.stroke
+    finish()
+    if (stroke) ctx.message('Мазок отменён')
+    refreshIfNeeded()
+    return true
+  }
+  wrap.oncontextmenu = event => event.preventDefault()
+  wrap.onwheel = event => {
+    event.preventDefault()
+    if (!frame || motion) return
+    const p = local(event)
+    const delta = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? frame.height : 1)
+    zoom(Math.exp(-clamp(delta, -260, 260) * 0.0026), p.x, p.y)
+  }
+  wrap.onpointerdown = event => {
+    if (!frame || motion || event.button > 2 || !event.isPrimary) return
+    event.preventDefault()
+    // Let an edited price commit on blur before sampling the brush. Keep
+    // arrow keys on the board through a subsequent asynchronous inspection.
+    active?.focus({ preventScroll: true })
+    if (disposed) return
+    const pos = local(event)
+    const point = pointAt(frame, pos.x, pos.y)
+    const pan = space || event.button !== 0 || !point
+    const brush = pan ? null : selectedBrush()
+    if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
+    wrap.setPointerCapture(event.pointerId)
+    motion = { pointer: event.pointerId, pos, point, frame, pan,
+      stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
+    wrap.classList.toggle('mk-dragging', pan)
+    showPoint(point)
+    schedule()
+  }
+  function move(event) {
+    if (!frame || motion && motion.pointer !== event.pointerId) return
+    const pos = local(event)
+    if (motion && !motion.stroke) {
+      const dx = pos.x - motion.pos.x, dy = pos.y - motion.pos.y
+      if (motion.pan || Math.hypot(dx, dy) >= motionThreshold) {
+        motion.pan = true
+        wrap.classList.add('mk-dragging')
+        if (dx || dy) changeCamera(panCamera(motion.frame, dx, dy))
+        showPoint(null)
+        return
+      }
+    }
+    const point = pointAt(frame, pos.x, pos.y)
+    if (motion?.stroke) updateStroke(motion.stroke, point)
+    showPoint(point)
+  }
+  wrap.onpointermove = move
+  wrap.onpointerleave = () => { if (!motion) showPoint(null) }
+  wrap.onpointercancel = wrap.onlostpointercapture = event => {
+    if (motion?.pointer === event.pointerId) cancel()
+  }
+  wrap.onpointerup = event => {
+    if (motion?.pointer !== event.pointerId) return
+    if (ctx.root.closest('[hidden]')) return cancel()
+    move(event)
+    const { stroke, pan, point } = motion
+    finish()
+    try {
+      if (stroke) commit(stroke)
+      else if (!pan && point) activate(point)
+    } catch (e) { ctx.message(e.message, true) }
+    refreshIfNeeded()
+  }
+  wrap.onclick = event => {
+    if (event.detail || !event.target.closest('[data-cell]')) return
+    try { activate(focus) } catch (e) { ctx.message(e.message, true) }
+  }
+  wrap.addEventListener('focusin', event => {
+    const key = event.target.dataset.cell
+    if (!key) return
+    const [x, y] = key.split(',').map(Number)
+    if (active && active !== event.target) active.tabIndex = -1
+    active = event.target
+    active.tabIndex = 0
+    state.mapFocus = focus = { x, y }
+    showPoint(focus)
+  })
+  wrap.onkeydown = event => {
+    const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key]
+    if (!direction || motion) return
+    event.preventDefault()
+    const n = event.shiftKey ? 10 : 1
+    focusCell(clamp(focus.x + direction[0] * n, 0, cols - 1), clamp(focus.y + direction[1] * n, 0, rows - 1))
+  }
+  function spaceDown(event) {
+    if (event.code !== 'Space' || ctx.root.closest('[hidden]') || ctx.root.querySelector('dialog[open]')) return
+    // The last brush option can still have focus when the pointer is back
+    // over the board. Space must not open that menu and turn a pan into paint.
+    const overMap = wrap.matches(':hover')
+    if (!overMap && event.target.closest?.('input,textarea,select,[contenteditable]')) return
+    if (overMap || wrap.contains(event.target)) event.preventDefault()
+    space = true
+    wrap.classList.add('mk-panning')
+  }
+  function spaceUp(event) {
+    if (event && event.code !== 'Space') return
+    space = false
+    wrap.classList.remove('mk-panning')
+  }
+  function blur() { spaceUp(); cancel() }
+  document.addEventListener('keydown', spaceDown)
+  document.addEventListener('keyup', spaceUp)
+  window.addEventListener('blur', blur)
+
+  const mini = renderer.mini
+  function navigate(event) {
+    if (!frame || motion || !mini.hasPointerCapture(event.pointerId)) return
+    const rect = mini.getBoundingClientRect()
+    changeCamera({ zoom: frame.step <= frame.overview + 0.01 ? Math.max(32, frame.step) : frame.step,
+      cx: clamp((event.clientX - rect.left) / rect.width * cols, 0, cols),
+      cy: clamp((event.clientY - rect.top) / rect.height * rows, 0, rows) })
+    showPoint(null)
+  }
+  mini.onpointerdown = event => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    mini.setPointerCapture(event.pointerId)
+    navigate(event)
+  }
+  mini.onpointermove = navigate
+  mini.onpointerup = navigate
+  const resize = new ResizeObserver(() => {
+    if (ctx.root.closest('[hidden]')) return blur()
+    if (wrap.clientWidth !== frame?.width || wrap.clientHeight !== frame?.height) fit()
+    else schedule(true)
+  })
+  resize.observe(wrap)
+  if (cols * rows > 480) resize.observe(mini)
+  ctx.dispose.push(() => {
+    disposed = true
+    resize.disconnect()
+    if (animation) cancelAnimationFrame(animation)
+    document.removeEventListener('keydown', spaceDown)
+    document.removeEventListener('keyup', spaceUp)
+    window.removeEventListener('blur', blur)
+  })
+  return { wrap, mini, fit, focusCell, zoom, cancel,
+    restoreFocus: () => active?.focus({ preventScroll: true }),
+    focusPoint: () => hover ?? focus,
+    jump: () => jumpDialog(ctx),
+    get busy() { return !!motion },
+    deferRefresh() { refresh = true },
+  }
+}

@@ -306,6 +306,31 @@ export class World {
       fail('LIMIT', path, 'превышен бюджет команд и событий', this.tx.branch)
   }
 
+  // Работаем только на собственной копии Engine.createTrial. В обычной
+  // транзакции журнал отката освобождается сразу после публикации.
+  #trial = null
+  trial(operation) {
+    if (this.#trial || this.tx) fail('TRIAL', 'trial', 'проба уже выполняется')
+    const { seed, spend } = this
+    const history = []
+    this.#trial = history
+    try {
+      const result = operation()
+      if (typeof result?.then === 'function') {
+        // Отложенное продолжение уже не получит доступ к пробной ветви.
+        if (result instanceof Promise) result.catch(() => {})
+        fail('TRIAL', 'trial', 'проба должна быть синхронной')
+      }
+      return result
+    } finally {
+      for (let i = history.length - 1; i >= 0; i--)
+        for (let j = history[i].length - 1; j >= 0; j--) history[i][j]()
+      this.seed = seed
+      this.spend = spend
+      this.#trial = null
+    }
+  }
+
   atomic(operation) {
     this.spend = budget(this.maxEvaluations)
     const seed = this.seed
@@ -329,7 +354,8 @@ export class World {
       operation()
       this.graph.settle()
       for (let i = 0; i < tx.queue.length; i++) dispatch(this, tx.queue[i])
-      this.snapshotSize.commit(this, tx.modified)
+      this.snapshotSize.commit(this, tx.modified, null, this.#trial && tx.undo)
+      this.#trial?.push(tx.undo)
       const { changes, recomputed, warnings, rolls, log, events, suppressed } = tx
       return { changes, recomputed, warnings, rolls, log, events, suppressed }
     } catch (error) {

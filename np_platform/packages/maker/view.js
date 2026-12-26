@@ -2,14 +2,20 @@ import {
   Draft, catalogue, check, copy, entries, list, names, newProject, own, record,
 } from './model.js'
 import { mapErrors, positions } from './board.js'
+import { atlasErrors, boardContext, boardPatch } from './atlas.js'
+import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
 import { mapDialog, mapPage, partyStrip, tools } from './map.js'
+import { fogDialog, presenceDialog, repairDialog } from './map-forms.js'
 import { rulesPage } from './rules.js'
-import { actionDialog, advancedType, fieldDialog } from './rule-forms.js'
-import { entitiesPage, entityDialog } from './entities.js'
+import { actionDialog, advancedType, fieldDialog, presentationDialog } from './rule-forms.js'
+import { appearanceDialog, entitiesPage, entityDialog } from './entities.js'
 import { campaignPage, packJSON, projectDialog, sceneDialog } from './campaign.js'
 import { modeErrors } from './modes.js'
 import { modeDialog } from './mode-forms.js'
 import { zoneDialog } from './zones.js'
+import { practiceDialog, rowDialog, tabDialog } from './panel-forms.js'
+import { timerDialog } from './timer-forms.js'
+import { timerErrors } from './timers.js'
 import {
   active, box, button, confirmEdit, dialog, el, empty, hint, icon, input, jsonDialog,
   labeled, mini, pair, row, spacer, span, stack,
@@ -27,7 +33,10 @@ function initialState(source) {
   const id = list(scene?.participants)[0] ?? list(scene?.map?.pieces)[0] ?? catalogue(source).keys().next().value
   const type = catalogue(source).get(id)?.entity?.type
   return { page: scene?.map ? 'map' : 'rules', tab: 'overview', type, id, layer: null, field: null,
-    tool: 'select', price: 2, zoom: null, cursor: null, log: 'history' }
+    tool: 'select', price: 2, camera: {}, mapFocus: null, cursor: null, log: 'history',
+    brushSize: 1, method: 'brush', landCost: false, landPrice: 1, material: null,
+    numberField: null, numberValue: 1, numberErase: false,
+    opacity: 'block', visionId: null, boardKey: null, boardViews: new Map() }
 }
 
 function tagged(control, name) {
@@ -96,12 +105,54 @@ function matchKey(path, keys) {
 }
 
 function jump(ctx, error) {
-  const path = String(error.path || '').replace(/^\$\.?/, '')
+  let path = String(error.path || '').replace(/^\$\.?/, '')
   const { source } = ctx
   const all = catalogue(source)
+  let boardKey = null
+  const atlas = /^(?:campaign\.)?scene\.atlas(?:\.(.*))?$/.exec(path)
+  if (atlas) {
+    const detail = atlas[1] || ''
+    const boards = source.campaign.scene?.atlas?.boards
+    if (error.code === 'KEY') return ctx.sourceJSON()
+    if (['id', 'home', 'field'].includes(detail)) return selectorDialog(ctx, error.message)
+    if (!detail.startsWith('boards.')) return atlasDialog(ctx, error.message)
+    const rest = detail.slice('boards.'.length)
+    boardKey = error.boardKey ?? matchKey(rest, names(boards))
+    if (!boardKey || !record(boards[boardKey])) return ctx.sourceJSON()
+    const section = rest.slice(boardKey.length + 1)
+    if (section === 'label') return boardLabelDialog(ctx, boardKey, error.message)
+    if (!/^(map|zones)\b/.test(section)) return atlasDialog(ctx, error.message)
+    path = 'campaign.scene.' + section
+  }
+  if (/^(?:campaign\.)?scene\.practice\b/.test(path)) {
+    ctx.go({ page: 'campaign', tab: 'cast' })
+    return practiceDialog(ctx)
+  }
+  const sheet = /^(?:campaign\.)?ui\.panels\.([^.[]+)(?:\[(\d+)\])?(?:\.rows\[(\d+)\])?/.exec(path)
+  if (sheet) {
+    const type = sheet[1], index = Number(sheet[2])
+    const tab = list(source.campaign.ui?.panels?.[type])[index]
+    ctx.go({ page: 'campaign', tab: 'panels', sheetType: type, sheetTab: tab?.id })
+    if (!own(source.rules.types, type) || error.code === 'KEY') return ctx.sourceJSON()
+    if (sheet[3] && tab) return rowDialog(ctx, type, index, Number(sheet[3]))
+    if (tab) return tabDialog(ctx, type, index)
+    return
+  }
+  const appearance = /^(?:campaign\.)?ui\.fields\.([^.]+)\.([^.]+)/.exec(path)
+  if (appearance && own(source.rules.types, appearance[1])) {
+    ctx.go({ page: 'rules', type: appearance[1], field: appearance[2] })
+    return presentationDialog(ctx, appearance[1], appearance[2])
+  }
+  const timer = /^(?:campaign\.)?scene\.timers(?:\[(\d+)\])?/.exec(path)
+  if (timer) {
+    ctx.go({ page: 'campaign', tab: 'timers' })
+    if (error.code === 'KEY' || !Array.isArray(source.campaign.scene?.timers)) return ctx.sourceJSON()
+    if (timer[1] !== undefined) return timerDialog(ctx, Number(timer[1]), error)
+    return
+  }
   const modePath = /^(?:campaign\.)?scene\.(modes?|zones)\b(.*)$/.exec(path)
   if (modePath) {
-    ctx.go({ page: 'campaign', tab: 'modes' })
+    ctx.go({ page: 'campaign', tab: 'modes', ...(modePath[1] === 'zones' && boardPatch(ctx.state, boardKey)) })
     if (error.code === 'KEY') return ctx.sourceJSON()
     if (modePath[1] === 'mode') return sceneDialog(ctx)
     const scene = source.campaign.scene
@@ -109,16 +160,33 @@ function jump(ctx, error) {
       matchKey(modePath[2].slice(1), names(scene?.modes)) : undefined)
     if (id != null && own(scene?.modes, id)) return modeDialog(ctx, id, error)
     const index = error.zoneIndex ?? Number(/zones\[(\d+)\]/.exec(path)?.[1])
-    if (record(list(scene?.zones)[index])) return zoneDialog(ctx, index, error)
+    const local = boardContext(ctx)
+    if (record(list(local.source.campaign.scene?.zones)[index])) return zoneDialog(local, index, error)
     return ctx.sourceJSON()
   }
-  const map = /scene\.map(?:\.pieces\[(\d+)\])?/.exec(path)
+  const map = /^(?:campaign\.)?scene\.map(?:\.pieces\[(\d+)\])?/.exec(path)
   if (map) {
-    const id = error.id || source.campaign.scene?.map?.pieces?.[map[1]]
-    const pos = positions(source, ctx.inspection).pieces.get(id)
+    Object.assign(ctx.state, boardPatch(ctx.state, boardKey))
+    const local = boardContext(ctx)
+    if (path.includes('.map.presence')) {
+      const id = error.id || matchKey(path.split('.map.presence.')[1] || '', names(local.source.campaign.scene?.map?.presence))
+      if (!id) return ctx.sourceJSON()
+      ctx.go({ page: 'map', tool: 'select', id })
+      return presenceDialog(local, id, error)
+    }
+    if (path.includes('.map.fog')) {
+      ctx.go({ page: 'map', tool: 'sight' })
+      return fogDialog(local)
+    }
+    if (path.includes('.map.landscape')) {
+      ctx.go({ page: 'map', tool: 'land' })
+      return repairDialog(local, error.message)
+    }
+    const id = error.id || local.source.campaign.scene?.map?.pieces?.[map[1]]
+    const pos = positions(local.source, ctx.inspection).pieces.get(id)
     ctx.go({ page: 'map', id: id || ctx.state.id, cursor: pos || null, tool: id ? 'place' : 'select' })
-    if (pos && Number.isSafeInteger(pos.x) && Number.isSafeInteger(pos.y)) ctx.board?.focusCell(pos.x, pos.y)
-    if (!id) mapDialog(ctx)
+    if (pos && Number.isSafeInteger(pos.x) && Number.isSafeInteger(pos.y)) ctx.board?.focusCell(pos.x, pos.y, true)
+    if (!id) mapDialog(local)
     return
   }
   const entityMatch = /^(?:(campaign|rules|packs\[\d+\])\.)?(?:ui\.)?entities\.(.+)/.exec(path)
@@ -126,6 +194,8 @@ function jump(ctx, error) {
     const id = matchKey(entityMatch[2], [...all.keys()])
     if (id) {
       ctx.go({ page: 'entities', id, layer: entityMatch[1] || null })
+      if (path.includes('ui.entities.') && /\.(ownerField|greeting|icon|portrait)(\.|$)/.test(path.slice(path.indexOf(id) + id.length)))
+        return appearanceDialog(ctx, id)
       const key = entityMatch[2].slice(id.length + 1).replace(/^(fields|relations)\./, '').split(/[.[]/)[0]
       const element = [...ctx.root.querySelectorAll('[data-field]')].find(node => node.dataset.field === key)
       element?.querySelector('button')?.focus()
@@ -199,10 +269,13 @@ export function mountMaker(root, api) {
   function render() {
     if (destroyed) return
     const { state, source } = ctx
+    if (state.boardKey != null && !record(source.campaign.scene?.atlas?.boards?.[state.boardKey]))
+      Object.assign(state, boardPatch(state, null))
     const all = catalogue(source)
     if (!all.has(state.id)) state.id = all.keys().next().value
     if (!own(source.rules.types, state.type)) state.type = names(source.rules.types)[0]
-    const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type : state.tab
+    const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type :
+      state.page === 'map' ? (state.boardKey ?? '') + '/' + state.tool : state.tab
     const scroll = new Map()
     const old = document.activeElement
     let focus
@@ -221,8 +294,9 @@ export function mountMaker(root, api) {
     ctx.board = null
     let page, party
     try {
-      page = pages.find(([p]) => p === state.page)[3](ctx)
-      party = partyStrip(ctx)
+      const local = state.page === 'map' ? boardContext(ctx) : ctx
+      page = pages.find(([p]) => p === state.page)[3](local)
+      party = partyStrip(local)
     } catch (e) {
       page = { left: box(''), main: empty('alert', 'Исправьте структуру черновика', e.message,
         button('Открыть исходник', 'code', sourceJSON)), side: hint('Можно отменить изменение или сохранить черновик.') }
@@ -242,7 +316,7 @@ export function mountMaker(root, api) {
       const previous = scroll.get(node.dataset.scroll)
       if (previous) node.scrollTo(...previous)
     }
-    if (focus?.cell && ctx.board) ctx.board.focusCell(...focus.cell.split(',').map(Number))
+    if (focus?.cell && ctx.board) ctx.board.restoreFocus()
     else if (focus) {
       const node = [...panel.querySelectorAll('button,input,textarea,select')].find(n =>
         focus.maker ? n.dataset.maker === focus.maker : focus.title ? n.title === focus.title :
@@ -253,6 +327,12 @@ export function mountMaker(root, api) {
   function go(patch) {
     Object.assign(ctx.state, patch)
     render()
+  }
+  // An inspection or a save can finish during a drag. Do not remove the node
+  // holding pointer capture until the gesture commits or is cancelled.
+  function refresh() {
+    if (ctx.board?.busy) ctx.board.deferRefresh()
+    else render()
   }
   function inspect() {
     const current = ++token
@@ -272,16 +352,17 @@ export function mountMaker(root, api) {
       if (destroyed || current !== token) return false
       ctx.inspection = result
       ctx.checking = false
-      const extra = [...mapErrors(snapshot, result), ...modeErrors(snapshot, result)]
+      const extra = [...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
+        ...modeErrors(snapshot, result), ...timerErrors(snapshot, result)]
       ctx.errors = [...extra]
       for (const error of result.errors) {
         const local = extra.find(item => item.path === error.path ||
-          item.code === 'MODE' && String(error.path).startsWith(item.path + '.'))
+          ['MODE', 'MAP', 'TIMER'].includes(item.code) && String(error.path).startsWith(item.path + '.'))
         if (!local || error.code === 'KEY') ctx.errors.push(error)
         else if (local.code === 'MODE') local.path = error.path
       }
       if (ctx.errors.length) ctx.state.log = 'errors'
-      render()
+      refresh()
       return !ctx.errors.length
     })()
     return pending
@@ -333,7 +414,7 @@ export function mountMaker(root, api) {
       api.changed?.()
       history('Сохранено · ' + result.path)
       message('Черновик сохранён · ' + result.path)
-      render()
+      refresh()
     })
   }
   async function validate() {
@@ -353,7 +434,7 @@ export function mountMaker(root, api) {
       const text = exporting ? 'Экспорт · ' + result.path : 'Открыта отдельная пробная партия'
       history(text)
       if (exporting) message(text)
-      render()
+      refresh()
     })
   }
   function discard(run) {
@@ -415,7 +496,13 @@ export function mountMaker(root, api) {
       ['Alt + 1 … 4', 'Правила, сущности, карта, кампания'], ['Ctrl + N / O', 'Создать или открыть проект'],
       ['Ctrl + S', 'Сохранить черновик'], ['Ctrl + Shift + S', 'Сохранить копию'],
       ['Ctrl + Z / Y', 'Отменить или повторить изменение'], ['Ctrl + E', 'Экспорт'],
-      ['F5 / F7', 'Пробная партия или проверка'], ['1 … 7', 'Инструмент на карте. Клавиша 7 включает зоны перехода'],
+      ['F5 / F7', 'Пробная партия или проверка'], ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
+      ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
+      ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],
+      ['Пробел + мышь', 'Сдвинуть карту с любой кистью. Также работает средняя или правая кнопка'],
+      ['G, Shift + стрелки', 'Перейти к координатам или сдвинуть фокус на десять клеток'],
+      ['Home, M', 'Найти выбранную фигуру, свернуть или показать мини-карту'],
+      ['Shift + мазок, Alt + щелчок', 'Прямоугольник или образец значения текущего слоя'],
       ['Стрелки, Enter', 'Выбрать клетку и применить инструмент'], ['Esc', 'Закрыть диалог или вернуться к обзору'],
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
@@ -425,18 +512,35 @@ export function mountMaker(root, api) {
     if (destroyed || root.closest('[hidden]') || root.querySelector('dialog[open]') ||
       event.defaultPrevented || event.isComposing || event.repeat) return
     const editing = event.target.closest?.('input,textarea,select,[contenteditable]')
+    if (ctx.board?.busy) {
+      if (event.key === 'Escape') ctx.board.cancel()
+      event.preventDefault()
+      return
+    }
     const ctrl = event.ctrlKey || event.metaKey
-    const index = Number(event.code.replace(/^(Digit|Numpad)/, '')) - 1
+    const index = event.code === 'KeyN' ? tools.findIndex(([id]) => id === 'numbers') :
+      Number(event.code.replace(/^(Digit|Numpad)/, '')) - 1
     let run
     if (ctrl) {
       if (editing && !editing.matches('select') && ['KeyZ', 'KeyY'].includes(event.code)) return
       run = { KeyS: () => save(event.shiftKey), KeyN: create, KeyO: open, KeyE: ctx.exportProject,
         KeyZ: () => travel(event.shiftKey), KeyY: () => travel(true) }[event.code]
     } else if (event.altKey && pages[index]) run = () => go({ page: pages[index][0] })
+    else if (['F1', 'F5', 'F7'].includes(event.code)) run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
     else if (!editing) {
-      run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
-      if (ctx.state.page === 'map' && tools[index]) run = () => go({ tool: tools[index][0] })
-      if (ctx.state.page === 'map' && event.key === 'Escape') run = () => go({ tool: 'select' })
+      if (ctx.board) {
+        const zoom = ctx.board.zoom
+        if (['Equal', 'NumpadAdd'].includes(event.code)) run = () => zoom(1.25)
+        if (['Minus', 'NumpadSubtract'].includes(event.code)) run = () => zoom(0.8)
+        if (['Digit0', 'Numpad0'].includes(event.code)) run = () => zoom(0)
+        if (event.code === 'KeyG') run = ctx.board.jump
+        if (event.code === 'Home') run = ctx.board.home
+        if (event.code === 'KeyM') run = ctx.board.toggleMini
+      }
+      if (ctx.state.page === 'map' && (tools[index] || event.key === 'Escape')) run = () => {
+        go({ tool: tools[index]?.[0] ?? 'select' })
+        ctx.board?.restoreFocus()
+      }
     }
     if (run) { event.preventDefault(); run() }
   }

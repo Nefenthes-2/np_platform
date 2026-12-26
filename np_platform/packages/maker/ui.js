@@ -3,10 +3,35 @@ import { check, get, own, readJSON } from './model.js'
 // All icons use local SVG paths. All author data goes through textContent/value.
 const paths = {
   book: 'M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1',
+  route: 'M7 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm0 0h9a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h13m-4-4 4 4-4 4',
+  aim: 'M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM2 12h6m8 0h6M12 2v6m0 8v6m0-10h.1',
+  chest: 'M3 19V9q0-5 5-5h8q5 0 5 5v10zM3 10h18M7 4v15M17 4v15M11 10h2v4h-2Z',
+  star: 'm12 2 3 7 7 .5-5.5 5 2 7-6.5-4-6.5 4 2-7-5.5-5L9 9Z',
+  crown: 'M3 7l5 4 4-7 4 7 5-4-2 12H5zM5 16h14',
+  chat: 'M5 4h14q3 0 3 3v7q0 3-3 3h-7l-6 4v-4H5q-3 0-3-3V7q0-3 3-3ZM7 9h10M7 13h6',
+  group: 'M9 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM1 19v-2q5-8 10 0v2Zm12 0v-2q5-8 10 0v2Z',
+  time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 3',
+  dice: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 7h1m8 0h1m-6 5h2m-6 5h1m8 0h1',
+  sword: 'M5 16 17 4l4-1-1 4L8 19zm-2-2 7 7M6 18l-3 3',
+  shield: 'M12 2q4 4 9 4 0 11-9 16Q3 17 3 6q5 0 9-4ZM12 6v11',
+  bow: 'M3 3q18 1 18 18Zm1 17L20 4m-6 0h6v6M4 16v4h4',
+  flask: 'M8 3h8m-6 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 15h8',
+  fire: 'M12 22Q1 19 6 8l3 4q4-6 1-10 9 4 7 11l2-3q4 10-7 12Zm0 0q-4-3 1-9 4 6-1 9Z',
+  coin: 'M19 7q0-4-8-4T3 7q0 4 8 4t8-4ZM3 7v9q0 4 8 4t8-4V7M3 12q0 4 8 4t8-4',
+  bag: 'M8 4h8l-2 5q12 11 2 12H8Q-2 20 10 9zM8 9h8m-5 4 2 4',
+  hammer: 'm5 7 5-5 10 10-5 5-4-4-8 8-2-2 8-8Zm10 8 3-3',
+  leaf: 'M5 19Q-1 7 21 3q-3 22-16 16ZM3 21 16 9m-6 6h5',
+  stairs: 'M2 19h5v-5h5V9h5V4h5M4 9l5-5H4m5 0v5',
   people: 'M4 20v-2a6 6 0 0 1 12 0v2ZM6 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M17 5a3 3 0 0 1 0 6m1 3q4 1 4 5h-3',
   map: 'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17',
   flag: 'M5 22V3m0 1c6-4 9 4 16 0l-3 5 3 4c-7 4-10-4-16 0M2 22h7',
   zone: 'M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M7 12l5-5 5 5-5 5zM10 12h4m-2-2v4',
+  numbers: 'M7 2 3 22M16 2l-4 20M2 8h19M1 15h19M19 18v4m-2-2h4',
+  land: 'M9 3 3 12h3l-4 5h14l-4-5h3ZM9 17v4m9-14 3 5h-2l3 5h-4m0 0v4',
+  sight: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 21 21 3',
+  fog: 'M3 9h11q6 0 6-4t-4-2M6 13h15M3 17h12q4 0 3 4M2 13h1',
+  center: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M2 12h5m5-10v5m5 5h5m-10 5v5M11 12h2',
+  pipette: 'M14 8l5-5 2 2-5 5m-5-4 7 7M13 8 4 17l-1 4 4-1 9-9',
   save: 'M3 3h14l4 4v14H3ZM7 3v6h9V3M7 21v-8h10v8M13 5v2',
   open: 'M2 18V4h7l3 3h8v3M2 20l4-9h17l-4 9Z',
   file: 'M4 2h10l6 6v14H4ZM14 2v6h6M8 13h8m-8 4h6',
@@ -75,7 +100,7 @@ export const heading = (name, ...actions) => box('mk-heading', title(name), spac
 export const section = (text, ...parts) => el('section', 'mk-section', heading(text), ...parts)
 export const badge = text => span('mk-badge', text)
 
-export function library(label, add, items, footer) {
+export function library(label, add, items, footer, extra) {
   const search = input('', 'Найти…', 'search')
   search.setAttribute('aria-label', 'Поиск · ' + label)
   const region = box('mk-list', items)
@@ -86,7 +111,7 @@ export function library(label, add, items, footer) {
     for (const child of items) child.hidden = !child.textContent.toLowerCase().includes(text)
     none.hidden = items.some(child => !child.hidden)
   }
-  return stack(heading(label, add), search, region, none, footer)
+  return stack(heading(label, add), search, extra, region, none, footer)
 }
 
 export function item(name, detail, glyph, click, selected = false) {
@@ -103,7 +128,8 @@ export function recordRow(name, detail, glyph, click, ...actions) {
 export const empty = (glyph, name, note, ...actions) =>
   box('mk-empty', icon(glyph, 42), title(name), note && hint(note), row(...actions))
 export const pretty = value => JSON.stringify(value, null, 2)
-export function display(value) {
+export function display(value, signed = false) {
+  if (signed === true && typeof value === 'number' && value > 0) return '+' + value
   if (value === undefined) return '—'
   if (value === null) return 'Пусто'
   if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
@@ -172,10 +198,28 @@ export function toggle(text, checked) {
   return { node, control, get value() { return control.checked } }
 }
 
+const gameIcons = [
+  ['route', 'Маршрут'], ['aim', 'Цель'], ['chest', 'Сундук'], ['star', 'Звезда'],
+  ['compass', 'Компас'], ['crown', 'Корона'], ['book', 'Книга'], ['chat', 'Разговор'],
+  ['group', 'Группа'], ['link', 'Связь'], ['eye', 'Глаз'], ['map', 'Карта'],
+  ['time', 'Часы'], ['dice', 'Кубик'], ['plus', 'Плюс'], ['waves', 'Волны'],
+  ['sword', 'Меч'], ['shield', 'Щит'], ['bow', 'Лук'], ['flask', 'Склянка'],
+  ['fire', 'Огонь'], ['flag', 'Флаг'], ['coin', 'Монета'], ['bag', 'Мешок'],
+  ['hammer', 'Молот'], ['leaf', 'Лист'], ['stairs', 'Ступени'],
+]
+
+export function iconPicker(current) {
+  const field = select([['', 'Автоматически'], ...gameIcons], current || '')
+  const sample = span('')
+  field.onchange = () => sample.replaceChildren(icon(field.value || 'spark', 25))
+  field.onchange()
+  return { node: row(sample, labeled('Значок', field)), get value() { return field.value } }
+}
+
 export function portrait(source, id, label) {
-  const key = get(source.campaign?.ui?.entities, id)?.portrait
-  return picture(get(source.assets, key), label,
-    source.campaign?.scene?.participants?.includes?.(id) ? 'user' : 'cube')
+  const info = get(source.campaign?.ui?.entities, id)
+  const fallback = source.campaign?.scene?.participants?.includes?.(id) ? 'user' : 'cube'
+  return picture(get(source.assets, info?.portrait), label, info?.icon || fallback)
 }
 
 export function picture(asset, label = '', fallback = 'user') {
@@ -205,6 +249,8 @@ export function dialog(ctx, caption, body, submit, options = {}) {
   modal.append(form)
   ctx.root.append(modal)
   modal.addEventListener('close', () => modal.remove(), { once: true })
+  // A past submit error no longer describes the form once its inputs change.
+  form.addEventListener('input', () => { alert.textContent = '' }, true)
   form.onsubmit = async event => {
     event.preventDefault()
     if (!submit || accept.disabled) return

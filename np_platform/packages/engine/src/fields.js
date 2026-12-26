@@ -1,0 +1,99 @@
+export const GM = 'gm'
+
+export function canControl(state, user, id) {
+  return user === GM || (state.assignments[id] === user && !state.pending.includes(id) && !state.hidden.includes(id))
+}
+
+export function visible(state, user, id) {
+  return user === GM || !state.hidden.includes(id)
+}
+
+// В случае вложенной коллекции скрываем всё значение, чтобы размер списка,
+// ключи словаря и ссылки внутри записи тоже не раскрыли объект.
+export function referencesHidden(value, hidden) {
+  if (!hidden.length) return false
+  if (typeof value === 'string') return hidden.includes(value)
+  if (value && typeof value === 'object')
+    return Object.entries(value).some(([key, child]) => hidden.includes(key) || referencesHidden(child, hidden))
+  return false
+}
+
+export function fieldMeta(build, type, field) {
+  for (let cursor = type; cursor; cursor = build.script.types[cursor].extends) {
+    const meta = build.ui?.fields?.[cursor]?.[field]
+    if (meta) return meta
+  }
+}
+
+function authorized(build, state, user, id, type, field) {
+  const access = fieldMeta(build, type, field)?.visibility ?? 'public'
+  return access === 'public' || (access === 'owner' && (canControl(state, user, id) || state.owned?.has(id)))
+}
+
+export function fieldAllowed(build, state, user, id, type, field) {
+  if (user === GM) return true
+  return state.read ? state.read(id, field) !== undefined : authorized(build, state, user, id, type, field)
+}
+
+// Имена зависимостей берём из публичного describe NP Script. Не разбираем
+// строку по точке, потому что она может быть частью ID.
+export function fieldIndex(build, schema) {
+  const byName = new Map()
+  for (const [id, entity] of Object.entries(build.script.entities)) {
+    for (const field of Object.keys(schema.types[entity.type].fields)) {
+      const key = id + '.' + field
+      byName.set(key, byName.has(key) ? null : { id, field })
+    }
+  }
+  return byName
+}
+
+function containsMap(value, layers) {
+  if (!value || typeof value !== 'object') return false
+  if (Array.isArray(value)) {
+    // У независимой копии сетки нет зависимостей NP Script. Плоский
+    // числовой слой остаётся закрытым и после смены цены за туманом.
+    for (const { width, height, scene: { map } } of layers) {
+      if (value.length === height && value.every(row => Array.isArray(row) && row.length === width)) return true
+      if (value.length === height * width && value.every(cell => typeof cell === 'number')) return true
+      if (map.landscape && value.length === height &&
+          value.every((row, i) => row === map.landscape.rows[i])) return true
+    }
+  }
+  return Object.values(value).some(child => containsMap(child, layers))
+}
+
+// Убираем и производные сведения, если формула зависит от скрытой
+// фигуры, закрытого поля или самой карты. Кэш относится к одному запросу.
+export function fieldReader(build, live, state, user) {
+  const { world, schema, index, fields } = live
+  const layers = build.atlas ? [...build.atlas.areas.values()] : state.sight
+    ? [{ width: index.width, height: index.tiles.length, scene: build.scene }] : []
+  const hidden = new Set(state.hidden)
+  const cache = new Map()
+  function read(id, field) {
+    if (hidden.has(id) || layers.some(({ scene: { map } }) =>
+      map.terrain.id === id && map.terrain.field === field)) return
+    const type = build.script.entities[id].type
+    if (!authorized(build, state, user, id, type, field)) return
+    const def = schema.types[type].fields[field]
+    if (!def) return
+    const tag = fields.get(id + '.' + field)
+    if (!tag || tag.id !== id || tag.field !== field) return
+    if (cache.has(tag)) return cache.get(tag)
+    cache.set(tag, undefined)
+    let value
+    if (def.computed || def.paths.min || def.paths.max) {
+      const details = world.describe(id, field)
+      for (const dependency of details.inputs) {
+        const input = fields.get(dependency)
+        if (!input || read(input.id, input.field) === undefined) return
+      }
+      value = details.value
+    } else value = world.get(id, field)
+    if (referencesHidden(value, state.hidden) || (layers.length && containsMap(value, layers))) return
+    cache.set(tag, value)
+    return value
+  }
+  return read
+}

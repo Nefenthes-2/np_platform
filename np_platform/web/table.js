@@ -86,7 +86,7 @@ export function browserTable({ joinPort, canJoin }) {
     if (method === 'host') return game.table.host(localOptions(arg))
     if (method === 'restore') return game.restore(arg)
     if (method === 'example' || method === 'practice') {
-      if (!['crossing', 'lighthouse', 'barfight', 'workshop'].includes(arg)) throw Error('Неизвестная кампания.')
+      if (typeof arg !== 'string') throw Error('Неизвестная кампания.')
       const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))
       expect(before)
       return method === 'practice' ? game.train(doc) : game.play(doc)

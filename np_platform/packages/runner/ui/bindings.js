@@ -1,0 +1,256 @@
+import { box, button, el, head, note, span } from './widgets.js'
+
+// Настройки живут только в браузере или оболочке. Идентификаторы комнаты,
+// адрес, билет подключения и данные листа в клавишах не используются.
+const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const russian = 'ФИСВУАПРШОЛДЬТЩЗЙКЫЕГМЦЧНЯ'
+export const directions = { north: [0,-1], west: [-1,0], south: [0,1], east: [1,0] }
+
+const signs = {
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  Minus: '−', Equal: '+', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
+  Backquote: 'Ё', BracketLeft: '[ · Х', BracketRight: '] · Ъ', Semicolon: '; · Ж',
+  Quote: "' · Э", Comma: ', · Б', Period: '. · Ю', Slash: '/', Backslash: '\\',
+}
+
+export function keyLabel(code, brief = false) {
+  if (!code) return ''
+  if (/^Key[A-Z]$/.test(code)) {
+    const letter = code[3]
+    return brief ? letter : letter + ' · ' + russian[letters.indexOf(letter)]
+  }
+  if (/^Digit\d$/.test(code)) return code[5]
+  if (/^Numpad\d$/.test(code)) return (brief ? '№' : 'Num ') + code[6]
+  if (!Object.hasOwn(signs, code)) return ''
+  return brief ? signs[code].split(' · ')[0] : signs[code]
+}
+
+export function defaults(role, count = 9) {
+  const keys = { north: 'ArrowUp', west: 'ArrowLeft', south: 'ArrowDown', east: 'ArrowRight',
+    walk: 'KeyW', next: 'KeyN', center: 'Home', minimap: 'KeyM',
+    zoomOut: 'Minus', zoomIn: 'Equal', objects: 'KeyO', journal: 'KeyJ', dice: 'KeyD',
+    endTurn: '', bindings: 'KeyK' }
+  if (role === 'gm') keys.place = 'KeyP'
+  for (let i = 1; i <= Math.max(9, count); i++) keys['slot' + i] = i <= 9 ? 'Digit' + i : ''
+  return keys
+}
+
+export function profileName(status) {
+  if (status.practice) return 'Тренировка'
+  return status.members.find(member => member.id === status.me)?.name ||
+    (status.view.role === 'gm' ? 'Ведущий' : 'Игрок')
+}
+
+export function profileKey(role, profile = '') {
+  return 'np.runner.keys.v2.' + JSON.stringify([role, profile.normalize('NFC').trim().toLowerCase()])
+}
+
+export function actionKey(view, actor, action) {
+  // Индекс кнопки может измениться при смене режима, экипировки и прав.
+  return 'action:' + JSON.stringify([view.name, actor.type, actor.id, action.name])
+}
+
+function actionBinding(id) {
+  if (!id.startsWith('action:')) return false
+  const path = JSON.parse(id.slice(7))
+  return Array.isArray(path) && path.length === 4 && path.every(part => typeof part === 'string')
+}
+
+export function readKeys(role, storage, profile) {
+  try {
+    const saved = JSON.parse((storage ?? window.localStorage).getItem(profileKey(role, profile)))
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return defaults(role)
+    const keys = defaults(role)
+    const used = new Set()
+    for (const id of Object.keys(saved)) {
+      if (!Object.hasOwn(keys, id) && !/^slot[1-9]\d{1,3}$/.test(id) && !actionBinding(id)) continue
+      const code = saved[id]
+      if (typeof code !== 'string' || (code && (!keyLabel(code) || used.has(code)))) return defaults(role)
+      keys[id] = code
+      if (code) used.add(code)
+    }
+    const nonempty = Object.values(keys).filter(Boolean)
+    return nonempty.length === new Set(nonempty).size ? keys : defaults(role)
+  } catch { return defaults(role) }
+}
+
+export function writeKeys(role, keys, storage, profile) {
+  try {
+    const saved = Object.fromEntries(Object.entries(keys).filter(([id, code]) => code || !id.startsWith('action:')))
+    const target = storage ?? window.localStorage
+    target.setItem(profileKey(role, profile), JSON.stringify(saved))
+    return true
+  } catch { return false }
+}
+
+export function ownerOf(keys, code) {
+  return code && Object.keys(keys).find(key => keys[key] === code)
+}
+
+export function assignKey(keys, id, code, swap = false) {
+  if (!Object.hasOwn(keys, id) || (code && !keyLabel(code))) throw Error('Эта клавиша зарезервирована.')
+  const conflict = ownerOf(keys, code)
+  if (conflict && conflict !== id) {
+    if (!swap) return conflict
+    keys[conflict] = keys[id]
+  }
+  keys[id] = code
+  return null
+}
+
+const labels = {
+  north: 'Шаг вверх', south: 'Шаг вниз', west: 'Шаг влево', east: 'Шаг вправо',
+  walk: 'Ходьба по правилам', next: 'Выбрать следующую фигуру', center: 'Вернуться к персонажу',
+  minimap: 'Мини-карта', zoomIn: 'Увеличить', zoomOut: 'Уменьшить', place: 'Расстановка ведущего',
+  objects: 'Объекты', journal: 'Журнал', dice: 'Кубики', endTurn: 'Завершить ход', bindings: 'Настроить клавиши',
+}
+
+// Удорожание или новый расход требуют осознанного повторного нажатия.
+// Сравниваем только явно сообщённые ведущим цены соседних шагов.
+export function higherCost(previous, next) {
+  return !!previous && next.some(charge => charge.amount >
+    (previous.find(old => old.id === charge.id && old.field === charge.field)?.amount ?? 0))
+}
+
+// Нажатие и удержание — одна цепочка. Начатый одиночный шаг переживает
+// keyup, но после потери фокуса даже результат его проверки уже не действует.
+// Таймер ждёт ответ ведущего и не ставит команды в очередь.
+export function stepRepeater(schedule = setTimeout, clear = clearTimeout) {
+  let key
+  function stop() {
+    if (key) clear(key.timer)
+    key = null
+  }
+  function release(code) {
+    if (key?.code !== code) return
+    key.released = true
+    if (!key.first || key.timer != null) stop()
+  }
+  function press(code, step, fail) {
+    stop()
+    const active = key = { code, first: true, released: false }
+    const current = () => active === key
+    async function run() {
+      if (!current()) return
+      const delay = active.first ? 350 : 165
+      const start = performance.now()
+      try {
+        const more = await step(current)
+        if (!current()) return
+        if (!more || active.released) return stop()
+        active.first = false
+        active.timer = schedule(run, Math.max(25, delay - (performance.now() - start)))
+      } catch (error) {
+        if (current()) { stop(); fail(error) }
+      }
+    }
+    run()
+  }
+  return { press, release, stop }
+}
+
+export function bindingPanel(status, current, actor, actionList, apply) {
+  const { view } = status, role = view.role
+  const draft = { ...defaults(role, actionList.length), ...current }
+  const specific = new Map(actionList.map(action => [actionKey(view, actor, action), action]))
+  for (const id of specific.keys()) draft[id] ??= ''
+  const panel = box('rn-keymap')
+  const feedback = box('rn-key-feedback')
+  feedback.setAttribute('role', 'status')
+  const controls = new Map()
+  let recording
+  const save = button('Применить', 'check', () => apply(draft), 'rn-primary')
+  save.dataset.runner = 'saveKeys'
+
+  function name(id) {
+    if (Object.hasOwn(labels, id)) return labels[id]
+    if (id.startsWith('action:')) return specific.get(id)?.label ?? 'Другое действие вне текущего списка'
+    const slot = Number(id.slice(4))
+    const action = actionList[slot - 1]
+    return 'Действие ' + slot + (action ? ' · ' + action.label : '')
+  }
+
+  function paint() {
+    for (const [id, control] of controls) {
+      const caption = recording === id ? 'Нажмите…' : keyLabel(draft[id]) || 'Назначить'
+      control.querySelector('.rn-caption').textContent = caption
+      control.setAttribute('aria-label', name(id) + ' · ' + caption)
+      control.setAttribute('aria-pressed', String(recording === id))
+    }
+    save.disabled = !!recording
+  }
+
+  function finish(message = '') {
+    recording = null
+    feedback.replaceChildren(message)
+    paint()
+  }
+
+  function row(id) {
+    const bind = button('Назначить', '', () => {
+      if (recording === id) return finish()
+      recording = id
+      feedback.replaceChildren('Нажмите клавишу. Delete снимает назначение, Esc отменяет.')
+      paint()
+    })
+    if (specific.has(id)) bind.dataset.bindAction = specific.get(id).name
+    else bind.dataset.bind = id
+    controls.set(id, bind)
+    const remove = button('', 'close', () => { draft[id] = ''; finish() }, 'rn-flat', 'Снять назначение · ' + name(id))
+    if (specific.has(id)) remove.dataset.unbindAction = specific.get(id).name
+    else remove.dataset.unbind = id
+    return box('rn-key-row', span('', name(id)), bind, remove)
+  }
+
+  const reset = button('Сбросить', 'load', () => {
+    const base = defaults(role)
+    for (const key of Object.keys(draft)) draft[key] = base[key] ?? ''
+    finish('Возвращены исходные клавиши. Нажмите «Применить», чтобы сохранить.')
+  })
+  reset.dataset.runner = 'resetKeys'
+  const slots = Object.keys(draft).filter(id => id.startsWith('slot')).sort((a,b) => +a.slice(4) - +b.slice(4))
+  const list = box('rn-key-list', head('Перемещение'), ...Object.keys(directions).map(row), row('walk'),
+    ...(role === 'gm' ? [row('place')] : []),
+    ...(specific.size ? [head('По названию · ' + actor.label), ...Array.from(specific.keys(), row)] : []),
+    head('По месту слева'), ...slots.map(row),
+    head('Карта и стол'), ...Object.keys(draft).filter(id => !controls.has(id) && !id.startsWith('action:')).map(row))
+  panel.append(note('Локальный профиль · ' + profileName(status) + '. RU и EN. Клавиша по названию следует за действием персонажа, по месту — за кнопкой.'),
+    list, feedback, box('rn-line', reset, span('rn-push'), save))
+
+  panel.addEventListener('keydown', event => {
+    if (!recording) return
+    if (event.key === 'Tab') return finish()
+    event.stopPropagation()
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+      feedback.textContent = 'Выберите одну клавишу без модификаторов.'
+      return
+    }
+    event.preventDefault()
+    if (event.repeat || event.isComposing) return
+    if (event.key === 'Escape') return finish()
+    const code = ['Backspace', 'Delete'].includes(event.key) ? '' : event.code
+    if (code !== '' && !keyLabel(code)) {
+      feedback.textContent = 'Подойдут стрелка, буква, цифра, знак, Home, End, PgUp или PgDn.'
+      return
+    }
+    const id = recording
+    const conflict = assignKey(draft, id, code)
+    if (!conflict) return finish()
+    recording = null
+    paint()
+    save.disabled = true
+    const exchange = draft[id] && controls.has(conflict)
+    const swap = button(exchange ? 'Обменять' : 'Заменить', 'link', () => {
+      if (!exchange) draft[conflict] = ''
+      assignKey(draft, id, code, true)
+      finish()
+      controls.get(id).focus()
+    })
+    swap.dataset.runner = 'swapKeys'
+    const cancel = button('Отмена', '', () => { finish(); controls.get(id).focus() })
+    feedback.replaceChildren('Клавиша ' + keyLabel(code) + ' занята · ' + name(conflict), box('rn-line rn-wrap', swap, cancel))
+    cancel.focus()
+  })
+  paint()
+  return panel
+}

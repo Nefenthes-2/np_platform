@@ -1,81 +1,46 @@
-import { ensure, record, reference, text } from './checks.js'
+import { checkIcon, ensure, record, reference, references, text } from './checks.js'
+import { checkMaps, sceneMaps } from './maps.js'
 import { checkModes } from './modes.js'
+import { checkPanels } from './panels.js'
 
-function references(ids, entities, path) {
-  ensure(Array.isArray(ids), 'SHAPE', path, 'нужен список ID')
-  const seen = new Set()
-  ids.forEach((id, i) => {
+function checkPractice({ practice, participants, hidden }, entities) {
+  const path = 'campaign.scene.practice'
+  references(practice, entities, path)
+  ensure(practice.length, 'INPUT', path, 'выберите хотя бы одного героя для тренировки')
+  const roster = new Set(participants)
+  const privateIds = new Set(hidden)
+  practice.forEach((id, i) => {
     const at = path + '[' + i + ']'
-    reference(entities, id, at)
-    ensure(!seen.has(id), 'DUPLICATE', at, 'повтор ID «' + id + '»')
-    seen.add(id)
+    ensure(roster.has(id), 'MISSING_REF', at, 'добавьте «' + id + '» в campaign.scene.participants')
+    ensure(!privateIds.has(id), 'VISIBILITY', at, 'герой «' + id + '» скрыт в campaign.scene.hidden')
   })
-}
-
-function checkMap(map, entities, world) {
-  const path = 'campaign.scene.map'
-  record(map, path, ['x', 'y', 'pieces', 'terrain'])
-  const { x, y, pieces, terrain } = map
-  text(x, path + '.x')
-  text(y, path + '.y')
-  ensure(x !== y, 'MAP', path, 'координатам нужны разные поля')
-  references(pieces, entities, path + '.pieces')
-  let rows = terrain
-  if (!Array.isArray(terrain)) {
-    record(terrain, path + '.terrain', ['id', 'field'])
-    reference(entities, terrain.id, path + '.terrain.id')
-    text(terrain.field, path + '.terrain.field')
-    try {
-      rows = world.get(terrain.id, terrain.field)
-    } catch {
-      ensure(false, 'MISSING_REF', path + '.terrain.field', 'у объекта карты нет поля «' + terrain.field + '»')
-    }
-  }
-  ensure(Array.isArray(rows) && rows.length && Array.isArray(rows[0]) && rows[0].length,
-    'MAP', path + '.terrain', 'ожидалась непустая сетка стоимости клеток')
-  const width = rows[0].length
-  rows.forEach((row, i) => {
-    const rowPath = path + '.terrain[' + i + ']'
-    ensure(Array.isArray(row) && row.length === width, 'MAP', rowPath, 'ширина строк должна совпадать')
-    row.forEach((cost, j) => ensure(Number.isFinite(cost) && cost >= 0,
-      'MAP', rowPath + '[' + j + ']', 'нужна неотрицательная стоимость клетки'))
-  })
-  const occupied = new Map()
-  pieces.forEach((id, i) => {
-    const at = path + '.pieces[' + i + ']'
-    let px, py
-    try {
-      px = world.get(id, x)
-      py = world.get(id, y)
-    } catch {
-      ensure(false, 'MISSING_REF', at, 'объекту «' + id + '» нужны поля «' + x + '» и «' + y + '»')
-    }
-    ensure(Number.isSafeInteger(px) && Number.isSafeInteger(py) && rows[py]?.[px] > 0,
-      'MAP', at, 'объект «' + id + '» за пределами карты или на закрытой клетке')
-    const pos = py * width + px
-    ensure(!occupied.has(pos), 'MAP', at, 'объект «' + id + '» на клетке «' + occupied.get(pos) + '»')
-    occupied.set(pos, id)
-  })
-  return rows
 }
 
 export function checkedCampaign({ scene: source, ui: display = {} }, entities, assets, world, types) {
   const path = 'campaign.scene'
-  record(source, path, ['id', 'mode', 'participants', 'hidden', 'turnStart', 'map', 'modes', 'zones'])
+  record(source, path, [
+    'id', 'mode', 'participants', 'hidden', 'turnStart', 'map', 'modes', 'zones', 'practice', 'timers', 'atlas',
+  ])
   const scene = { hidden: [], turnStart: null, map: null, ...source }
   text(scene.id, path + '.id')
   references(scene.participants, entities, path + '.participants')
   references(scene.hidden, entities, path + '.hidden')
-  const rows = scene.map === null ? null : checkMap(scene.map, entities, world)
+  if (scene.practice !== undefined) checkPractice(scene, entities)
+  const boards = checkMaps(scene, { entities, world, types })
   const params = actionParams(types)
-  const ui = checkedUI(display, entities, assets, types, scene, params)
-  checkModes(scene, { rows, params, actions: ui.actions, entities, types })
+  const ui = checkedUI(display, { entities, assets, types, scene, params, world })
+  checkModes(scene, { boards, params, actions: ui.actions, entities, types })
   return { scene, ui }
 }
 
 function presentation(meta, path, allowed) {
   record(meta, path, ['label', ...allowed])
   if (meta.label !== undefined) text(meta.label, path + '.label')
+  for (const flag of ['compact', 'panelOnly', 'signed']) {
+    if (meta[flag] !== undefined) {
+      ensure(typeof meta[flag] === 'boolean', 'INPUT', path + '.' + flag, 'ожидается true или false')
+    }
+  }
   if (meta.visibility !== undefined) {
     ensure(['public', 'owner', 'gm'].includes(meta.visibility), 'VISIBILITY', path + '.visibility',
       'доступ задаётся как public, owner или gm')
@@ -96,11 +61,20 @@ function actionParams(types) {
   return params
 }
 
+function checkArea(area, path) {
+  record(area, path, ['shape', 'radius'])
+  ensure(['square', 'diamond', 'circle'].includes(area.shape), 'INPUT', path + '.shape',
+    'выберите форму области square (квадрат), diamond (ромб) или circle (круг)')
+  ensure(Number.isInteger(area.radius) && area.radius >= 1 && area.radius <= 32, 'INPUT', path + '.radius',
+    'укажите целый радиус области от 1 до 32 клеток')
+}
+
 function checkInput(input, path, params, types, map) {
   record(input, path)
   if (input.kind === 'cell') {
-    record(input, path, ['kind', 'x', 'y'])
+    record(input, path, ['kind', 'x', 'y', 'area'])
     ensure(map, 'INPUT', path, 'для выбора клетки нужна карта')
+    if (input.area !== undefined) checkArea(input.area, path + '.area')
     ensure(input.x !== input.y, 'INPUT', path, 'нужны разные имена параметров')
     for (const k of ['x', 'y']) {
       const field = input[k]
@@ -110,6 +84,7 @@ function checkInput(input, path, params, types, map) {
     }
   } else {
     ensure(input.kind === 'entity', 'INPUT', path + '.kind', 'ожидается cell или entity')
+    ensure(input.area === undefined, 'INPUT', path + '.area', 'область доступна только при выборе клетки (kind: "cell")')
     record(input, path, ['kind', 'param'])
     text(input.param, path + '.param')
     const pointsToEntity = params.every(p => Object.hasOwn(p, input.param) && typeof p[input.param] === 'string' &&
@@ -138,23 +113,67 @@ function inheritedFields(fields, types) {
   return Object.fromEntries([...inherited].filter(([, group]) => Object.keys(group).length))
 }
 
-function checkedUI(source, entities, assets, types, scene, params) {
+function checkOwners(meta, entities, types, scene, world) {
+  const participants = new Set(scene.participants)
+  const onMap = new Set()
+  for (const map of sceneMaps(scene)) {
+    for (const id of map.pieces) onMap.add(id)
+    if (map.terrain.id !== undefined) onMap.add(map.terrain.id)
+  }
+  for (const [id, info] of Object.entries(meta)) {
+    if (info.ownerField === undefined) continue
+    const path = 'campaign.ui.entities.' + id + '.ownerField'
+    ensure(!participants.has(id), 'INPUT', path, 'участник сцены не может быть личным предметом')
+    ensure(!onMap.has(id), 'INPUT', path,
+      'личный предмет должен находиться вне карты и не может задавать её клетки')
+    const fields = types[entities[id].type].fields
+    const field = reference(fields, info.ownerField, path)
+    ensure(field.relation && Object.hasOwn(types, field.type.replace(/\?$/, '')), 'INPUT', path,
+      'для владельца нужна одиночная связь типа T или T?')
+    const owner = world.get(id, info.ownerField)
+    if (owner === null) continue
+    ensure(!Object.hasOwn(meta, owner) || meta[owner].ownerField === undefined,
+      'INPUT', path, 'укажите участника напрямую. Цепочки личных предметов не поддерживаются')
+    ensure(participants.has(owner), 'MISSING_REF', path, 'владелец «' + owner + '» должен входить в campaign.scene.participants')
+  }
+}
+
+function checkGreeting(greeting, path, fields) {
+  record(greeting, path, ['field', 'range'])
+  const field = reference(fields, greeting.field, path + '.field')
+  ensure(field.type === 'String' || field.type === 'String?', 'INPUT', path + '.field',
+    'для реплики нужно текстовое поле String или String?')
+  if (greeting.range !== undefined) {
+    const distance = greeting.range
+    ensure(Number.isInteger(distance) && distance >= 1 && distance <= 64,
+      'INPUT', path + '.range', 'дальность реплики должна быть целым числом от 1 до 64 клеток')
+  }
+}
+
+function checkedUI(source, { entities, assets, types, scene, params, world }) {
   const root = 'campaign.ui'
-  record(source, root, ['entities', 'fields', 'actions'])
+  record(source, root, ['entities', 'fields', 'actions', 'panels'])
   const ui = { entities: {}, fields: {}, actions: {}, ...source }
   for (const [id, meta] of Object.entries(record(ui.entities, root + '.entities'))) {
     const path = root + '.entities.' + id
-    reference(entities, id, path)
-    presentation(meta, path, ['portrait'])
+    const { type } = reference(entities, id, path)
+    presentation(meta, path, ['portrait', 'ownerField', 'icon', 'greeting'])
+    checkIcon(meta.icon, path + '.icon')
+    if (meta.greeting !== undefined) checkGreeting(meta.greeting, path + '.greeting', types[type].fields)
     if (meta.portrait !== undefined) reference(assets, meta.portrait, path + '.portrait')
   }
+  checkOwners(ui.entities, entities, types, scene, world)
   for (const [name, group] of Object.entries(record(ui.fields, root + '.fields'))) {
     const path = root + '.fields.' + name
     const { fields } = reference(types, name, path)
     for (const [field, meta] of Object.entries(record(group, path))) {
       const at = path + '.' + field
       const def = reference(fields, field, at)
-      presentation(meta, at, ['visibility', 'maxField'])
+      presentation(meta, at, ['visibility', 'maxField', 'compact', 'signed'])
+      if (meta.signed) {
+        ensure(def.type === 'Number' || def.type === 'Number?', 'INPUT', at + '.signed',
+          'для показа знака нужно числовое поле Number или Number?')
+      }
       if (meta.maxField !== undefined) {
         const max = reference(fields, meta.maxField, at + '.maxField')
         ensure(def.type === 'Number' && max.type === 'Number' && meta.maxField !== field, 'INPUT',
@@ -165,9 +184,12 @@ function checkedUI(source, entities, assets, types, scene, params) {
   for (const [name, meta] of Object.entries(record(ui.actions, root + '.actions'))) {
     const path = root + '.actions.' + name
     ensure(params.has(name), 'MISSING_REF', path, 'не найдено действие «' + name + '»')
-    presentation(meta, path, ['input', 'visibility'])
+    presentation(meta, path, ['input', 'visibility', 'panelOnly', 'hint', 'icon'])
+    checkIcon(meta.icon, path + '.icon')
+    if (meta.hint !== undefined) text(meta.hint, path + '.hint', 2048)
     if (meta.input != null) checkInput(meta.input, path + '.input', params.get(name), types, scene.map)
   }
+  if (ui.panels !== undefined) checkPanels(ui.panels, types, params)
   ui.fields = inheritedFields(ui.fields, types)
   return ui
 }

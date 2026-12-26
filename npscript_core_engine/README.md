@@ -18,6 +18,10 @@ The first command runs the [workshop demo](examples/run.js). The second validate
 
 In the demo, a pass grants its owner an action. Its level depends on the owner's experience. Watch the level change through **20 → 22 → 24 → 50 → 40 → 0**. The first owner gains experience and transfers the pass to another crafter, who receives two bonuses. Editing the formula brings the level down to 40. Removing the owner leaves the pass at 0. The demo prints its messages in Russian.
 
+## Mountain pass delivery
+
+In this [standalone example](examples/courier.npscript), a courier gets a reputation discount, buys a gear and delivers it to a mechanic. A guard chooses a response based on stamina, the previous decision and a d1000 roll. Run `node examples/courier.js 2` to see the prices, rolls, damage calculation and one-time reward. The [walkthrough](docs/courier.md) and demo output are in Russian.
+
 ## Barfight
 
 Open [barfight.npscript](examples/barfight.npscript) to edit the rules. The file is strict JSON. The [terminal runner](examples/barfight.js) plays a short encounter between a human, a goblin, and a bartender.
@@ -103,6 +107,8 @@ console.log(engine.get('карта', 'owner'))   // а
 ```
 
 Use [`engine.fork()`](docs/api.md#независимая-ветвь-партии) to preview a turn. It reuses the compiled rules and rebuilds an independent world from the current snapshot with the same limits and random generator state. You can try several commands and discard the branch if one fails. Changes, rolls and `reload` in the branch leave the original game untouched.
+
+To compare targets from a single position, call [`engine.createTrial()`](docs/api.md#серия-проб-из-одной-позиции). It takes one private snapshot and rolls back each synchronous attempt before the next one starts.
 
 `engine.schema()` returns the same type description as `describeProject(project)`. Reading a tree leaves the author's original text intact. A failed reload keeps the last working build available. See the [editor contract](docs/editor.md) and [execution limits](docs/limits.md).
 

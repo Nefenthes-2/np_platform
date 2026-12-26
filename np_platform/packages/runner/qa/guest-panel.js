@@ -77,6 +77,18 @@ export async function checkGuestPanel({ win, run, wait, click, shot, game, other
   assert.match(await run('document.querySelector(".rn-message[data-roll]").innerText'), /Кости/)
   await gm.sendChat('/w Кира Записка в конверте')
   await wait('document.querySelector(".rn-private")?.innerText.includes("Лично вам")')
+  await click('[data-reply-gm]')
+  assert.equal(await run('document.querySelector("[data-runner=replyGM]").getAttribute("aria-pressed")'), 'true')
+  assert.equal(await run('document.querySelector(".rn-chat input").value'), '')
+  await run('document.querySelector(".rn-chat input").value="Отвечаю лично"')
+  await click('[data-runner=send]')
+  await wait('document.querySelector("[data-runner=replyGM]:enabled") && document.querySelector(".rn-chat-list").innerText.includes("Лично → ведущему")')
+  const answer = gm.status().chat.at(-1)
+  assert.equal(answer.whisper.id, 'gm')
+  assert.equal(answer.from, me)
+  assert.equal(answer.text, 'Отвечаю лично')
+  await click('[data-runner=replyGM]')
+  assert.equal(await run('document.querySelector(".rn-chat input").value'), 'Черновик')
   await checkChoice()
   await key('Escape')
   await checkChoice()
@@ -89,7 +101,7 @@ export async function checkGuestPanel({ win, run, wait, click, shot, game, other
   await click('[data-cell="2,1"]')
   await checkChoice()
   await play({ kind: 'pause', paused: true })
-  await wait('!document.querySelector(".rn-picker") && document.querySelector("[data-action]").disabled')
+  await wait('!document.querySelector(".rn-picker,[data-action]:enabled") && document.querySelector(".rn-whose")?.textContent.includes("Пауза")')
   assert.equal(await run('!!document.querySelector("[data-runner=endTurn]")'), false)
   await play({ kind: 'pause', paused: false })
   await assign('ira', null)
@@ -116,4 +128,124 @@ export async function checkGuestPanel({ win, run, wait, click, shot, game, other
   await click('[data-runner=confirm]')
   await wait('document.querySelector("[data-mode=Fight]")')
   assert.equal(game.table.status().view.entities.ira.position.x, 4)
+
+  // Такая же вкладка гостя в настоящем renderer, включая IPC и закрытый
+  // стол тренировки. Движок сам проверяет шаг и объявляет его цену.
+  await size(1024, 600)
+  await game.train(await example('expedition'))
+  await wait('document.querySelector(\'[data-cell="12,47"].rn-mine\')')
+  await wait('document.querySelector("[data-runner=minimap]").getClientRects().length')
+  assert.ok(await run('document.querySelectorAll(".rn-cell").length < 800'))
+  const release = code => run('document.dispatchEvent(new KeyboardEvent("keyup",{bubbles:true,cancelable:true,code:"' + code + '",key:"' + code + '"}))')
+  const single = async code => { await key(code); await release(code) }
+  const startStep = sent.length
+  await single('ArrowRight')
+  await wait('document.querySelector(\'[data-cell="13,47"].rn-mine\')')
+  assert.deepEqual(sent.slice(startStep), [['check', 'action'], ['dispatch', 'action']])
+  assert.equal(await run('!!document.querySelector(".rn-picker")'), false)
+  await shot('guest-step')
+  await click('[data-panel=gear]')
+  await wait('document.querySelector("dialog[data-character-panel][open]")')
+  const before = sent.length
+  await single('ArrowUp')
+  await single('Digit1')
+  // Панель вправе сама проверить доступность своих кнопок через check(action).
+  assert.ok(sent.slice(before).every(([method, kind]) => method === 'check' && kind === 'action'))
+  assert.equal(await run('!!document.querySelector(".rn-picker")'), false)
+  assert.deepEqual(game.table.status().view.entities.ira.position, { x: 13, y: 47 })
+  await run('document.querySelector("dialog[data-character-panel] button").click()')
+  await wait('!document.querySelector("dialog[data-character-panel][open]")')
+  await single('KeyK')
+  await wait('document.querySelector("[data-bind=east]")')
+  await click('[data-bind=east]')
+  await run('document.querySelector("[data-bind=east]").dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,cancelable:true,code:"KeyE",key:"у"}))')
+  await click('[data-runner=saveKeys]')
+  await single('KeyE')
+  await wait('document.querySelector(\'[data-cell="14,47"].rn-mine\')')
+  assert.equal(game.table.status().view.entities.ira.position.x, 14)
+  await shot('guest-map')
+
+  if (process.argv.includes('--parcel')) await courier()
+  if (process.argv.includes('--arena')) await impulse()
+
+  async function impulse() {
+    await size(1280,700)
+    await game.train(await example('arena'))
+    await wait('document.querySelector("[data-action=Импульс]")')
+    const before = game.table.status().view
+    const saved = sent.length
+    const point = '[data-cell="10,7"]'
+    await click('[data-action=Импульс]')
+    await wait('document.querySelector(\'[data-cell="10,7"].rn-allowed.rn-piece\')')
+    await click(point)
+    await checkChoice()
+    await wait('document.querySelectorAll(".rn-area").length === 9')
+    assert.ok(await run('!!document.querySelector(\'[data-cell="10,7"].rn-area.rn-target\')'))
+    assert.match(await run('document.querySelector(".rn-preview").textContent'),/−30.*−8/)
+    assert.equal(game.table.status().view.revision,before.revision)
+    assert.ok(sent.slice(saved).every(([method,kind]) => method === 'check' && kind === 'cells'))
+    await shot('guest-arena')
+    await click('[data-runner=confirm]')
+    await wait('!document.querySelector(".rn-area,.rn-picker,.rn-game[aria-busy]")')
+    const after = game.table.status().view
+    assert.equal(after.revision,before.revision+1)
+    assert.equal(before.entities.ira.fields.силы - after.entities.ira.fields.силы,30)
+    assert.equal(before.entities.ira.fields.фокус - after.entities.ira.fields.фокус,8)
+    assert.deepEqual(sent.slice(saved).filter(([method]) => method === 'dispatch'),[['dispatch','action']])
+    console.log('Арена · Импульс по занятой клетке, область 3×3, затраты после подтверждения')
+  }
+
+  async function courier() {
+    // Настройка движения вправо сохраняется за профилем тренировки.
+    await game.train(await example('parcel'))
+    await wait('document.querySelector("[data-board=yard]")')
+    const view = () => game.table.status().view
+    const hero = () => view().entities.ira
+    const expectCommand = async runCommand => {
+      const revision = view().revision
+      await runCommand()
+      await wait('(await window.np.status()).view.revision > ' + revision +
+        ' && !document.querySelector(".rn-game[aria-busy], .rn-picker")')
+      assert.equal(view().revision, revision + 1)
+    }
+    const sign = name => expectCommand(() => click('[data-sheet-action="' + name + '"]'))
+    const go = async keys => {
+      const moves = { E:'KeyE', W:'ArrowLeft', S:'ArrowDown', N:'ArrowUp' }
+      for (const letter of keys) await expectCommand(() => single(moves[letter]))
+    }
+    const use = async (name, x, y) => {
+      const cell = '[data-cell="' + x + ',' + y + '"]'
+      await click('[data-action="' + name + '"]')
+      await wait('document.querySelector(' + JSON.stringify(cell + '.rn-allowed') + ')')
+      await click(cell)
+      await checkChoice()
+      await expectCommand(() => click('[data-runner=confirm]'))
+    }
+    assert.equal(view().entities.safe, undefined)
+    await click('[data-panel=passport]')
+    for (const name of ['Механик','Техника','Техника','Начать']) await sign(name)
+    await run('document.querySelector("dialog[data-character-panel] button").click()')
+    await wait('!document.querySelector("dialog[data-character-panel][open]")')
+    await go('EEEEEE')
+    assert.deepEqual(hero().position,{x:9,y:4})
+    await use('Перейти',10,4)
+    await wait('document.querySelector("[data-board=depot]")')
+    assert.deepEqual(hero().position,{x:2,y:4})
+    assert.equal(view().entities.gate, undefined)
+    await shot('guest-depot')
+    await go('ESEEEEN')
+    await use('Взять',8,4)
+    assert.equal(hero().fields.везу,true)
+    await go('SWWWWNW')
+    await use('Перейти',1,4)
+    await wait('document.querySelector("[data-board=yard]")')
+    assert.equal(view().entities.safe, undefined)
+    await go('WWWWWWW')
+    await use('Сдать',2,3)
+    assert.equal(hero().fields.сдано,true)
+    assert.equal(hero().fields.марки,12)
+    await click('[data-panel=delivery]')
+    await shot('guest-delivery')
+    console.log('Почтовый двор · обе карты, сдача посылки, 12 марок, ревизия',view().revision)
+  }
 }

@@ -1,5 +1,6 @@
 import { ancestry, catalogue, entityLabel, entries, fieldUI, fieldsOf, get, names, own, valuesOf } from './model.js'
 import { placeable } from './board.js'
+import { shapes } from './area.js'
 import {
   actionDialog, advancedType, fieldDialog, presentationDialog, removeRule, stepDialog, typeDialog,
 } from './rule-forms.js'
@@ -16,6 +17,8 @@ function fieldInfo(ctx, type, name, def) {
   else if (def.required) detail.push('обязательно')
   if (def.min != null || def.max != null) detail.push(display(def.min) + ' … ' + display(def.max))
   if (ui.visibility === 'gm') detail.push('только ГМ')
+  if (ui.compact === false) detail.push('в полном листе')
+  if (ui.signed) detail.push('со знаком')
   const owner = def.declaredIn || type
   if (owner !== type) detail.push('от ' + owner)
   const kind = def.relation ? 'relations' : 'fields'
@@ -43,11 +46,13 @@ function actionList(ctx, type, group, titleText, addLabel) {
   const add = button(addLabel, 'plus', () => actionDialog(ctx, type, group), 'mk-subtle')
   const list = [...all].map(([name, { action, owner }]) => {
     const meta = group !== 'triggers' && get(ctx.source.campaign.ui?.actions, name)
-    const details = [action.event, meta?.input?.kind === 'cell' && 'Клетка', meta?.input?.kind === 'entity' && 'Цель',
+    const area = meta?.input?.area
+    const details = [action.event, meta?.input?.kind === 'cell' && (area ?
+      (get(shapes, area.shape) || 'Область') + ' · радиус ' + area.radius : 'Клетка'), meta?.input?.kind === 'entity' && 'Цель',
       ...entries(action.cost).map(([field, amount]) => field + ' − ' + display(amount)), action.when && display(action.when),
-      owner !== type && 'от ' + owner].filter(Boolean).join(' · ')
+      meta?.panelOnly && 'только на вкладках', owner !== type && 'от ' + owner].filter(Boolean).join(' · ')
     const node = recordRow(meta?.label && meta.label !== name ? meta.label + ' · ' + name : name,
-      details || 'Команд · ' + (action.do?.length || 0), group === 'grants' ? 'link' : 'spark',
+      details || 'Команд · ' + (action.do?.length || 0), meta?.icon || (group === 'grants' ? 'link' : 'spark'),
       () => actionDialog(ctx, owner, group, name),
       owner === type && mini('Удалить · ' + name, 'trash', () => removeRule(ctx, type, group, name)))
     node.dataset.action = name

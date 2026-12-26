@@ -1,5 +1,5 @@
 import { requireThat, token, record, counter } from './protocol.js'
-import { makeTurns } from './turns.js'
+import { beginOrder } from './turns.js'
 
 const defaults = {
   Travel: { flow: 'free', label: 'Путешествие' },
@@ -18,6 +18,14 @@ function validateEvent(name) {
   requireThat(name == null || (token(name) && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) &&
     !['true', 'false', 'null', 'constructor', 'prototype', '__proto__'].includes(name)),
   'MODE', 'Некорректное имя события режима')
+}
+
+function validateCondition(build, condition) {
+  if (condition === undefined) return
+  requireThat(record(condition) && token(condition.id) && token(condition.field) &&
+    Object.hasOwn(build.script.entities, condition.id) &&
+    (condition.equals === undefined || typeof condition.equals === 'boolean'),
+  'MODE', 'Для перехода нужна ссылка на логическое поле')
 }
 
 // Метаданные определений живут в сборке. В снимке остаются выбранный ID,
@@ -42,21 +50,38 @@ export function configureModes(build) {
       (movement === undefined || list(movement, name => token(name) && (!actions || actions.includes(name)) &&
         build.ui?.actions?.[name]?.input?.kind === 'cell')),
     'MODE', 'Проверьте состав, действия и переходы режима')
-    for (const condition of [enterWhen, exitWhen]) {
-      if (condition === undefined) continue
-      requireThat(record(condition) && token(condition.id) && token(condition.field) &&
-        Object.hasOwn(build.script.entities, condition.id) &&
-        (condition.equals === undefined || typeof condition.equals === 'boolean'),
-      'MODE', 'Для перехода нужна ссылка на логическое поле')
+    validateCondition(build, enterWhen)
+    validateCondition(build, exitWhen)
+    const { after = [] } = raw
+    requireThat(Array.isArray(after) && after.length <= 64, 'MODE', 'Допустимо до 64 переходов после действия')
+    for (const rule of after) {
+      requireThat(record(rule) && token(rule.action) && token(rule.to) &&
+        (!actions || actions.includes(rule.action)) && !movement?.includes(rule.action),
+      'MODE', 'Выберите разрешённое действие без перемещения')
+      validateCondition(build, rule.when)
     }
-    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement,
-      to: to.map(modeId), enterWhen, exitWhen })
+    const { initiative } = raw
+    requireThat(initiative === undefined || (flow === 'turns' && record(initiative) && token(initiative.field) &&
+      (initiative.descending === undefined || typeof initiative.descending === 'boolean')),
+    'MODE', 'Укажите числовое поле инициативы для пошагового режима')
+    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative,
+      to: to.map(modeId), enterWhen, exitWhen, after: after.map(rule => ({ ...rule, to: modeId(rule.to) })) })
   }
   for (const mode of modes.values()) {
     requireThat(list(mode.to, id => modes.has(id) && id !== mode.id), 'MODE', 'Неизвестный или повторный переход')
+    requireThat(mode.after.every(rule => modes.has(rule.to) && rule.to !== mode.id),
+      'MODE', 'После действия нужен переход в другой существующий режим')
   }
   requireThat(modes.has(modeId(scene.mode)), 'MODE', 'Неизвестный стартовый режим')
 
+  build.modes = modes
+  build.hasAfter = [...modes.values()].some(mode => mode.after.length)
+  build.zones = zoneIndex(scene, modes)
+}
+
+export function zoneIndex(scene, modes) {
+  const roster = new Set(scene.participants)
+  const participants = value => list(value, id => roster.has(id))
   const cells = new Map()
   requireThat(scene.zones === undefined || Array.isArray(scene.zones), 'ZONE', 'Ожидался список зон')
   for (const [i, zone] of (scene.zones ?? []).entries()) {
@@ -70,8 +95,7 @@ export function configureModes(build) {
       cells.set(key, i)
     }
   }
-  build.modes = modes
-  build.zones = cells
+  return cells
 }
 
 export function membersOf(state, mode, selection) {
@@ -83,17 +107,33 @@ export function membersOf(state, mode, selection) {
   return mode.participants.filter(id => roster.has(id))
 }
 
-export function initialFlow(build, world) {
+export function initialFlow(build, world, replay = false, opening) {
   const mode = build.modes.get(modeId(build.scene.mode))
+  const { turns, scores } = beginOrder(world, mode, mode.participants, replay, opening)
   return {
     mode: mode.id, roster: [...build.scene.participants], paused: false, modeAccess: true,
-    turns: makeTurns(world, mode.flow, mode.participants),
+    turns, ...(scores && { opening: scores }),
   }
 }
 
 export function validateConditions(build, schema) {
+  let names
   for (const mode of build.modes.values()) {
-    for (const condition of [mode.enterWhen, mode.exitWhen]) {
+    if (mode.initiative) for (const id of mode.participants) {
+      const { type } = build.script.entities[id]
+      requireThat(schema.types[type].fields[mode.initiative.field]?.type === 'Number',
+        'MODE', 'Для инициативы нужно числовое поле у всех участников')
+    }
+    if (mode.after.length && !names) {
+      names = new Set()
+      for (const type of Object.values(schema.types)) {
+        const groups = [type.actions, type.grants, ...Object.values(type.statuses).map(status => status.grants)]
+        for (const group of groups) for (const name of Object.keys(group ?? {})) names.add(name)
+      }
+    }
+    for (const rule of mode.after)
+      requireThat(names.has(rule.action), 'MODE', 'Действие перехода отсутствует в правилах')
+    for (const condition of [mode.enterWhen, mode.exitWhen, ...mode.after.map(rule => rule.when)]) {
       if (!condition) continue
       const { type } = build.script.entities[condition.id]
       requireThat(schema.types[type].fields[condition.field]?.type === 'Boolean',
@@ -111,22 +151,32 @@ export function allowed(build, world, state, id) {
   return matches(world, from.exitWhen) && matches(world, build.modes.get(id).enterWhen)
 }
 
-export function changeMode(build, world, state, target, selection, gm, { zone = false, replay = false } = {}) {
+export function afterAction(build, world, state, action, gm) {
+  if (state.paused || (!gm && !state.modeAccess)) return
+  const { after } = build.modes.get(state.mode)
+  const index = after.findIndex(rule => rule.action === action && matches(world, rule.when))
+  // Закрытый вход у первой подходящей строки не даёт перейти по следующей.
+  if (index >= 0 && allowed(build, world, state, after[index].to)) return index
+}
+
+export function changeMode(build, world, state, target, selection, gm, { zone = false, replay = false, scores, after } = {}) {
   const id = modeId(target)
   const from = build.modes.get(state.mode)
-  requireThat(gm || (state.modeAccess && from.to.includes(id) && (zone || selection === undefined) &&
+  const linked = after === undefined ? from.to.includes(id) : from.after[after]?.to === id
+  requireThat(gm || (state.modeAccess && linked && (zone || selection === undefined) &&
     (replay || allowed(build, world, state, id))),
     'FORBIDDEN', 'Переход недоступен')
   const mode = build.modes.get(id)
   requireThat(mode && id !== state.mode, 'MODE', 'Выберите другой режим')
   const members = membersOf(state, mode, selection)
-  state.turns = makeTurns(world, mode.flow, members)
+  const order = beginOrder(world, mode, members, replay, scores)
+  state.turns = order.turns
   state.mode = id
-  return { start: true }
+  return { start: true, scores: order.scores }
 }
 
 export function zoneAt(build, state, gm, from, to, world) {
-  if (!from || !to || !build.zones.size) return
+  if ((gm && state.paused) || !from || !to || !build.zones.size) return
   const key = build.zones.get(to.x + ',' + to.y)
   if (key === undefined || key === build.zones.get(from.x + ',' + from.y)) return
   const target = modeId(build.scene.zones[key].mode)

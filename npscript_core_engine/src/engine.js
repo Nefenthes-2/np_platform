@@ -20,13 +20,21 @@ export function describeProject(project) {
 }
 
 export class Engine {
-  #world
+  #instance
+  get #world() {
+    if (!this.#instance) fail('TRIAL', 'trial', 'пробная ветвь закрыта')
+    return this.#instance
+  }
   static #fromProgram = Symbol('fromProgram')
 
   constructor(project, options = {}) {
     const { state, seed, maxSteps, maxEvaluations } = options
     // Только fork может передать проверенную программу. Обычный вход остаётся строгим JSON.
     const reuse = project === Engine.#fromProgram
+    if (reuse && options.borrow) {
+      this.#instance = options.borrow
+      return
+    }
     const source = reuse ? null : structuredClone(validateInput(project))
     if (state !== undefined) {
       validateInput(state, 'state')
@@ -34,7 +42,7 @@ export class Engine {
         fail('STATE', 'state', 'нужен снимок с entities и seed')
     }
     const program = reuse ? options.program : compileProgram(source)
-    this.#world = new World(program, state?.entities ?? source?.entities ?? {}, {
+    this.#instance = new World(program, state?.entities ?? source?.entities ?? {}, {
       seed: seed ?? state?.seed,
       restoring: state !== undefined,
       entityOrder: state?.entityOrder,
@@ -51,6 +59,21 @@ export class Engine {
       maxSteps: world.maxSteps,
       maxEvaluations: world.maxEvaluations,
     })
+  }
+
+  // Один независимый снимок на серию синхронных проб. Каждая проба
+  // получает временную ручку, чтобы старый вызов не изменил следующую.
+  createTrial() {
+    const baseline = this.fork().#world
+    return (fn) => {
+      if (typeof fn !== 'function') fail('TRIAL', 'trial', 'ожидается синхронная функция')
+      const branch = new Engine(Engine.#fromProgram, { borrow: baseline })
+      try {
+        return baseline.trial(() => fn(branch))
+      } finally {
+        branch.#instance = null
+      }
+    }
   }
 
   schema() {
@@ -79,7 +102,7 @@ export class Engine {
     const old = this.#world
     const program = compileProgram(structuredClone(validateInput(project)), old.program)
     const { entities, entityOrder } = old.save()
-    this.#world = new World(program, entities, {
+    this.#instance = new World(program, entities, {
       entityOrder,
       seed: old.seed,
       maxSteps: old.maxSteps,
