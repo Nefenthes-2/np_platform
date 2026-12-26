@@ -373,7 +373,8 @@ export function mountRunner(root, api) {
       const {x,y} = picker.area().choice
       text = selectedAction.label + ' · центр (' + x + ', ' + y + ') · Esc для отмены'
     } else if (selectedAction) text = selectedAction.label + '  ·  ' +
-      (selectedAction.input?.kind === 'cell' ? 'Выберите клетку' : selectedAction.input?.kind === 'entity' ? 'Выберите цель' : picker.choosingGroup() ? 'Выберите цели' : 'Проверьте параметры') + '  ·  Esc для отмены'
+      (selectedAction.input?.kind === 'cell' ? 'Выберите клетку' : selectedAction.input?.kind === 'entity' ? 'Выберите цель' :
+        picker.choosingGroup() ? picker.groupPrompt() : 'Проверьте параметры') + '  ·  Esc для отмены'
     else if (intervention(view)) text = 'Пауза · выберите любую фигуру и действуйте за неё по правилам.'
     else if (view.paused) text = 'Пауза. Игроки могут осматривать карту и общаться в чате.'
     else if (view.role === 'player' && !acting()) text = state.requested ? 'Запрос отправлен ведущему.'

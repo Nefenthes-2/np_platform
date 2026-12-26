@@ -11,15 +11,19 @@ export function costText(view, costs) {
   }).join(' · ') || 'Без видимых затрат'
 }
 
-export function refusal(answer, movement) {
+export function refusal(answer, movement, group) {
   if (answer.code === 'STALE') return 'Состояние изменилось. Выберите цель заново.'
   if (answer.code === 'TURN') return 'Дождитесь своего хода.'
   if (answer.code === 'CONTROL') return 'Управление изменилось. Проверьте персонажа в комнате.'
   // Уточняем только то, что видно на карте. Причины, скрытые ведущим,
   // не восстанавливаем из полей или имён правил конкретной игры.
-  if (!answer.message || answer.message === 'Проверьте цель, параметры и доступные ресурсы')
+  if (!answer.message || answer.message === 'Проверьте цель, параметры и доступные ресурсы') {
+    if (group) return group.available
+      ? 'Проверьте состав группы и доступные ресурсы.'
+      : 'Сейчас действие недоступно. Список целей обновится автоматически.'
     return movement ? 'Пройти не удалось. Выберите ближнюю клетку или проверьте запас ресурсов.'
       : 'Цель недоступна. Проверьте расстояние и ресурсы или выберите другую цель.'
+  }
   return answer.message
 }
 
@@ -113,7 +117,7 @@ function targetGroup(name, type, view, change, declared) {
   }
 
   update(view)
-  return { name, row, read, toggle, update, hint }
+  return { name, row, read, toggle, update, hint, get available() { return options.size > 0 } }
 }
 
 // Подсказки принадлежат конкретной версии мира. При обновлении сохраняем
@@ -161,7 +165,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       form.append(row)
     }
     const mapGroup = !selector && groups.length === 1 ? groups[0] : null
-    if (mapGroup) form.append(note('Выберите цели на карте или в списке. Повторный выбор снимает отметку.'))
+    const instructions = mapGroup && note('Выберите цели на карте или в списке. Повторный выбор снимает отметку.')
+    if (mapGroup) form.append(instructions)
     const results = new Map(), buttons = new Map(), tasks = []
     const info = box('rn-preview')
     info.setAttribute('aria-live', 'polite')
@@ -210,6 +215,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
 
     function refresh() {
       if (current !== active) return
+      if (mapGroup) instructions.hidden = !mapGroup.available
       const chosen = !selector || !!choice
       const result = chosen && results.get(keyOf(choice))
       const steps = result?.path
@@ -260,7 +266,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const path = ok && kind === 'route' ? answer.path : undefined
       const end = path?.at(-1)
       const stop = end && key !== cellKey(end) ? 'Остановка в (' + end.x + ', ' + end.y + ') · ' : ''
-      const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') + costText(view, costs) : refusal(answer, movement)
+      const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') + costText(view, costs) : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
       results.set(key, { ok, text, path, kind, free })
     }
@@ -366,7 +372,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     function select(target, drag = false, auto = false) {
       if (submitted) return
       if (mapGroup) {
-        if (!mapGroup.toggle(target.entity?.id)) report('Выберите подходящую фигуру из списка.', true)
+        if (!mapGroup.toggle(target.entity?.id))
+          report(mapGroup.available ? 'Выберите подходящую фигуру из списка.' : 'Нет видимых целей.', true)
         return
       }
       if (!selector) return
@@ -482,6 +489,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     active: () => !!current,
     stopAuto: () => current?.stopAuto(),
     choosingGroup: () => !!current?.mapGroup,
+    groupPrompt: () => current?.mapGroup?.available ? 'Выберите цели' : 'Нет видимых целей',
     rebase: (...args) => current?.rebase(...args),
     pick: (...args) => current?.select(...args),
     hint: target => current?.hint(target),
