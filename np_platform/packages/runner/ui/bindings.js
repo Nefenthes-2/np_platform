@@ -29,7 +29,7 @@ export function defaults(role, count = 9) {
   const keys = { north: 'ArrowUp', west: 'ArrowLeft', south: 'ArrowDown', east: 'ArrowRight',
     walk: 'KeyW', next: 'KeyN', center: 'Home', minimap: 'KeyM',
     zoomOut: 'Minus', zoomIn: 'Equal', objects: 'KeyO', journal: 'KeyJ', dice: 'KeyD',
-    endTurn: '', bindings: 'KeyK' }
+    endTurn: 'KeyT', bindings: 'KeyK' }
   if (role === 'gm') keys.place = 'KeyP'
   for (let i = 1; i <= Math.max(9, count); i++) keys['slot' + i] = i <= 9 ? 'Digit' + i : ''
   return keys
@@ -69,6 +69,9 @@ export function readKeys(role, storage, profile) {
       keys[id] = code
       if (code) used.add(code)
     }
+    // Older partial profiles may already use T. Never reset a layout or
+    // silently transfer somebody's existing action to End Turn.
+    if (!Object.hasOwn(saved, 'endTurn') && used.has(keys.endTurn)) keys.endTurn = ''
     const nonempty = Object.values(keys).filter(Boolean)
     return nonempty.length === new Set(nonempty).size ? keys : defaults(role)
   } catch { return defaults(role) }

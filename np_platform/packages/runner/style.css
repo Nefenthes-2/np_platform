@@ -174,6 +174,10 @@
   & .rn-cell.rn-moving { z-index: 4 }
   & .rn-cell.rn-moving .rn-portrait { pointer-events: none }
   & .rn-cell.rn-mine .rn-portrait { outline: 2px solid var(--accent); outline-offset: 1px }
+  & .rn-cell[data-predicted] { z-index: 5 }
+  & .rn-cell[data-predicted] .rn-portrait {
+    pointer-events: none; opacity: .8; outline: 2px dashed var(--gold); outline-offset: 2px;
+  }
   & .rn-cell.rn-trail::before {
     content: ''; position: absolute; width: 25%; aspect-ratio: 1;
     background: var(--gold); border: 1px solid #6c4d28; border-radius: 50%;

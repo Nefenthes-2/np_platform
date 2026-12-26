@@ -333,6 +333,8 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
   const movement = choices({ key: 'movement', title: 'Перемещение', inherit: 'Распознать простой шаг',
     available: movementNames(source, inspection), current: def.movement, name: actionName,
     empty: 'Маршруты отключены.', help: 'Отмечайте только действия перемещения с выбором клетки.' })
+  const obstacles = toggle('Фигуры преграждают путь', def.blockPieces === true)
+  const passage = stack(obstacles.node, hint('По умолчанию можно пройти через видимую фигуру. Остановиться можно только на свободной клетке. Ограничения самого действия сохраняются.'))
   const destinations = modeIds(scene).filter(key => key === canonical(key) && (fresh || key !== previous))
   const exits = choices({ key: 'to', title: 'Куда игроки могут перейти', available: destinations,
     current: def.to === undefined ? undefined : list(def.to).map(canonical),
@@ -349,6 +351,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     // This lets the author repair an invalid import without using JSON.
     turn.node.hidden = flow.value !== 'turns' && !own(def, 'turnStart')
     step.node.hidden = flow.value === 'turns' && !own(def, 'stepStart')
+    passage.hidden = flow.value !== 'free'
     initiative.sync()
   }
   flow.onchange()
@@ -360,7 +363,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     section('Переходы', exits.node, (conditions.size > 0 || def.enterWhen || def.exitWhen) && pair(enter.node, leave.node),
       hint(conditions.size ? 'При переходе игрока и входе в зону действуют условия выхода из старого режима и входа в новый. Ведущий может сменить режим вручную.' :
         'Для условий перехода добавьте сущность с логическим полем. Подходит и вычисляемое значение.')),
-    section('Участники и действия', roster.node, initiative.node, pair(actions.node, movement.node)),
+    section('Участники и действия', roster.node, initiative.node, pair(actions.node, movement.node), passage),
     after.node,
     section('События NP Script', turn.node, step.node))
   const sections = body.querySelectorAll(':scope > section')
@@ -382,6 +385,8 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     set(next, 'initiative', initiative.read())
     set(next, 'actions', actions.read())
     set(next, 'movement', movement.read())
+    set(next, 'blockPieces', next.flow === 'free' && (obstacles.value || own(def, 'blockPieces'))
+      ? obstacles.value : undefined)
     set(next, 'enterWhen', enter.read())
     set(next, 'exitWhen', leave.read())
     set(next, 'after', after.read())
@@ -470,6 +475,7 @@ export function modeInspector(ctx) {
       (def.initiative.descending === false ? ' · по возрастанию' : ' · по убыванию')),
     detail('Действия', own(def, 'actions') ? labels(def.actions) || 'Нет действий' : 'Все по правилам'),
     detail('Перемещение', own(def, 'movement') ? labels(def.movement) || 'Без маршрутов' : 'Простой шаг'),
+    !turns && detail('Фигуры на пути', def.blockPieces ? 'Преграждают путь' : 'Можно пройти, если разрешают правила'),
     detail(turns ? 'В начале хода' : 'Перед шагом', event || 'Без события'),
     detail('Ручные переходы игроков', exits || 'Вручную только ведущий'),
     list(def.after).length > 0 && detail('После действий · ' + def.after.length,

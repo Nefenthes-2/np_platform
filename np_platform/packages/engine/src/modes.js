@@ -60,11 +60,13 @@ export function configureModes(build) {
       'MODE', 'Выберите разрешённое действие без перемещения')
       validateCondition(build, rule.when)
     }
-    const { initiative } = raw
+    const { initiative, blockPieces } = raw
+    requireThat(blockPieces === undefined || (flow === 'free' && typeof blockPieces === 'boolean'),
+      'MODE', 'Блокировку пути фигурами можно задать только для свободного режима')
     requireThat(initiative === undefined || (flow === 'turns' && record(initiative) && token(initiative.field) &&
       (initiative.descending === undefined || typeof initiative.descending === 'boolean')),
     'MODE', 'Укажите числовое поле инициативы для пошагового режима')
-    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative,
+    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative, blockPieces,
       to: to.map(modeId), enterWhen, exitWhen, after: after.map(rule => ({ ...rule, to: modeId(rule.to) })) })
   }
   for (const mode of modes.values()) {

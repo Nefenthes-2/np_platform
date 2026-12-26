@@ -4,7 +4,7 @@ const base = new Map([['Travel', 'free'], ['Fight', 'turns']])
 const aliases = new Map([['free', 'Travel'], ['turns', 'Fight']])
 const modeKeys = [
   'label', 'flow', 'participants', 'actions', 'movement', 'turnStart', 'stepStart', 'to', 'enterWhen', 'exitWhen',
-  'initiative', 'after',
+  'initiative', 'after', 'blockPieces',
 ]
 
 function event(value, path) {
@@ -173,6 +173,11 @@ export function checkModes(scene, { boards, params, actions, entities, types }) 
     if (mode.label !== undefined) text(mode.label, path + '.label')
     ensure(mode.flow === 'free' || mode.flow === 'turns', 'MODE', path + '.flow', 'ожидается free или turns')
     if (base.has(id)) ensure(mode.flow === base.get(id), 'MODE', path + '.flow', 'для ' + id + ' нужен ' + base.get(id))
+    if (mode.blockPieces !== undefined) {
+      ensure(mode.flow === 'free', 'MODE', path + '.blockPieces',
+        'уберите blockPieces из пошагового режима, в нём фигуры всегда преграждают путь')
+      ensure(typeof mode.blockPieces === 'boolean', 'INPUT', path + '.blockPieces', 'ожидается true или false')
+    }
     participants(mode.participants, path + '.participants', roster)
     checkInitiative(mode, path + '.initiative', roster, entities, types)
     const { allowed, movement } = checkActions(mode, path, params, actions)

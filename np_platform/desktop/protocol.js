@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { library } from './catalog.js'
 
 export const home = 'np://desktop/desktop/index.html'
 const types = new Map([
@@ -7,19 +8,18 @@ const types = new Map([
   ['.css', 'text/css; charset=utf-8'], ['.svg', 'image/svg+xml'], ['.png', 'image/png'],
 ])
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+const covers = new Set(library.map(({ cover }) => '/examples/art/' + cover))
 const screens = [
   /^\/packages\/engine\/vision\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/examples\/art\/(?:crossing|lighthouse|barfight|workshop)\.png$/,
-  /^\/examples\/art\/(?:expedition|arena|parcel|outpost)\.svg$/,
 ]
 
 export async function page(request) {
   const url = new URL(request.url)
   if (url.protocol !== 'np:' || url.host !== 'desktop' || request.method !== 'GET' ||
-      url.username || url.password || !screens.some(route => route.test(url.pathname)))
+      url.username || url.password || !(covers.has(url.pathname) || screens.some(route => route.test(url.pathname))))
     return new Response('Not found', { status: 404 })
   const file = new URL('..' + url.pathname, import.meta.url)
   try {

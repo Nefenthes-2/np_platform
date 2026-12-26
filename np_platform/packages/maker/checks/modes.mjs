@@ -9,7 +9,7 @@ function assignPlayer(game, actor) {
   let seq = 0
   function send(user, command) {
     const { sessionId, revision } = game.view(user)
-    const result = game.dispatch(user, { actor, sessionId, revision, requestId: ++seq, ...command })
+    const result = game.dispatch(user, { actor, sessionId, revision, requestId: actor + '-' + ++seq, ...command })
     assert.equal(result.ok, true, result.message || JSON.stringify(command))
     return result.view
   }
@@ -50,6 +50,45 @@ function finishCrossing(source) {
   assert.equal(act('Зажечь', { цель: 'panel' }).entities.panel.fields.горит, true)
 }
 
+export async function checkPassage({ page, $, press, field, modal, source, tick, load, submit, exports, screenshot }) {
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const story = await example('travel-five')
+  await load(story)
+  await tick()
+  await press('campaign')
+  await $('[data-campaign="modes"]').click()
+  await screenshot('modes')
+  await $('[data-mode="Travel"] .mk-item').click()
+  const blocking = field('Фигуры преграждают путь')
+  assert.equal(await blocking.isChecked(), false)
+  await blocking.check()
+  await modal().locator('button[type=submit]').waitFor({ state: 'visible' })
+  await page.mouse.move(2, 2)
+  await screenshot('blocking')
+  await submit()
+  const previous = exports.length
+  await press('export')
+  await page.waitForFunction(() => document.querySelector('.mk-toast')?.textContent.includes('passage.npprj'))
+  assert.equal(exports.length, previous + 1)
+  const project = exports.at(-1)
+  assert.equal(project.campaign.scene.modes.Travel.blockPieces, true)
+  assert.deepEqual(project, await source())
+  for (const [doc, expected] of [[story, 4], [project, 5]]) {
+    const game = createSession(buildProject(doc))
+    const move = assignPlayer(game, 'p1')
+    const lev = assignPlayer(game, 'p2')
+    const route = (x,y) => ({ kind:'route', action:'Walk', args:{ x,y } })
+    lev(route(4,4))
+    const view = move(route(6,6))
+    assert.equal(view.entities.p1.fields.steps, expected)
+    assert.equal(view.entities.p1.fields.energy, 1000 - expected)
+    assert.deepEqual(view.entities.p2.position, { x:4,y:4 })
+  }
+  await page.setViewportSize(size)
+  console.log('Travel: Maker checkbox, actual export and guest route through / around another player OK')
+}
+
 export async function checkModes({ page, $, press, button, field, modal, source, dirty, load, tick,
   submit, viewportCheck, previews, exports, built }) {
   const enterModes = async () => {
@@ -79,6 +118,22 @@ export async function checkModes({ page, $, press, button, field, modal, source,
   assert.equal(buildProject(await source()).id, buildProject(legacy).id)
   assert.equal(JSON.stringify(await source()), JSON.stringify(legacy))
   console.log('Legacy scene, aliases and implicit modes retain their build fingerprint')
+
+  await edit('Travel')
+  const blocking = () => modal().getByRole('checkbox', { name: 'Фигуры преграждают путь' })
+  assert.equal(await blocking().isChecked(), false)
+  await blocking().check()
+  await submit()
+  assert.equal(buildProject(await source()).scene.modes.Travel.blockPieces, true)
+  await edit('Travel')
+  assert.equal(await blocking().isChecked(), true)
+  await blocking().uncheck()
+  await submit()
+  assert.equal(buildProject(await source()).scene.modes.Travel.blockPieces, false)
+  await edit('Fight')
+  assert.equal(await blocking().count(), 0)
+  await cancel()
+  console.log('Pass-through defaults, saved override and strict Fight verified')
 
   // Add a mode, starting roster, action filter, explicit movement, player exits and a zone.
   await load(built)

@@ -96,6 +96,20 @@ test('Клавиши RU/EN независимы для ролей, конфли�
   assert.throws(() => assignKey(player, 'walk', 'Escape'))
 })
 
+test('Завершение хода доступно по T в обеих раскладках и учитывает прежние назначения', () => {
+  for (const role of ['gm', 'player']) {
+    const profile = saved => readKeys(role, { getItem: () => JSON.stringify(saved) })
+    assert.equal(defaults(role).endTurn, 'KeyT')
+    assert.equal(keyLabel(defaults(role).endTurn), 'T · Е')
+    assert.equal(profile({ endTurn: '' }).endTurn, '')
+    assert.equal(profile({ endTurn: 'KeyF' }).endTurn, 'KeyF')
+    const early = profile({ north: 'KeyT', south: 'KeyS' })
+    assert.equal(early.endTurn, '')
+    assert.equal(early.south, 'KeyS')
+    assert.equal(ownerOf(early, 'KeyT'), 'north')
+  }
+})
+
 test('Отключённое или повреждённое хранилище не ломает стол и не расширяет права', () => {
   for (const raw of ['!','{"walk":"Tab"}','{"walk":"KeyD"}','{"place":"KeyP","__proto__":"KeyV"}']) {
     assert.deepEqual(readKeys('player', { getItem: () => raw }), defaults('player'))

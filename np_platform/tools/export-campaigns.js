@@ -12,6 +12,7 @@ import { library } from '../desktop/catalog.js'
 import { buildProject, exportProject, importProject, readProject } from '../packages/project/index.js'
 import { createSession } from '../packages/engine/index.js'
 import { signalEdition } from '../desktop/signal-demo.js'
+import { exportPrevious } from './travel/previous.mjs'
 
 async function assemble() {
   const target = process.argv.at(-1)
@@ -42,6 +43,7 @@ async function assemble() {
     const opening = createSession(got).view('gm')
     assert.ok(opening.turns.participants.length > 0)
     console.log(key, got.id)
+    if (key === 'crossing' || key === 'expedition') await exportPrevious(out, source)
     if (key === 'expedition') {
       const updated = signalEdition(source)
       const versioned = join(out, 'expedition-signal.npprj')

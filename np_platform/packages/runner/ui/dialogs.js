@@ -2,6 +2,7 @@ import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
 import { bindingPanel, keyLabel } from './bindings.js'
+import { travelLog, travelTitle } from './travel-log.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
 // A grant transfer can change the same field several times in one action.
@@ -24,7 +25,42 @@ function actionSummary(entry, view) {
     .sort((a, b) => Number(b.repeated) - Number(a.repeated)).slice(0, 3)
 }
 
-export function journalRow(entry, view, full = false, members = []) {
+function travelRow(group, view, full, members, opened) {
+  const text = travelTitle(group, view)
+  const rev = span('rn-rev', group.revision)
+  if (!full) return box('rn-log-row rn-travel-run', box('rn-log-title', rev, span('', text)))
+  const first = group.entries[0].revision
+  const list = box('rn-travel-history')
+  const toggle = button('', '', () => {
+    if (opened.has(first)) opened.delete(first)
+    else opened.set(first, 40)
+    render()
+  }, 'rn-flat')
+  toggle.dataset.travelStart = first
+  const more = button('Ещё', '', () => {
+    opened.set(first, opened.get(first) + 40)
+    render()
+    ;(more.isConnected ? more : toggle).focus({ preventScroll: true })
+  }, 'rn-flat')
+  const row = box('rn-log-row rn-travel-run', box('rn-log-title', rev, toggle), list)
+  function render() {
+    const n = opened.get(first) ?? 0
+    toggle.textContent = (n ? '▾ ' : '▸ ') + text
+    toggle.setAttribute('aria-expanded', String(n > 0))
+    toggle.title = n ? 'Свернуть перемещения' : 'Показать перемещения'
+    list.hidden = !n
+    list.replaceChildren()
+    if (!n) return
+    const items = group.entries.slice(-n).reverse()
+    for (const e of items) list.append(journalRow(e, view, true, members))
+    if (n < group.entries.length) list.append(more)
+  }
+  render()
+  return row
+}
+
+export function journalRow(entry, view, full = false, members = [], opened = new Map()) {
+  if (entry.kind === 'travelGroup') return travelRow(entry, view, full, members, opened)
   let text = entry.text
   const player = entry.command?.player
   if (entry.kind === 'assign' && player) {
@@ -813,16 +849,26 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   }
 
   function journal() {
-    const { view } = status()
-    show('journal', 'Журнал партии',
-      ...(view.journal.length ? [...view.journal].reverse().map(e => journalRow(e, view, true, status().members)) : [note('Записей пока нет.')]))
+    const opened = new Map()
+    let { view } = status()
+    const rows = () => {
+      const { members } = status()
+      return view.journal.length
+        ? travelLog(view.journal).reverse().map(e => journalRow(e, view, true, members, opened))
+        : [note('Записей пока нет.')]
+    }
+    show('journal', 'Журнал партии', ...rows())
     live = () => {
-      if (status().view.revision === view.revision) return
+      const next = status().view
+      if (!next || next.sessionId !== view.sessionId) return close()
+      if (next.revision === view.revision) return
+      view = next
       const body = layer.querySelector('.rn-dialog-body')
+      const focus = document.activeElement?.dataset?.travelStart
       const delta = body.scrollTop && body.scrollHeight - body.scrollTop
-      journal()
-      const next = layer.querySelector('.rn-dialog-body')
-      if (delta) next.scrollTop = next.scrollHeight - delta
+      body.replaceChildren(...rows())
+      if (delta) body.scrollTop = body.scrollHeight - delta
+      if (focus) body.querySelector('[data-travel-start="' + focus + '"]')?.focus({ preventScroll: true })
     }
   }
 
@@ -1043,8 +1089,10 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     show('help', 'Как играть', ...(view.description ? [head(view.name), note(view.description)] : []),
       note('Выберите персонажа внизу и действие слева или справа. Укажите цель на карте, в списке или по портрету внизу. Проверьте затраты и подтвердите действие.'),
       note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
-      note('Клавиши направлений двигают выбранного персонажа в свободном режиме. Шаг сразу расходует ресурсы по правилам игры. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
+      note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
+      view.turns.mode === 'turns' && note('В пошаговом режиме двигается участник, чей ход сейчас идёт. Для передачи хода нажмите «Завершить ход»' + (bindings().endTurn ? ' или клавишу ' + keyLabel(bindings().endTurn) : '') + '.'),
       note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
+      note('Журнал собирает перемещения в одну строку «Путь». Откройте «Все» и нажмите на строку, чтобы увидеть подробности каждой команды.'),
       view.map?.fog && note('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.'),
       view.map && (player ? note('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.')
         : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. Можно сразу нажать правой кнопкой на клетку. Отметку видите только вы, пока не разрешите показ игрокам.')),
@@ -1062,6 +1110,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       note('Тёмная штриховка означает преграду. Золотистая показывает примерную область действия. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.'),
       ...[[['west','north','south','east'].map(id => keyLabel(bindings()[id], true) || '·').join(' '), 'Шаг влево, вверх, вниз, вправо'],
         ['Стрелки', 'Перемещение курсора при выборе цели'], ['Enter', 'Выбор или подтверждение'],
+        [view.turns.mode === 'turns' && keyLabel(bindings().endTurn), 'Завершить ход'],
         ['Esc', 'Отмена или закрытие'], ['Ctrl + Enter', 'Чат'], [keyLabel(bindings().journal), 'Журнал'],
         [keyLabel(bindings().objects), 'Объекты'], [keyLabel(bindings().center), 'Вернуться к персонажу'],
         [keyLabel(bindings().dice), 'Кубики'], ...(!player ? [['Ctrl + S', 'Сохранить']] : []), ['F1', 'Справка']].filter(([key]) => key).map(([key, description]) =>

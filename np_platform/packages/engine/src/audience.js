@@ -21,7 +21,7 @@ export function configureAudience(build, schema) {
 
 // Производное скрытие относится только к адресату. Его нельзя записывать
 // в общую сессию, иначе игрок изменит и доступ остальных участников.
-export function recipient(build, live, user) {
+export function recipient(build, live, user, { visibilityOnly = false } = {}) {
   if (user === GM || !live.fields) return live
   const { world, state: original } = live
   const hidden = new Set(original.hidden)
@@ -29,7 +29,7 @@ export function recipient(build, live, user) {
   if (live.index?.missing) for (const id of live.index.missing) hidden.add(id)
   let sight
   if (live.fog) {
-    sight = knowledge(live.fog, user)
+    sight = knowledge(live.fog, user, visibilityOnly)
     for (const [id, { x, y }] of live.index.positions) {
       if (sight.visible[y * sight.width + x] !== 2) hidden.add(id)
     }

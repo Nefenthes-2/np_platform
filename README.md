@@ -2,9 +2,11 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-Build a tabletop campaign with your own rules, then play as a host or a guest. This is the **0.4.0-authoring.2 preview**. The interface is currently in Russian.
+Build a tabletop campaign with your own rules, then play as a host or a guest. This is the **0.4.0-travel.1 preview**. The interface is currently in Russian.
 
-**New in this preview.** [Build Volley](np_platform/docs/GROUP-ACTIONS.en.md) for one or two targets. Check the order of hits and recalculated fields, then try the action at the table.
+[Five players on one board](np_platform/docs/TRAVEL.en.md) · Concurrent movement, dragging, keyboard controls and the Docker test.
+
+**Group actions.** [Build Volley](np_platform/docs/GROUP-ACTIONS.en.md) for one or two targets. Check the order of hits and recalculated fields, then try the action at the table.
 
 **For authors.** In the desktop app select **Учебный проект → Проверить действие** to try a temporary owner for a badge. Change its bonus, then build a transfer action using the [visual editor walkthrough](np_platform/docs/VISUAL-RULES.en.md). Compare your result with the [completed campaign](np_platform/examples/guard-shift.json).
 

@@ -7,12 +7,13 @@ import { cells, preview } from './src/steps.js'
 import { route } from './src/routes.js'
 import { configureModes } from './src/modes.js'
 import { recipient } from './src/audience.js'
+import { rememberTravel, revalidateTravel } from './src/travel.js'
 export { lineOfSight, visibilityMask } from './vision.js'
 export { transferState } from './src/transfer.js'
 
-function failure(user, error, build) {
-  const internal = error.code === 'LIMIT' || error.code === 'ATLAS' ||
-    (error.code === 'MAP' && (build.atlas || build.conditionalPieces || build.hasAfter))
+function failure(user, error) {
+  // Перекрытие после реакции может быть связано с невидимой фигурой.
+  const internal = error.code === 'LIMIT' || error.code === 'ATLAS' || error.code === 'MAP'
   if (user === GM || (error instanceof Refusal && !internal))
     return { ok: false, code: error.code ?? 'INVALID', message: error.message }
   return { ok: false, code: 'RULE', message: 'Не удалось выполнить команду' }
@@ -28,6 +29,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
   let live = open(build, state, seed, limits)
   let sessionId = randomUUID()
   const accepted = new Map()
+  const travel = new Map()
   // Только успешные пробные исполнения на текущей ревизии. Права,
   // доступность клетки и цену проверяем заново для каждого запроса.
   const rehearsed = new Set()
@@ -44,8 +46,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     const key = JSON.stringify([user, cmd.requestId])
     const previous = accepted.get(key)
     requireThat(!previous || previous === fingerprint, 'CONFLICT', 'Номер запроса уже использован')
-    requireThat(previous || cmd.revision === live.state.revision, 'STALE', 'Состояние изменилось')
-    return { key, fingerprint, duplicate: !!previous }
+    return { key, fingerprint, duplicate: !!previous, outdated: cmd.revision !== live.state.revision }
   }
 
   // Путь уже выполнен на отдельной ветви. Для одиночного действия
@@ -72,8 +73,14 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
   function check(user, cmd) {
     try {
       const { build } = live
-      const { duplicate } = identify(user, cmd)
+      const { duplicate, outdated } = identify(user, cmd)
       requireThat(!duplicate)
+      if (outdated) {
+        const { prepared } = revalidateTravel(travel, live, user, cmd)
+        return cmd.kind === 'route'
+          ? { ok: true, path: prepared.path, costs: prepared.costs, revision: cmd.revision }
+          : { ok: true, costs: prepared.costs }
+      }
       const observed = recipient(build, live, user)
       const needsResult = build.conditionalPieces || (build.hasAfter &&
         build.modes.get(live.state.mode).after.some(rule => rule.action === cmd.action))
@@ -97,7 +104,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
       if (needsResult) rehearse(user, cmd, prepared)
       return { ok: true, costs: prepared.costs }
     } catch (error) {
-      return failure(user, error, live.build)
+      return failure(user, error)
     }
   }
 
@@ -107,28 +114,37 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     requireThat(token(user))
     try {
       const { build } = live
-      const { key, fingerprint, duplicate } = identify(user, cmd)
+      const { key, fingerprint, duplicate, outdated } = identify(user, cmd)
       if (duplicate) return { ok: true, duplicate: true, view: view(user) }
       // Отказываем до создания копии мира. Подтверждение заново проверяет
       // команду независимо от того, вызывал ли клиент check.
-      requireThat(cmd.kind !== 'cells')
-      let prepared
-      const observed = recipient(build, live, user)
-      if (cmd.kind === 'action') prepared = preview(build, observed, user, cmd)
-      else if (cmd.kind === 'route') prepared = route(build, observed, user, cmd, { remember: true })
-      else if (cmd.kind === 'endTurn' || (cmd.kind === 'mode' && user !== GM))
-        checkControl(build, observed.state, user, cmd)
-      else requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
-      const candidate = draft(live, cmd.kind, prepared?.world === live.world ? undefined : prepared?.world)
-      execute(build, candidate, user, cmd, prepared)
-      finish(build, candidate, live, prepared?.trail)
+      let prepared, candidate
+      if (outdated) {
+        const verified = revalidateTravel(travel, live, user, cmd)
+        prepared = verified.prepared
+        candidate = verified.candidate
+        // Уже исполненная ветвь текущего мира публикуется без второго run.
+        candidate.state.journal = [...live.state.journal, ...candidate.state.journal]
+      } else {
+        requireThat(cmd.kind !== 'cells')
+        const observed = recipient(build, live, user)
+        if (cmd.kind === 'action') prepared = preview(build, observed, user, cmd)
+        else if (cmd.kind === 'route') prepared = route(build, observed, user, cmd, { remember: true })
+        else if (cmd.kind === 'endTurn' || (cmd.kind === 'mode' && user !== GM))
+          checkControl(build, observed.state, user, cmd)
+        else requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
+        candidate = draft(live, cmd.kind, prepared?.world === live.world ? undefined : prepared?.world)
+        execute(build, candidate, user, cmd, prepared)
+        finish(build, candidate, live, prepared?.trail)
+      }
       const result = projectView(candidate.build, candidate, sessionId, user)
+      rememberTravel(travel, live, candidate, prepared)
       live = candidate
       rehearsed.clear()
       accepted.set(key, fingerprint)
       return { ok: true, view: result }
     } catch (error) {
-      return { ...failure(user, error, live.build), view: view(user) }
+      return { ...failure(user, error), view: view(user) }
     }
   }
 
@@ -139,6 +155,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     live = candidate
     sessionId = nextId
     accepted.clear()
+    travel.clear()
     rehearsed.clear()
     return result
   }

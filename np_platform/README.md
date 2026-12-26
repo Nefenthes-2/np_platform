@@ -4,7 +4,9 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.4.0-authoring.2 · Windows x64 authoring preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.4.0-travel.1 · Windows x64 Travel preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+
+[Five players on one board](docs/TRAVEL.en.md) · Concurrent movement, dragging, keyboard controls and the Docker test.
 
 **[NP Runner for a local browser](docs/WEB.md)** lets the GM and players use separate tabs on one computer. Use Node.js 20+ and run `npm run web` or double-click [NP-Runner-Web.cmd](NP-Runner-Web.cmd) on Windows. The console prints the address, usually `http://127.0.0.1:47831/`. No Electron installation or additional packages are needed for this mode. NP Maker stays in the desktop app. Run `npm run web:pack` to build a standalone folder for Node.
 
@@ -18,7 +20,7 @@
 
 Choose **Северный тракт → За игрока** in the library. You start at an outpost in a 128 × 96 valley. Open **Застава** and talk to the keeper with **Поговорить**. Accept the job and buy a pass for a peaceful crossing. Skip the pass to fight at the bridge.
 
-Drag the background to pan, zoom at the cursor with the wheel, press **Home** to find your character and **M** for the overview. **Arrow keys** move one step. **K** configures the current profile. A host can place a figure with **P** or pause the table to act out of turn. Players can control only assigned characters.
+Drag the background to pan, zoom at the cursor with the wheel, press **Home** to find your character and **M** for the overview. **Arrow keys** move the selected character in free play. In combat review the target and cost, then press **Enter** to confirm or **Esc** to cancel. **T** ends a turn. **K** configures the current profile. A host can place a figure with **P** or pause the table to act out of turn. Players can control only assigned characters.
 
 [Demo routes](docs/EXPEDITION.md) · [Authoring decisions](docs/EXPEDITION-DESIGN.md) · [Fog](packages/engine/VISIBILITY.md) · [Linked boards](packages/engine/BOARDS.md)
 
@@ -57,7 +59,7 @@ Extract the entire Windows package and run **NP.exe**. Keep the libraries and `r
 | [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
 | [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
 
-The Windows folder `campaigns` contains the eight library projects and three additional `.npprj` files. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+The Windows folder `campaigns` contains the nine library projects and three additional `.npprj` files. Use `campaigns/legacy` for Northern Road, its signal flare update, and the bridge from 0.4.0-authoring.2. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
 
 ## Create and share
 
@@ -94,13 +96,13 @@ npm run smoke
 npm start
 ```
 
-Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all eight campaigns.
+Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all nine campaigns.
 
 Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check`, `npm run player:check`, `npm run expedition:check` and `npm run edition:check` require [Playwright](docs/WEB.md).
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.4.0-authoring.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.4.0-authoring.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.4.0-travel.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.4.0-travel.1` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 

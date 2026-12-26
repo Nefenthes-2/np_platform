@@ -16,6 +16,7 @@ import {
 } from './atlas.js'
 import { fieldIndex } from './fields.js'
 import { configureAudience, recordWitnesses, restrictedEntry } from './audience.js'
+import { noteTravel } from './journal.js'
 import { saveMemory } from './exploration.js'
 import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
@@ -93,6 +94,7 @@ function validateState(build, world, state, schema) {
   const flags = flagHistory(build, world, journal)
   for (const [i, entry] of journal.entries()) {
     requireThat(validEntry(active, schema, ids, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    noteTravel(entry, expected)
     if (flags && active.scene.map?.presence) {
       const missing = id => absent(active.scene.map, flags, id)
       if (entry.kind === 'action' || entry.kind === 'route') {
@@ -235,11 +237,12 @@ export function finish(build, live, before, trail) {
     validateTerrain(live.build, live.world, entry)
   }
   if (!before && live.build === build)
-    live.index = afterStep(live.world, build.scene.map, live.index, ...entry.receipts)
+    live.index = afterStep(live.world, build.scene.map, live.index, entry.receipts)
   else if (live.world !== before?.world) live.index = indexMap(live.world, live.build.scene.map)
   if (live.index !== before?.index) validateMarks(live.build, live.state, live.index)
   if (build.atlas) validateSize(live.build, live.index)
   if (!before) return
+  if (live.build === build) noteTravel(entry, before.state)
   if (live.build !== build)
     previousFog = createFog(live.build.scene.map, live.index, live.memories.get(live.state.board))
   live.fog = previousFog ? nextFog(live.build, live, previousFog, trail) : null

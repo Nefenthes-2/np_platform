@@ -20,7 +20,8 @@ foreach ($folder in @($root, $language, $dist, $binary)) {
 foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
-$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj')
+$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj',
+    'legacy/crossing.npprj', 'legacy/expedition.npprj', 'legacy/expedition-signal.npprj')
 foreach ($demo in $demos) {
     if (!(Test-Path -LiteralPath (Join-Path $binary "campaigns/$demo") -PathType Leaf)) { throw "Missing $demo" }
 }

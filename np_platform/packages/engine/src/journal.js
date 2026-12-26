@@ -4,6 +4,20 @@ import { fieldMeta } from './fields.js'
 // обходить отчёты каждого шага ещё раз. В кэше нет пользовательских прав.
 const cache = new WeakMap()
 
+// Признак для группировки принадлежит представлению. При загрузке он
+// восстанавливается из потока команд, не меняя журнал и формат снимка.
+// Не связываем видимую метку со скрытыми бросками или событиями.
+const travel = new WeakSet()
+
+export function noteTravel(entry, state) {
+  if (entry.motion && entry.motion.zone === undefined && !state.paused && state.turns.mode === 'free')
+    travel.add(entry)
+}
+
+export function gmEntry(entry) {
+  return travel.has(entry) ? { ...entry, motion: { ...entry.motion, free: true } } : entry
+}
+
 // Промежуточные расчёты (например, пополнение и списание на каждом шаге)
 // не являются отдельными изменениями для игрока. Оставляем значения границ
 // ревизии для открытых числовых полей исполнителя и выбранной цели.
@@ -40,5 +54,6 @@ export function publicEntry(build, entities, entry, user, filtered) {
     return entry.disclosed?.some(item => item.id === id && item.field === field &&
       (!item.players || item.players.includes(user)))
   })
-  return changes.length ? { ...entry.public, changes } : entry.public
+  const summary = travel.has(entry) ? { ...entry.public, travel: true } : entry.public
+  return changes.length ? { ...summary, changes } : summary
 }

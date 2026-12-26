@@ -180,9 +180,13 @@ export async function checkAuthoring({ page, $, press, field, modal, button, sou
   grant.cost['source.заряды'] = parse('expression', 'min(1, source.заряды)')
   await openRules(imported, 'Знак')
   await $('[data-action="Страж.Стойка"] .mk-item').click()
+  // Both editors use import(). The parent form also has an enabled submit
+  // button until the editor is mounted, so wait for the intended dialog.
   await click('Изменить шаги')
+  await $('dialog[open][data-effect="list"]').waitFor()
   await accept()
   await click('Формула · Цена или формула')
+  await $('dialog[open].mk-formula').waitFor()
   await accept()
   await submit()
   assert.deepEqual(await source(), imported)

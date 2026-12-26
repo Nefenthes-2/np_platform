@@ -107,20 +107,23 @@ export function nextFog(build, live, previousFog, trail) {
   return { grid, tiles: index.tiles, sources, memory, cache: new Map() }
 }
 
-export function knowledge(fog, player) {
+export function knowledge(fog, player, visibilityOnly = false) {
   const sources = []
   for (const [id, source] of fog.sources) {
     if (source.player === player) sources.push([id, source])
   }
   // Неподтверждённым участникам достаточно одного пустого представления.
   const key = sources.length ? player : null
-  const cached = fog.cache.get(key)
+  const cached = fog.cache?.get(key)
   if (cached) return cached
   const { width, height } = fog.grid
   const visible = new Uint8Array(width * height)
-  const remembered = sources.map(([id]) => fog.memory?.pieces.get(id)).filter(Boolean)
   for (const [, source] of sources)
     for (const cell of source.cells) visible[cell] = 2
+  // На промежуточных ревизиях достаточно прав на фигуру и источник
+  // действия. Стоимость и память по всей карте нужны лишь на концах окна.
+  if (visibilityOnly) return { width, visible }
+  const remembered = sources.map(([id]) => fog.memory?.pieces.get(id)).filter(Boolean)
   const tiles = [], rows = []
   let minCost = Infinity
   for (let y = 0; y < height; y++) {
@@ -147,7 +150,7 @@ export function knowledge(fog, player) {
     tiles.push(row)
   }
   const result = { width, minCost, tiles, rows, visible }
-  fog.cache.set(key, result)
+  fog.cache?.set(key, result)
   return result
 }
 

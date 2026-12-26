@@ -38,6 +38,18 @@ test('legacy aliases are display-only and no-op editing preserves keys, order an
   assert.throws(() => setStart(scene, 'Неизвестный'), /существующий/)
 })
 
+test('Можно запретить проход через фигуры в своём свободном режиме, не меняя правила боя', () => {
+  const s = project(), scene = s.campaign.scene
+  for (const blockPieces of [true, false]) {
+    writeMode(s, null, 'Travel', 'Travel', { flow: 'free', blockPieces })
+    assert.equal(scene.modes.Travel.blockPieces, blockPieces)
+  }
+  writeMode(s, null, null, 'Watch', { flow: 'free', blockPieces: true })
+  assert.equal(scene.modes.Watch.blockPieces, true)
+  assert.throws(() => writeMode(s, null, 'Fight', 'Fight', { flow: 'turns', blockPieces: false }), /свободном/)
+  assert.throws(() => writeMode(s, null, 'Travel', 'Travel', { flow: 'free', blockPieces: 'false' }), /включена/)
+})
+
 test('custom modes preserve explicit none, defaults, grants, status actions and participant order', () => {
   const s = project(), scene = s.campaign.scene
   assert.deepEqual(actionNames(s), ['Шаг', 'Атака.Площадь', 'Отдых', 'Ключ', 'Сигнал'])

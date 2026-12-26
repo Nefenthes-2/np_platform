@@ -4,7 +4,7 @@ import { isMovement } from './movement.js'
 import { mapView } from './fog.js'
 import { recipient } from './audience.js'
 import { attachPanels } from './panels.js'
-import { publicEntry } from './journal.js'
+import { gmEntry, publicEntry } from './journal.js'
 import { mapMarks } from './marks.js'
 import { attachRulings } from './rulings.js'
 import { parameterView } from './parameters.js'
@@ -32,7 +32,10 @@ export function offers(build, state, world, user, id) {
     let input = null
     if (binding?.kind === 'cell') {
       input = { kind: 'cell', x: binding.x, y: binding.y }
-      if (isMovement(build, mode, id, name, via)) input.movement = true
+      if (isMovement(build, mode, id, name, via)) {
+        input.movement = true
+        if (mode.flow === 'free' && !mode.blockPieces) input.passThrough = true
+      }
     }
     if (binding?.kind === 'entity') input = { kind: 'entity', param: binding.param }
     return [{ name, params, via, label: ui?.label ?? name, input }]
@@ -119,7 +122,7 @@ export function projectView(build, live, sessionId, user) {
     turns: { mode: turns.mode, round: turns.round, participants: turns.participants.filter(show), order: turns.order.filter(show),
       current: show(turns.current) ? turns.current : null },
     entities, map: index && show(build.scene.map.terrain.id) ? mapView(index, build.scene.map, state.sight) : null,
-    journal: gm ? journal : journal.flatMap(entry => {
+    journal: gm ? journal.map(gmEntry) : journal.flatMap(entry => {
       if (build.board && entry.board !== build.board.id) return []
       if (!entry.public || !entry.refs.every(show)) return []
       if (entry.witnesses && !entry.witnesses.includes(user)) return []

@@ -11,6 +11,13 @@ import { example } from '../desktop/examples.js'
 import { gameController } from '../desktop/game.js'
 import { exportProject } from '../packages/project/index.js'
 import { createRunnerService } from '../packages/runner/index.js'
+import { checkWebModules } from '../tools/web-modules.mjs'
+
+test('Браузер может загрузить все модули стола, включая журнал и управление движением', async t => {
+  const files = await checkWebModules(await open(t))
+  assert.ok(files.has('/packages/runner/ui/travel-log.js'))
+  assert.ok(files.has('/packages/runner/ui/actions.js'))
+})
 
 async function open(t, options) {
   const app = await serveRunner(options)

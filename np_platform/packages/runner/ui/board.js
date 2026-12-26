@@ -1,4 +1,5 @@
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
+import { predictedPath, sameTravel } from './actions.js'
 import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWindow,
   sight, tileInfo, legendOf, createOverview, insideArea } from './camera.js'
 
@@ -19,7 +20,7 @@ export function createBoard(stage, controls) {
   const mini = createOverview(stage, point => { manual = true; move(point) })
   const cells = new Map(), axes = new Map()
   let status, selected, pieces, marks, session, width, height, size, legend, map
-  let highlighted = new Set(), previewFrame
+  let highlighted = new Set(), previewFrame, prediction
   let cursor = { x: 0, y: 0 }, range = '', tick, free = false, focusPiece
   let manual = false, custom = false, area, reference, generation = 0, glide
   let drag, ignoreClick, hover, ghost, dropCell, space = false, usedSpace = false, edgeFrame
@@ -150,8 +151,10 @@ export function createBoard(stage, controls) {
       try { scroller.setPointerCapture(event.pointerId) } catch { return abort() }
       scroller.classList.add('rn-dragging')
       if (drag.actor) {
-        const { actor, kind } = drag
-        if (!controls.beginDrag(actor, kind) || !drag) return abort()
+        const { kind } = drag
+        const actor = status.view.entities[drag.actor.id]
+        if (!actor?.position || moved(actor.position, drag.actor.position) ||
+            !controls.beginDrag(actor, kind) || !drag) return abort()
         ghost = portrait(status, actor, 'rn-drag-ghost')
         scroller.classList.add('rn-moving-figure')
         stage.append(ghost)
@@ -215,6 +218,19 @@ export function createBoard(stage, controls) {
     const position = view.entities[id]?.position
     const prior = before?.entities[id]?.position
     const switching = changed || id !== selected
+    let elapsed = 0
+    if (prediction) {
+      const { cmd, steps, animation } = prediction
+      // Чужой шаг не откатывает портрет и не запускает движение с начала.
+      // При совпадении с фактом переносим только остаток анимации.
+      if (switching || !sameTravel(before, view, id, cmd.action) || !predictedPath(view, cmd, steps)) {
+        if (!switching && moved(prior, position) && !moved(steps.at(-1), position)) {
+          path = steps
+          elapsed = animation?.currentTime ?? 0
+        }
+        settle()
+      }
+    }
     if (switching) stopFollow()
     if (changed) {
       cancelDrag()
@@ -261,7 +277,9 @@ export function createBoard(stage, controls) {
       refresh()
       return
     }
-    board.setAttribute('aria-label', 'Карта. Стрелки для движения, при выборе цели — для курсора. Выбор клетки клавишей Enter.')
+    board.setAttribute('aria-label', view.turns.mode === 'turns' && !view.paused
+      ? 'Карта. В свой ход выберите шаг стрелкой. Enter подтверждает, Esc отменяет.'
+      : 'Карта. Стрелки для движения, при выборе цели — для курсора. Выбор клетки клавишей Enter.')
     const resized = width !== map.tiles[0].length || height !== map.tiles.length
     width = map.tiles[0].length
     height = map.tiles.length
@@ -289,12 +307,50 @@ export function createBoard(stage, controls) {
     if (!changed && before && !reduced) {
       for (const e of pieces.values()) {
         const origin = before.entities[e.id]?.position
-        if (moved(origin, e.position)) animate(e, origin, e.id === id ? path : null)
+        if (moved(origin, e.position)) animate(e, origin, e.id === id ? path : null, e.id === id ? elapsed : 0)
       }
     }
   }
 
-  function animate(entity, origin, path) {
+  // Смещение только на элементе портрета. Карта, выбор, камера, фокус,
+  // мини-карта и подсказки всё время работают с подтверждёнными клетками.
+  function slideFace(face, origin, steps, anchor, pending, elapsed = 0) {
+    const duration = Math.min(1250, steps.length * 135)
+    if (elapsed >= duration) return
+    const frames = [origin, ...steps].map(({ x, y }) => ({
+      transform: 'translate(calc(var(--rn-unit) * ' + (x - anchor.x) +
+        '), calc(var(--rn-unit) * ' + (y - anchor.y) + '))',
+    }))
+    const animation = face.animate(frames, {
+      duration, easing: steps.length > 1 ? 'linear' : 'ease-out', fill: pending ? 'forwards' : 'none',
+    })
+    if (elapsed) animation.currentTime = elapsed
+    return animation
+  }
+
+  function predict(cmd, path) {
+    if (cmd.actor !== selected || !map || prediction) return
+    const steps = predictedPath(status.view, cmd, path)
+    if (!steps) return
+    const origin = status.view.entities[selected].position
+    const tile = cells.get(key(origin.x, origin.y))?.button
+    const face = tile?.querySelector('.rn-portrait')
+    if (!face) return
+    const end = steps.at(-1)
+    tile.dataset.predicted = key(end.x, end.y)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const animation = reduced ? null : slideFace(face, origin, steps, origin, true)
+    prediction = { cmd, steps, tile, face, animation }
+  }
+
+  function settle() {
+    if (!prediction) return
+    delete prediction.tile.dataset.predicted
+    prediction.animation?.cancel()
+    prediction = null
+  }
+
+  function animate(entity, origin, path, elapsed) {
     const dest = entity.position
     const tile = cells.get(key(dest.x, dest.y))?.button
     const face = tile?.querySelector('.rn-portrait')
@@ -302,12 +358,10 @@ export function createBoard(stage, controls) {
     const nearby = Math.max(Math.abs(dest.x - origin.x), Math.abs(dest.y - origin.y)) === 1
     // Никогда не строим вымышленную траекторию по скрытым клеткам.
     const steps = path?.length && !moved(path.at(-1), dest) ? path : nearby ? [dest] : []
-    if (!steps.length) return
-    const frames = [origin, ...steps].map(({ x, y }) => ({
-      transform: 'translate(' + ((x - dest.x) * size) + 'px,' + ((y - dest.y) * size) + 'px)',
-    }))
+    if (!steps.length || steps.some(({ x, y }) => sight(map, x, y) !== 2)) return
+    const animation = slideFace(face, origin, steps, dest, false, elapsed)
+    if (!animation) return
     tile.classList.add('rn-moving')
-    const animation = face.animate(frames, { duration: Math.min(780, steps.length * 135), easing: 'ease-out' })
     animation.onfinish = animation.oncancel = () => tile.classList.remove('rn-moving')
   }
 
@@ -574,6 +628,7 @@ export function createBoard(stage, controls) {
       axes.delete(id)
     }
     board.append(fragment)
+    if (prediction && !board.contains(prediction.face)) settle()
     const current = cells.get(key(cursor.x, cursor.y)) ??
       cells.get(key(Math.floor(reference.x), Math.floor(reference.y))) ?? cells.values().next().value
     for (const cell of cells.values()) {
@@ -609,7 +664,7 @@ export function createBoard(stage, controls) {
   }
 
   return {
-    render, refresh, focus, step, scale, cancelDrag, panKey, toggleOverview,
+    render, refresh, focus, step, scale, cancelDrag, panKey, toggleOverview, predict, settle,
     cancelPiece: () => { if (drag?.actor) cancelDrag() },
     panning: () => !!drag?.started && !drag.actor,
     at: (x, y) => map && x >= 0 && x < width && y >= 0 && y < height
@@ -618,6 +673,7 @@ export function createBoard(stage, controls) {
     inspected: () => hover?.target,
     visible: () => Array.from(cells.values(), item => item.target),
     destroy() {
+      settle()
       stopFollow()
       stage.removeEventListener('pointerdown', stopFollow, true)
       cancelDrag()

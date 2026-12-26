@@ -11,7 +11,7 @@ const files = new Set([
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
-  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'dialogs.js', 'editions.js', 'parameters.js', 'rulings.js', 'sheets.js', 'widgets.js']
+  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'dialogs.js', 'editions.js', 'parameters.js', 'rulings.js', 'sheets.js', 'travel-log.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),
   ...library.map(story => '/examples/art/' + story.cover),
 ])
@@ -61,6 +61,7 @@ async function staticPage(path, res) {
 export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowMs = 20000 } = {}) {
   const tabs = new Map()
   let origin, host
+  let pendingPolls = 0, lastInput = 0
   const canJoin = number => number === desktopPort || [...tabs.values()].some(t => t.table.port === number)
   function release(id) {
     const tab = tabs.get(id)
@@ -123,6 +124,7 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
       return send(res, 200, { ok: true })
     }
     tab.seen = Date.now()
+    if (method !== 'sync') lastInput = tab.seen
     const { table } = tab
     const before = req.headers['x-np-before']
     if (method === 'save' || method === 'project') {
@@ -135,7 +137,14 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     if (method === 'sync') {
       const controller = new AbortController()
       res.once('close', () => controller.abort())
-      await table.wait(arg?.since, controller.signal, tabs.size > 3 ? 900 : 9000)
+      // One GM and five players in the same profile can occupy every HTTP/1.1
+      // connection with long polls. Free a slot regularly for check/dispatch.
+      // Keep ordinary tables quiet, and slow down the extra poll when idle.
+      const regular = tabs.size > 3 ? 900 : 9000
+      const ms = pendingPolls < 5 ? regular : tab.seen - lastInput < 1500 ? 32 : 150
+      pendingPolls++
+      try { await table.wait(arg?.since, controller.signal, ms) }
+      finally { pendingPolls-- }
       if (!res.destroyed) send(res, 200, arg?.since === table.seq ? { seq: table.seq } : table.snapshot(art))
       return
     }

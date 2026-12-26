@@ -105,6 +105,10 @@ function checkMode(scene, id, def, allowed, actions, movement, conditions) {
   check(record(def) && ['turns', 'free'].includes(def.flow), 'Задайте порядок действий в режиме.')
   const base = get(builtins, id)
   check(!base || base.flow === def.flow, 'У встроенного режима нельзя изменить порядок действий.')
+  if (own(def, 'blockPieces')) {
+    check(def.flow === 'free', 'Проход через фигуры настраивается только в свободном режиме.')
+    check(typeof def.blockPieces === 'boolean', 'Преграда из фигур должна быть включена или выключена.')
+  }
   if (own(def, 'label')) check(typeof def.label === 'string' && def.label.trim() && def.label.length <= 256 &&
     !def.label.includes('\0'), 'Длина названия режима должна быть от 1 до 256 символов.')
   for (const name of ['stepStart', 'turnStart']) {

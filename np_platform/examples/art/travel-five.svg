@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Пять путников пересекают поле">
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#436368" stroke-width="1.5"/></pattern>
+    <g id="piece" stroke="#132728" stroke-width="3"><circle r="16" fill="currentColor"/><circle r="11" fill="none" stroke="#233932" stroke-width="1.5"/><path d="M-3 -6L5 0-3 6Z" fill="#16292a" stroke="none"/></g>
+  </defs>
+  <path fill="#132829" d="M0 0h640v360H0z"/>
+  <path fill="url(#grid)" d="M0 0h640v360H0z"/>
+  <g stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="4 10">
+    <path d="M54 54H270L378 162H558" stroke="#edc26b"/>
+    <path d="M90 126H162L234 54H450" stroke="#83c5ce"/>
+    <path d="M54 198H270L378 90H558" stroke="#aad58b"/>
+    <path d="M90 270H306L378 198H558" stroke="#c69477"/>
+    <path d="M90 306H234L342 198 414 270H558" stroke="#c7aed5"/>
+  </g>
+  <use href="#piece" x="270" y="54" color="#edc26b"/><use href="#piece" x="198" y="90" color="#83c5ce"/>
+  <use href="#piece" x="378" y="90" color="#aad58b"/><use href="#piece" x="306" y="270" color="#c69477"/>
+  <use href="#piece" x="414" y="270" color="#c7aed5"/>
+</svg>

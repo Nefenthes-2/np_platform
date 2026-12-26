@@ -6,6 +6,8 @@ import { library } from '../desktop/catalog.js'
 import { example } from '../desktop/examples.js'
 import { encodeProject, readProject } from '../packages/project/index.js'
 import { signalEdition } from '../desktop/signal-demo.js'
+import { exportPrevious } from './travel/previous.mjs'
+import { checkWebModules } from './web-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
@@ -65,8 +67,10 @@ await copy('web/START.txt', 'НАЧАТЬ.txt')
 // The optional update is a file chosen by the GM. Never serve raw campaign files over HTTP.
 const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
 const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))
+await exportPrevious(dir, road)
+await exportPrevious(dir, await example('crossing', portrait, new URL('../web/portraits/', import.meta.url)))
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
-for (const name of ['guard', 'guard-shift']) {
+for (const name of ['guard', 'guard-shift', 'travel-five']) {
   const source = await readProject(join(root, 'examples', name + '.json'))
   await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
 }
@@ -80,7 +84,8 @@ const service = await serveRunner()
 try {
   const html = await (await fetch(service.url)).text()
   if (!html.includes('NP Runner') || html.includes('/maker/')) throw Error('Bad Runner distribution')
-  for (const resource of ['web/app.js', 'packages/runner/view.js', 'desktop/library.js', 'examples/art/lighthouse.png']) {
+  await checkWebModules(service.url)
+  for (const resource of library.map(story => 'examples/art/' + story.cover)) {
     const response = await fetch(service.url + resource)
     if (!response.ok) throw Error('Missing ' + resource)
     await response.arrayBuffer()

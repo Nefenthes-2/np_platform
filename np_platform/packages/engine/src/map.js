@@ -48,7 +48,17 @@ export function validateZones(scene, index) {
   }
 }
 
-function withPositions(world, map, { tiles, width, minCost }) {
+// Только на промежуточном шаге маршрута на одной клетке могут оказаться
+// две заранее известные фигуры. Новая фигура из реакции сюда не допускается.
+function sharedStep(positions, transit, id, x, y) {
+  if (!transit || x !== transit.x || y !== transit.y) return false
+  const { actor, other } = transit
+  if (id !== actor && id !== other) return false
+  const pair = positions.get(id === actor ? other : actor)
+  return pair?.x === x && pair.y === y
+}
+
+function withPositions(world, map, { tiles, width, minCost }, transit) {
   const { x, y, pieces } = map
   const positions = new Map()
   const occupied = new Set()
@@ -61,7 +71,7 @@ function withPositions(world, map, { tiles, width, minCost }) {
       missing.add(id)
       continue
     }
-    requireThat(tiles[py][px] > 0 && !occupied.has(py * width + px),
+    requireThat(tiles[py][px] > 0 && (!occupied.has(py * width + px) || sharedStep(positions, transit, id, px, py)),
       'MAP', 'Недопустимая позиция объекта на карте')
     occupied.add(py * width + px)
     positions.set(id, { x: px, y: py })
@@ -72,18 +82,19 @@ function withPositions(world, map, { tiles, width, minCost }) {
 // Для пробных шагов и целей перечитываем только изменившиеся слои.
 // Отчёты NP Script включают и изменения вычисляемых полей.
 // Перед публикацией по-прежнему проверяем всю карту с нуля.
-export function afterStep(world, map, index, ...receipts) {
+export function afterStep(world, map, index, receipts, transit) {
   if (!map) return null
+  const rebuild = () => withPositions(world, map, terrainIndex(world, map), transit)
   let moved = false
   for (const receipt of receipts) {
-    if (!Array.isArray(receipt?.changes)) return indexMap(world, map)
+    if (!Array.isArray(receipt?.changes)) return rebuild()
     for (const { id, field } of receipt.changes) {
-      if (id === map.terrain.id && field === map.terrain.field) return indexMap(world, map)
+      if (id === map.terrain.id && field === map.terrain.field) return rebuild()
       if (map.presence?.[id] === field || ((field === map.x || field === map.y) &&
           (index.positions.has(id) || index.missing?.has(id)))) moved = true
     }
   }
-  return moved ? withPositions(world, map, index) : index
+  return moved ? withPositions(world, map, index, transit) : index
 }
 
 export function freeCell(index, x, y) {

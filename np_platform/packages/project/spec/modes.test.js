@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createSession } from '../../engine/index.js'
 import {
-  buildProject, fromScript, decodeProject, decodeSave, encodeSave, exportProject,
+  buildProject, fromScript, decodeProject, decodeSave, encodeProject, encodeSave, exportProject,
   importProject, readProject, writeProject,
 } from '../index.js'
 import { sample, folder } from './sample.js'
@@ -93,6 +93,49 @@ test('Режимы и зоны переносятся вместе со слоя
   assert.deepEqual(build.scene.modes.Travel.movement, ['Идти'])
   source.campaign.scene.mode = 'Дозор'
   assert.equal(buildProject(source).scene.mode, 'Дозор')
+})
+
+test('Проход через фигуры в пути и на причале настраивается отдельно, старый проект сохраняет метку', () => {
+  const source = patrol()
+  const legacy = buildProject(source)
+  // Метка «Дозора» из bc4c663. Автоматическая вставка false сломала бы его сохранения.
+  assert.equal(legacy.id, 'c813f336d49665f6d4c06612c3a818904e22ab9084f37e1627400e3a15ba4f3e')
+  assert.ok(!Object.hasOwn(legacy.scene.modes.Travel, 'blockPieces'))
+  const saved = encodeSave(legacy, createSession(legacy).save())
+  const unchanged = decodeProject(encodeProject(source), 'Дозор.npprj')
+  assert.deepEqual(unchanged, source)
+  assert.equal(decodeSave(saved, buildProject(unchanged)).buildId, legacy.id)
+
+  const modes = source.campaign.scene.modes
+  modes.Travel.blockPieces = false
+  modes.Причал = { flow: 'free', movement: ['Идти'], blockPieces: true }
+  source.campaign.scene.mode = 'Причал'
+  const imported = decodeProject(encodeProject(source), 'Дозор.npprj')
+  const build = buildProject(imported)
+  assert.deepEqual(imported, source)
+  assert.deepEqual(build.scene.modes, modes)
+  assert.equal(build.scene.modes.Travel.blockPieces, false)
+  const atPier = encodeSave(build, createSession(build).save())
+  modes.Причал.blockPieces = false
+  const openPier = buildProject(source)
+  assert.notEqual(openPier.id, build.id)
+  assert.throws(() => decodeSave(atPier, openPier), { code: 'BUILD_MISMATCH' })
+  assert.equal(build.scene.modes.Причал.blockPieces, true)
+})
+
+test('Препятствия в свободном режиме задаются логическим значением, в пошаговом флаг запрещён', () => {
+  const source = patrol()
+  const modes = source.campaign.scene.modes
+  for (const value of ['false', 0, 1, null]) {
+    modes.Travel.blockPieces = value
+    assert.throws(() => encodeProject(source), { code: 'INPUT', path: 'campaign.scene.modes.Travel.blockPieces' })
+  }
+  delete modes.Travel.blockPieces
+  for (const [id, value] of [['Fight', false], ['Дозор', true]]) {
+    modes[id].blockPieces = value
+    assert.throws(() => buildProject(source), { code: 'MODE', path: 'campaign.scene.modes.' + id + '.blockPieces' })
+    delete modes[id].blockPieces
+  }
 })
 
 test('Кампания без карты поддерживает собственный режим и встроенные режимы без объявлений', () => {

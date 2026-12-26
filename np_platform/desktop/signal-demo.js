@@ -5,7 +5,7 @@ export function signalEdition(project) {
   const next = structuredClone(project)
   const { rules, campaign } = next
   const scout = rules.types.Следопыт
-  next.version = '1.1.0'
+  next.version = project.version === '1.0.1' ? '1.1.1' : '1.1.0'
   next.description = 'У Иры две ракеты. Откройте «Рюкзак», чтобы подать сигнал. Длительность подсветки задаёт ведущий. ' + next.description
   scout.relations.ракетница = 'Ракетница'
   for (const id of ['ira', 'lev']) campaign.entities[id].relations.ракетница = 'flare'

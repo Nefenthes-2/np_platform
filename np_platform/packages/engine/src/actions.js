@@ -223,7 +223,7 @@ export function execute(build, live, user, cmd, prepared) {
       if (kind === 'action' && build.conditionalPieces) {
         const area = build.atlas ? boardFor(build, boardKey(build, world)) : build
         if (area !== build) indexMap(world, area.scene.map)
-        else afterStep(world, build.scene.map, index, ...receipts)
+        else afterStep(world, build.scene.map, index, receipts)
       }
       receipts.push(...administer(build, live, cmd, effects))
     }

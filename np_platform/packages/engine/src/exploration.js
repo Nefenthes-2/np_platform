@@ -30,23 +30,62 @@ export function remember(memory, id, cells, tiles, revision) {
 
 // Конец отрезка не включён. null означает цену из этой же сохранённой
 // карты. Так строка из разных типов настила обычно занимает одну запись.
+function segments({ when, cost }, index, limit = Infinity) {
+  const { tiles, width } = index
+  const runs = []
+  const stored = i => cost[i] === tiles[Math.floor(i / width)][i % width] ? null : cost[i]
+  for (let i = 0; i < when.length;) {
+    const start = i++
+    if (!when[start]) continue
+    if (runs.length >= limit) return
+    const value = stored(start)
+    while (i < when.length && when[i] === when[start] && stored(i) === value) i++
+    runs.push([start, i, value, when[start]])
+  }
+  return runs
+}
+
+function expand(piece, index, [from, to, cost, revision]) {
+  // Разворачиваем по настилу этой же ревизии. Более поздние изменения
+  // за пределами обзора не заменяют запомненную стоимость актуальной.
+  if (cost === null) {
+    for (let i = from; i < to; i++) piece.cost[i] = index.tiles[Math.floor(i / index.width)][i % index.width]
+  } else piece.cost.fill(cost, from, to)
+  piece.when.fill(revision, from, to)
+}
+
 export function saveMemory(memory, index) {
   if (!memory) return {}
-  const { tiles, width } = index
   const entries = []
-  for (const [id, { when, cost }] of memory.pieces) {
-    const runs = []
-    const stored = i => cost[i] === tiles[Math.floor(i / width)][i % width] ? null : cost[i]
-    for (let i = 0; i < when.length;) {
-      const start = i++
-      if (!when[start]) continue
-      const value = stored(start)
-      while (i < when.length && when[i] === when[start] && stored(i) === value) i++
-      runs.push([start, i, value, when[start]])
-    }
-    entries.push([id, runs])
-  }
+  for (const [id, piece] of memory.pieces) entries.push([id, segments(piece, index)])
   return { explored: Object.fromEntries(entries) }
+}
+
+// В окне движений не удерживаем две полные матрицы на каждую фигуру
+// и ревизию. При мелких или сильно раздробленных данных дешевле оставить
+// ссылку на неизменяемые массивы. Это внутренние записи, не входной JSON.
+export function packMemory(memory, index) {
+  if (!memory) return null
+  const packed = new Map()
+  for (const [id, piece] of memory.pieces) {
+    const size = piece.when.length
+    packed.set(id, size < 1024 ? piece : segments(piece, index, size / 16) ?? piece)
+  }
+  return packed
+}
+
+export function unpackMemory(packed, index) {
+  if (!packed) return null
+  const pieces = new Map()
+  for (const [id, item] of packed) {
+    if (!Array.isArray(item)) pieces.set(id, item)
+    else {
+      const piece = empty(index.tiles.length * index.width)
+      for (const run of item) expand(piece, index, run)
+      pieces.set(id, piece)
+    }
+  }
+  return { pieces, changed: new Set() }
 }
 
 export function loadMemory(state, index, enabled, restored, board) {
@@ -79,12 +118,7 @@ export function loadMemory(state, index, enabled, restored, board) {
         revision >= firstAssignment.get(id) && revision <= state.revision)
       // Запись следующей команды содержит доску после текущей ревизии.
       if (board !== undefined) validate((state.journal[revision]?.board ?? state.board) === board)
-      if (cost === null) {
-        // Разворачиваем сейчас, чтобы дальнейшие изменения за пределами
-        // обзора не заменяли запомненную стоимость актуальной.
-        for (let i = from; i < to; i++) piece.cost[i] = index.tiles[Math.floor(i / index.width)][i % index.width]
-      } else piece.cost.fill(cost, from, to)
-      piece.when.fill(revision, from, to)
+      expand(piece, index, run)
       end = to
     }
     memory.pieces.set(id, piece)

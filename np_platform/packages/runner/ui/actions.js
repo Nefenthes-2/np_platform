@@ -1,8 +1,75 @@
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
-import { actionArea } from './camera.js'
+import { actionArea, sight } from './camera.js'
 
 const cellKey = ({ x, y }) => x + ',' + y
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// Только явно помеченное движком перемещение. Соседняя клетка сама
+// по себе не превращает действие по площади или расстановку в ходьбу.
+export function travelAction(view, id, name) {
+  const actor = view?.entities[id], origin = actor?.position
+  if (view?.mode?.flow !== 'free' || view.turns.mode !== 'free' || view.paused ||
+      !view.map || !actor?.controlled || !origin || sight(view.map, origin.x, origin.y) !== 2) return
+  return actor.actions.find(a => a.name === name && a.input?.kind === 'cell' && a.input.movement === true)
+}
+
+// Сохранять ввод можно до решения хоста. По клиентскому представлению
+// нельзя судить, повлияли ли чужие команды на формулы или скрытую карту.
+export function sameTravel(before, after, id, name) {
+  const action = travelAction(before, id, name)
+  if (!action || !after || before.sessionId !== after.sessionId || before.role !== after.role ||
+      before.scene !== after.scene || before.map.board?.id !== after.map?.board?.id ||
+      before.mode.id !== after.mode?.id || after.revision < before.revision) return false
+  const next = travelAction(after, id, name)
+  const a = before.entities[id].position, b = after.entities[id]?.position
+  return !!next && a.x === b.x && a.y === b.y && JSON.stringify(action) === JSON.stringify(next)
+}
+
+// Направление задаёт только прямой отрезок до первой свободной клетки.
+// Видимую фигуру можно пройти по разрешённому хостом маршруту. Любой
+// вариант с обходом или ранней остановкой игрок выбирает на карте сам.
+export function directionPath(origin, [dx, dy], at, passThrough) {
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return { message: 'Выберите направление.' }
+  const path = []
+  let { x, y } = origin
+  do {
+    x += dx
+    y += dy
+    const target = at(x, y)
+    if (!target) return { message: 'Край карты. Выберите другое направление.' }
+    if (target.light !== 2) return { message: 'Клетка вне поля зрения. Выберите видимую клетку.' }
+    if (!target.cost) return { message: 'Непроходимая клетка.' }
+    path.push({ x, y })
+    if (!target.entity) return { path, target }
+    if (passThrough !== true) return { message: refusal({ code: 'OCCUPIED' }, true) }
+  } while (true)
+}
+
+export function samePath(a, b) {
+  return !!a?.length && a.length === b?.length && a.every(({ x, y }, i) => x === b[i].x && y === b[i].y)
+}
+
+// На входе только положительная проверка выбранного шага или маршрута.
+// Цепочка с участком в памяти карты не даёт права двигать по ней портрет.
+export function predictedPath(view, cmd, path) {
+  const action = travelAction(view, cmd.actor, cmd.action)
+  if (!action || !cmd.args || cmd.sessionId !== view.sessionId ||
+      !Number.isSafeInteger(cmd.revision) || cmd.revision < 0 || cmd.revision > view.revision) return
+  const { x, y } = action.input
+  const steps = cmd.kind === 'action' ? [{ x: cmd.args[x], y: cmd.args[y] }] : cmd.kind === 'route' && path
+  if (!Array.isArray(steps) || !steps.length) return
+  const busy = new Set(Object.values(view.entities).filter(e => e.position).map(e => cellKey(e.position)))
+  let last = view.entities[cmd.actor].position
+  for (const [i, step] of steps.entries()) {
+    const through = action.input.passThrough === true && i < steps.length - 1
+    if (!Number.isInteger(step.x) || !Number.isInteger(step.y) ||
+        Math.max(Math.abs(step.x - last.x), Math.abs(step.y - last.y)) !== 1 ||
+        sight(view.map, step.x, step.y) !== 2 || !(view.map.tiles[step.y][step.x] > 0) ||
+        (!through && busy.has(cellKey(step)))) return
+    last = step
+  }
+  return steps
+}
 
 export function costText(view, costs) {
   return costs?.map(({ id, field, amount }) => {
@@ -12,7 +79,9 @@ export function costText(view, costs) {
 }
 
 export function refusal(answer, movement, group) {
+  if (answer.code === 'OCCUPIED') return 'Клетка занята. Выберите свободную клетку.'
   if (answer.code === 'STALE') return 'Состояние изменилось. Выберите цель заново.'
+  if (answer.code === 'PAUSED') return 'Ведущий поставил игру на паузу.'
   if (answer.code === 'TURN') return 'Дождитесь своего хода.'
   if (answer.code === 'CONTROL') return 'Управление изменилось. Проверьте персонажа в комнате.'
   // Уточняем только то, что видно на карте. Причины, скрытые ведущим,
@@ -120,8 +189,8 @@ function targetGroup(name, type, view, change, declared) {
   return { name, row, read, toggle, update, hint, get available() { return options.size > 0 } }
 }
 
-// Подсказки принадлежат конкретной версии мира. При обновлении сохраняем
-// намерение игрока, но заново проверяем выбранную цель перед подтверждением.
+// Подсказки относятся к текущей версии мира. Уже выбранный свободный шаг
+// живёт отдельно от фоновой проверки соседей до ответа или смены цели.
 export function actionPicker({ panel, board, api, dispatch, cancel, report, inspect, canWalk }) {
   let current
 
@@ -133,12 +202,13 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     board.refresh()
   }
 
-  function begin(view, entity, action) {
+  function begin(view, entity, action, { focusInput = true } = {}) {
     clear()
     panel.hidden = false
     const input = action.input
     const destination = input?.kind === 'cell' && !!view.map
     const movement = destination && input.movement === true
+    const travel = !!travelAction(view, entity.id, action.name)
     const area = destination && actionArea(input)
     const reference = input?.kind === 'entity'
     const selector = destination || reference
@@ -174,16 +244,25 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     confirm.dataset.runner = 'confirm'
     confirm.type = 'submit'
     confirm.disabled = true
+    if (movement) {
+      confirm.title = 'Подтвердить движение (Enter)'
+      confirm.setAttribute('aria-keyshortcuts', 'Enter')
+    }
     const list = box('rn-targets')
     if (reference) form.append(list)
     if (area) form.append(note('Область · ' + area.label + '. Цели определяют правила.'))
     form.append(info, confirm)
     panel.append(form)
     let generation = 0, choice, args, checking = false, submitted = false, dragging = false
-    let frame, timer, dragTimer, routeTimer, requestId, immediate, path = new Set()
-    const active = current = { select, hint, confirm, mapGroup, rebase, stop,
+    let frame, timer, dragTimer, routeTimer, requestId, immediate, intent, path = new Set()
+    const resultFor = key => intent && intent.key === key ? intent.result : results.get(key)
+    const active = current = { select, hint, confirm, mapGroup, rebase, stop, chosen: () => !!choice,
       area: () => area && { area, choice },
-      stopAuto: () => { immediate = null }, preview: () => results.get(keyOf(choice)) }
+      stopAuto: () => {
+        if (!immediate) return
+        immediate = null
+        queueMicrotask(pump)
+      } }
     const placeholder = reference ? 'Выберите цель на карте или в списке.' : movement
       ? 'Выберите клетку. Бирюзой отмечен один шаг.' : 'Выберите клетку на карте.'
 
@@ -204,7 +283,9 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     }
 
     function envelope(kind) {
-      return { kind, sessionId: view.sessionId, revision: view.revision, requestId, actor: entity.id, action: action.name }
+      const chosen = kind !== 'cells' && intent
+      return { kind, sessionId: view.sessionId, revision: chosen ? intent.revision : view.revision,
+        requestId: chosen ? intent.requestId : requestId, actor: entity.id, action: action.name }
     }
 
     function command(target, kind = 'action') {
@@ -217,7 +298,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (current !== active) return
       if (mapGroup) instructions.hidden = !mapGroup.available
       const chosen = !selector || !!choice
-      const result = chosen && results.get(keyOf(choice))
+      const result = chosen && resultFor(keyOf(choice))
       const steps = result?.path
       path = new Set(steps?.map(cellKey))
       board.refresh()
@@ -245,10 +326,11 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
       inspect()
       // Только непосредственный свободный шаг по явному клику. Маршрут,
-      // цена, смена ревизии или открытый диалог требуют нового подтверждения.
-      if (immediate && result?.ok && !confirm.disabled && immediate === keyOf(choice)) {
+      // цена или открытый диалог требуют нового подтверждения.
+      if (immediate && result && immediate === keyOf(choice)) {
         immediate = null
-        if (result.free && canWalk(entity.id)) confirm.click()
+        if (result.ok && result.free && !confirm.disabled && canWalk(entity.id)) confirm.click()
+        else queueMicrotask(pump)
       }
     }
 
@@ -261,20 +343,62 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       catch (error) { return { ok: false, message: error.message } }
     }
 
-    function save(key, answer, kind = 'action') {
+    function describe(key, answer, kind = 'action') {
       const { ok, costs } = answer
       const path = ok && kind === 'route' ? answer.path : undefined
       const end = path?.at(-1)
       const stop = end && key !== cellKey(end) ? 'Остановка в (' + end.x + ', ' + end.y + ') · ' : ''
       const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') + costText(view, costs) : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
-      results.set(key, { ok, text, path, kind, free })
+      return { ok, text, path, kind, free }
+    }
+
+    function save(key, answer) {
+      results.set(key, describe(key, answer))
+    }
+
+    function blocked(target) {
+      if (destination && target.cost == null) return 'Клетка ещё не разведана.'
+      if (!movement) return
+      if (target.entity) return 'Клетка занята. Выберите свободную клетку.'
+      if (!target.cost) return 'Клетка закрыта. Выберите другую.'
+    }
+
+    // Не даём запоздалому пакету подсказок подменить выбранную цель.
+    // Держим исходные revision и requestId даже при новом состоянии стола.
+    function aim(target, delay) {
+      const key = keyOf(target)
+      const pending = intent = { key, light: target.light, revision: view.revision, requestId: crypto.randomUUID() }
+      const reason = blocked(target)
+      if (reason) return pending.result = { ok: false, text: reason, blocked: true }
+      const hint = results.get(key)
+      if (hint?.ok) return pending.result = hint
+      const run = async () => {
+        if (intent !== pending) return
+        let kind = 'action', answer
+        const far = Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1
+        if (!hint?.directMiss && target.light === 2 && (!far || pending.revision === view.revision)) {
+          answer = await check(command(target))
+          if (intent !== pending) return
+        }
+        // Только проверка обхода. У пути всегда отдельное подтверждение.
+        if (!answer || (!answer.ok && (['WHEN', 'RULE', 'COST', 'CELL'].includes(answer.code) ||
+            (far && answer.code === 'STALE')))) {
+          kind = 'route'
+          answer = await check(command(target, kind))
+          if (intent !== pending) return
+        }
+        pending.result = describe(key, answer, kind)
+        refresh()
+      }
+      if (delay) dragTimer = setTimeout(run, 80)
+      else run()
     }
 
     // Прямые цели проверяем пачкой. Прокладка пути выполняется только
     // для выбранной клетки, без отправки маршрута от клиента ведущему.
     function resolveChoice() {
-      if (!choice || !args || !destination) return
+      if (travel || !choice || !args || !destination) return
       const key = keyOf(choice)
       const result = results.get(key)
       if (!result?.directMiss || result.pending) return
@@ -285,7 +409,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         result.pending = true
         const answer = await check(command(choice, kind))
         if (current !== active || version !== generation) return
-        save(key, answer, kind)
+        results.set(key, describe(key, answer, kind))
         if (keyOf(choice) === key) refresh()
       }
       clearTimeout(routeTimer)
@@ -294,7 +418,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     }
 
     async function pump() {
-      if (checking || current !== active) return
+      if (checking || current !== active || immediate || submitted) return
       checking = true
       while (current === active && tasks.length) {
         const version = generation
@@ -329,7 +453,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
 
     function enqueue(target, priority = false) {
       const key = keyOf(target)
-      if (!args || key == null || (reference && !buttons.has(key))) return
+      if (!args || key == null || (reference && !buttons.has(key)) || key === intent?.key) return
       if (results.has(key)) {
         if (priority && results.get(key).queued) {
           const i = tasks.findIndex(item => keyOf(item) === key)
@@ -337,15 +461,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         }
         return
       }
-      if (destination && target.cost == null) {
-        results.set(key, { ok: false, text: 'Клетка ещё не разведана.' })
-        return
-      }
-      if (movement && (!target.cost || target.entity)) {
-        const text = target.entity ? 'Клетка занята · ' + target.entity.label : 'Клетка закрыта. Выберите другую.'
-        results.set(key, { ok: false, text })
-        return
-      }
+      const text = blocked(target)
+      if (text) return results.set(key, { ok: false, text })
       results.set(key, { queued: true })
       priority ? tasks.unshift(target) : tasks.push(target)
       if (tasks.length === 1) queueMicrotask(pump)
@@ -363,7 +480,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         if (!movement || near || !view.mode) enqueue(target)
       }
       const key = keyOf(target)
-      const result = results.get(key)
+      const result = resultFor(key)
       const chosen = !!choice && keyOf(choice) === key
       return { ...result, ok: result?.path ? undefined : result?.ok, chosen,
         trail: path.has(key), text: result?.directMiss && chosen ? 'Проверка…' : result?.text }
@@ -380,10 +497,11 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (reference && !buttons.has(target.entity?.id)) return report('Выберите объект подходящего типа.', true)
       if (destination && target.x == null) return report('Выберите клетку на карте.', true)
       if (drag && dragging && keyOf(choice) === keyOf(target)) return
+      const release = dragging && !drag && intent?.key === keyOf(target)
       dragging = drag
-      immediate = auto && movement && !drag && !fields.length && !groups.length ? keyOf(target) : null
+      immediate = auto && travel && !drag && !fields.length && !groups.length ? keyOf(target) : null
       choice = target
-      clearTimeout(dragTimer)
+      if (!release) clearTimeout(dragTimer)
       const assess = () => {
         if (current !== active || choice !== target) return
         enqueue(target, true)
@@ -391,24 +509,30 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       }
       // На быстром пути мимо фишки проходит много дальних клеток.
       // Движок проверяет остановку курсора и финальную точку отпускания.
-      if (drag && movement && entity.position && !results.has(keyOf(target)) &&
-        Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1)
-        dragTimer = setTimeout(() => { assess(); refresh() }, 80)
+      const delay = drag && movement && entity.position && !results.has(keyOf(target)) &&
+        Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1
+      if (travel) {
+        if (args && !release) aim(target, delay)
+      } else if (delay) dragTimer = setTimeout(() => { assess(); refresh() }, 80)
       else assess()
       refresh()
       if (!drag && !auto) confirm.scrollIntoView({ block: 'nearest' })
     }
 
-    function stop() {
+    function resetHints() {
       generation++
-      immediate = null
+      results.clear()
+      tasks.length = 0
+    }
+
+    function stop() {
+      resetHints()
+      intent = immediate = null
       cancelAnimationFrame(frame)
       frame = null
       clearTimeout(timer)
       clearTimeout(dragTimer)
       clearTimeout(routeTimer)
-      results.clear()
-      tasks.length = 0
       args = null
     }
 
@@ -423,14 +547,23 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
           return
         }
       }
-      if (!selector || choice) enqueue(choice, true)
+      if (travel && choice && args) aim(choice)
+      else if (!selector || choice) enqueue(choice, true)
       for (const id of buttons.keys()) enqueue({ entity: view.entities[id] })
       refresh()
     }
 
+    function sameArgs() {
+      try {
+        return [...fields, ...groups].every(item => JSON.stringify(item.read()) === JSON.stringify(args[item.name]))
+      } catch { return false }
+    }
+
     function rebase(next, actor, offer) {
-      if (submitted || dragging || !actor || !offer || actor.id !== entity.id ||
-        action.name !== offer.name || JSON.stringify(action) !== JSON.stringify(offer)) return false
+      if (!actor || !offer || actor.id !== entity.id || action.name !== offer.name) return false
+      if (travel) {
+        if (!sameTravel(view, next, actor.id, offer.name)) return false
+      } else if (submitted || dragging || JSON.stringify(action) !== JSON.stringify(offer)) return false
       view = next
       entity = actor
       action = offer
@@ -450,11 +583,22 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         choice = buttons.has(id) ? { entity: view.entities[id] } : null
       } else if (choice && destination) {
         const { x, y } = choice
-        const cost = view.map?.tiles[y]?.[x]
-        const occupant = Object.values(view.entities).find(e => e.position?.x === x && e.position.y === y)
-        choice = cost == null ? null : { x, y, cost, entity: occupant }
+        choice = board.at(x, y)
       }
-      prepare()
+      if (travel) {
+        if (!submitted && intent) {
+          if (!choice || !sameArgs()) return false
+          const text = blocked(choice) || (choice.light !== intent.light && 'Обзор изменился. Выберите клетку заново.')
+          if (text || intent.result?.blocked) {
+            immediate = null
+            intent = { ...intent, result: { ok: false, blocked: true,
+              text: text || 'Состояние изменилось. Выберите клетку заново.' } }
+          }
+        }
+        resetHints()
+        requestId = crypto.randomUUID()
+        refresh()
+      } else prepare()
       return true
     }
 
@@ -466,13 +610,13 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     form.addEventListener('submit', async event => {
       event.preventDefault()
       if (confirm.disabled || current !== active || submitted) return
-      const result = results.get(keyOf(choice))
+      const result = resultFor(keyOf(choice))
       if (!result?.ok) return
       submitted = true
       refresh()
       try {
-        const answer = await dispatch(command(choice, result.kind))
-        if (current === active && answer?.ok) cancel()
+        const answer = await dispatch(command(choice, result.kind), result.path)
+        if (current === active && (answer?.ok || travel)) cancel()
       } finally {
         submitted = false
         if (current === active) refresh()
@@ -481,12 +625,13 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     updateTargets()
     prepare()
     panel.scrollIntoView({ block: 'nearest' })
-    fields[0]?.field.focus()
+    if (focusInput) fields[0]?.field.focus()
   }
 
   return {
     begin, clear,
     active: () => !!current,
+    chosen: () => current?.chosen(),
     stopAuto: () => current?.stopAuto(),
     choosingGroup: () => !!current?.mapGroup,
     groupPrompt: () => current?.mapGroup?.available ? 'Выберите цели' : 'Нет видимых целей',
@@ -494,7 +639,6 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     pick: (...args) => current?.select(...args),
     hint: target => current?.hint(target),
     area: () => current?.area(),
-    route: () => current?.preview()?.path,
     submit: () => current?.confirm.click(),
   }
 }

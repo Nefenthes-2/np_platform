@@ -11,7 +11,7 @@ import { example } from '../../../desktop/examples.js'
 import { formatLambda } from '../../../script.js'
 import { buildProject, exportProject, importProject, readJSON, readProject, writeProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
-import { checkModes } from './modes.mjs'
+import { checkModes, checkPassage } from './modes.mjs'
 import { checkCartography } from './cartography.mjs'
 import { checkSheets } from './sheets.mjs'
 import { checkTemplates } from './templates.mjs'
@@ -199,6 +199,12 @@ try {
     exported = join(scratch, 'authoring.npprj')
     await checkAuthoring({ page, $, press, field, modal, button, source, tick,
       submit, dirty, load, viewportCheck, exports, pickShift: () => { exported = join(scratch, 'guard-shift.npprj') } })
+  }
+  if (run('travel')) {
+    opened = null
+    folder = join(scratch, 'passage')
+    exported = join(scratch, 'passage.npprj')
+    await checkPassage({ page, $, press, field, modal, source, tick, load, submit, exports, screenshot })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)

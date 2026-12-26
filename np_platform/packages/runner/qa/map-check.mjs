@@ -28,6 +28,9 @@ async function project() {
     when:'abs(x-self.x) + abs(y-self.y) <= 6', do:['self.силы += 1'] }
   ui.actions.Поле = { label:'Область', input:{kind:'cell', x:'x', y:'y', area:{shape:'square', radius:1}} }
   scene.modes.Travel.actions.push('Поле')
+  // На этом полигоне проверяем остановку удерживаемой стрелки у прибора
+  // (68, 48). Свободный проход проверяет отдельный сценарий «Пять путников».
+  scene.modes.Travel.blockPieces = true
   ui.fields.Техник.код.compact = false
   ui.actions.Включить.panelOnly = true
   ui.panels = { Техник: [{ id: 'pack', label: 'Рюкзак', rows: [{ fields: ['код'], actions: ['Включить'] }] }] }
