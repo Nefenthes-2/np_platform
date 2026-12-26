@@ -1,0 +1,99 @@
+# Run in Windows PowerShell or pwsh after npm run pack.
+[CmdletBinding()]
+param([string] $Build = '', [string] $WebBuild = '')
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root = Split-Path -Parent $PSScriptRoot
+$language = Join-Path (Split-Path -Parent $root) 'npscript_core_engine'
+$dist = Join-Path $root 'dist'
+$version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($version -notmatch '^[\w.-]+$') { throw 'Invalid version' }
+$base = "NP-$version-win-x64"
+if (-not $Build) { $Build = $base }
+if ($Build -cnotmatch ('^' + [regex]::Escape($base) + '(-[0-9]+)?$')) { throw 'Use the output folder name printed by npm run pack' }
+$binary = Join-Path $dist $Build
+foreach ($folder in @($root, $language, $dist, $binary)) {
+    $dir = Get-Item -LiteralPath $folder -Force
+    if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a local directory: $folder" }
+}
+foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
+    if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
+}
+$suffix = $Build.Substring($base.Length)
+$winZip = Join-Path $dist "$Build.zip"
+$srcZip = Join-Path $dist "NP-$version-sources$suffix.zip"
+$checks = Join-Path $dist "SHA256SUMS$suffix.txt"
+$outputs = @($winZip, $srcZip, $checks)
+if ($WebBuild) {
+    $webName = "NP-Runner-Web-$version"
+    if ($WebBuild -cnotmatch ('^' + [regex]::Escape($webName) + '(-[0-9]+)?$')) { throw 'Use the output folder name printed by npm run web:pack' }
+    $webDir = Join-Path $dist $WebBuild
+    $webInfo = Get-Item -LiteralPath $webDir -Force
+    if (!$webInfo.PSIsContainer -or ($webInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected a local browser directory' }
+    foreach ($name in @('web/run.js','web/server.js','core/index.js','NP-Runner-Web.cmd','examples/crossing.json','packages/runner/view.js')) {
+        if (!(Test-Path -LiteralPath (Join-Path $webDir $name) -PathType Leaf)) { throw "Missing $name in browser distribution" }
+    }
+    $webZip = Join-Path $dist "$WebBuild.zip"
+    $outputs += $webZip
+}
+foreach ($path in $outputs) {
+    if (Test-Path -LiteralPath $path) { throw "Output exists: $path" }
+}
+
+# Pick only shipped files and the two source trees. Never follow links.
+function Add-NPArchiveTree($Index, $Path, $Name, [bool]$Source) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $Path" }
+    if ($item.PSIsContainer) {
+        foreach ($child in (Get-ChildItem -LiteralPath $Path -Force | Sort-Object Name)) {
+            if ($Source -and ($child.Name.StartsWith('.') -or $child.Name -in @('node_modules','coverage','out','dist'))) { continue }
+            Add-NPArchiveTree $Index $child.FullName "$Name/$($child.Name)" $Source
+        }
+    } else {
+        if ($Source -and $item.Name -ne '.gitignore' -and $item.Extension -notin @('.js','.mjs','.cjs','.cmd','.ps1','.md','.txt','.html','.css','.json','.png','.svg','.npscript')) {
+            throw "Check source file: $Name"
+        }
+        $Index.Add($Name, $item.FullName)
+    }
+}
+
+function Write-NPArchive($Index, $Path) {
+    $file = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create, [Text.Encoding]::UTF8)
+    try {
+        foreach ($key in $Index.Keys) {
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($file, $Index[$key], $key, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $file.Dispose() }
+    $file = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        if ($file.Entries.Count -ne $Index.Count) { throw 'Unexpected entry count' }
+        foreach ($key in $Index.Keys) {
+            $stream = $file.GetEntry($key).Open()
+            try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            if ($actual -ne (Get-FileHash -LiteralPath $Index[$key] -Algorithm SHA256).Hash) { throw "Mismatch: $key" }
+        }
+    } finally { $file.Dispose() }
+    Write-Host "Verified $($Index.Count) files in $Path"
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($Path)
+}
+
+$windows = [ordered]@{}
+$source = [ordered]@{}
+Add-NPArchiveTree $windows $binary $Build $false
+foreach ($name in @('.gitignore','package.json','package-lock.json','script.js','README.md','README.ru.md','desktop','docs','examples','packages','test','tools','web','NP-Runner-Web.cmd')) {
+    Add-NPArchiveTree $source (Join-Path $root $name) "np_platform/$name" $true
+}
+foreach ($name in @('.gitignore','.prettierrc.json','package.json','README.md','README.ru.md','src','bench','bin','docs','editors','examples','test')) {
+    Add-NPArchiveTree $source (Join-Path $language $name) "npscript_core_engine/$name" $true
+}
+if ($WebBuild) {
+    $web = [ordered]@{}
+    Add-NPArchiveTree $web $webDir $WebBuild $false
+}
+$lines = @(Write-NPArchive $windows $winZip
+           Write-NPArchive $source $srcZip
+           if ($WebBuild) { Write-NPArchive $web $webZip })
+$lines | Set-Content -LiteralPath $checks -Encoding ASCII -NoNewline:$false
+$lines

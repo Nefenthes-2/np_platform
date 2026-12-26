@@ -1,0 +1,359 @@
+import {
+  actionUsed, check, copy, entries, fieldSpec, fieldUI, fieldsOf, get, group, identifier,
+  names, numeric, own, readJSON, record, referenceType, same, set, writeAction,
+} from './model.js'
+import { stepRecipe } from './board.js'
+import {
+  box, button, confirmEdit, dialog, display, heading, hint, input, jsonDialog, labeled,
+  pair, row, select, stack, toggle,
+} from './ui.js'
+import { dictionary, effectBuilder, expression, valueControl, visibilityOptions } from './script-controls.js'
+
+const optional = (obj, key, value) => set(obj, key, value === '' ? undefined : value)
+function formulaLimit(text, before) {
+  if (typeof before === 'object' && before !== null) return readJSON(text)
+  if (text === String(before)) return before
+  if (text.trim() === '') return undefined
+  return /^-?\d+(\.\d+)?$/.test(text.trim()) ? numeric(text) : text.trim()
+}
+
+export function typeDialog(ctx, type) {
+  const { source } = ctx
+  const types = source.rules.types || {}
+  const old = get(types, type) || {}
+  const name = input(type, 'Например, Техник')
+  name.required = true
+  name.readOnly = !!type
+  const parent = select([['', 'Нет'], ...names(types).filter(t => t !== type)], old.extends)
+  const abstract = toggle('Абстрактный тип · только для наследования', old.abstract)
+  const priority = input(old.turnPriority, 'По умолчанию 0')
+  const map = source.campaign.scene?.map
+  const x = map?.x || 'x', y = map?.y || 'y'
+  const coords = toggle('Добавить координаты ' + x + ' и ' + y + ' для карты', !type)
+  parent.onchange = () => {
+    const inherited = fieldsOf(source, ctx.inspection, parent.value)
+    if (inherited[x] || inherited[y]) coords.control.checked = false
+  }
+  dialog(ctx, type ? 'Свойства типа' : 'Новый тип', stack(pair(labeled('Имя типа', name), labeled('Родитель', parent)),
+    labeled('Приоритет хода', priority, 'Меньше — ходит раньше. При равенстве важен порядок участников.'),
+    abstract.node, coords.node), () => {
+    const key = identifier(name.value.trim())
+    check(type || !own(types, key), 'Такой тип уже существует.')
+    const next = copy(old)
+    optional(next, 'extends', parent.value)
+    if (old.abstract !== undefined || abstract.value) next.abstract = abstract.value
+    if (priority.value !== String(old.turnPriority ?? '')) {
+      const p = priority.value.trim()
+      optional(next, 'turnPriority', /^-?\d+$/.test(p) ? Number(p) : p)
+    }
+    if (coords.value) {
+      const fields = fieldsOf(source, ctx.inspection, key)
+      const inherited = fieldsOf(source, ctx.inspection, parent.value)
+      for (const axis of [x, y]) {
+        if (!own(fields, axis) && !own(inherited, axis)) set(group(next, 'fields'), identifier(axis), 0)
+      }
+    }
+    ctx.edit('Тип · ' + key, s => set(group(s.rules, 'types'), key, next), { type: key, page: 'rules', field: null })
+  }, { ok: type ? 'Применить' : 'Создать' })
+}
+
+function metadataControls(source, type, field, fields, isNumber) {
+  const meta = get(get(source.campaign.ui?.fields, type), field) || {}
+  const inherited = fieldUI(source, type, field)
+  const label = input(meta.label, inherited.label || field || 'Как в правилах')
+  const visibility = select([['', 'По умолчанию'], ...visibilityOptions], meta.visibility || '')
+  const max = select([['', 'Без шкалы'], ...entries(fields)
+    .filter(([name, def]) => def.type === 'Number' && name !== field).map(([name]) => name)], meta.maxField || '')
+  const scale = labeled('Максимум шкалы', max)
+  const node = stack(heading('В NP Runner'), pair(labeled('Подпись', label), labeled('Кто видит', visibility)), scale)
+  const sync = () => { scale.hidden = !isNumber() }
+  sync()
+  return { node, sync, write(s, key) {
+    const info = copy(meta)
+    optional(info, 'label', label.value.trim())
+    optional(info, 'visibility', visibility.value)
+    optional(info, 'maxField', isNumber() ? max.value : '')
+    if (!same(meta, info)) set(group(s.campaign, 'ui', 'fields', type), key, names(info).length ? info : undefined)
+  } }
+}
+
+export function presentationDialog(ctx, type, field) {
+  const fields = fieldsOf(ctx.source, ctx.inspection, type)
+  const meta = metadataControls(ctx.source, type, field, fields, () => fields[field]?.type === 'Number')
+  dialog(ctx, type + ' · ' + field, meta.node, () =>
+    ctx.edit('Вид поля · ' + field, s => meta.write(s, field)))
+}
+
+export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
+  const { source, inspection } = ctx
+  const fields = fieldsOf(source, inspection, type)
+  const definition = get(fields, field)
+  const def = source.rules.types[type]
+  const relation = category === 'relation' || !!definition?.relation
+  const sectionName = relation ? 'relations' : 'fields'
+  const old = get(def[sectionName], field)
+  const spec = old === undefined || relation ? {} : fieldSpec(old)
+  const key = input(field, relation ? 'Например, owner' : 'Например, подготовка')
+  key.required = true
+  key.readOnly = !!field
+  const originalType = definition?.type ?? (relation ? names(source.rules.types)[0] : 'Number')
+  const target = select(names(source.rules.types), referenceType(originalType))
+  const count = select([['one', 'Одна обязательная'], ['optional', 'Одна или пусто'], ['Set', 'Набор без повторов'],
+    ['List', 'Список с повторами']], originalType.startsWith('Set<') ? 'Set' : originalType.startsWith('List<') ?
+    'List' : originalType.endsWith('?') ? 'optional' : 'one')
+  const typeName = select(['Number', 'Boolean', 'String', 'Number?', 'Boolean?', 'String?', 'List<Number>',
+    'List<List<Number>>', 'Set<String>', ...names(source.rules.enums), ...names(source.rules.structs)], originalType)
+  const mode = select([['value', 'Начальное значение'], ['empty', 'Без значения по умолчанию'],
+    ['formula', 'Формула'], ['constant', 'Разовая формула']], own(spec, 'calc') ?
+    spec.constant ? 'constant' : 'formula' : field && !own(spec, 'default') ? 'empty' : category)
+  const initial = box('')
+  let editor
+  const regenerate = () => {
+    const defaultValue = typeName.value === originalType && own(spec, 'default') ? spec.default :
+      typeName.value === 'Number' ? 0 : undefined
+    editor = valueControl(source, typeName.value, defaultValue)
+    editor.control.setAttribute('aria-label', 'Начальное значение')
+    initial.replaceChildren(labeled('Начальное значение', editor.control), ...[...editor.node.children])
+  }
+  regenerate()
+  const minimum = input(record(spec.min) ? JSON.stringify(spec.min) : spec.min, 'Нет ограничения')
+  const maximum = input(record(spec.max) ? JSON.stringify(spec.max) : spec.max, 'Например, self.лимит')
+  const limits = pair(labeled('Минимум', minimum), labeled('Максимум', maximum))
+  const result = box('mk-preview')
+  const formula = expression(ctx, 'Формула', spec.calc, 'expression', fields, {
+    onChange: () => schedule(), placeholder: '2 + self.подготовка',
+  })
+  const build = () => {
+    if (relation) {
+      if (field && target.value === referenceType(originalType) && old === originalType &&
+        count.value === (old.startsWith('Set<') ? 'Set' : old.startsWith('List<') ? 'List' :
+          old.endsWith('?') ? 'optional' : 'one')) return old
+      return count.value === 'one' ? target.value : count.value === 'optional' ? target.value + '?' :
+        count.value + '<' + target.value + '>'
+    }
+    const next = copy(spec)
+    if (own(spec, 'type') || originalType !== typeName.value ||
+        typeName.value !== 'Number' && (!field || mode.value !== 'value')) next.type = typeName.value
+    if (mode.value === 'value') next.default = editor.read()
+    else delete next.default
+    if (mode.value === 'formula' || mode.value === 'constant') {
+      next.calc = formula.read()
+      check(next.calc !== undefined, 'Введите формулу.')
+      if (mode.value === 'constant' || own(spec, 'constant')) next.constant = mode.value === 'constant'
+    } else {
+      delete next.calc
+      delete next.constant
+    }
+    for (const [k, control] of [['min', minimum], ['max', maximum]])
+      set(next, k, typeName.value === 'Number' ? formulaLimit(control.value, spec[k]) : undefined)
+    if (field && !record(old) && same(next, { default: old }))
+      return old
+    return next
+  }
+
+  let pending = 0, timer
+  function schedule() {
+    clearTimeout(timer)
+    const stamp = ++pending
+    if (relation || formula.node.hidden) return
+    timer = setTimeout(async () => {
+      if (!result.isConnected || !key.value.trim() || !formula.control.value.trim()) {
+        result.replaceChildren()
+        return
+      }
+      try {
+        const name = identifier(key.value.trim())
+        const sample = copy(source)
+        set(group(sample.rules.types[type], 'fields'), name, build())
+        const answer = await ctx.api.inspect(sample)
+        if (stamp !== pending || !result.isConnected) return
+        const failure = answer.errors?.find(e => String(e.path).includes('.fields.' + name))
+        if (failure) {
+          result.textContent = failure.message
+          if (failure.position != null || /символ/.test(failure.message)) formula.report(failure)
+          return
+        }
+        const values = entries(answer.entities).filter(([, e]) => own(e.fields, name) && e.type === type)
+        result.textContent = values.length ? values.slice(0, 5).map(([id, e]) =>
+          (get(source.campaign.ui?.entities, id)?.label || id) + ' = ' + display(e.fields[name])).join('  ·  ') :
+          answer.errors?.[0]?.message || 'Значения появятся после создания сущности.'
+      } catch (e) { if (stamp === pending) result.textContent = e.message }
+    }, 350)
+  }
+  const meta = metadataControls(source, type, field, fields, () => !relation && typeName.value === 'Number')
+  function sync() {
+    initial.hidden = mode.value !== 'value'
+    result.hidden = formula.node.hidden = !['constant', 'formula'].includes(mode.value)
+    limits.hidden = typeName.value !== 'Number'
+    meta.sync()
+    schedule()
+  }
+  typeName.onchange = () => { regenerate(); sync() }
+  mode.onchange = sync
+  key.oninput = minimum.oninput = maximum.oninput = schedule
+  sync()
+  const body = stack(labeled(relation ? 'Имя связи' : 'Имя поля', key),
+    relation ? pair(labeled('Тип цели', target), labeled('Количество', count)) :
+      stack(pair(labeled('Тип данных', typeName), labeled('Значение', mode)), initial, formula.node, result, limits),
+    meta.node)
+  const modal = dialog(ctx, (relation ? 'Связь' : 'Поле') + ' · ' + type, body, () => {
+    const name = identifier(key.value.trim())
+    check(field || !own(fields, name), 'Это имя уже занято.')
+    ctx.edit((relation ? 'Связь' : 'Поле') + ' · ' + name, s => {
+      set(group(s.rules.types[type], sectionName), name, build())
+      meta.write(s, name)
+    }, { field: name })
+  }, { cls: 'mk-wide', focus: field && !formula.node.hidden ? formula.control : key })
+  if (diagnostic && !formula.node.hidden) queueMicrotask(() => formula.report(diagnostic))
+  return modal
+}
+
+export function actionDialog(ctx, type, sectionName, before) {
+  const { source, inspection } = ctx
+  const def = source.rules.types[type]
+  const old = get(def[sectionName], before) || {}
+  const trigger = sectionName === 'triggers', grant = sectionName === 'grants'
+  const name = input(before, trigger ? 'Начало' : 'Например, Настроить')
+  name.required = true
+  const meta = get(source.campaign.ui?.actions, before) || {}
+  const label = input(meta.label, 'Как в правилах')
+  const visibility = select([['', 'По умолчанию'], ...visibilityOptions], meta.visibility || '')
+  const ownFields = fieldsOf(source, inspection, type)
+  const owners = entries(ownFields).filter(([, f]) => f.relation && !/^(?:Set|List)</.test(f.type))
+  const owner = select(owners.map(([k]) => k), def.grantTo ?? get(inspection?.schema?.types, type)?.grantTo)
+  const actor = () => grant ? fieldsOf(source, inspection, referenceType(get(ownFields, owner.value)?.type)) : ownFields
+  const event = input(old.event ?? source.campaign.scene?.turnStart ?? 'turn_start')
+  const eventField = select([['', 'Любое поле'], ...names(ownFields)], old.field)
+  const params = dictionary('Параметры', old.params, 'Имя параметра', 'Тип параметра',
+    ['Number', 'String', 'Boolean', ...names(source.rules.types)])
+  const costs = dictionary('Стоимость', old.cost, 'Поле ресурса', 'Цена или формула', names(actor()), true)
+  const condition = expression(ctx, 'Условие', old.when, 'predicate', actor(), {
+    placeholder: 'Всегда доступно', blank: 'Пустое условие допускает действие без проверки when.',
+  })
+  const effects = expression(ctx, 'Последствия', old.do || [], 'effect', null, {
+    placeholder: 'self.силы = self.лимит', blank: 'По одной команде на строку.',
+  })
+  const binding = select([['', 'Обычные параметры'], ['entity', 'Выбрать сущность'], ['cell', 'Выбрать клетку']],
+    meta.input?.kind || '')
+  const param = input(meta.input?.param || 'target'), x = input(meta.input?.x || 'x'), y = input(meta.input?.y || 'y')
+  const entity = labeled('Параметр цели', param)
+  const coords = pair(labeled('Параметр X', x), labeled('Параметр Y', y))
+  const targetType = select(names(source.rules.types), get(old.params, param.value) || type)
+  const target = labeled('Тип цели', targetType)
+  const syncTarget = () => {
+    const existing = params.find(param.value.trim())
+    if (existing && own(source.rules.types, existing.value)) targetType.value = existing.value
+  }
+  params.node.addEventListener('input', syncTarget)
+  param.oninput = syncTarget
+  targetType.onchange = () => {
+    const existing = params.find(param.value.trim())
+    if (existing) existing.value = targetType.value
+  }
+  binding.onchange = () => {
+    target.hidden = entity.hidden = binding.value !== 'entity'
+    coords.hidden = binding.value !== 'cell'
+  }
+  binding.onchange()
+  const readParams = () => {
+    const values = params.read()
+    if (binding.value === 'cell') {
+      check(x.value.trim() !== y.value.trim(), 'Укажите разные параметры клетки.')
+      for (const axis of [x, y]) {
+        const k = identifier(axis.value.trim())
+        if (!own(values, k)) set(values, k, 'Number')
+      }
+    } else if (binding.value === 'entity') {
+      const key = identifier(param.value.trim())
+      if (!own(values, key)) set(values, key, targetType.value)
+    }
+    return values
+  }
+  const builderError = box('mk-alert')
+  const buildEffect = button('Изменить поле', 'plus', () => {
+    try {
+      effectBuilder(ctx, effects, actor(), trigger ? {} : readParams(), grant && ownFields)
+      builderError.textContent = ''
+    } catch (e) { builderError.textContent = e.message }
+  })
+  const body = stack(pair(labeled('Имя в правилах', name), trigger ? labeled('Событие', event) : labeled('Подпись', label)),
+    grant && stack(labeled('Связь с владельцем', owner), hint(owners.length ?
+      'Общая для всех выдаваемых действий типа. self — владелец, source — предмет.' :
+      'Сначала добавьте одиночную связь с владельцем.')),
+    trigger ? labeled('Фильтр события change', eventField) :
+      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), pair(entity, target), coords,
+        hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
+    condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError)
+  dialog(ctx, (trigger ? 'Триггер' : grant ? 'Выдаваемое действие' : 'Действие') + ' · ' + type, body, () => {
+    const key = identifier(name.value.trim(), !trigger)
+    const next = copy(old)
+    const ui = copy(meta)
+    if (trigger) {
+      next.event = identifier(event.value.trim())
+      optional(next, 'field', eventField.value)
+    } else {
+      const p = readParams(), cost = costs.read()
+      set(next, 'params', names(p).length || own(old, 'params') ? p : undefined)
+      set(next, 'cost', names(cost).length || own(old, 'cost') ? cost : undefined)
+      optional(ui, 'label', label.value.trim())
+      optional(ui, 'visibility', visibility.value)
+      if (binding.value === 'cell') ui.input = { kind: 'cell', x: x.value.trim(), y: y.value.trim() }
+      else if (binding.value === 'entity') ui.input = { kind: 'entity', param: param.value.trim() }
+      else delete ui.input
+    }
+    set(next, 'when', condition.read())
+    next.do = effects.read()
+    check(Array.isArray(next.do), 'Последствия должны быть списком команд.')
+    ctx.edit((trigger ? 'Триггер' : 'Действие') + ' · ' + key, s => {
+      if (grant) {
+        check(owner.value, 'Выберите связь с владельцем.')
+        if (def.grantTo != null || get(inspection?.schema?.types, type)?.grantTo !== owner.value)
+          s.rules.types[type].grantTo = owner.value
+      }
+      writeAction(s, type, sectionName, before, key, next, ui)
+    })
+  }, { cls: 'mk-wide' })
+}
+
+export function stepDialog(ctx, type) {
+  const fields = fieldsOf(ctx.source, ctx.inspection, type)
+  const map = ctx.source.campaign.scene?.map
+  const name = input('Шаг')
+  const choices = entries(fields).filter(([k, f]) =>
+    f.writable && f.type === 'Number' && k !== map?.x && k !== map?.y).map(([k]) => k)
+  const resource = select([['', 'Без затрат'], ...choices])
+  dialog(ctx, 'Шаг по сетке', stack(pair(labeled('Имя действия', name), labeled('Списывать цену клетки с поля', resource)),
+    hint('Фигура перемещается на соседнюю клетку по стороне. Стены и занятые клетки недоступны.'),
+    hint('При выборе ресурса редактор привяжет тип и его экземпляры к сетке. Для сетки в сцене создаст отдельный тип и сущность с ценами.')),
+  () => ctx.edit('Создан шаг по сетке', s => stepRecipe(s, ctx.inspection, type, name.value.trim(), resource.value)))
+}
+
+export function advancedType(ctx, type) {
+  jsonDialog(ctx, 'NP Script · ' + type, ctx.source.rules.types[type], value => {
+    check(record(value), 'Нужно описание типа в виде объекта.')
+    ctx.edit('Исходник · ' + type, s => set(s.rules.types, type, value))
+  }, 'Полное описание типа, включая статусы, триггеры и наследование. Остальные типы сохранятся.')
+}
+
+export function removeRule(ctx, type, sectionName, name) {
+  const kind = !sectionName ? 'тип' : 'запись'
+  const about = !sectionName ? 'Сущности и наследники сохранят ссылки на тип. Проверьте их перед экспортом.' :
+    'Ссылки из формул и сущностей останутся в черновике. Проверьте их перед экспортом.'
+  confirmEdit(ctx, 'Удалить ' + kind + ' «' + (name || type) + '»?', about, 'Удалить', () => {
+    ctx.edit('Удаление · ' + (name || type), s => {
+      const def = s.rules.types[type]
+      const ui = s.campaign.ui
+      const actions = !sectionName ? [...names(def.actions), ...names(def.grants)] : [name]
+      if (!sectionName) {
+        delete s.rules.types[type]
+        if (ui?.fields) delete ui.fields[type]
+      } else {
+        delete def[sectionName][name]
+        if (['fields', 'relations'].includes(sectionName) && get(ui?.fields, type)) delete ui.fields[type][name]
+      }
+      for (const action of actions) {
+        if (ui?.actions && !actionUsed(s, action)) delete ui.actions[action]
+      }
+    }, { field: null })
+  })
+}

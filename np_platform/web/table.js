@@ -1,0 +1,131 @@
+// A browser tab owns its Runner, exactly like a desktop window.
+// An invited tab enters through the regular player service, never through the GM's session.
+import { gameController } from '../desktop/game.js'
+import { example } from '../desktop/examples.js'
+import { decodeProject } from '../packages/project/index.js'
+
+export const loopback = '127.0.0.1'
+const artwork = new Set(['ira.png', 'lev.png', 'panel.png', 'human.png', 'goblin.png', 'bartender.png'])
+
+function portrait(name, png) {
+  if (!artwork.has(name)) throw Error('В примере нет такого портрета.')
+  return { name, mime: 'image/png', data: png.toString('base64') }
+}
+
+function sameArt(a, b) {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(k => a[k] === b[k])
+}
+
+export function marker({ connection, view }) {
+  return [connection, view?.sessionId || '', view?.revision ?? ''].join(':')
+}
+
+function localOptions(opts) {
+  if (opts?.host !== loopback || !Number.isInteger(opts.port) || opts.port < 1024 || opts.port > 65535)
+    throw Error('Для этой версии нужен адрес 127.0.0.1 и порт от 1024 до 65535.')
+  return { host: loopback, port: opts.port, name: opts.name, password: opts.password }
+}
+
+export function browserTable({ joinPort, canJoin }) {
+  let seq = 0, art = 0, current, closed = false, busy = false
+  const awaiting = new Set()
+  const game = gameController({ onChange(status) {
+    if (closed) return
+    if (!sameArt(status.portraits, current.portraits)) art++
+    current = status
+    seq++
+    for (const ready of awaiting) ready()
+  } })
+  current = game.table.status()
+
+  function snapshot(knownArt) {
+    const { portraits, addresses, ...visible } = current
+    if (addresses) visible.addresses = [loopback]
+    if (knownArt !== art) visible.portraits = portraits
+    return { seq, art, marker: marker(current), status: visible }
+  }
+
+  // A stale load must not discard a turn accepted while the open dialog was visible.
+  function expect(before) {
+    if (closed || before !== marker(current))
+      throw Error('Стол изменился. Проверьте его состояние и повторите выбор.')
+  }
+
+  function wait(since, signal, ms) {
+    if (signal.aborted || closed || since !== seq) return
+    if (awaiting.size >= 3) throw Error('Вкладка уже ждёт обновления.')
+    return new Promise(resolve => {
+      const timer = setTimeout(finish, ms)
+      function finish() {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        awaiting.delete(finish)
+        resolve()
+      }
+      awaiting.add(finish)
+      signal.addEventListener('abort', finish, { once: true })
+    })
+  }
+
+  async function change(method, arg, before) {
+    if (method === 'leave') return game.table.leave()
+    if (method === 'reconnect') return game.table.reconnect()
+    if (method === 'join') {
+      if (current.practice) throw Error('Сначала завершите тренировку.')
+      const opts = localOptions(arg)
+      if ((joinPort && opts.port !== joinPort) || !canJoin(opts.port))
+        throw Error('Комната не найдена. Проверьте порт и убедитесь, что ведущий открыл её на этом компьютере.')
+      return game.table.join(opts)
+    }
+    if (joinPort || (!current.practice && !['offline', 'host', 'local'].includes(current.connection)))
+      throw Error('Сначала выйдите из комнаты игрока.')
+    if (current.practice && !['example', 'practice', 'npprj', 'json', 'npscript'].includes(method))
+      throw Error('Сначала завершите тренировку.')
+    expect(before)
+    if (method === 'host') return game.table.host(localOptions(arg))
+    if (method === 'restore') return game.restore(arg)
+    if (method === 'example' || method === 'practice') {
+      if (!['crossing', 'lighthouse', 'barfight', 'workshop'].includes(arg)) throw Error('Неизвестная кампания.')
+      const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))
+      expect(before)
+      return method === 'practice' ? game.train(doc) : game.play(doc)
+    }
+    if (['npprj', 'json', 'npscript'].includes(method))
+      return game.play(decodeProject(arg, 'project.' + method))
+    throw Error('Нет такой операции.')
+  }
+
+  async function call(method, arg, before) {
+    if (closed) throw Error('Сеанс завершён.')
+    if (method === 'sendChat') return game.table.sendChat(arg)
+    if (method === 'check' || method === 'dispatch') {
+      if (!arg?.sessionId || arg.revision == null || !arg.requestId)
+        throw Error('Команде нужны сессия, номер состояния и номер запроса.')
+      const result = await game.table[method](arg)
+      // The authoritative view is already included in the sequenced snapshot.
+      const { view, ...receipt } = result
+      return receipt
+    }
+    if (busy) throw Error('Дождитесь окончания предыдущей операции.')
+    busy = true
+    try { await change(method, arg, before) } finally { busy = false }
+  }
+
+  return {
+    get seq() { return seq },
+    get port() { return current.connection === 'host' ? current.endpoint.port : null },
+    get active() { return current.connection !== 'offline' },
+    snapshot, wait, call,
+    download(before) {
+      expect(before)
+      if (joinPort) throw Error('Сохранить партию может ведущий.')
+      return game.download()
+    },
+    close() {
+      closed = true
+      for (const done of awaiting) done()
+      game.close()
+    },
+  }
+}

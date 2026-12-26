@@ -1,0 +1,76 @@
+export class Refusal extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+export function requireThat(condition, code = 'INVALID', message = 'Некорректный запрос') {
+  if (!condition) throw new Refusal(code, message)
+}
+
+export const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+export const token = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 256
+export const counter = value => Number.isSafeInteger(value) && value >= 0
+export const routeStepLimit = 128
+
+// Номера запросов сравниваются в рамках участника. Порядок свойств JSON
+// при повторной сериализации на другом устройстве может измениться.
+export function canonical(value) {
+  let remaining = 65536
+  function encode(item, depth) {
+    requireThat(depth <= 32 && --remaining >= 0)
+    if (typeof item === 'string') remaining -= item.length
+    if (Array.isArray(item)) {
+      requireThat(item.length <= remaining && Object.keys(item).length === item.length)
+      return '[' + item.map(child => encode(child, depth + 1)).join(',') + ']'
+    }
+    if (record(item)) {
+      requireThat([null, Object.prototype].includes(Object.getPrototypeOf(item)))
+      return '{' + Object.keys(item).sort().map(key => {
+        remaining -= key.length
+        return JSON.stringify(key) + ':' + encode(item[key], depth + 1)
+      }).join(',') + '}'
+    }
+    requireThat(remaining >= 0 && (item === null || typeof item === 'string' ||
+      typeof item === 'boolean' || Number.isFinite(item)))
+    return JSON.stringify(item)
+  }
+  return encode(value, 0)
+}
+
+const commands = {
+  action: ['actor', 'action', 'args'],
+  route: ['actor', 'action', 'args'],
+  cells: ['actor', 'action'],
+  endTurn: ['actor'],
+  skip: [],
+  mode: ['mode'],
+  pause: ['paused'],
+  modeAccess: ['allowed'],
+  remove: ['actor'],
+  assign: ['actor', 'player'],
+  hide: ['actor', 'hidden'],
+  set: ['actor', 'field', 'value'],
+  place: ['actor', 'x', 'y'],
+  apply: ['actor', 'status'],
+  tick: ['actor'],
+  time: ['amount'],
+}
+
+export function envelope(request) {
+  requireThat(record(request))
+  const fingerprint = canonical(request)
+  const { sessionId, requestId, revision, kind } = request
+  requireThat(token(sessionId) && (token(requestId) || counter(requestId)) && counter(revision))
+  requireThat(token(kind) && Object.hasOwn(commands, kind))
+  const keys = ['sessionId', 'requestId', 'revision', 'kind', ...commands[kind]]
+  const optional = kind === 'mode' ? ['participants', 'actor'] : kind === 'cells' ? ['args', 'cells'] : []
+  requireThat(Object.keys(request).every(key => keys.includes(key) || optional.includes(key)) &&
+    keys.every(key => Object.hasOwn(request, key) || (kind === 'action' && key === 'args')))
+  if (Object.hasOwn(request, 'actor')) requireThat(token(request.actor))
+  if (['action', 'route', 'cells'].includes(kind))
+    requireThat(token(request.action) && record(request.args ?? {}) && request.args !== null)
+  if (kind === 'mode') requireThat(token(request.mode))
+  return fingerprint
+}

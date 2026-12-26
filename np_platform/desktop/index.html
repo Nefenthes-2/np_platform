@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NP · Библиотека</title>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./library.css">
+  <link rel="stylesheet" href="../packages/maker/style.css">
+  <link rel="stylesheet" href="../packages/runner/style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="np-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2v15"/></symbol>
+    <symbol id="quill" viewBox="0 0 24 24"><path d="m3 21 13-13M7 17l1-8c3-5 8-7 14-7-1 5-2 8-5 10l-4 1 2 1c-2 2-4 3-8 3Z"/></symbol>
+    <symbol id="dice" viewBox="0 0 24 24"><path d="M12 2 2.7 8v9l9.3 5 9.3-5V8ZM12 2 6 16h12ZM2.7 8l3.3 8 6 6 6-6 3.3-8M2.7 8h18.6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M2 19V5h7l3 3h8v3M2 19l3-8h17l-3 8H2Z"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 20v-1a8 7 0 0 1 16 0v1Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></symbol>
+    <symbol id="connect" viewBox="0 0 24 24"><circle cx="6" cy="8" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="13" cy="18" r="3"/><path d="m9 8 6-1m1 3-2 5m-4 1-3-5"/></symbol>
+  </svg>
+  <header class="np-head">
+    <div class="np-brand" aria-label="NP"><img src="./mark.svg" alt=""><span>NP</span></div>
+    <nav aria-label="Разделы">
+      <button data-tab="library" aria-current="page"><svg><use href="#book"/></svg>Библиотека</button>
+      <button data-tab="maker"><svg><use href="#quill"/></svg>NP Maker<span id="draft-dot" hidden aria-label="Есть несохранённые правки">*</span></button>
+      <button data-tab="runner"><svg><use href="#dice"/></svg>NP Runner</button>
+    </nav>
+    <div class="np-context"><span id="context"></span><span id="session-state" hidden></span></div>
+  </header>
+  <main>
+    <section id="library" aria-labelledby="library-title">
+      <aside class="np-shelf">
+        <h1 id="library-title">Кампании</h1>
+        <div class="np-shelf-list" role="group" aria-label="Выбрать кампанию"></div>
+        <div class="np-shelf-tools">
+          <button data-operation="blank"><svg><use href="#plus"/></svg>Создать проект</button>
+          <button data-operation="open"><svg><use href="#open"/></svg>Открыть в редакторе</button>
+        </div>
+      </aside>
+      <div class="np-showcase">
+        <article class="np-cover">
+          <img id="scene-art" alt="">
+          <div class="np-cover-content">
+            <div class="np-edition" id="rules"></div>
+            <h2 id="story-title"></h2>
+            <p id="story-description"></p>
+            <div class="np-stats">
+              <span><svg><use href="#person"/></svg><span id="story-party"></span></span>
+              <span><svg><use href="#map"/></svg><span id="story-map"></span></span>
+              <span><svg><use href="#clock"/></svg><span id="story-time"></span></span>
+            </div>
+            <div class="np-cover-buttons">
+              <button data-operation="practice" class="np-primary"><svg><use href="#play"/></svg>За игрока</button>
+              <button data-operation="play"><svg><use href="#dice"/></svg>За ведущего</button>
+              <button data-operation="edit"><svg><use href="#quill"/></svg>Редактировать</button>
+            </div>
+            <p id="story-hint"></p>
+          </div>
+        </article>
+        <div class="np-options">
+          <button data-operation="local"><svg><use href="#open"/></svg><span><b>Своя кампания</b><small>Открыть проект в NP Runner</small></span></button>
+          <button data-operation="join"><svg><use href="#connect"/></svg><span><b>Войти в комнату</b><small>По адресу ведущего в LAN или VPN</small></span></button>
+        </div>
+      </div>
+    </section>
+    <section id="maker" hidden aria-label="NP Maker"></section>
+    <section id="runner" hidden aria-label="NP Runner"></section>
+  </main>
+  <div id="np-note" role="alert" hidden><span></span><button aria-label="Закрыть">×</button></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "@np/runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.js", "./view.js": "./view.js", "./style.css": "./style.css" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

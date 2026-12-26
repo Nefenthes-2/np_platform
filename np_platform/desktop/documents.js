@@ -1,0 +1,122 @@
+import { basename, dirname, join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { readProject, writeProject, exportProject } from '../packages/project/index.js'
+import { example, emptyProject } from './examples.js'
+
+const projectTypes = [
+  { name: 'Проект NP или правила', extensions: ['npprj', 'json', 'npscript'] },
+  { name: 'Резервная копия NP', extensions: ['bak'] },
+]
+const progressTypes = [{ name: 'Сохранённая партия', extensions: ['npsave', 'bak'] }]
+// Key order can affect rule evaluation, while pretty-printing does not.
+const stamp = source => createHash('sha256').update(JSON.stringify(source)).digest('hex')
+
+// Только основной процесс получает пути, выбранные через системный диалог.
+// Renderer может запросить операцию над открытым документом или подбор нового.
+export function documentActions(dialogs, game, portrait) {
+  let document = null
+  let activeDialog = false
+
+  async function single(operation) {
+    if (activeDialog) throw Error('Сначала завершите открытый диалог.')
+    activeDialog = true
+    try { return await operation() } finally { activeDialog = false }
+  }
+
+  async function choose() {
+    const file = await dialogs.choose('Открыть project.json, проект или правила', projectTypes)
+    if (!file) return null
+    const source = await readProject(file)
+    const folder = basename(file).toLowerCase() === 'project.json' ? dirname(file) : null
+    return { source, folder }
+  }
+
+  async function canReplace() {
+    const before = game.table.status()
+    const online = !['local', 'offline'].includes(before.connection)
+    if (!online && !game.dirty) return true
+    const answer = await dialogs.confirm('Сменить партию?', [
+      online ? 'Текущее соединение будет закрыто.' : '',
+      game.dirty ? 'Несохранённые действия будут потеряны. Отмените переход, чтобы сохранить партию в NP Runner.' : '',
+    ].filter(Boolean).join(' '), 'Продолжить')
+    if (!answer) return false
+    const now = game.table.status()
+    if (now.connection !== before.connection || now.view?.sessionId !== before.view?.sessionId ||
+        now.view?.revision !== before.view?.revision)
+      throw Error('Пока был открыт диалог, партия изменилась. Проверьте стол перед сменой игры.')
+    return true
+  }
+
+  const operations = {
+    async example(key, action) {
+      const source = await example(key, portrait)
+      if (action === 'practice') return await canReplace() ? game.train(source) : null
+      if (action === 'play') return await canReplace() ? game.play(source) : null
+      if (action !== 'edit') throw Error('Неизвестный режим открытия.')
+      document = null
+      return source
+    },
+    async blank() {
+      document = null
+      return emptyProject('campaign-' + randomUUID().slice(0, 8))
+    },
+    async open() {
+      const selection = await choose()
+      if (!selection) return null
+      const { source, folder } = selection
+      document = folder ? { id: source.id, folder, saved: stamp(source) } : null
+      return source
+    },
+    async saveDraft(source, asCopy = false) {
+      const same = !asCopy && document && document.id === source.id
+      const folder = same ? document.folder : await dialogs.directory()
+      if (!folder) return null
+      const path = join(folder, 'project.json')
+      if (same) {
+        const latest = await readProject(folder)
+        if (stamp(latest) !== document.saved)
+          throw Error('Файл проекта изменился на диске. Сохраните копию в другую папку или откройте изменённый файл.')
+      } else {
+        const exists = await stat(path).then(() => true, error => {
+          if (error.code !== 'ENOENT') throw error
+          return false
+        })
+        if (exists && !await dialogs.confirm('В папке уже есть project.json', path, 'Заменить')) return null
+      }
+      await writeProject(folder, source)
+      document = { id: source.id, folder, saved: stamp(source) }
+      return { path }
+    },
+    async exportProject(source) {
+      const path = await dialogs.destination('Экспорт проекта', source.name, 'npprj')
+      if (!path) return null
+      await exportProject(path, source)
+      return { path }
+    },
+    async pickImage() {
+      const path = await dialogs.choose('Портрет', [{ name: 'Изображение', extensions: ['png', 'jpeg', 'jpg', 'webp', 'gif'] }])
+      if (!path) return null
+      const file = await stat(path)
+      if (!file.isFile() || file.size > 8388608) throw Error('Выберите изображение размером до 8 МиБ.')
+      return portrait(basename(path), await readFile(path))
+    },
+    async openGame() {
+      const selection = await choose()
+      return selection && await canReplace() ? game.play(selection.source) : null
+    },
+    async preview(source) {
+      return await canReplace() ? game.play(source) : null
+    },
+    async saveGame() {
+      const path = await dialogs.destination('Сохранить партию', game.name, 'npsave')
+      return path ? game.save(path) : null
+    },
+    async loadGame() {
+      const path = await dialogs.choose('Продолжить партию из файла', progressTypes)
+      return path && await canReplace() ? game.load(path) : null
+    },
+  }
+  return Object.fromEntries(Object.entries(operations).map(([key, call]) =>
+    [key, (...args) => single(() => call(...args))]))
+}

@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "buildId": "24bb10c5e3601b15d4037eb576e7c24342a81c0d16de7fa4f22b7b6fdedd4c2a",
+  "revision": 4,
+  "time": 0,
+  "scene": "deck",
+  "turns": {
+    "mode": "free",
+    "participants": [
+      "ira",
+      "lev"
+    ],
+    "order": [],
+    "current": null,
+    "round": 0
+  },
+  "assignments": {
+    "ira": "alex"
+  },
+  "pending": [],
+  "hidden": [],
+  "journal": [
+    {
+      "revision": 1,
+      "kind": "mode",
+      "text": "Свободный режим",
+      "user": "gm",
+      "command": {
+        "sessionId": "legacy-session",
+        "revision": 0,
+        "requestId": 1,
+        "kind": "mode",
+        "mode": "free"
+      },
+      "receipts": [],
+      "refs": []
+    },
+    {
+      "revision": 2,
+      "kind": "assign",
+      "text": "Ира — управляет alex",
+      "user": "gm",
+      "command": {
+        "sessionId": "legacy-session",
+        "revision": 1,
+        "requestId": 2,
+        "kind": "assign",
+        "actor": "ira",
+        "player": "alex"
+      },
+      "receipts": [],
+      "refs": [
+        "ira"
+      ]
+    },
+    {
+      "revision": 3,
+      "kind": "action",
+      "text": "Ира — Шаг",
+      "user": "alex",
+      "command": {
+        "sessionId": "legacy-session",
+        "revision": 2,
+        "requestId": 3,
+        "kind": "action",
+        "actor": "ira",
+        "action": "Шаг",
+        "args": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "receipts": [
+        {
+          "changes": [
+            {
+              "id": "ira",
+              "field": "силы",
+              "before": 4,
+              "after": 2
+            },
+            {
+              "id": "ira",
+              "field": "x",
+              "before": 0,
+              "after": 1
+            }
+          ],
+          "recomputed": [
+            "ira.силы",
+            "ira.x"
+          ],
+          "warnings": [],
+          "rolls": [],
+          "log": [],
+          "events": [
+            {
+              "id": "ira",
+              "field": "силы",
+              "before": 4,
+              "after": 2,
+              "value": null,
+              "name": "change"
+            },
+            {
+              "id": "ira",
+              "field": "x",
+              "before": 0,
+              "after": 1,
+              "value": null,
+              "name": "change"
+            }
+          ],
+          "suppressed": []
+        }
+      ],
+      "refs": [
+        "ira",
+        "station"
+      ],
+      "public": {
+        "revision": 3,
+        "text": "Ира — Шаг",
+        "kind": "action",
+        "actor": "ira",
+        "action": "Шаг"
+      }
+    },
+    {
+      "revision": 4,
+      "kind": "action",
+      "text": "Ира — Шаг",
+      "user": "alex",
+      "command": {
+        "sessionId": "legacy-session",
+        "revision": 3,
+        "requestId": 4,
+        "kind": "action",
+        "actor": "ira",
+        "action": "Шаг",
+        "args": {
+          "x": 2,
+          "y": 1
+        }
+      },
+      "receipts": [
+        {
+          "changes": [
+            {
+              "id": "ira",
+              "field": "силы",
+              "before": 2,
+              "after": 1
+            },
+            {
+              "id": "ira",
+              "field": "x",
+              "before": 1,
+              "after": 2
+            }
+          ],
+          "recomputed": [
+            "ira.силы",
+            "ira.x"
+          ],
+          "warnings": [],
+          "rolls": [],
+          "log": [],
+          "events": [
+            {
+              "id": "ira",
+              "field": "силы",
+              "before": 2,
+              "after": 1,
+              "value": null,
+              "name": "change"
+            },
+            {
+              "id": "ira",
+              "field": "x",
+              "before": 1,
+              "after": 2,
+              "value": null,
+              "name": "change"
+            }
+          ],
+          "suppressed": []
+        }
+      ],
+      "refs": [
+        "ira",
+        "station"
+      ],
+      "public": {
+        "revision": 4,
+        "text": "Ира — Шаг",
+        "kind": "action",
+        "actor": "ira",
+        "action": "Шаг"
+      }
+    }
+  ],
+  "world": {
+    "entities": {
+      "ira": {
+        "type": "Техник",
+        "fields": {
+          "x": 2,
+          "y": 1,
+          "подготовка": 2,
+          "силы": 1
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "lev": {
+        "type": "Техник",
+        "fields": {
+          "x": 3,
+          "y": 1,
+          "подготовка": 2,
+          "силы": 4
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "panel": {
+        "type": "Щит",
+        "fields": {
+          "x": 4,
+          "y": 1,
+          "готовность": 0,
+          "записка": "Под лестницей запасная линза"
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "key": {
+        "type": "Ключ",
+        "relations": {
+          "owner": "ira"
+        }
+      },
+      "station": {
+        "type": "Станция",
+        "fields": {
+          "настил": [
+            [
+              1,
+              1,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              2,
+              1,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          ]
+        },
+        "relations": {
+          "объекты": [
+            "ira",
+            "lev",
+            "panel"
+          ]
+        }
+      }
+    },
+    "seed": 1
+  }
+}

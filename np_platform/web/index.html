@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NP Runner · Кампании</title>
+  <link rel="stylesheet" href="/desktop/theme.css">
+  <link rel="stylesheet" href="/desktop/library.css">
+  <link rel="stylesheet" href="/packages/runner/style.css">
+  <link rel="icon" href="/desktop/mark.svg">
+  <link rel="stylesheet" href="/web/style.css">
+  <script type="module" src="/web/app.js"></script>
+</head>
+<body>
+  <svg class="np-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2v15"/></symbol>
+    <symbol id="dice" viewBox="0 0 24 24"><path d="M12 2 2.7 8v9l9.3 5 9.3-5V8ZM12 2 6 16h12ZM2.7 8l3.3 8 6 6 6-6 3.3-8M2.7 8h18.6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M2 19V5h7l3 3h8v3M2 19l3-8h17l-3 8H2Z"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 20v-1a8 7 0 0 1 16 0v1Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></symbol>
+    <symbol id="connect" viewBox="0 0 24 24"><circle cx="6" cy="8" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="13" cy="18" r="3"/><path d="m9 8 6-1m1 3-2 5m-4 1-3-5"/></symbol>
+  </svg>
+  <header class="np-head">
+    <div class="np-brand" aria-label="NP"><img src="/desktop/mark.svg" alt=""><span>NP <em>Runner</em></span></div>
+    <nav aria-label="Разделы">
+      <button data-tab="library" aria-current="page"><svg><use href="#book"/></svg>Библиотека</button>
+      <button data-tab="runner"><svg><use href="#dice"/></svg>Игровой стол</button>
+    </nav>
+    <div class="np-context"><span id="context"></span><span id="session-state">Этот компьютер</span></div>
+  </header>
+  <main>
+    <section id="library" aria-labelledby="library-title">
+      <aside class="np-shelf">
+        <h1 id="library-title">Кампании</h1>
+        <div class="np-shelf-list" role="group" aria-label="Выбрать кампанию"></div>
+        <div class="np-shelf-tools">
+          <button data-operation="resume" hidden><svg><use href="#dice"/></svg><span><b>К столу</b><small></small></span></button>
+          <div class="local-note"><svg><use href="#connect"/></svg><span>За одним экраном или в нескольких вкладках браузера</span></div>
+        </div>
+      </aside>
+      <div class="np-showcase">
+        <article class="np-cover">
+          <img id="scene-art" alt="">
+          <div class="np-cover-content">
+            <div class="np-edition" id="rules"></div>
+            <h2 id="story-title"></h2>
+            <p id="story-description"></p>
+            <div class="np-stats">
+              <span><svg><use href="#person"/></svg><span id="story-party"></span></span>
+              <span><svg><use href="#map"/></svg><span id="story-map"></span></span>
+              <span><svg><use href="#clock"/></svg><span id="story-time"></span></span>
+            </div>
+            <div class="np-cover-buttons">
+              <button data-operation="practice" class="np-primary"><svg><use href="#play"/></svg>За игрока</button>
+              <button data-operation="play"><svg><use href="#dice"/></svg>За ведущего</button>
+              <button data-operation="guide"><svg><use href="#book"/></svg>Как играть</button>
+            </div>
+            <p id="story-hint"></p>
+          </div>
+        </article>
+        <div class="np-options">
+          <button data-operation="local"><svg><use href="#open"/></svg><span><b>Своя кампания</b><small>Открыть .npprj, .json или .npscript</small></span></button>
+          <button data-operation="join"><svg><use href="#connect"/></svg><span><b>Войти в комнату</b><small>К ведущему на этом компьютере</small></span></button>
+        </div>
+        <div class="np-options" id="guest-options" hidden>
+          <button data-operation="runner"><svg><use href="#dice"/></svg><span><b>К своей партии</b><small>Вы остаётесь за игровым столом</small></span></button>
+          <button data-operation="leave"><svg><use href="#connect"/></svg><span><b>Выйти из комнаты</b><small>Завершить подключение к ведущему</small></span></button>
+        </div>
+      </div>
+    </section>
+    <section id="runner" hidden aria-label="NP Runner"></section>
+  </main>
+  <div id="np-note" role="alert" hidden><span></span><button aria-label="Закрыть">×</button></div>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <form method="dialog">
+      <div class="edition">Как играть</div>
+      <h2 id="guide-title"></h2>
+      <ol></ol>
+      <p>В тренировке вы управляете группой как игрок. Для совместной игры войдите за ведущего и пригласите друга через меню комнаты. Сохранить партию может ведущий.</p>
+      <button value="close" autofocus>К кампаниям</button>
+    </form>
+  </dialog>
+  <dialog id="replace" aria-labelledby="replace-title">
+    <form method="dialog">
+      <div class="edition">Игровой стол</div>
+      <h2 id="replace-title">Сменить партию?</h2>
+      <p></p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Отмена</button>
+        <button value="agree">Продолжить</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="transport" aria-labelledby="lost-title">
+    <div class="edition">NP Runner</div>
+    <h2 id="lost-title">Нет связи с приложением</h2>
+    <p></p>
+    <button type="button">Перезагрузить</button>
+  </dialog>
+</body>
+</html>

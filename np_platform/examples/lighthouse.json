@@ -1,0 +1,363 @@
+{
+  "format": 1,
+  "id": "lighthouse",
+  "name": "Маяк перед туманом",
+  "version": "1.0.0",
+  "description": "Успейте зажечь маяк за один раунд. Ира несёт ключ, Лев дежурит у щита. Передайте ключ и дважды настройте свет.",
+  "rules": {
+    "name": "Вахта",
+    "version": "1.0.0",
+    "functions": {
+      "рядом": {
+        "params": {
+          "кто": "Объект",
+          "x": "Number",
+          "y": "Number"
+        },
+        "when": "abs(кто.x - x) + abs(кто.y - y) == 1"
+      },
+      "цена": {
+        "params": {
+          "место": "Станция",
+          "x": "Number",
+          "y": "Number"
+        },
+        "calc": "x == floor(x) && y == floor(y) && y >= 0 && y < count(место.настил) ? get(место.настил[y], x, 0) : 0"
+      },
+      "проходимо": {
+        "params": {
+          "место": "Станция",
+          "x": "Number",
+          "y": "Number"
+        },
+        "when": "цена(место, x, y) > 0 && !any(место.объекты, o => o.x == x && o.y == y)"
+      }
+    },
+    "types": {
+      "Станция": {
+        "fields": {
+          "настил": {
+            "type": "List<List<Number>>"
+          }
+        },
+        "relations": {
+          "объекты": "Set<Объект>"
+        }
+      },
+      "Объект": {
+        "abstract": true,
+        "fields": {
+          "x": {
+            "type": "Number"
+          },
+          "y": {
+            "type": "Number"
+          }
+        },
+        "relations": {
+          "станция": "Станция"
+        }
+      },
+      "Техник": {
+        "extends": "Объект",
+        "fields": {
+          "подготовка": {
+            "default": 2,
+            "min": 0,
+            "max": 10
+          },
+          "лимит": {
+            "calc": "2 + self.подготовка"
+          },
+          "силы": {
+            "min": 0,
+            "max": "self.лимит"
+          }
+        },
+        "triggers": {
+          "Начало": {
+            "event": "turn_start",
+            "do": [
+              "self.силы = self.лимит"
+            ]
+          }
+        },
+        "actions": {
+          "Шаг": {
+            "params": {
+              "x": "Number",
+              "y": "Number"
+            },
+            "when": "рядом(self, x, y) && проходимо(self.станция, x, y)",
+            "cost": {
+              "силы": "цена(self.станция, x, y)"
+            },
+            "do": [
+              "self.x = x",
+              "self.y = y"
+            ]
+          }
+        }
+      },
+      "Щит": {
+        "extends": "Объект",
+        "fields": {
+          "готовность": {
+            "default": 0,
+            "min": 0,
+            "max": 2
+          },
+          "свет": {
+            "type": "Boolean",
+            "calc": "self.готовность == 2"
+          },
+          "записка": {
+            "type": "String",
+            "default": ""
+          }
+        },
+        "triggers": {
+          "Включение": {
+            "event": "change",
+            "field": "свет",
+            "when": "self.свет",
+            "do": [
+              "log('Маяк горит!')"
+            ]
+          }
+        }
+      },
+      "Ключ": {
+        "relations": {
+          "owner": "Техник"
+        },
+        "grantTo": "owner",
+        "grants": {
+          "Передать": {
+            "params": {
+              "target": "Техник"
+            },
+            "when": "self.станция == target.станция && рядом(self, target.x, target.y)",
+            "cost": {
+              "силы": 1
+            },
+            "do": [
+              "source.owner = target"
+            ]
+          },
+          "Настроить": {
+            "params": {
+              "target": "Щит"
+            },
+            "when": "self.станция == target.станция && рядом(self, target.x, target.y) && target.готовность < 2",
+            "cost": {
+              "силы": 2
+            },
+            "do": [
+              "target.готовность += 1"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "packs": [],
+  "campaign": {
+    "entities": {
+      "ira": {
+        "type": "Техник",
+        "fields": {
+          "x": 0,
+          "y": 1
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "lev": {
+        "type": "Техник",
+        "fields": {
+          "x": 3,
+          "y": 1
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "panel": {
+        "type": "Щит",
+        "fields": {
+          "x": 4,
+          "y": 1,
+          "записка": "Под лестницей запасная линза"
+        },
+        "relations": {
+          "станция": "station"
+        }
+      },
+      "key": {
+        "type": "Ключ",
+        "relations": {
+          "owner": "ira"
+        }
+      },
+      "station": {
+        "type": "Станция",
+        "fields": {
+          "настил": [
+            [
+              1,
+              1,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              2,
+              1,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          ]
+        },
+        "relations": {
+          "объекты": [
+            "ira",
+            "lev",
+            "panel"
+          ]
+        }
+      }
+    },
+    "scene": {
+      "id": "deck",
+      "mode": "turns",
+      "participants": [
+        "ira",
+        "lev"
+      ],
+      "turnStart": "turn_start",
+      "hidden": [],
+      "map": {
+        "x": "x",
+        "y": "y",
+        "pieces": [
+          "ira",
+          "lev",
+          "panel"
+        ],
+        "terrain": {
+          "id": "station",
+          "field": "настил"
+        }
+      }
+    },
+    "ui": {
+      "entities": {
+        "ira": {
+          "label": "Ира"
+        },
+        "lev": {
+          "label": "Лев"
+        },
+        "panel": {
+          "label": "Щит маяка"
+        },
+        "key": {
+          "label": "Ключ"
+        },
+        "station": {
+          "label": "Маяк"
+        }
+      },
+      "fields": {
+        "Техник": {
+          "подготовка": {
+            "label": "Подготовка",
+            "visibility": "public"
+          },
+          "лимит": {
+            "label": "Запас сил",
+            "visibility": "public"
+          },
+          "силы": {
+            "label": "Силы",
+            "visibility": "public",
+            "maxField": "лимит"
+          },
+          "станция": {
+            "label": "Место",
+            "visibility": "gm"
+          }
+        },
+        "Станция": {
+          "настил": {
+            "label": "Настил",
+            "visibility": "gm"
+          },
+          "объекты": {
+            "label": "На площадке",
+            "visibility": "gm"
+          }
+        },
+        "Щит": {
+          "готовность": {
+            "label": "Готовность",
+            "visibility": "public"
+          },
+          "свет": {
+            "label": "Маяк горит",
+            "visibility": "public"
+          },
+          "записка": {
+            "label": "Записка",
+            "visibility": "gm"
+          },
+          "станция": {
+            "label": "Место",
+            "visibility": "gm"
+          }
+        },
+        "Ключ": {
+          "owner": {
+            "label": "Владелец",
+            "visibility": "public"
+          }
+        }
+      },
+      "actions": {
+        "Шаг": {
+          "label": "Шаг",
+          "input": {
+            "kind": "cell",
+            "x": "x",
+            "y": "y"
+          }
+        },
+        "Передать": {
+          "label": "Передать ключ",
+          "input": {
+            "kind": "entity",
+            "param": "target"
+          }
+        },
+        "Настроить": {
+          "label": "Настроить",
+          "input": {
+            "kind": "entity",
+            "param": "target"
+          }
+        }
+      }
+    }
+  },
+  "assets": {}
+}

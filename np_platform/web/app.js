@@ -1,0 +1,208 @@
+import { mountLibrary } from '/desktop/library.js'
+import { mountRunner } from '/packages/runner/view.js'
+import { connect } from './bridge.js'
+
+const $ = selector => document.querySelector(selector)
+const selected = mountLibrary($('#library'))
+const notes = {
+  crossing: [
+    'Начните за игрока. В меню режима выберите «Привал», зарядите пращу Иры и вернитесь в «Путешествие».',
+    'Переместите Иру на мост в клетку (4, 2). Начнётся бой. Дважды выберите «Бросок камня» и гоблина. С заряженной пращой этого хватит, чтобы сбить щит.',
+    'Без привала передайте ход Льву. Он может подойти на (3, 3) и сделать третий бросок.',
+    'Вернитесь в «Путешествие». Проведите Иру на (8, 2), нажмите «Зажечь фонарь» и выберите фонарь.',
+  ],
+  lighthouse: [
+    'Выберите «Шаг». Отведите Иру на (1, 1), затем на (2, 1). Для каждого шага нажмите «Выполнить».',
+    'Передайте ключ Льву и завершите ход Иры.',
+    'Лев выбирает «Настроить» и щит маяка. Повторите настройку, чтобы зажечь свет.',
+  ],
+  barfight: [
+    'Шагните человеком на (2, 2), затем на (2, 3). По диагонали тоже можно.',
+    'Выберите удар и гоблина. После удара завершите ход и попробуйте укус гоблина.',
+    'При нуле здоровья ведущий убирает бойца из очереди через его лист. Фигура остаётся на месте.',
+  ],
+  workshop: [
+    'Здесь нет карты и очереди. Выберите первого мастера и действие «Работа.Показать».',
+    'В «Объектах» откройте лист пропуска. Поменяйте владельца на второго мастера.',
+    'Проверьте, кому теперь доступно действие пропуска.',
+  ],
+}
+let panel = 'library', status, runner, bridge, busy = false
+const notice = $('#np-note')
+const interrupted = $('#transport')
+
+function notify(reason) {
+  $('#np-note span').textContent = reason?.message || String(reason)
+  notice.hidden = false
+}
+$('#np-note button').onclick = () => { notice.hidden = true }
+window.addEventListener('unhandledrejection', event => notify(event.reason))
+
+function network(error) {
+  if (error) {
+    $('#transport p').textContent = error.message + (error.status === 410 ? '' : ' Ждём восстановления связи.')
+    if (!interrupted.open) interrupted.showModal()
+  } else if (interrupted.open) interrupted.close()
+}
+interrupted.oncancel = event => event.preventDefault()
+$('#transport button').onclick = () => location.reload()
+
+function context() {
+  const title = status.view?.name || ''
+  const mode = { local: 'За столом', host: 'Ведущий', client: 'Игрок', disconnected: 'Связь прервана' }
+  $('#context').textContent = panel === 'runner' ? title : ''
+  $('#session-state').textContent = status.practice ? 'Игрок · тренировка' : mode[status.connection] || 'Этот компьютер'
+  const guest = !status.practice && ['client', 'disconnected'].includes(status.connection)
+  $('#guest-options').hidden = !guest
+  $('#library .np-options:not(#guest-options)').hidden = guest
+  $('#library').classList.toggle('np-joined', guest)
+  $('#session-state').toggleAttribute('data-offline', status.connection === 'disconnected')
+  $('[data-operation=resume]').hidden = !status.view && status.connection !== 'disconnected'
+  $('[data-operation=resume] small').textContent = title || 'Вернуться в комнату'
+  document.title = 'NP Runner · ' + (panel === 'library' ? 'Кампании' : title || 'Игровой стол')
+}
+
+function show(next) {
+  panel = next
+  for (const section of document.querySelectorAll('body > main > section')) section.hidden = section.id !== next
+  for (const tab of document.querySelectorAll('.np-head [data-tab]')) {
+    if (tab.dataset.tab === next) tab.setAttribute('aria-current', 'page')
+    else tab.removeAttribute('aria-current')
+  }
+  if (next === 'runner') runner.update(status)
+  context()
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+}
+
+function change(next) {
+  status = next
+  if (panel === 'runner' && runner) runner.update(status)
+  context()
+}
+
+function confirmReplacement() {
+  if (status.connection === 'offline' || (status.connection === 'local' && !status.view?.revision)) return true
+  const dialog = $('#replace')
+  const hosting = status.connection === 'host'
+  $('#replace-title').textContent = status.practice ? 'Завершить тренировку?' : 'Сменить партию?'
+  $('#replace p').textContent = status.practice ? 'Тренировочная партия завершится. Её прогресс не сохраняется.' :
+    (hosting ? 'Комната закроется, игроки отключатся. ' : '') +
+    'Прогресс на этом столе будет заменён. Если он нужен, сначала сохраните партию.'
+  return ask(dialog)
+}
+
+function ask(dialog) {
+  dialog.returnValue = 'cancel'
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === 'agree')
+    dialog.showModal()
+  })
+}
+
+function pick(save) {
+  const chooser = document.createElement('input')
+  chooser.type = 'file'
+  chooser.accept = save ? '.npsave,.bak' : '.npprj,.json,.npscript,.bak'
+  return new Promise(resolve => {
+    chooser.onchange = () => resolve(chooser.files[0])
+    chooser.oncancel = () => resolve(null)
+    chooser.click()
+  })
+}
+
+function library() {
+  // Navigating away releases an invited guest's seat after the reload grace period.
+  if (bridge.api.web.joinPort && status.connection === 'offline') location.replace('/')
+  else show('library')
+}
+
+async function leaveRoom() {
+  if (!['client', 'disconnected'].includes(status.connection) || status.practice) return
+  const before = status.me
+  $('#replace-title').textContent = 'Выйти из комнаты?'
+  $('#replace p').textContent = 'Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.'
+  if (!await ask($('#replace')) || status.me !== before) return
+  await bridge.api.leave()
+  library()
+}
+
+async function start(kind, key) {
+  if (!status.practice && ['client', 'disconnected'].includes(status.connection))
+    throw Error('Сначала вернитесь к столу и выйдите из комнаты.')
+  const before = bridge.marker()
+  let arg = key
+  if (kind !== 'example' && kind !== 'practice') {
+    arg = await pick(kind === 'restore')
+    if (!arg) return null
+    if (arg.size > 48 * 1024 * 1024) throw Error('Выберите файл до 48 МиБ.')
+    const ext = arg.name.toLowerCase().replace(/\.bak$/, '').split('.').pop()
+    if (kind === 'restore') {
+      if (ext !== 'npsave') throw Error('Выберите сохранение .npsave или .npsave.bak.')
+    } else {
+      if (!['npprj', 'json', 'npscript'].includes(ext)) throw Error('Выберите .npprj, .json или .npscript.')
+      kind = ext
+    }
+  }
+  if (!await confirmReplacement()) return null
+  const next = await bridge.invoke(kind, arg, before)
+  if (panel !== 'runner') show('runner')
+  return next
+}
+
+async function download() {
+  const title = status.view.name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 60).trim()
+  const file = await bridge.invoke('save')
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') + '.npsave'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  return { path: link.download }
+}
+
+function guide() {
+  const { key, title } = selected()
+  $('#guide-title').textContent = title
+  $('#guide ol').replaceChildren(...notes[key].map(text => {
+    const item = document.createElement('li')
+    item.textContent = text
+    return item
+  }))
+  $('#guide').showModal()
+}
+
+async function init() {
+  bridge = await connect({ change, network, notify })
+  const guest = bridge.api.web.joinPort
+  runner = mountRunner($('#runner'), {
+    ...bridge.api, library,
+    openGame: () => guest ? library() : start('open'),
+    loadGame: () => start('restore'), saveGame: download,
+  })
+  const commands = {
+    library, guide,
+    practice: () => start('practice', selected().key), leave: leaveRoom,
+    play: () => start('example', selected().key), local: () => start('open'),
+    runner: () => show('runner'), resume: () => show('runner'),
+    join: () => { show('runner'); runner.showJoin() },
+  }
+  for (const button of document.querySelectorAll('[data-operation], .np-head [data-tab]')) {
+    button.onclick = async () => {
+      if (busy) return
+      busy = true
+      button.setAttribute('aria-busy', 'true')
+      try {
+        notice.hidden = true
+        await commands[button.dataset.operation || button.dataset.tab]()
+      } catch (error) { notify(error) }
+      finally { busy = false; button.removeAttribute('aria-busy') }
+    }
+  }
+  show(status.connection !== 'offline' || guest ? 'runner' : 'library')
+  if (guest && status.connection === 'offline') runner.showJoin()
+  document.body.dataset.ready = 'true'
+  void bridge.watch()
+}
+init().catch(network)

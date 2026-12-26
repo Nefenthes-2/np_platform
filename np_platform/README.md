@@ -1,0 +1,94 @@
+# NP · tabletop games with your own rules
+
+[Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
+
+**NP 0.2.0-player.2 · Windows x64 player preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+
+**[NP Runner for a local browser](docs/WEB.md)** lets the GM and players use separate tabs on one computer. Use Node.js 20+ and run `npm run web` or double-click [NP-Runner-Web.cmd](NP-Runner-Web.cmd) on Windows. The console prints the address, usually `http://127.0.0.1:47831/`. No Electron installation or additional packages are needed for this mode. NP Maker stays in the desktop app. Run `npm run web:pack` to build a standalone folder for Node.
+
+[Player acceptance and open issues (RU)](docs/PLAYER-AUDIT.md) · [Editing modes (RU)](packages/maker/MODES.md) · [Runtime contract (RU)](packages/engine/MODES.md)
+
+[Library](docs/screens/player-library.png) · [Map editor](docs/screens/maker.png) · [Formula editor](docs/screens/maker-formula.png) · [Barfight](docs/screens/barfight.png)
+
+![Reviewing a route on the bridge](docs/screens/player-path.png)
+
+## Try the player seat
+
+Select **“Мост в тумане” → “За игрока”**. A private local host assigns both travelers to your player. Practice is temporary. For saves or a multiplayer session, use “За ведущего” (host).
+
+1. Click the mode name above the board. Choose “Привал” (Camp), charge Ira’s sling and return to “Путешествие” (Travel).
+2. Drag Ira to (4, 2) or click that tile, then confirm the route. The bridge starts “Бой” (Fight).
+3. Select “Бросок камня” and target the goblin twice. If you skipped camp, end Ira’s turn, move Lev to (3, 3) and throw the third stone.
+4. Once the shield breaks, return to Travel. Take Ira to (8, 2), choose “Зажечь фонарь” and target the lantern.
+
+For actions that accept a set of visible characters, select several names in the side panel. With a single set and no other map target you can also use the board or the portraits. Select again to remove a character. The host checks the group. [See the player view](docs/screens/guest-group.png).
+
+**Home** focuses your character, **Esc** cancels targeting, **D** opens dice and **Ctrl+Enter** opens chat. Everyone sees the result of `/roll 2d6+3`. Social rolls leave the turn and the campaign's random sequence intact. A host on this version can whisper via `/w "Player name" text`. Keep the space after `/w`. This version rejects a missing space. Older hosts could broadcast the command as text.
+
+## Host a game
+
+Extract the entire Windows package and run **NP.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
+
+1. Select “Маяк перед туманом” (Lighthouse) and click “За ведущего” (Host). Ira carries a key and has four energy points.
+2. Select “Шаг” (Step), click (1, 1), review the cost and confirm the step. The wet tile costs two points. Step again to (2, 1), hand the key to Lev and end Ira's turn.
+3. As Lev, use “Настроить” (Tune) on the panel twice. Save after the first use. When you resume, Lev should still have two points, enough to finish the job. The second use lights the beacon.
+4. **F1** opens help in either workspace. **Esc** cancels an action. Hover over a portrait for a quick character summary.
+
+| Example | What it exercises |
+|---|---|
+| [Bridge in the Fog](examples/crossing.json) | Switch modes, follow a route, enter combat and resume exploration on the same board |
+| [Lighthouse](examples/lighthouse.json) | An item grants actions to its owner. Save and resume in the middle of a turn |
+| [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
+| [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
+
+The library includes all four scenarios. The Windows package also contains four ready-to-open `.npprj` files in `campaigns`. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+
+## Create and share
+
+Choose “Редактировать” (Edit) or “Создать проект” (Create project). NP Maker has tabs for rules, entities, maps and campaign assembly. Use “Проба” to start a separate trial session. Its moves leave the initial layout intact.
+
+| File | Operation | Use |
+|---|---|---|
+| `project.json` | Save in Maker | Source draft in a chosen folder, including incomplete formulas |
+| `.npprj` | Export in Maker | A checked, portable starting project with its assets |
+| `.npsave` | Save in Runner | Host progress, including the current turn and random generator state |
+| `.bak` | Created on replacement | The previous version. Select the corresponding file type when opening |
+
+To resume, open the **same campaign build** and select “Загрузить” (Load) in Runner. Keep the original export with the save. Changing rules, scenes, assets or meaningful key order can change the build identifier. The source project and host save contain private data.
+
+## Host and join
+
+Open “Комната” (Room) in Runner, choose the specific IP address of the host's LAN or VPN interface, set a password and confirm. The default TCP port is 47821. Players choose “Войти в комнату” (Join room) in the library and enter their name, the host IP, port and password. The host assigns characters. Players do not need a copy of the campaign.
+
+Use 127.0.0.1 for two instances on the same machine. After an interruption, keep both applications running and reconnect to the same room. Restarting the host requires opening a new room and confirming assignments again. The application does not configure a VPN or change firewall settings.
+
+## Run from source
+
+Place `np_platform` next to the matching `npscript_core_engine` working tree. The historical public tag 0.1.0 predates the editor API. Use Node.js 20 or newer. The lockfile pins Electron 41.7.1.
+
+```powershell
+Set-Location np_platform
+npm ci
+npm test
+npm run smoke
+npm start
+```
+
+Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all four campaigns.
+
+Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check` and `npm run player:check` require [Playwright](docs/WEB.md).
+
+Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
+
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.2.0-player.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.2.0-player.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+
+## Components
+
+- [NP Script](../npscript_core_engine/README.md) supplies the language, compiler and reactive runtime. See [operators](../npscript_core_engine/docs/operators.md), [functions](../npscript_core_engine/docs/functions.md), [effects](../npscript_core_engine/docs/effects.md) and [editor integration](../npscript_core_engine/docs/editor.md).
+- [NP Project](packages/project/README.en.md) assembles layers, checks data and stores projects and saves.
+- [NP Engine](packages/engine/README.md) owns the authoritative session, commands, turns and player-specific views.
+- [NP Maker](packages/maker/README.md) provides the four authoring workflows and edit history.
+- [NP Runner](packages/runner/README.md) handles the table, lobby and transport.
+- [Interfaces and code sample](docs/INTERFACES.md) · [Artwork and prompts](examples/art/README.md).
+
+This local preview has been exercised on one machine. Clean-machine installation and two-computer LAN and VPN acceptance remain open. No public license for the project code or artwork has been selected. Electron and Chromium notices are included in the distribution. P2P and the Nuclear Possad game are outside this release.

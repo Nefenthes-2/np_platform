@@ -1,0 +1,9 @@
+{
+  "name": "@np/maker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./view.js",
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}

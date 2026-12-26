@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+.artifacts/
+*.log
+*.tmp
+*.bak
+*.npsave
+.env
+.env.*
+.DS_Store
+Thumbs.db

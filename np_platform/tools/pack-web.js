@@ -1,0 +1,93 @@
+// Standalone Runner distribution. Only the Node runtime is external.
+import { cp, copyFile, mkdir, writeFile, readFile, lstat } from 'node:fs/promises'
+import { basename, join, relative, dirname, extname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const dist = join(root, 'dist')
+const { version, engines } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+if (!/^[\w.-]+$/.test(version)) throw Error('Bad version')
+await mkdir(dist, { recursive: true })
+if ((await lstat(dist)).isSymbolicLink()) throw Error('Select a local dist directory.')
+async function fresh() {
+  const name = 'NP-Runner-Web-' + version
+  for (let n = 1; n <= 999; n++) {
+    const dir = join(dist, n === 1 ? name : name + '-' + n)
+    try { await mkdir(dir); return dir } catch (e) { if (e.code !== 'EEXIST') throw e }
+  }
+  throw Error('Choose a clean destination.')
+}
+const dir = await fresh()
+async function copy(file, destination = file) {
+  const from = join(root, file)
+  const to = join(dir, destination)
+  if (!(await lstat(from)).isFile()) throw Error('Expected file: ' + file)
+  await mkdir(dirname(to), { recursive: true })
+  await copyFile(from, to)
+}
+
+async function sources(folder, to = folder) {
+  const src = join(root, folder)
+  await cp(src, join(dir, to), { recursive: true, force: false, errorOnExist: true,
+    async filter(file) {
+      const info = await lstat(file)
+      if (info.isSymbolicLink()) throw Error('Unexpected link in ' + folder)
+      const name = basename(file)
+      if (name.startsWith('.') || ['node_modules', 'test', 'spec', 'qa', 'dist', 'out'].includes(name)) return false
+      if (info.isDirectory()) return true
+      return ['.js', '.json', '.svg', '.css'].includes(extname(file)) && !name.endsWith('.test.js')
+    },
+  })
+}
+for (const part of ['engine', 'project', 'runner']) {
+  await copy('packages/' + part + '/index.js')
+  await sources('packages/' + part + '/src')
+}
+await sources('packages/runner/ui')
+await sources('../npscript_core_engine/src', 'core')
+await writeFile(join(dir, 'script.js'), "export * from './core/index.js'\n")
+await writeFile(join(dir, 'package.json'), JSON.stringify({
+  name: 'np-runner-web', version, private: true, type: 'module', engines, scripts: { start: 'node web/run.js' },
+}, null, 2) + '\n')
+for (const file of [
+  'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
+  ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
+  ...['examples.js','game.js','practice.js','theme.css','library.js','library.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['crossing.json','lighthouse.json','barfight.npscript','workshop.npscript'].map(n => 'examples/' + n),
+  ...['crossing','lighthouse','barfight','workshop'].map(n => 'examples/art/' + n + '.png'),
+  ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
+]) await copy(file)
+await copy('web/START.txt', 'НАЧАТЬ.txt')
+const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
+await writeFile(join(dir, 'examples/art/README.md'), art
+  .replace(/Четыре обложки[^\n]+/, 'Обложки и портреты созданы в ImageGen. Здесь приведены исходные запросы. Для игрового стола включены уменьшенные копии портретов.')
+  .replace(/\(\.\/(ira|lev|panel|human|bartender|goblin)\.png\)/g, '(../../web/portraits/$1.png)'))
+
+const { serveRunner } = await import(pathToFileURL(join(dir, 'web/server.js')).href)
+const service = await serveRunner()
+try {
+  const html = await (await fetch(service.url)).text()
+  if (!html.includes('NP Runner') || html.includes('/maker/')) throw Error('Bad Runner distribution')
+  for (const resource of ['web/app.js', 'packages/runner/view.js', 'desktop/library.js', 'examples/art/lighthouse.png']) {
+    const response = await fetch(service.url + resource)
+    if (!response.ok) throw Error('Missing ' + resource)
+    await response.arrayBuffer()
+  }
+  // Loading HTML alone misses an incomplete library, especially when source art is absent.
+  const headers = { origin: new URL(service.url).origin, 'content-type': 'application/json', 'x-np-client': 'runner-v1' }
+  async function request(method, value) {
+    const r = await fetch(service.url + 'api/' + method, { method: 'POST', headers, body: JSON.stringify(value) })
+    const data = await r.json()
+    if (!r.ok) throw Error(data.error)
+    if (data.token) headers['x-np-session'] = data.token
+    headers['x-np-before'] = data.marker
+    return data.status
+  }
+  await request('start', {})
+  for (const [key, count] of Object.entries({crossing: 4, lighthouse: 3, barfight: 3, workshop: 0})) {
+    const state = await request('example', key)
+    if (state.view?.role !== 'gm' || Object.keys(state.portraits).length !== count)
+      throw Error('Cannot start ' + key)
+  }
+} finally { await service.close() }
+console.log('Ready ' + relative(root, dir))

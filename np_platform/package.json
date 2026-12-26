@@ -1,0 +1,26 @@
+{
+  "name": "np-platform",
+  "version": "0.2.0-player.2",
+  "description": "NP Maker и NP Runner · настольная платформа для авторов и ведущих",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tools/test.js",
+    "start": "electron .",
+    "web": "node web/run.js",
+    "web:check": "node tools/browser-check.mjs",
+    "player:check": "node tools/guest-check.mjs && node tools/guest-check.mjs --targets && node tools/player-check.mjs && node tools/player-check.mjs --without-camp",
+    "runner:check": "node packages/runner/qa/smoke.js --guest",
+    "web:pack": "node tools/pack-web.js",
+    "smoke": "node packages/runner/qa/smoke.js --preflight && electron . --smoke",
+    "bench": "node tools/benchmark.js",
+    "pack": "node tools/pack.js"
+  },
+  "devDependencies": {
+    "electron": "41.7.1"
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "test": "Lighthouse, player, step to (1,1), host and guest on loopback",
+  "unit": "ms",
+  "warmup": 2,
+  "versions": {
+    "previous": "1.0.0-rc.1",
+    "current": "0.2.0-player.2"
+  },
+  "runs": [
+    [
+      {
+        "name": "previous",
+        "engine": "159.0.4402.78",
+        "median": 76.8,
+        "range": [
+          45,
+          89.2
+        ],
+        "samples": [
+          {
+            "ms": 73.3,
+            "hints": 11
+          },
+          {
+            "ms": 80.2,
+            "hints": 11
+          },
+          {
+            "ms": 89.2,
+            "hints": 11
+          },
+          {
+            "ms": 86.8,
+            "hints": 11
+          },
+          {
+            "ms": 76.8,
+            "hints": 11
+          },
+          {
+            "ms": 76.8,
+            "hints": 11
+          },
+          {
+            "ms": 46,
+            "hints": 11
+          },
+          {
+            "ms": 82.2,
+            "hints": 11
+          },
+          {
+            "ms": 71.6,
+            "hints": 11
+          },
+          {
+            "ms": 85.3,
+            "hints": 11
+          },
+          {
+            "ms": 71.5,
+            "hints": 11
+          },
+          {
+            "ms": 45,
+            "hints": 11
+          }
+        ]
+      },
+      {
+        "name": "current",
+        "engine": "159.0.4402.78",
+        "median": 30,
+        "range": [
+          17.5,
+          56.7
+        ],
+        "samples": [
+          {
+            "ms": 28.3,
+            "hints": 1
+          },
+          {
+            "ms": 19.6,
+            "hints": 1
+          },
+          {
+            "ms": 56.7,
+            "hints": 1
+          },
+          {
+            "ms": 33.4,
+            "hints": 1
+          },
+          {
+            "ms": 29.3,
+            "hints": 1
+          },
+          {
+            "ms": 31.8,
+            "hints": 1
+          },
+          {
+            "ms": 46,
+            "hints": 1
+          },
+          {
+            "ms": 30.6,
+            "hints": 1
+          },
+          {
+            "ms": 17.5,
+            "hints": 1
+          },
+          {
+            "ms": 43.6,
+            "hints": 1
+          },
+          {
+            "ms": 22.3,
+            "hints": 1
+          },
+          {
+            "ms": 23.9,
+            "hints": 1
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "name": "current",
+        "engine": "159.0.4402.78",
+        "median": 19,
+        "range": [
+          9.5,
+          37.1
+        ],
+        "samples": [
+          {
+            "ms": 12.1,
+            "hints": 1
+          },
+          {
+            "ms": 25.1,
+            "hints": 1
+          },
+          {
+            "ms": 12.4,
+            "hints": 1
+          },
+          {
+            "ms": 10.3,
+            "hints": 1
+          },
+          {
+            "ms": 13.7,
+            "hints": 1
+          },
+          {
+            "ms": 9.5,
+            "hints": 1
+          },
+          {
+            "ms": 34.3,
+            "hints": 1
+          },
+          {
+            "ms": 30.9,
+            "hints": 1
+          },
+          {
+            "ms": 37.1,
+            "hints": 1
+          },
+          {
+            "ms": 24.2,
+            "hints": 1
+          },
+          {
+            "ms": 12.6,
+            "hints": 1
+          },
+          {
+            "ms": 28.2,
+            "hints": 1
+          }
+        ]
+      },
+      {
+        "name": "previous",
+        "engine": "159.0.4402.78",
+        "median": 56.6,
+        "range": [
+          37,
+          82.2
+        ],
+        "samples": [
+          {
+            "ms": 52.5,
+            "hints": 11
+          },
+          {
+            "ms": 54.2,
+            "hints": 11
+          },
+          {
+            "ms": 57.3,
+            "hints": 11
+          },
+          {
+            "ms": 49.2,
+            "hints": 11
+          },
+          {
+            "ms": 70.6,
+            "hints": 11
+          },
+          {
+            "ms": 37,
+            "hints": 11
+          },
+          {
+            "ms": 82.2,
+            "hints": 11
+          },
+          {
+            "ms": 72.4,
+            "hints": 11
+          },
+          {
+            "ms": 54.9,
+            "hints": 11
+          },
+          {
+            "ms": 73.3,
+            "hints": 11
+          },
+          {
+            "ms": 55.8,
+            "hints": 11
+          },
+          {
+            "ms": 59.9,
+            "hints": 11
+          }
+        ]
+      }
+    ]
+  ]
+}

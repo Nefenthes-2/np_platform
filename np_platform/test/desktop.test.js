@@ -1,0 +1,116 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readJSON, readProject, writeProject } from '../packages/project/index.js'
+import { gameController } from '../desktop/game.js'
+import { documentActions } from '../desktop/documents.js'
+import { example } from '../desktop/examples.js'
+import { home, page } from '../desktop/protocol.js'
+
+async function scratch(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'NP-документ-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  return dir
+}
+
+const step = x => ({ kind: 'action', action: 'Шаг', actor: 'ira', args: { x, y: 1 } })
+
+test('Два открытых редактора сохраняют разные правки, исходник и копия остаются доступны', async t => {
+  const dir = await scratch(t)
+  const copy = join(dir, 'Другая расстановка')
+  const template = await example('lighthouse')
+  await writeProject(dir, template)
+  const dialogs = { choose: () => join(dir, 'project.json'), directory: () => copy }
+  const first = documentActions(dialogs)
+  const second = documentActions(dialogs)
+  const a = await first.open()
+  const b = await second.open()
+  a.rules.types.Техник.fields.лимит.calc = '3 + self.подготовка'
+  b.campaign.entities.ira.fields.y = 2
+  await first.saveDraft(a)
+  await assert.rejects(second.saveDraft(b), /изменился на диске/)
+  assert.deepEqual(await readProject(dir), a)
+  await second.saveDraft(b, true)
+  assert.deepEqual(await readProject(copy), b)
+  assert.deepEqual(await readProject(join(dir, 'project.json.bak')), template)
+  b.name = 'Запасной путь'
+  await second.saveDraft(b)
+  assert.deepEqual(await readProject(copy), b)
+  assert.deepEqual(await readProject(dir), a)
+})
+
+test('Открытие игры из библиотеки и отмена выбора не перепривязывают черновик Maker', async t => {
+  const dir = await scratch(t)
+  const source = await example('workshop')
+  await writeProject(dir, source)
+  let selection = join(dir, 'project.json')
+  const game = gameController()
+  t.after(() => game.close())
+  const files = documentActions({ choose: () => selection, directory: () => null, confirm: () => false }, game)
+  const current = await files.open()
+  await files.example('barfight', 'play')
+  selection = null
+  assert.equal(await files.open(), null)
+  assert.equal(await files.saveDraft(current, true), null)
+  current.name = 'Ремонтная мастерская'
+  await files.saveDraft(current)
+  assert.deepEqual(await readProject(dir), current)
+  assert.equal(game.name, 'Barfight')
+  await files.example('workshop', 'edit')
+  assert.equal(await files.saveDraft(source), null)
+  assert.deepEqual(await readProject(dir), current)
+})
+
+test('Во время подтверждения смены стола принят ещё один ход. Игра остаётся открытой', async t => {
+  const game = gameController()
+  t.after(() => game.close())
+  const events = []
+  const files = documentActions({
+    confirm: async () => {
+      events.push('dialog')
+      assert.equal(game.table.dispatch(step(2)).ok, true)
+      return true
+    },
+  }, game)
+  await files.example('lighthouse', 'play')
+  assert.equal(game.table.dispatch(step(1)).ok, true)
+  await assert.rejects(files.example('barfight', 'play'), /партия изменилась/)
+  assert.equal(events.length, 1)
+  assert.equal(game.table.status().view.entities.ira.fields.силы, 1)
+  assert.equal(game.table.status().view.entities.ira.position.x, 2)
+  assert.equal(game.dirty, true)
+})
+
+test('Отмена загрузки и отказ от смены партии не теряют незаписанный ход', async t => {
+  const game = gameController()
+  t.after(() => game.close())
+  const files = documentActions({ confirm: () => false, choose: () => null, destination: () => null }, game)
+  await files.example('lighthouse', 'play')
+  assert.ok(game.table.dispatch(step(1)).ok)
+  const snapshot = game.table.save()
+  assert.equal(await files.loadGame(), null)
+  assert.equal(await files.saveGame(), null)
+  assert.equal(await files.preview(await example('workshop')), null)
+  assert.equal(await files.example('barfight', 'play'), null)
+  assert.deepEqual(game.table.save(), snapshot)
+  assert.equal(game.dirty, true)
+})
+
+test('Вставка двух одноимённых полей не теряет первое объявление при разборе JSON', () => {
+  const text = '{"types":{"Hero":{"fields":{"HP":2,"\\u0048P":3}}}}'
+  assert.throws(() => readJSON(text), e => e.code === 'DUPLICATE' && e.path === '$.types.Hero.fields.HP')
+  assert.deepEqual(readJSON('{"first":{"HP":2},"second":{"HP":3}}'), { first: { HP: 2 }, second: { HP: 3 } })
+})
+
+test('Окно получает представления и обложки, а исходники ведущего не раздаются как ресурсы темы', async () => {
+  const get = path => page({ method: 'GET', url: new URL(path, home).href })
+  const start = await get(home)
+  assert.equal(start.status, 200)
+  assert.match(start.headers.get('Content-Security-Policy'), /connect-src 'none'/)
+  for (const path of ['app.js', '../packages/maker/view.js', '../packages/runner/ui/chart.svg', '../examples/art/lighthouse.png'])
+    assert.equal((await get(path)).status, 200, path)
+  for (const path of ['main.js', 'preload.cjs', '../packages/runner/index.js', '../examples/lighthouse.json', '../packages/project/index.js'])
+    assert.equal((await get(path)).status, 404, path)
+})
