@@ -1,10 +1,11 @@
-import { check, copy, own, record, same } from './model.js'
+import { check, copy, entries, identifier, own, record, same } from './model.js'
 
 export const operations = {
   set: 'Задать значение', add: 'Прибавить', sub: 'Вычесть', mul: 'Умножить',
   link: 'Передать связь', give: 'Добавить в коллекцию', take: 'Убрать из коллекции',
   apply: 'Наложить статус', remove: 'Снять статус', emit: 'Отправить событие',
   log: 'Записать в журнал', if: 'Если / иначе',
+  let: 'Локальные значения', for_each: 'Для каждого',
 }
 
 export function variable(tree) {
@@ -18,6 +19,12 @@ function describe(source, tree, error) {
   if (!record(tree)) return opaque
   if (own(tree, 'if') && Array.isArray(source?.then))
     return { op: 'if', source, tree }
+  if (Array.isArray(tree.do) && Array.isArray(source?.do)) {
+    if (record(tree.let) && record(source.let) && Object.keys(tree).length === 2)
+      return { op: 'let', source, tree }
+    if (own(tree, 'for_each') && typeof tree.as === 'string' && Object.keys(tree).length === 3)
+      return { op: 'for_each', source, tree }
+  }
   if (Object.keys(tree).length !== 1) return opaque
   const [op] = Object.keys(tree)
   const args = tree[op]
@@ -101,6 +108,32 @@ export async function writeCondition(api, predicate, yes, no, previous, native =
   if (native) return describe(source, source)
   const { tree } = await api.parse('effect', [source])
   return describe(source, tree[0])
+}
+
+// Each binding keeps both forms. Only the parsed tree is used for inference.
+// Preserve the spelling and order of untouched names, even after reordering.
+export function blockValues(entry) {
+  if (entry.op === 'for_each')
+    return [{ name: entry.source.as, source: entry.source.for_each, tree: entry.tree.for_each }]
+  return entries(entry.tree.let).map(([name, tree]) => ({ name, source: entry.source.let[name], tree }))
+}
+
+export async function writeBlock(api, op, values, commands, previous, native = false) {
+  const block = copy(previous?.source ?? {})
+  const expression = value => native ? value.tree : value.source
+  if (op === 'let') {
+    const pairs = values.map(value => [identifier(value.name), expression(value)])
+    block.let = Object.fromEntries(pairs)
+    check(Object.keys(block.let).length === pairs.length, 'У каждого значения должно быть своё имя.')
+  } else {
+    check(op === 'for_each' && values.length === 1, 'Нужны коллекция и имя элемента.')
+    block.for_each = expression(values[0])
+    block.as = identifier(values[0].name)
+  }
+  block.do = commands
+  if (previous && same(block, previous.source)) return previous
+  const tree = native ? block : (await api.parse('effect', [block])).tree[0]
+  return describe(block, tree)
 }
 
 // Draft snapshots share immutable entries. Neither moving nor undoing changes

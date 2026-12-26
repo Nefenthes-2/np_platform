@@ -23,15 +23,33 @@ export function refusal(answer, movement) {
   return answer.message
 }
 
-// Set<T> of visible entities is an unordered choice. The rules decide which
-// combinations (including the empty set) are legal. Never infer a count from a formula.
-function targetGroup(name, type, view, change) {
-  const match = /^Set<([^<>?]+)>$/u.exec(type)
-  if (!match || !targets(view, match[1]).length) return
+// A set contains no duplicates. NP Script processes members in the order
+// selected. The rules decide which combinations, including an empty set, pass.
+function targetGroup(name, type, view, change, declared) {
+  const match = /^Set<([^<>?]+)>(\?)?$/u.exec(type)
+  if (!match || (!declared && !targets(view, match[1]).length)) return
   const values = new Set(), options = new Map()
+  // An empty collection and an omitted optional value can trigger different rules.
+  let absent = !!match[2]
+  const none = absent && button('Нет значения', '', () => {
+    absent = !absent
+    changed = false
+    values.clear()
+    paint()
+    change()
+  }, 'rn-target-option')
+  if (none) none.dataset.nullGroup = name
   const summary = note('')
-  const list = box('rn-targets')
-  const row = box('rn-target-group', summary, list)
+  const list = box('rn-targets', none)
+  const reset = button('Сбросить', '', () => {
+    changed = false
+    absent = false
+    values.clear()
+    paint()
+    change()
+  }, 'rn-flat rn-push')
+  reset.dataset.clearGroup = name
+  const row = box('rn-target-group', box('rn-line', summary, reset), list)
   row.dataset.targetGroup = name
   row.setAttribute('role', 'group')
   row.setAttribute('aria-label', name)
@@ -39,15 +57,24 @@ function targetGroup(name, type, view, change) {
   let changed = false
 
   function paint() {
-    summary.textContent = name + ' · Выбрано ' + values.size
+    summary.textContent = name + (!options.size ? ' · Нет видимых целей' : absent ? ' · Без значения' : ' · Выбрано ' + values.size)
+    if (none) {
+      none.setAttribute('aria-pressed', String(absent))
+      none.classList.toggle('rn-target', absent)
+    }
+    reset.hidden = !changed && !values.size
+    const position = new Map([...values].map((id, i) => [id, i + 1]))
     for (const [id, b] of options) {
       b.setAttribute('aria-pressed', String(values.has(id)))
       b.classList.toggle('rn-target', values.has(id))
+      if (values.has(id)) b.dataset.targetOrder = position.get(id)
+      else delete b.dataset.targetOrder
     }
   }
 
   function toggle(id) {
     if (!options.has(id)) return false
+    absent = false
     if (values.has(id)) values.delete(id)
     else values.add(id)
     changed = false
@@ -77,7 +104,7 @@ function targetGroup(name, type, view, change) {
 
   function read() {
     if (changed) throw Error('Одна из целей больше недоступна. Выберите состав заново или отмените действие.')
-    return [...values]
+    return absent ? null : [...values]
   }
 
   function hint(id) {
@@ -122,7 +149,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (bound.has(name)) continue
       const group = targetGroup(name, type, view, () => {
         if (current === active && !submitted) prepare()
-      })
+      }, action.groupParams?.includes(name))
       if (group) {
         groups.push(group)
         form.append(group.row)

@@ -44,23 +44,64 @@ async function complete() {
 }
 
 function addSupportAction(src) {
+  src.rules.types.Стажёр = { extends: 'Техник' }
+  src.rules.types.Техник.actions.Позвать = {
+    params: { помощники:'Set<Стажёр>' }, when:'count(помощники) > 0',
+    do: [{ for_each:'помощники', as:'друг', do:['друг.подготовка += 1'] }],
+  }
+  src.rules.types.Техник.actions.Сводка = {
+    params: { выбор:'Set<Техник>?' }, when:'выбор == null || count(выбор) > 0',
+    do: ["log('Сводка готова')"],
+  }
   src.rules.types.Техник.actions.Поддержать = {
     params: { команда:'Set<Техник>' }, when:'count(команда) == 2',
     do: [{ for_each:'команда', as:'друг', do:['друг.подготовка += 1'] }],
   }
   // A third technician can be selected and then hidden by the host.
   const { entities, ui, scene } = src.campaign
-  entities.helper = { type:'Техник', fields:{x:0, y:0}, relations:{станция:'station'} }
+  entities.helper = { type:'Стажёр', fields:{x:0, y:0}, relations:{станция:'station'} }
   entities.station.relations.объекты.push('helper')
   ui.entities.helper = { label:'Дежурный техник' }
   scene.map.pieces.push('helper')
 }
 
 async function supportTwo(player) {
+  send({kind:'hide',actor:'helper',hidden:true})
   send({ kind:'assign',actor:'ira',player })
   const member = id => '[data-target-member="'+id+'"]'
   const chosen = id => member(id)+'[aria-pressed=true]'
   const action = '[data-action="Поддержать"]'
+  await shown('[data-action="Позвать"]:enabled')
+  await click('[data-action="Позвать"]')
+  await text('[data-target-group="помощники"]', 'Нет видимых целей')
+  assert.equal(await page.locator('.rn-picker textarea, [data-target-member]').count(),0)
+  assert.doesNotMatch(await page.locator('.rn-picker').innerText(), /Дежурный техник|helper/)
+  await shown(confirm+':disabled')
+  await shot('group-empty')
+  send({kind:'hide',actor:'helper',hidden:false})
+  await shown(member('helper'))
+  await click(member('helper'))
+  await shown(confirm+':enabled')
+  await click('[data-clear-group="помощники"]')
+  await shown(confirm+':disabled')
+  await page.keyboard.press('Escape')
+  await page.locator('.rn-picker').waitFor({ state:'detached' })
+  await click('[data-action="Сводка"]')
+  const none = '[data-null-group="выбор"]'
+  await shown(none+'[aria-pressed=true]')
+  await shown(confirm+':enabled')
+  await click(none)
+  await shown(confirm+':disabled')
+  await click(member('ira'))
+  await shown(confirm+':enabled')
+  await click(none)
+  await shown(none+'[aria-pressed=true]')
+  await shown(member('ira')+'[aria-pressed=false]')
+  await click(member('lev'))
+  await shown(none+'[aria-pressed=false]')
+  await shown(chosen('lev'))
+  await page.keyboard.press('Escape')
+  await page.locator('.rn-picker').waitFor({ state:'detached' })
   await shown(action+':enabled')
   await click(action)
   await shown(member('lev'))
@@ -71,6 +112,7 @@ async function supportTwo(player) {
   await shown(confirm+':disabled')
   await click('[data-actor="lev"]')
   await shown(chosen('lev'))
+  assert.equal(await select(member('lev')).getAttribute('data-target-order'), '2')
   await shown(confirm+':enabled')
   await click(member('lev'))
   await shown(confirm+':disabled')
@@ -87,17 +129,24 @@ async function supportTwo(player) {
   await click(cell('3,1'))
   await shown(confirm+':enabled')
   await shown(chosen('lev'))
+  await click(member('ira'))
+  await click(member('ira'))
+  await shown(confirm+':enabled')
+  assert.equal(await select(member('lev')).getAttribute('data-target-order'), '1')
+  assert.equal(await select(member('ira')).getAttribute('data-target-order'), '2')
+  const caption = select('.rn-shortcut'+action+' .rn-short-label')
+  assert.ok(await caption.evaluate(node => node.offsetHeight < 23), 'Поддержать должно помещаться в строку')
   await shot('group')
   const request = page.waitForRequest(r => r.url().endsWith('/api/dispatch'))
   const view = await complete()
-  assert.deepEqual((await request).postDataJSON().args.команда, ['ira','lev'])
+  assert.deepEqual((await request).postDataJSON().args.команда, ['lev','ira'])
   assert.equal(view.entities.ira.fields.подготовка,3)
   assert.equal(view.entities.lev.fields.подготовка,3)
   assert.equal(view.entities.helper,undefined)
   assert.equal(host.table.status().view.entities.helper.fields.подготовка,2)
   assert.equal(host.table.status().view.revision,before+2)
   assert.deepEqual(errors,[])
-  console.log('Multiple targets via tile, portrait and list. Removed a hidden target and confirmed the selected pair once.')
+  console.log('Empty group without exposing IDs, group reset, re-selection, ordered targets via tile, portrait and list, single dispatch passed.')
 }
 
 async function playLighthouse(player, invite) {

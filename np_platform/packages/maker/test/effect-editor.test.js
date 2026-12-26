@@ -17,7 +17,7 @@ test('Соседние строки, let, for_each, литерал дерева 
   let calls = 0
   const items = await readEffects({ parse(...args) { calls++; return parse(...args) } }, commands)
   assert.equal(calls, 1)
-  assert.deepEqual(items.map(item => item.op), ['add', 'opaque', 'opaque', 'log', 'if'])
+  assert.deepEqual(items.map(item => item.op), ['add', 'let', 'for_each', 'log', 'if'])
   assert.equal(await writeCommand(api, 'add', [ref('self.силы'), 1], items[0]), items[0])
   const edited = await writeCommand(api, 'sub', [ref('self.силы'), 2], items[0])
   const draft = effectHistory(items)

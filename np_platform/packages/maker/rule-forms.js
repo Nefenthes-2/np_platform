@@ -244,7 +244,7 @@ export function actionDialog(ctx, type, sectionName, before) {
   const scope = () => ({
     selfType: grant ? referenceType(get(ownFields, owner.value)?.type) : type,
     sourceType: grant ? type : undefined, fields: actor(), grantedBy: grant ? ownFields : null,
-    params: trigger ? {} : readParams(),
+    trigger, params: trigger ? {} : readParams(),
   })
   const costs = dictionary('Стоимость', old.cost, 'Поле ресурса', 'Цена или формула', names(actor()), { ctx, scope })
   const condition = expression(ctx, 'Условие', old.when, 'predicate', actor(), {
@@ -255,27 +255,53 @@ export function actionDialog(ctx, type, sectionName, before) {
     scope,
     placeholder: 'self.силы = self.лимит', blank: 'По одной команде на строку.',
   })
-  const binding = select([['', 'Обычные параметры'], ['entity', 'Выбрать сущность'], ['cell', 'Выбрать клетку']],
-    meta.input?.kind || '')
-  const param = input(meta.input?.param || 'target'), x = input(meta.input?.x || 'x'), y = input(meta.input?.y || 'y')
+  // Group selection is already encoded by Set<T> on an action parameter.
+  // Never create a second UI binding, which would change legacy build IDs.
+  const groups = entries(old.params).filter(([, t]) => typeof t === 'string' &&
+    /^Set<[^<>?]+>\??$/.test(t) && own(source.rules.types, referenceType(t)))
+  const grouped = !meta.input && groups.length === 1 ? groups[0][0] : ''
+  const binding = select([['', 'Обычные параметры'], ['entity', 'Выбрать сущность'],
+    ['group', 'Выбрать несколько целей'], ['cell', 'Выбрать клетку']], meta.input?.kind || (grouped ? 'group' : ''))
+  const param = input(meta.input?.param || grouped || 'target'), x = input(meta.input?.x || 'x'), y = input(meta.input?.y || 'y')
   const entity = labeled('Параметр цели', param)
   const areaHint = areaControls(meta.input?.area)
   const coords = stack(pair(labeled('Параметр X', x), labeled('Параметр Y', y)), areaHint.node)
-  const targetType = select(names(source.rules.types), get(old.params, param.value) || type)
+  const declared = get(old.params, param.value)
+  const targetType = select(names(source.rules.types), declared ? referenceType(declared) : type)
   const target = labeled('Тип цели', targetType)
   const entityTarget = pair(entity, target)
+  const groupNote = hint('На карте и в списке можно отметить несколько целей. Допустимое число задайте в условии действия.')
+  const targetName = () => binding.value === 'group' ? 'Set<' + targetType.value + '>' : targetType.value
   const syncTarget = () => {
     const existing = params.find(param.value.trim())
-    if (existing && own(source.rules.types, existing.value)) targetType.value = existing.value
+    const name = existing && referenceType(existing.value)
+    if (name && own(source.rules.types, name)) targetType.value = name
   }
   params.node.addEventListener('input', syncTarget)
-  param.oninput = syncTarget
+  let automatic = !before
+  param.oninput = () => { automatic = false; syncTarget() }
   targetType.onchange = () => {
     const existing = params.find(param.value.trim())
-    if (existing) existing.value = targetType.value
+    if (!existing) return
+    // A matching label does not make a list or a scalar into an entity
+    // parameter. Preserve unrelated declarations and let the author resolve them.
+    const simple = existing.value.replace(/\?$/, '')
+    if (own(source.rules.types, simple) || /^Set<[^<>?]+>$/.test(simple) &&
+      own(source.rules.types, referenceType(simple))) {
+      existing.value = targetName() + (existing.value.endsWith('?') ? '?' : '')
+    }
   }
-  binding.onchange = () => {
-    entityTarget.hidden = binding.value !== 'entity'
+  binding.onchange = event => {
+    entityTarget.hidden = !['entity', 'group'].includes(binding.value)
+    groupNote.hidden = binding.value !== 'group'
+    if (event && !entityTarget.hidden) {
+      if (automatic && !params.find(param.value.trim())) param.value = binding.value === 'group' ? 'цели' : 'target'
+      syncTarget()
+      const existing = params.find(param.value.trim())
+      const current = existing?.value.replace(/\?$/, '')
+      if (existing && (current === targetType.value || current === 'Set<' + targetType.value + '>'))
+        existing.value = targetName() + (existing.value.endsWith('?') ? '?' : '')
+    }
     coords.hidden = binding.value !== 'cell'
     areaHint.sync(!trigger && !coords.hidden)
   }
@@ -288,9 +314,11 @@ export function actionDialog(ctx, type, sectionName, before) {
         const k = identifier(axis.value.trim())
         if (!own(values, k)) set(values, k, 'Number')
       }
-    } else if (binding.value === 'entity') {
+    } else if (!entityTarget.hidden) {
       const key = identifier(param.value.trim())
-      if (!own(values, key)) set(values, key, targetType.value)
+      if (!own(values, key)) set(values, key, targetName())
+      else if (binding.value === 'group') check(values[key].replace(/\?$/, '') === targetName(),
+        'У параметра «' + key + '» другой тип. Укажите свободное имя или выберите в параметрах ' + targetName() + '.')
     }
     return values
   }
@@ -306,7 +334,7 @@ export function actionDialog(ctx, type, sectionName, before) {
       'Общая для всех выдаваемых действий типа. self — владелец, source — предмет.' :
       'Сначала добавьте одиночную связь с владельцем.')),
     trigger ? pair(labeled('Фильтр события change', eventField), priority.node) :
-      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), entityTarget, coords,
+      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), entityTarget, groupNote, coords,
         hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
     condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError,
     !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),

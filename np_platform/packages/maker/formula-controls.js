@@ -2,6 +2,7 @@ import {
   active, area, badge, box, button, el, hint, input, labeled, mini, row, select, stack,
 } from './ui.js'
 import { diceText, diceValues, typeLabel } from './formula-tree.js'
+import { collectionItem, collectionOperators, makeCollection, renameItem } from './formula-collections.js'
 
 export function command(name, label, glyph, run, cls = '') {
   const b = button(label, glyph, run, cls)
@@ -26,14 +27,16 @@ export function palette({ ops, fields, enums, node, wrap, choose, useOp, allowRo
   }
   const tabs = row(), actions = box('mk-fx-grid')
   const operators = [...ops.values()].filter(op => !wrap || op.roles.length)
-  const groups = [['math', 'Счёт'], ['logic', 'Условия'], ['project', 'Из правил']]
+  const groups = [['math', 'Счёт'], ['logic', 'Условия'], ['collections', 'Наборы'], ['project', 'Из правил']]
   function show(group) {
     for (const control of tabs.children) active(control, control.dataset.formula === group)
     actions.classList.toggle('mk-fx-functions', group === 'project')
-    const visible = operators.filter(op => op.group === group || group === 'logic' && op.group === 'compare')
+    const visible = operators.filter(op => op.group === group || group === 'logic' && op.group === 'compare' ||
+      group === 'collections' && op.group === 'access')
     actions.replaceChildren(...visible.map(op => {
       const b = button(op.label, '', () => useOp(op))
       b.dataset.formulaOp = op.key
+      if (op.help) b.title = op.help
       if (op.group === 'project') {
         b.title = op.label + '(' + op.roles.join(', ') + ')'
         b.append(el('small', '', op.roles.join(' · ') || 'Без параметров'))
@@ -45,7 +48,8 @@ export function palette({ ops, fields, enums, node, wrap, choose, useOp, allowRo
     if (operators.some(op => op.group === key))
       tabs.append(command(key, name, '', () => show(key), 'mk-subtle'))
   }
-  show(node.expected === 'Boolean' || wrap && node.type === 'Boolean' ? 'logic' : 'math')
+  if (node.collectionInput || wrap && collectionItem(node.type)) show('collections')
+  else show(node.expected === 'Boolean' || wrap && node.type === 'Boolean' ? 'logic' : 'math')
   return stack(!wrap && values, tabs, actions)
 }
 
@@ -164,6 +168,75 @@ export function valueEditor(node, write, pick) {
     row(command('choose-field', field?.enumeration ? 'Другой вариант' : 'Другое поле', 'link', pick)))
   return stack(hint('Этот фрагмент сохранится целиком. Его можно вложить в операцию или заменить.'),
     el('pre', 'mk-tree', JSON.stringify(value, null, 2)))
+}
+
+// Both the source expression and the per-item branch use the same outline.
+// A direct list/set choice is the short path for action parameters and fields.
+export function collectionEditor(node, { current, put, rename, selectBranch }) {
+  const { op, scope, children: [source, body] } = node
+  const args = () => current().value[op.key]
+  const kind = select(collectionOperators.map(op => [op.key, op.label]), op.key)
+  kind.dataset.formula = 'collection-op'
+  kind.onchange = () => {
+    const next = collectionOperators.find(item => item.key === kind.value)
+    put(makeCollection(next, args()[0], scope, args()[1]))
+  }
+  const sources = [...scope.fields.values()].filter(field => collectionItem(field.type))
+  const empty = source.kind !== 'slot' ? 'Формула · ' + source.title :
+    sources.length ? 'Выберите список или множество' : 'Задайте набор формулой'
+  const choices = sources.map(field => [field.path, field.path + ' · ' + typeLabel(collectionItem(field.type))])
+  const value = sources.some(f => f.path === source.value?.var) ? source.value.var : ''
+  const list = select([['', empty], ...choices], value)
+  list.disabled = !sources.length
+  list.options[0].disabled = true
+  list.dataset.formula = 'collection-source'
+  list.title = list.selectedOptions[0].text
+  list.onchange = () => put(makeCollection(op, { var: list.value }, scope, args()[1]))
+  const expression = command('collection-expression', 'Формула набора', 'formula', () => selectBranch(source.key))
+  const sourceRow = box('mk-fx-pair', labeled('Набор', list), expression)
+  const controls = stack(labeled('Операция', kind), hint(op.help), sourceRow)
+  controls.classList.add('mk-fx-collection')
+  if (source.kind === 'slot') (list.disabled ? expression : list).dataset.fxFocus = ''
+  if (!body) {
+    controls.append(row(command('add-lambda', op.key === 'count' ? 'Считать по условию' : 'Число для каждого',
+      'plus', () => put(makeCollection(op, args()[0], scope, null, true)))))
+    return controls
+  }
+  const name = input(args()[1].lambda[0])
+  name.dataset.formula = 'lambda-name'
+  name.spellcheck = false
+  if (body.kind === 'slot' && source.kind !== 'slot') name.dataset.fxFocus = ''
+  const test = op.bodyType === 'Boolean'
+  const open = command('lambda-body', test ? 'Условие для каждого' : 'Формула для каждого', 'right',
+    () => selectBranch(body.key), 'mk-primary')
+  const remove = op.optional && (op.key === 'count' || ['Number', 'Any'].includes(node.itemType)) &&
+    command('remove-lambda', test ? 'Убрать условие' : 'Сложить сами числа', 'trash',
+      () => put({ [op.key]: [args()[0]] }), 'mk-subtle')
+  const note = hint('')
+  const help = 'Тип элемента · ' + typeLabel(node.itemType) + '. Это имя видно только внутри этой ветки.'
+  note.textContent = help
+  note.setAttribute('aria-live', 'polite')
+  name.oninput = () => {
+    let message = ''
+    try { rename(renameItem(node, name.value)) }
+    catch (error) { message = error.message }
+    name.setCustomValidity(message)
+    name.setAttribute('aria-invalid', !!message)
+    note.className = message ? 'mk-alert' : 'mk-hint'
+    note.textContent = message || help
+    kind.disabled = open.disabled = !!message
+    list.disabled = !!message || !sources.length
+    if (remove) remove.disabled = !!message
+  }
+  name.oninvalid = event => { event.preventDefault(); name.focus() }
+  name.onkeydown = event => {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      if (name.validity.valid) selectBranch(body.key)
+    }
+  }
+  controls.append(box('mk-fx-pair', labeled('Имя элемента', name), open), row(note, remove))
+  return controls
 }
 
 export function operationEditor(node, ops, { selectBranch, change, extend, remove }) {

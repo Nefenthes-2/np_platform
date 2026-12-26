@@ -13,7 +13,7 @@ export async function readFormula(api, category, value) {
 // parses the result again and must recover the exact tree before it can be used.
 function ranges(text) {
   const tokens = [], stack = [tokens]
-  const words = /'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{N}_]*|&&|\|\||==|!=|>=|<=|\S/gu
+  const words = /'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{N}_]*|&&|\|\||=>|==|!=|>=|<=|\S/gu
   for (const match of text.matchAll(words)) {
     const sign = match[0]
     const token = { sign, start: match.index, end: match.index + sign.length }
@@ -33,7 +33,13 @@ function ranges(text) {
 
 function argumentsOf(tokens, key, count) {
   while (tokens.length === 1 && tokens[0].sign === '(') tokens = tokens[0].inside
+  if (key === 'lambda' && count === 2 && tokens[1]?.sign === '=>')
+    return [tokens.slice(0, 1), tokens.slice(2)]
   const last = tokens.at(-1)
+  if (key === 'get' && count === 2) {
+    if (tokens.length > 1 && last.sign === '[') return [tokens.slice(0, -1), last.inside]
+    if (tokens.length > 2 && tokens.at(-2).sign === '.') return [tokens.slice(0, -2), tokens.slice(-1)]
+  }
   if (last?.sign === '(' && tokens.at(-2)?.sign === key) {
     const parts = tokens.length > 2 && tokens.at(-3).sign === '.' ? [tokens.slice(0, -3)] : []
     let start = 0
@@ -86,6 +92,8 @@ function preserveText(source, formatted, before, after) {
     // unchanged operands, including opaque selectors and quoted literals.
     const start = to[0].start
     let text = formatted.slice(start, to.at(-1).end)
+    if (typeof a === 'string' && typeof b === 'string' && from.length === 1 &&
+      from[0].sign === a && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(b)) text = b
     for (let i = (next?.parts.length ?? 0) - 1; i >= 0; i--) {
       const keep = i === wrapped ? from : old && same(old.args[i], next.args[i]) && old.parts[i]
       if (!keep) continue

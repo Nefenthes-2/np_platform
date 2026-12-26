@@ -1,6 +1,7 @@
 import { ancestry, check, get, own, referenceType } from './model.js'
 import { area, box, button, el, hint, input, select, span } from './ui.js'
 import { variable } from './effect-model.js'
+import { typeLabel } from './formula-tree.js'
 
 export const bare = type => type?.replace(/\?$/, '')
 export const collection = type => /^(?:Set|List)</.test(type)
@@ -10,12 +11,14 @@ export function scopeFor(ctx, options, choices) {
   const { source } = ctx
   const paths = new Map(choices.map(choice => [choice.path, choice]))
   function add(path, type, label) {
-    if (!paths.has(path)) paths.set(path, { path, type, label, group: 'Участники и параметры' })
+    if (!paths.has(path)) paths.set(path, { path, type, label, relation: true, group: 'Участники и параметры' })
   }
-  add('self', options.selfType, 'Исполнитель')
+  if (options.selfType !== '' || options.fields) add('self', options.selfType, 'Исполнитель')
   if (options.grantedBy) add('source', options.sourceType, 'Источник действия')
-  const isEntity = f => !!f.entityType || ['self', 'source'].includes(f.path) ||
-    (!collection(f.type) && !f.type?.startsWith('Map<') && own(source.rules.types, referenceType(f.type)))
+  // A local named source can be a number in an ordinary action. Only a
+  // typed entity or a single relation can receive a status or an event.
+  const isEntity = f => !collection(f.type) && !f.type?.startsWith('Map<') &&
+    (!!f.entityType || f.relation === true || own(source.rules.types, referenceType(f.type)))
   function accepts(expected, f) {
     if (!expected || expected === 'Any' || f.type === 'Any') return true
     if (f.type?.endsWith('?') && !expected.endsWith('?')) return false
@@ -74,12 +77,14 @@ function initialMode(tree) {
   return { string: 'text', number: 'number', boolean: 'boolean' }[typeof tree] || 'formula'
 }
 
-export function effectValue(scope, { label = 'Значение', expected, tree, optional, category = 'expression' } = {}) {
+export function effectValue(scope, {
+  label = 'Значение', expected, tree, optional, category = 'expression', collectionsOnly = false, original, preferred,
+} = {}) {
   const { ctx, options, all, accepts } = scope
-  const type = bare(expected), any = !type || type === 'Any'
+  const type = bare(expected), any = !collectionsOnly && (!type || type === 'Any')
   const variants = get(ctx.source.rules.enums, type)
   const initial = initialMode(tree)
-  const available = all.filter(f => accepts(expected, f))
+  const available = all.filter(f => collectionsOnly ? collection(f.type) || f.type === 'Any' : accepts(expected, f))
   const choices = [
     optional && ['none', optional],
     (any || type === 'Number' || initial === 'number') && ['number', 'Число'],
@@ -90,7 +95,7 @@ export function effectValue(scope, { label = 'Значение', expected, tree,
     (expected?.endsWith('?') || initial === 'null') && ['null', 'Пусто'],
     ['formula', 'Формула'],
   ].filter(Boolean)
-  const mode = tagged(select(choices, initial || (category === 'predicate' ? 'formula' : choices[0][0])), 'mode')
+  const mode = tagged(select(choices, initial || preferred || (category === 'predicate' ? 'formula' : choices[0][0])), 'mode')
   mode.setAttribute('aria-label', label + ' · способ')
   const slot = box('mk-effect-input'), guard = hint('')
   const error = box('mk-alert')
@@ -102,11 +107,15 @@ export function effectValue(scope, { label = 'Значение', expected, tree,
   // Controls are cached so changing the input method and returning doesn't
   // discard a half-written number, text or expression.
   const inputs = new Map()
-  let custom = initial === 'formula' ? tree : undefined
+  let custom = initial === 'formula' ? original ?? tree : undefined
   function control(kind) {
     if (kind === 'field') {
-      const field = pathSelect(available, variable(tree))
-      field.onchange = () => { guard.textContent = pathHint(scope, field.value) }
+      const field = pathSelect(available, variable(tree), collectionsOnly ? 'Выберите список или множество…' : undefined)
+      field.onchange = () => {
+        const type = scope.paths.get(field.value)?.type
+        const detail = collectionsOnly && collection(type) && 'Тип элемента · ' + typeLabel(element(type))
+        guard.textContent = [detail, pathHint(scope, field.value)].filter(Boolean).join('. ')
+      }
       return field
     }
     if (kind === 'number') return input(initial === 'number' ? tree : 1, '', 'number')
@@ -119,7 +128,7 @@ export function effectValue(scope, { label = 'Значение', expected, tree,
       return field
     }
     const field = area('', 2)
-    field.placeholder = category === 'predicate' ? 'Условие NP Script или конструктор формулы' : 'Выражение NP Script'
+    field.placeholder = category === 'predicate' ? 'Условие NP Script или конструктор формулы' : 'Откройте конструктор «Формула» или введите выражение'
     field.oninput = () => { custom = undefined }
     return field
   }
@@ -194,6 +203,7 @@ export function effectValue(scope, { label = 'Значение', expected, tree,
         mode.value = 'formula'
         render()
         showFormula(next)
+        node.dispatchEvent(new Event('input', { bubbles: true }))
       } })
     } catch (e) { error.textContent = e.message }
     finally { formula.disabled = false }

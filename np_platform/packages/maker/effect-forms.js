@@ -1,6 +1,7 @@
-import { ancestry, check, entries, get, identifier, names, own, referenceType } from './model.js'
+import { ancestry, check, entries, get, identifier, names, referenceType } from './model.js'
 import { box, button, el, hint, input, labeled, mini, pair, row, select, span, stack } from './ui.js'
-import { operations, variable, writeCommand, writeCondition } from './effect-model.js'
+import { operations, writeCommand } from './effect-model.js'
+import { blockForm, condition } from './effect-blocks.js'
 import { bare, collection, effectValue, element, pathHint, pathSelect, tagged } from './effect-input.js'
 
 let nextEffectList = 0
@@ -147,43 +148,9 @@ function logCommand(scope, before) {
   }
 }
 
-function condition(scope, before, openEffects) {
-  const { ctx, options } = scope
-  const test = effectValue(scope, { label: 'Условие', expected: 'Boolean', category: 'predicate', tree: before?.tree.if })
-  const native = options.value?.category === 'effect'
-  const branches = { then: before?.source.then || [], else: before?.source.else || [] }
-  function branch(key, label) {
-    const preview = el('ol', 'mk-effect-branch')
-    const edit = tagged(button('', 'edit', () => openEffects(ctx, {
-      ...options, value: native ? { category: 'effect', tree: branches[key] } : branches[key],
-      title: 'Последствия · ' + label, category: 'effect',
-      onApply(next) { branches[key] = native ? next.tree : next; render() },
-    })), key)
-    const caption = span('')
-    edit.append(caption)
-    function render() {
-      const commands = branches[key]
-      caption.textContent = label + ' · ' + commands.length
-      preview.replaceChildren(...commands.map(command => {
-        const text = typeof command === 'string' ? command : own(command, 'if') ? 'Если / иначе'
-          : operations[names(command)[0]] || 'Блок NP Script'
-        return el('li', '', text)
-      }))
-      preview.hidden = !commands.length
-    }
-    render()
-    return stack(edit, preview)
-  }
-  return {
-    node: stack(test.node, pair(branch('then', 'Тогда'), branch('else', 'Иначе'))),
-    async read() {
-      return writeCondition(ctx.api, await test.read(), branches.then, branches.else, before, native)
-    },
-  }
-}
-
 export function commandForm(scope, op, before, openEffects) {
   if (op === 'if') return condition(scope, before, openEffects)
+  if (op === 'let' || op === 'for_each') return blockForm(scope, op, before, openEffects)
   if (op === 'log') return logCommand(scope, before)
   if (['apply', 'remove', 'emit'].includes(op)) return namedCommand(scope, op, before)
   return assignment(scope, op, before)

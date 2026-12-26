@@ -22,6 +22,8 @@ import { checkNumbers } from './numbers.mjs'
 import { checkParameters } from './parameters.mjs'
 import { checkStatuses } from './status-editor.mjs'
 import { checkAuthoring } from './authoring.mjs'
+import { checkTrialDetails } from './trial-details.mjs'
+import { checkVolley } from './volley.mjs'
 import { checkFunctions } from './function-editor.mjs'
 import { checkDataTypes } from './data-type-editor.mjs'
 import { checkPriorities } from './priority-editor.mjs'
@@ -180,6 +182,17 @@ try {
     dirty, load, viewportCheck })
   if (run('statuses')) await checkStatuses({ page, $, press, field, modal, source, tick,
     submit, dirty, load, viewportCheck })
+  if (run('details')) {
+    await checkTrialDetails({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck })
+  }
+  if (run('volley')) {
+    opened = null
+    folder = join(scratch, 'volley')
+    exported = join(scratch, 'volley.npprj')
+    await checkVolley({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, exports })
+  }
   if (run('authoring')) {
     opened = null
     folder = join(scratch, 'authoring')

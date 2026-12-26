@@ -639,7 +639,9 @@ export function mountRunner(root, api) {
       shortcut.dataset.action = action.name
       shortcut.setAttribute('aria-pressed', String(action.name === selectedAction?.name))
       shortcut.disabled = !!block
-      shortcut.append(icon(glyph, 26), span('rn-short-label', action.label))
+      const caption = span('rn-short-label', action.label)
+      if (/\S{10}/u.test(action.label)) caption.classList.add('rn-long-word')
+      shortcut.append(icon(glyph, 26), caption)
       if (code) shortcut.append(el('kbd', '', keyLabel(code, true)))
       quick.append(shortcut)
       const b = button(action.label, glyph, () => start(action), 'rn-action', text)

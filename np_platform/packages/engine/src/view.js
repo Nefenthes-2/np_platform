@@ -82,6 +82,14 @@ export function projectView(build, live, sessionId, user) {
       ancestors.push(parent)
     const meta = build.ui?.entities?.[id]
     const actions = offers(build, state, world, user, id)
+    // The guest cannot infer the kind of a set from the characters in view.
+    // Send only names of already offered parameters, never possible targets.
+    for (const action of actions) {
+      for (const [param, type] of Object.entries(action.params)) {
+        const element = /^Set<([^<>?]+)>\??$/u.exec(type)?.[1]
+        if (element && Object.hasOwn(schema.types, element)) (action.groupParams ??= []).push(param)
+      }
+    }
     const controlled = canControl(state, user, id) && turns.participants.includes(id) &&
       !(gm && state.paused && build.excluded?.has(id))
     const entity = {

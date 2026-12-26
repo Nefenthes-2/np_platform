@@ -1,11 +1,11 @@
 import { check } from './model.js'
-import { fieldChoices } from './scope-fields.js'
+import { collectionItem, formulaScope } from './formula-collections.js'
 import { active, badge, box, button, dialog, el, hint, mini, row, spacer, stack } from './ui.js'
 import {
   branchKey, describeFormula, enumChoices, FormulaDraft, formulaOperators, makeOperation, typeLabel,
 } from './formula-tree.js'
 import { formulaResult, readFormula } from './formula-source.js'
-import { command, fieldPicker, operationEditor, palette, valueEditor } from './formula-controls.js'
+import { collectionEditor, command, fieldPicker, operationEditor, palette, valueEditor } from './formula-controls.js'
 
 /**
  * Open a private formula draft. The caller owns the surrounding project edit.
@@ -14,6 +14,9 @@ import { command, fieldPicker, operationEditor, palette, valueEditor } from './f
  * sourceType define the field picker. Only command values allow roll.
  * Set allowRoll for command editors. Predicates always exclude randomness.
  * onApply(next) receives one source value only when the author confirms.
+ * The collections tab and data-formula-op="count" / "all" open a single
+ * inline editor. collection-source selects the path, lambda-name names the
+ * element and lambda-body navigates into its scoped formula in this dialog.
  * Closing the returned dialog, including during bridge calls, discards edits.
  */
 export function openFormula(ctx, options) {
@@ -22,9 +25,8 @@ export function openFormula(ctx, options) {
   const title = options.title || (category === 'predicate' ? 'Условие' : 'Формула')
   const ops = formulaOperators(ctx.source, ctx.inspection)
   const enums = enumChoices(ctx.source)
-  const fields = new Map(fieldChoices(ctx, options).filter(field => !enums.has(field.path))
-    .map(field => [field.path, field]))
-  const paths = new Map([...fields, ...enums])
+  const scope = formulaScope(ctx, options)
+  const paths = new Map([...scope.fields, ...enums])
   // An if-command's predicate remains pure even inside an effect block.
   const allowRoll = category === 'expression' &&
     (options.allowRoll ?? !!ctx.root.querySelector('dialog[open][data-effect-editor]'))
@@ -58,6 +60,12 @@ export function openFormula(ctx, options) {
   const buttons = new Map()
   const current = () => structure.byKey.get(draft.selected)
 
+  function invalidName() {
+    const invalid = inspector.querySelector('[data-formula="lambda-name"]:invalid')
+    invalid?.focus()
+    return !!invalid
+  }
+
   function result() {
     if (!cache || cache.tree !== draft.tree) {
       const value = draft.initial === undefined ? undefined : options.value
@@ -69,8 +77,13 @@ export function openFormula(ctx, options) {
   function guideSlots() {
     const { slots, problem } = structure
     if (!slots.length || problem) return
-    const action = current().kind === 'slot' ? 'Выберите значение или операцию справа.' :
-      'Нажмите «Дальше» или выберите место слева.'
+    const node = current()
+    let action = 'Нажмите «Дальше» или выберите место слева.'
+    if (node.kind === 'slot') action = 'Выберите значение или операцию справа.'
+    if (node.kind === 'collection' && node.children.some(c => c.kind === 'slot')) {
+      action = node.children[0].kind === 'slot' ? 'Укажите набор справа.' :
+        node.op.bodyType === 'Boolean' ? 'Нажмите «Условие для каждого».' : 'Нажмите «Формула для каждого».'
+    }
     note.textContent = slots[0].key === 'root' ? action : 'Осталось заполнить · ' + slots.length + '. ' + action
   }
 
@@ -115,7 +128,7 @@ export function openFormula(ctx, options) {
     const version = revision
     let value
     try { value = (await result()).value } catch (e) { cache = null; throw e }
-    if (!modal.open || !modal.isConnected) return false
+    if (!modal.open || !modal.isConnected || invalidName()) return false
     check(version === revision && mode === 'edit', 'Формула изменилась во время проверки. Примените её ещё раз.')
     options.onApply(value)
   }
@@ -151,6 +164,7 @@ export function openFormula(ctx, options) {
     markSelection(false)
   }
   function selectNode(key, focusList = false) {
+    if (invalidName()) return
     draft.selected = key
     draft.group = null
     error.textContent = ''
@@ -170,17 +184,18 @@ export function openFormula(ctx, options) {
     const target = {
       ArrowUp: structure.list[index - 1]?.key,
       ArrowDown: structure.list[index + 1]?.key,
-      ArrowLeft: branchKey(node.path.slice(0, -1)),
+      ArrowLeft: node.parentKey ?? branchKey(node.path.slice(0, -1)),
       ArrowRight: node.children[0]?.key,
       Home: 'root', End: structure.list.at(-1)?.key,
     }[event.key]
     if (typeof target === 'string') { event.preventDefault(); selectNode(target, true) }
   }
   function refresh(typing = false) {
-    structure = describeFormula(draft.tree, ops, paths, expected, allowRoll)
+    structure = describeFormula(draft.tree, ops, paths, expected, allowRoll, scope)
     if (!current()) draft.selected = 'root'
     progress()
-    if (typing) drawNode(current(), buttons.get(draft.selected))
+    if (typing === 'binding') drawList()
+    else if (typing) drawNode(current(), buttons.get(draft.selected))
     else { drawList(); show('edit') }
   }
   function travel(forward) {
@@ -197,7 +212,8 @@ export function openFormula(ctx, options) {
   function useOp(op) {
     const node = current()
     const first = mode === 'wrap' ? node.value : undefined
-    const value = makeOperation(op, first)
+    const value = makeOperation(op, first, node.scope)
+    if (op.group === 'collections') return put(value)
     if (value.if && first !== undefined && node.type !== 'Boolean') {
       value.if[1] = first
       value.if[0] = undefined
@@ -210,6 +226,12 @@ export function openFormula(ctx, options) {
     put({ number: 0, text: '', boolean: true, null: null, dice: { roll: ['1d6'] } }[kind])
   }
   function editOperation(node) {
+    if (node.kind === 'collection') return collectionEditor(node, {
+      current, put, selectBranch: selectNode,
+      rename: value => {
+        if (draft.replace(node.path, value, node.path, node)) refresh('binding')
+      },
+    })
     const key = node.op.operator || node.op.key
     const args = node.value[key]
     return operationEditor(node, ops, {
@@ -220,8 +242,11 @@ export function openFormula(ctx, options) {
     })
   }
   function show(stage, focusList = false) {
+    if (stage !== 'edit' && invalidName()) return
     mode = stage
     const node = current()
+    const fields = node.collectionInput ?
+      new Map([...node.scope.fields].filter(([, field]) => collectionItem(field.type))) : node.scope.fields
     const selecting = stage !== 'edit'
     const type = node.expected || node.type || node.preferred
     const back = command('back', 'Назад', 'undo', () => show('edit'), 'mk-subtle')
@@ -236,7 +261,7 @@ export function openFormula(ctx, options) {
       content = stack(wrap && hint('Сохранить выбранную часть внутри новой операции.'),
         palette({ node, ops, fields, enums, choose, useOp, wrap, allowRoll }))
     } else {
-      const edit = node.kind === 'operation' ? editOperation(node) :
+      const edit = node.op ? editOperation(node) :
         valueEditor(node, value => {
           if (draft.replace(node.path, value, node.path, node)) refresh(true)
         }, () => show(node.field?.enumeration ? 'enum' : 'field'))
@@ -247,9 +272,9 @@ export function openFormula(ctx, options) {
     inspector.scrollTop = 0
     if (focusList) return
     const control = content.matches('input,textarea,select') ? content :
-      content.querySelector('input,textarea,select,button')
+      content.querySelector('[data-fx-focus]') || content.querySelector('input,textarea,select,button')
     control?.focus({ preventScroll: true })
-    if (control?.type === 'number') control.select()
+    if (control?.type === 'number' || control?.dataset.formula === 'lambda-name') control.select()
   }
 
   // Keep the keyboard in this dialog, even if a parent has its own shortcuts.

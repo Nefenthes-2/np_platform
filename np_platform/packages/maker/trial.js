@@ -3,6 +3,7 @@ import {
   get, group, inCampaign, numeric, own, referenceType, set,
 } from './model.js'
 import { valueControl, valueField } from './script-controls.js'
+import { trialDetails } from './trial-details.js'
 import {
   badge, box, button, dialog, display, el, hint, input, labeled, mini, row, select,
   span, stack, toggle,
@@ -64,16 +65,40 @@ function referenceControl(source, key, type, actor) {
       },
     }
   }
-  const none = optional && toggle('Нет значения', false)
+  const none = optional && toggle('Нет значения', many === 'Set')
   const list = box('mk-trial-list')
   const selections = []
+  const chosen = new Set()
   const node = stack(el('strong', '', key), none && none.node, list)
   if (many === 'Set') {
+    // The engine iterates a Set in insertion order. Match the Runner's clicks,
+    // even if two targets have been selected in reverse catalogue order.
+    const order = new Map()
+    if (none) none.control.addEventListener('input', () => {
+      if (!none.value) return
+      chosen.clear()
+      for (const control of list.querySelectorAll('input')) control.checked = false
+      for (const position of order.values()) position.hidden = true
+    })
     for (const [id, label] of variants) {
       const selected = toggle(label, false)
+      const position = span('mk-badge')
+      position.hidden = true
+      position.setAttribute('aria-hidden', 'true')
+      position.dataset.trialOrder = id
+      order.set(id, position)
+      selected.control.addEventListener('input', () => {
+        if (none) none.control.checked = false
+        if (selected.value) chosen.add(id)
+        else chosen.delete(id)
+        position.hidden = !selected.value
+        let index = 0
+        for (const target of chosen) order.get(target).textContent = String(++index)
+      })
+      selected.node.append(position)
       list.append(selected.node)
-      selections.push(() => selected.value ? id : null)
     }
+    if (ids.length > 1) list.prepend(hint('Сначала первая цель, затем следующая. Чтобы перенести цель в конец, снимите отметку и выберите её снова.'))
   } else {
     const add = button('Добавить цель', 'plus', () => {
       const choice = select(variants)
@@ -93,7 +118,7 @@ function referenceControl(source, key, type, actor) {
   }
   if (!ids.length) list.append(hint('Нет сущностей типа «' + referenceType(type) + '».'))
   if (none) none.control.onchange = () => { list.hidden = none.value }
-  return { node, read: () => none && none.value ? null : selections.map(pick => pick()).filter(Boolean) }
+  return { node, read: () => none && none.value ? null : many === 'Set' ? [...chosen] : selections.map(pick => pick()).filter(Boolean) }
 }
 
 function argument(source, key, type, actor) {
@@ -156,6 +181,7 @@ function resultView(source, result) {
   })
   groupRows('log', 'Журнал', line => span('', line))
   if (lines.childElementCount === 1) lines.append(hint('Значения не изменились.'))
+  if (result.details) lines.append(trialDetails(source, result.details, { diff, fieldLabel }))
   return lines
 }
 
@@ -203,7 +229,7 @@ export function openTrial(ctx, source, type, section, action) {
     const trial = trialInput(source, choice, temporary?.value, action, args, numeric(seed.value, 'Начальное число'))
     output.replaceChildren(hint('Проверка правил…'))
     try {
-      const answer = await ctx.api.tryAction(trial.source, trial.options)
+      const answer = await ctx.api.tryAction(trial.source, { ...trial.options, details: true })
       if (token === sequence && output.isConnected) {
         output.replaceChildren(resultView(source, answer))
         output.scrollTop = 0

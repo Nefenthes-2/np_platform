@@ -82,7 +82,7 @@ In the [delivery fixture](../packages/maker/checks/structured-fixture.mjs), a wo
 
 A trial builds a fresh NP Script world from the draft. It shows costs, net changes, statuses, rolls and log messages, with up to 64 entries per group and counts of further entries. Use **Повторяемые броски** to reproduce a roll with the same input and seed. Turn order, player permissions, fog, zones and scene events only apply in Runner. A character who gains energy on turn start can fail the cost check in a single trial.
 
-Visual editing preserves unmodified commands and unsupported nodes in their original representation. Use source mode for `let`, `for_each` and other blocks without a form. Within a list of steps **Alt+↑/↓** reorders, **Ctrl+Z/Y** undoes or redoes and **Esc** cancels the current dialog. The outer form commits the project change.
+Visual editing preserves unmodified commands and unsupported nodes in their original representation. [Try a group action](GROUP-ACTIONS.en.md) to use the visual forms for `let` and `for_each`. Source mode is available for other blocks without a form. Within a list of steps **Alt+↑/↓** reorders, **Ctrl+Z/Y** undoes or redoes and **Esc** cancels the current dialog. The outer form commits the project change.
 
 The structured value editor opens up to 64 fields and rows in total, with nesting up to four levels deep. Use source mode for larger data and nested collections, or the numeric map brush for terrain. Field suggestions follow up to two single references and list up to 1,024 choices. Guard optional references before reading through them.
 

@@ -1,10 +1,12 @@
 import { check, entries, identifier, list, own, record, same } from './model.js'
+import { collectionItem, collectionOperators, makeCollection, validCollection } from './formula-collections.js'
 
 // Undefined is an unfilled slot in this dialog only. Null is an actual NP Script value.
 const primitive = { Number: 'Число', String: 'Текст', Boolean: 'Да / нет', Null: 'Пусто' }
 export function typeLabel(type) {
   if (typeof type !== 'string' || !type || type === 'Any') return 'Любой тип'
   if (type.endsWith('?')) return typeLabel(type.slice(0, -1)) + ' или пусто'
+  if (collectionItem(type)) return (type.startsWith('Set') ? 'Множество' : 'Список') + ' · ' + typeLabel(collectionItem(type))
   return own(primitive, type) ? primitive[type] : type
 }
 
@@ -56,6 +58,11 @@ export function formulaOperators(source, inspection) {
   }
   add('clamp', 'В границах', 'math', ['Число', 'Нижняя граница', 'Верхняя граница'],
     ['Number', 'Number', 'Number'], 'Number')
+  for (const op of collectionOperators) ops.set(op.key, op)
+  // Indexing and field access after a selector also parse as get. Keeping the
+  // operands visible lets authors reach sort_by(...)[0].скорость in Заслон.
+  add('get', 'По номеру или ключу', 'access', ['Источник', 'Номер или ключ'], [])
+  add('has', 'Содержит', 'access', ['Набор', 'Элемент или ключ'], [], 'Boolean')
   // Project functions are positional. Never sort dictionary keys, including inherited project data.
   const functions = inspection?.schema?.functions ?? source?.rules?.functions
   for (const [name, def] of entries(functions)) {
@@ -67,7 +74,8 @@ export function formulaOperators(source, inspection) {
   return ops
 }
 
-export function makeOperation(op, first) {
+export function makeOperation(op, first, scope) {
+  if (op.group === 'collections') return makeCollection(op, first, scope)
   const args = op.roles.map(() => undefined)
   if (first !== undefined) {
     check(args.length > 0, 'У этой функции нет аргументов.')
@@ -123,10 +131,10 @@ function literal(value) {
   if (typeof value === 'string') return { kind: 'text', title: '«' + value + '»', type: 'String' }
 }
 
-export function describeFormula(tree, ops, fields, expected, allowRoll = true) {
+export function describeFormula(tree, ops, fields, expected, allowRoll = true, rootScope) {
   const list = [], byKey = new Map()
-  function visit(value, path, role, want) {
-    const node = { value, path, role, expected: want, key: branchKey(path), children: [] }
+  function visit(value, path, role, want, scope) {
+    const node = { value, path, role, expected: want, key: branchKey(path), children: [], scope }
     list.push(node)
     byKey.set(node.key, node)
     const scalar = literal(value)
@@ -137,16 +145,42 @@ export function describeFormula(tree, ops, fields, expected, allowRoll = true) {
     const op = standard && (standard.operator || standard.key) === key ? standard : ops.get('call:' + key)
     if (scalar) Object.assign(node, scalar)
     else if (key === 'var' && typeof args === 'string') {
-      const field = fields.get(args)
+      const field = fields.get(args) ?? scope?.fields.get(args)
       Object.assign(node, { kind: 'field', type: field?.type, title: field?.label || args, field })
     } else if (key === 'roll' && Array.isArray(args) && args.length === 1 && diceValues(args[0])) {
       Object.assign(node, { kind: 'dice', type: 'Number', title: 'Бросок · ' + args[0] })
-    } else if (op && Array.isArray(args) && args.length >= op.min && (op.many || args.length === op.roles.length)) {
-      Object.assign(node, { kind: 'operation', op, type: op.result, title: op.label })
+    } else if (op?.group === 'collections' && validCollection(op, args)) {
+      const type = op.result ?? scope?.typeOf(value)
+      Object.assign(node, { kind: 'collection', op, type, title: op.label })
+      const source = visit(args[0], path.concat(0), op.roles[0], undefined, scope)
+      source.collectionInput = true
+      node.children.push(source)
+      const input = source.type || scope?.typeOf(args[0])
+      node.itemType = collectionItem(input) || 'Any'
+      if (input && input !== 'Any' && !collectionItem(input))
+        source.error = 'Для операции «' + op.label + '» нужен список или множество.'
+      if (args.length === 2) {
+        const [name, body] = args[1].lambda
+        let inner
+        try { inner = scope?.bind(name, node.itemType) }
+        catch (error) { node.error = error.message }
+        const result = op.bodyType || collectionItem(want)
+        const child = visit(body, path.concat(1, 1), op.roles[1] + ' · ' + name, result, inner ?? scope)
+        // The intermediate lambda is structural. Its name is edited on the parent.
+        child.parentKey = node.key
+        node.children.push(child)
+      } else if (key === 'sum' && !['Number', 'Any'].includes(node.itemType)) {
+        node.error = 'Укажите, какое число складывать для каждого элемента.'
+      }
+    } else if (op && Array.isArray(args) && args.length >= op.min &&
+        (op.many || args.length === op.roles.length || key === 'get' && args.length === 3)) {
+      const type = key === 'get' ? scope?.typeOf(value) : op.result
+      Object.assign(node, { kind: 'operation', op, type, title: op.label })
       node.children = args.map((arg, i) => {
-        const name = op.roles[i] || (op.family === 'join' ? 'Условие ' : 'Число ') + (i + 1)
+        const name = op.roles[i] || (key === 'get' ? 'Если нет' :
+          (op.family === 'join' ? 'Условие ' : 'Число ') + (i + 1))
         const type = key === 'if' && i ? want : op.inputs[i] || (op.many ? op.inputs[0] : undefined)
-        return visit(arg, path.concat(i), name, type)
+        return visit(arg, path.concat(i), name, type, scope)
       })
       if (key === 'if') {
         const [, yes, no] = node.children
@@ -173,7 +207,7 @@ export function describeFormula(tree, ops, fields, expected, allowRoll = true) {
       node.error = 'Бросок доступен только в значении команды. Для условия сначала сохраните результат в переменной.'
     return node
   }
-  visit(tree, [], 'Результат', expected)
+  visit(tree, [], 'Результат', expected, rootScope)
   return { list, byKey, slots: list.filter(n => n.kind === 'slot'), problem: list.find(n => n.error) }
 }
 

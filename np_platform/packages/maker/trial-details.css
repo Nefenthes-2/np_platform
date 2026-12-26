@@ -1,0 +1,21 @@
+.np-maker .mk-trial-output .mk-trial-details {
+  border-top: var(--faint);
+  & > summary, & .mk-trial-steps > summary {
+    padding-block: 7px;
+    color: var(--gold);
+    font-weight: 600;
+    margin-bottom: 0;
+  }
+  & > summary { color: var(--accent); font-size: 14px }
+  & > input {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    margin-block: 6px;
+    background: var(--bg);
+  }
+  & .mk-trial-steps + .mk-trial-steps { border-top: var(--faint) }
+  & ol { margin: 0 0 6px; padding-inline-start: 2em }
+  & li { padding-block: 3px; font-size: 13px }
+  & li::marker { color: var(--muted); font-variant-numeric: tabular-nums }
+}

@@ -321,7 +321,8 @@ export function effectBuilder(ctx, effects, fields, params, grantedBy) {
   if (grantedBy) addFields('source', grantedBy)
   for (const [name, type] of entries(params)) {
     operands.push(name)
-    addFields(name, fieldsOf(ctx.source, ctx.inspection, referenceType(type)))
+    if (!/^(?:Set|List|Map)</.test(type))
+      addFields(name, fieldsOf(ctx.source, ctx.inspection, referenceType(type)))
   }
   const target = select(targets)
   const op = select([['=', 'Установить'], ['+=', 'Прибавить'], ['-=', 'Вычесть'], ['*=', 'Умножить']])
@@ -330,6 +331,8 @@ export function effectBuilder(ctx, effects, fields, params, grantedBy) {
   raw.setAttribute('aria-label', 'Число или формула')
   value.onchange = () => { raw.hidden = !!value.value }
   dialog(ctx, 'Изменить значение', stack(pair(labeled('Поле', target), labeled('Действие', op)),
+    entries(params).some(([, type]) => /^(?:Set|List)</.test(type)) &&
+      hint('Для изменения отдельных целей откройте «Изменить шаги» → «Для каждого».'),
     labeled('Взять значение', value), raw, !targets.length && hint('Сначала создайте изменяемые поля или выберите тип цели.')),
   async () => {
     const v = value.value || raw.value.trim()

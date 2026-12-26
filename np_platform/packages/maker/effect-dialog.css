@@ -14,6 +14,12 @@
     padding-block: 14px 12px;
     border-bottom: var(--faint);
   }
+  & .mk-effect-params {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 4.3em;
+    overflow: auto;
+  }
   & .mk-effect-list { padding: 0; margin: 0; list-style: none }
   & .mk-effect-row {
     display: grid;
@@ -46,6 +52,16 @@
 }
 
 .np-maker .mk-effect-editor {
+  & .mk-effect-bindings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-height: 120px;
+    overflow: auto;
+  }
+  & .mk-effect-bindings .mk-button { max-width: 100%; text-align: left }
+  & .mk-effect-binding { display: grid; gap: 8px }
+  & .mk-effect-binding > .mk-row { align-items: flex-end }
   & .mk-effect-value {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

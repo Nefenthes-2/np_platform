@@ -143,7 +143,10 @@ test('Игрок из второй вкладки не получает запи
 })
 
 test('Перезагрузка вкладки сохраняет комнату, закрытие освобождает её порт', async t => {
-  const gm = tab(await open(t, { returnWindowMs: 65 }))
+  // Two real HTTP requests must finish inside the reload window even when
+  // the other suites are packing maps. The normal server allows 20 seconds.
+  const returnWindowMs = 1500
+  const gm = tab(await open(t, { returnWindowMs }))
   await gm.start()
   await gm.send('example', 'lighthouse')
   const port = await freePort()
@@ -151,11 +154,12 @@ test('Перезагрузка вкладки сохраняет комнату,
   const page = gm.page
   await gm.send('detach', { page })
   await gm.start()
+  assert.equal(gm.page, page + 1)
   await gm.send('detach', { page })
-  await pause(120)
+  await pause(returnWindowMs + 150)
   assert.equal((await gm.send('status')).status.connection, 'host')
   await gm.send('detach', { page: gm.page })
-  await pause(120)
+  await pause(returnWindowMs + 150)
   await assert.rejects(gm.send('status'), /410/)
   const probe = createServer().listen(port, room.host)
   await once(probe, 'listening')

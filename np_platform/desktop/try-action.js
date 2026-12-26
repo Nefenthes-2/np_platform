@@ -79,6 +79,26 @@ function statusChanges(initial, final) {
   return changes
 }
 
+function limitedRows(rows) {
+  const result = {}
+  for (const [key, list] of Object.entries(rows)) {
+    result[key] = list.slice(0, maxRows)
+    if (list.length > maxRows) (result.omitted ??= {})[key] = list.length - maxRows
+  }
+  return result
+}
+
+// У каждой группы свой порядок. Не передаём значения событий, граф вызовов
+// и другие служебные данные из отчёта NP Script.
+function trialDetails({ changes: writes, recomputed, events, warnings, suppressed }) {
+  const details = limitedRows({ writes, recomputed, events, warnings, suppressed })
+  details.writes = details.writes.map(({ id, field, before, after }) => showChange({ id, field, before, after }))
+  details.events = details.events.map(({ id, name, field }) => field ? { id, name, field } : { id, name })
+  details.warnings = details.warnings.map(({ message, path }) => excerpt(path ? message + ' · ' + path : message))
+  details.suppressed = details.suppressed.map(({ id, path, field }) => field ? { id, path, field } : { id, path })
+  return details
+}
+
 function failure(seed, error) {
   return {
     ok: false, code: error.code ?? 'INVALID', path: error.path ?? '$',
@@ -106,16 +126,14 @@ export function tryAction(source, options) {
     if (!check.ok) return failure(seed, check)
 
     const initial = world.save().entities
-    const { changes, rolls, log } = world.run(actor, action, args)
+    const receipt = world.run(actor, action, args)
+    const { changes, rolls, log } = receipt
     const statuses = statusChanges(initial, world.save().entities)
     const rows = { costs: check.costs, changes: netChanges(changes), rolls, log, statuses }
-    const result = { ok: true, seed }
-    for (const [key, list] of Object.entries(rows)) {
-      result[key] = list.slice(0, maxRows)
-      if (list.length > maxRows) (result.omitted ??= {})[key] = list.length - maxRows
-    }
+    const result = { ok: true, seed, ...limitedRows(rows) }
     result.changes = result.changes.map(showChange)
     result.log = result.log.map(line => excerpt(line))
+    if (options?.details === true) result.details = trialDetails(receipt)
     return result
   } catch (error) {
     return failure(seed, error)

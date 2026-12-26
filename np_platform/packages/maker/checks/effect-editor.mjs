@@ -8,6 +8,7 @@ import { parse, inspect } from '../../../desktop/inspect.js'
 import { compileProject, formatLambda } from '../../../script.js'
 import { buildProject, decodeProject, encodeProject } from '../../project/index.js'
 import { exampleRule, longName, original, params } from './effect-fixture.mjs'
+import { checkBlocks, effectControls } from './effect-blocks.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const shots = process.env.NP_SCREENSHOTS
@@ -22,9 +23,7 @@ const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH
     '--disable-component-update','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
 let page
 const modal = () => page.locator('dialog[open]').last()
-const tool = name => modal().locator('[data-effect="' + name + '"]')
-const item = i => modal().locator('[data-effect-row="' + i + '"]')
-const action = (i, name) => item(i).locator('[data-effect="' + name + '"]').click()
+let tool, item, action, close, escape, save, apply, add, value
 const result = () => page.evaluate(() => window.saves)
 const source = () => page.evaluate(() => window.untouched)
 
@@ -48,6 +47,7 @@ async function setup() {
   if (shots) await mkdir(shots, { recursive: true })
   page = await browser.newPage({ viewport: { width: 1024, height: 680 }, locale: 'ru-RU', serviceWorkers: 'block' })
   page.setDefaultTimeout(9000)
+  ;({ tool, item, action, close, escape, save, apply, add, value } = effectControls(page, modal))
   page.on('pageerror', e => errors.push(e.message))
   await page.route('**/*', async route => {
     const { origin, pathname } = new URL(route.request().url())
@@ -91,26 +91,6 @@ async function open(value) {
   await modal().locator('[data-effect=kind]:enabled').waitFor()
 }
 
-async function close(run) {
-  const count = await page.locator('dialog[open]').count()
-  await run()
-  await page.waitForFunction(n => document.querySelectorAll('dialog[open]').length === n - 1, count)
-}
-const escape = () => close(() => page.keyboard.press('Escape'))
-const save = () => close(() => tool('save').click())
-const apply = () => close(() => tool('apply').click())
-async function add(kind) {
-  await tool('kind').selectOption(kind)
-  await tool('add').click()
-  await tool('save').waitFor()
-}
-async function value(mode, data, index = 0) {
-  const part = modal().locator('.mk-effect-value').nth(index)
-  await part.locator('[data-effect=mode]').selectOption(mode)
-  const control = part.locator('[data-effect=value]')
-  if (mode === 'field' || mode === 'boolean') await control.selectOption(data)
-  else if (data !== undefined) await control.fill(String(data))
-}
 async function shot(name) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const bad = await modal().evaluate(node => {
@@ -118,7 +98,7 @@ async function shot(name) {
       n.offsetWidth && n.scrollWidth > n.clientWidth + 2)
     const { x, right, y, bottom } = node.getBoundingClientRect()
     return x < 0 || y < 0 || right > innerWidth || bottom > innerHeight ||
-      inspect('.mk-modal-body,.mk-modal-foot,.mk-effect-row,.mk-effect-controls,.mk-effect-branch')
+      inspect('.mk-modal-body,.mk-modal-foot,.mk-effect-row,.mk-effect-controls,.mk-effect-branch,.mk-effect-bindings,.mk-effect-binding')
   })
   assert.equal(bad, false, 'Прокрутка по горизонтали · ' + name)
   if (shots) await page.screenshot({path:join(shots, name + '.png')})
@@ -126,15 +106,15 @@ async function shot(name) {
 
 // A single event-loop turn keeps a slow frame from masking a lost key.
 async function rapidKeys() {
-  const positions = await item(1).locator('[data-effect=inspect]').evaluate(button => {
+  const positions = await item(1).locator('[data-effect=edit]').evaluate(button => {
     button.focus()
     function press(key, modifiers) {
       const code = key.length === 1 ? 'Key' + key.toUpperCase() : key
       const event = new KeyboardEvent('keydown', { key, code, ...modifiers, bubbles: true, cancelable: true })
       document.activeElement.dispatchEvent(event)
-      if (document.activeElement.dataset.effect !== 'inspect') return null
+      if (document.activeElement.dataset.effect !== 'edit') return null
       const row = document.activeElement.closest('[data-effect-row]')
-      return event.defaultPrevented && row?.textContent.includes('let') ? Number(row.dataset.effectRow) : null
+      return event.defaultPrevented && row?.dataset.effectKind === 'let' ? Number(row.dataset.effectRow) : null
     }
     return [
       press('ArrowUp', { altKey: true }), press('z', { ctrlKey: true }),
@@ -150,14 +130,15 @@ async function preserve() {
   const commands = original()
   await open(commands)
   await shot('mixed')
-  await action(1, 'inspect')
-  assert.match(await modal().innerText(), /подпись/)
+  await action(1, 'edit')
+  assert.equal(await tool('name').inputValue(), 'подпись')
+  assert.equal(await tool('value').inputValue(), 'self.силы')
   await escape()
   await rapidKeys()
   await item(1).locator('button').first().press('Alt+ArrowUp')
   await page.keyboard.press('Control+z')
   assert.equal(await item(0).getAttribute('data-effect-kind'), 'add')
-  assert.equal(await item(1).locator('[data-effect=inspect]:focus').count(), 1)
+  assert.equal(await item(1).locator('[data-effect=edit]:focus').count(), 1)
   // Exhaust the history on each side by clicking, then immediately use the keyboard.
   await tool('redo').click()
   await page.keyboard.press('Control+z')
@@ -165,7 +146,7 @@ async function preserve() {
   await page.keyboard.press('Control+y')
   await tool('undo').click()
   await page.keyboard.press('Control+y')
-  assert.equal(await item(0).getAttribute('data-effect-kind'), 'opaque')
+  assert.equal(await item(0).getAttribute('data-effect-kind'), 'let')
   await page.keyboard.press('Control+z')
   assert.equal(await item(0).getAttribute('data-effect-kind'), 'add')
   await action(2, 'delete')
@@ -314,6 +295,9 @@ async function native() {
 
   const commands = ['self.силы = (', { другое: [1, 2] }, 'self.готов = false']
   await open(commands)
+  await action(0, 'inspect')
+  assert.match(await modal().innerText(), /self\.силы = \(/)
+  await escape()
   await action(2, 'edit')
   await value('boolean', 'true')
   await save()
@@ -332,9 +316,12 @@ async function native() {
 
 try {
   await setup()
-  await preserve()
-  await author()
-  await native()
+  if (!process.argv.includes('--blocks')) {
+    await preserve()
+    await author()
+    await native()
+  }
+  await checkBlocks({ page, modal, result, source, shot })
   assert.deepEqual(errors, [])
   console.log('NP Maker · последствия 1024×680 OK')
 } catch (error) {

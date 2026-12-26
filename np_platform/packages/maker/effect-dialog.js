@@ -3,6 +3,7 @@ import { box, button, dialog, el, hint, icon, mini, pretty, row, select, span, s
 import { effectHistory, effectSources, operations, readEffects, variable } from './effect-model.js'
 import { collection, scopeFor, tagged } from './effect-input.js'
 import { commandForm } from './effect-forms.js'
+import { typeLabel } from './formula-tree.js'
 
 function describeValue(tree) {
   if (variable(tree)) return variable(tree)
@@ -21,6 +22,19 @@ function summary(scope, entry) {
     const text = entry.error || (typeof source === 'string' ? source :
       'Сохраняется целиком · ' + (Array.isArray(source?.do) ? 'команд внутри ' + source.do.length : names(source).join(', ')))
     return { title, text, kind: op }
+  }
+  if (op === 'let') {
+    const bindings = entries(tree.let).map(([name, value]) => {
+      const raw = source.let[name]
+      return name + ' = ' + (typeof raw === 'string' && !scope.options.value?.category ? raw : describeValue(value))
+    })
+    return { title: operations.let + ' · команд внутри ' + source.do.length, kind: op,
+      text: bindings.join('  ·  ') || 'Нет локальных значений' }
+  }
+  if (op === 'for_each') {
+    const from = typeof source.for_each === 'string' ? source.for_each : describeValue(tree.for_each)
+    return { title: operations.for_each + ' · ' + source.as + ' из ' + from, kind: op,
+      text: 'Команд на элемент · ' + source.do.length }
   }
   if (op === 'if') {
     const condition = typeof source.if === 'string' ? source.if : describeValue(tree.if)
@@ -51,7 +65,7 @@ function editCommand(scope, kind, before, accept) {
     // The parent list must no longer be inert when it focuses the edited row.
     modal.close()
     accept(next)
-  }, { cls: 'mk-wide mk-effect-editor', ok: before ? 'Сохранить команду' : 'Добавить команду' })
+  }, { cls: 'mk-wide mk-effect-editor', focus: form.focus, ok: before ? 'Сохранить команду' : 'Добавить команду' })
   modal.dataset.effectEditor = kind
   tagged(modal.querySelector('[type=submit]'), 'save')
 }
@@ -70,7 +84,14 @@ export function openEffects(ctx, options) {
   ready.setAttribute('role', 'status')
   const list = el('ol', 'mk-effect-list')
   const tools = box('mk-effect-tools', kind, add, undo, redo)
-  const body = stack(tools, ready, list)
+  const params = entries(options.params).map(([name, type]) => name + ' (' + typeLabel(type) + ')').join('     ')
+  const context = params && hint('Доступные имена · ' + params)
+  if (context) {
+    context.classList.add('mk-effect-params')
+    context.dataset.effect = 'params'
+    context.title = params
+  }
+  const body = stack(tools, context, ready, list)
   const modal = dialog(ctx, options.title || 'Последствия', body, () => {
     if (!history || !modal.open) return false
     options.onApply(effectSources(history.items, options.value))

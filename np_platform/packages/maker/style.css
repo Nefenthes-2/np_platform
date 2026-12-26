@@ -3,6 +3,7 @@
 @import './formula-dialog.css';
 @import './function-dialog.css';
 @import './structured-value.css';
+@import './trial-details.css';
 
 /* NP Maker · the outer application owns the 52 px product header. */
 .np-maker {

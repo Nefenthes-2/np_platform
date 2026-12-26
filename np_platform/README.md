@@ -1,10 +1,10 @@
 # NP · tabletop games with your own rules
 
-[Build and try an action in NP Maker](docs/VISUAL-RULES.en.md) · [Change a running campaign](docs/EDITIONS.en.md)
+[Build and try an action in NP Maker](docs/VISUAL-RULES.en.md) · [Target a group](docs/GROUP-ACTIONS.en.md) · [Change a running campaign](docs/EDITIONS.en.md)
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.4.0-authoring.1 · Windows x64 authoring preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.4.0-authoring.2 · Windows x64 authoring preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
 
 **[NP Runner for a local browser](docs/WEB.md)** lets the GM and players use separate tabs on one computer. Use Node.js 20+ and run `npm run web` or double-click [NP-Runner-Web.cmd](NP-Runner-Web.cmd) on Windows. The console prints the address, usually `http://127.0.0.1:47831/`. No Electron installation or additional packages are needed for this mode. NP Maker stays in the desktop app. Run `npm run web:pack` to build a standalone folder for Node.
 
@@ -100,7 +100,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.4.0-authoring.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.4.0-authoring.1` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.4.0-authoring.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.4.0-authoring.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 

@@ -42,6 +42,15 @@
   & .mk-fx-inspector > .mk-stack { overflow-y: auto; padding: 1px }
   & .mk-fx-grid { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)) }
   & .mk-fx-grid > .mk-button { padding: 5px; font-size: 13px; gap: 5px }
+  & .mk-fx-pair {
+    display: grid; grid-template-columns: minmax(0, 1fr) 212px; gap: 9px; align-items: end;
+    & select { text-overflow: ellipsis }
+  }
+  & .mk-fx-collection {
+    & .mk-row > :is(.mk-hint, .mk-alert) { flex: 1; overflow-wrap: anywhere }
+    & .mk-row > .mk-button { flex: none }
+    & > .mk-hint { line-height: 1.35 }
+  }
   & .mk-fx-functions { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   & .mk-fx-functions > .mk-button {
     align-items: flex-start; flex-direction: column; text-align: left; padding: 7px 10px;

@@ -6,11 +6,22 @@ const maxLinks = 2
 const maxStructures = 3
 const maxScanned = 4 * maxChoices // В том числе строки черновика и ссылки за пределом глубины
 
+// Внутренняя запись NP Script отсутствует в списке авторских структур.
+const eventFields = Object.freeze({ name: 'String', field: 'String', before: 'Any', after: 'Any', value: 'Any' })
+const eventNames = {
+  name: 'Имя события', field: 'Изменённое поле', before: 'Значение до изменения',
+  after: 'Значение после изменения', value: 'Данные события',
+}
+
+export function scopeStructure(structs, type) {
+  return type === '$event' ? eventFields : get(structs, type)
+}
+
 function validName(name) {
   try { return !!identifier(name) } catch { return false } // Незаконченная строка формы
 }
 
-function typeName(type) {
+export function typeName(type) {
   if (typeof type !== 'string') return ''
   return type.replace(/\s/g, '').replace(/EntityRef<([\p{L}\p{N}_]+)>/gu, '$1')
 }
@@ -19,6 +30,30 @@ function brief(text) {
   if (text.length <= 36) return text
   const letters = Array.from(text)
   return letters.slice(0, 25).join('') + '…' + letters.slice(-8).join('')
+}
+
+// Общие исходные объекты формы. Для определения типа одного пути не нужен весь список подсказок.
+export function scopeRoots(ctx, options) {
+  const types = ctx.inspection?.schema?.types
+  const declared = ctx.source?.rules?.types
+  const roots = []
+  function root(path, label, name, supplied) {
+    const type = typeName(name).replace(/\?$/, '')
+    if (!type && !record(supplied)) return
+    const fields = get(types, type)?.fields ??
+      (record(supplied) && (!own(declared, type) || Object.keys(supplied).length) ? supplied : undefined)
+    roots.push({ path, label, type: type || 'Any', fields, supplied })
+  }
+
+  const granted = record(options.grantedBy) || (options.grantedBy === undefined && options.sourceType)
+  const from = options.sourceType ?? ctx.state?.type
+  const owner = get(types, from)?.grantTo ?? get(declared, from)?.grantTo
+  const ownerFields = options.grantedBy ?? get(types, from)?.fields
+  const actor = granted ? get(ownerFields, owner)?.type : ctx.state?.type
+  root('self', 'Исполнитель', options.selfType ?? actor, options.fields)
+  if (granted) root('source', 'Источник', from, options.grantedBy)
+  if (options.trigger) root('event', 'Событие', '$event')
+  return roots
 }
 
 // guards перечисляет ссылки, которые должны существовать для доступа к полю.
@@ -50,7 +85,7 @@ export function fieldChoices(ctx, options = {}) {
   function add(path, title, type, group, { parent, field, supplied } = {}) {
     const base = type.replace(/\?$/, '')
     const entityType = isEntity(base) ? base : null
-    const structure = !entityType && get(structs, base)
+    const structure = !entityType && scopeStructure(structs, base)
     const depth = (parent?.depth ?? 0) + (parent && entityType ? 1 : 0)
     const nested = (parent?.nested ?? 0) + (structure ? 1 : 0)
     if (depth > maxLinks || nested > maxStructures || (parent?.structure && entityType)) return
@@ -71,25 +106,15 @@ export function fieldChoices(ctx, options = {}) {
     }
   }
 
-  function root(path, label, name, fields) {
-    const type = typeName(name).replace(/\?$/, '')
-    if (!type && !record(fields)) return
-    if (type && record(fields) && (!own(declared, type) || Object.keys(fields).length))
-      fieldsByType.set(type, get(types, type)?.fields ?? fields)
-    add(path, label, type || 'Any', 'Объекты', { supplied: fields })
+  const roots = scopeRoots(ctx, options)
+  for (const { path, label, type, fields, supplied } of roots) {
+    if (type !== 'Any' && fields) fieldsByType.set(type, fields)
+    add(path, label, type, 'Объекты', { supplied })
   }
-
-  const granted = record(options.grantedBy) || (options.grantedBy === undefined && options.sourceType)
-  const from = options.sourceType ?? ctx.state?.type
-  const owner = get(types, from)?.grantTo ?? get(declared, from)?.grantTo
-  const ownerFields = options.grantedBy ?? get(types, from)?.fields
-  const actor = granted ? get(ownerFields, owner)?.type : ctx.state?.type
-  root('self', 'Исполнитель', options.selfType ?? actor, options.fields)
-  if (granted) root('source', 'Источник', from, options.grantedBy)
-  const hasSelf = choices.some(choice => choice.path === 'self')
+  const occupied = new Set(roots.map(root => root.path))
   for (const key in options.params) {
     if (choices.length >= maxChoices || ++scanned > maxScanned) return choices
-    if (!own(options.params, key) || (key === 'self' && hasSelf) || key === 'source' || !validName(key)) continue
+    if (!own(options.params, key) || occupied.has(key) || !validName(key)) continue
     if (own(inspection?.schema?.enums, key) || own(source.rules?.enums, key)) continue
     const type = typeName(options.params[key])
     if (type) add(key, key, type, 'Параметры')
@@ -109,7 +134,8 @@ export function fieldChoices(ctx, options = {}) {
       const field = structure ? undefined : member
       const next = typeName(structure ? member : field?.type)
       if (!next || (!structure && key === 'id') || !validName(key)) continue
-      add(parent.path + '.' + key, structure ? key : titleOf(type, key), next, parent.group, { parent, field })
+      const title = type === '$event' ? eventNames[key] : structure ? key : titleOf(type, key)
+      add(parent.path + '.' + key, title, next, parent.group, { parent, field })
     }
   }
   return choices
