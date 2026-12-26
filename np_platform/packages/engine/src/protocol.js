@@ -56,6 +56,7 @@ const commands = {
   mark: ['x', 'y', 'text'],
   ruling: ['actor', 'slot', 'card'],
   apply: ['actor', 'status'],
+  clear: ['actor', 'status'],
   tick: ['actor'],
   time: ['amount'],
 }
@@ -76,5 +77,6 @@ export function envelope(request) {
   if (['action', 'route', 'cells'].includes(kind))
     requireThat(token(request.action) && record(request.args ?? {}) && request.args !== null)
   if (kind === 'mode') requireThat(token(request.mode))
+  if (kind === 'clear') requireThat(token(request.status))
   return fingerprint
 }

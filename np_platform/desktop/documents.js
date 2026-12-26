@@ -2,7 +2,7 @@ import { basename, dirname, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity } from '../packages/project/index.js'
-import { example, emptyProject } from './examples.js'
+import { example, emptyProject, sampleFor } from './examples.js'
 
 const projectTypes = [
   { name: 'Проект NP или правила', extensions: ['npprj', 'json', 'npscript'] },
@@ -52,7 +52,7 @@ export function documentActions(dialogs, game, portrait) {
     async example(key, action) {
       const source = await example(key, portrait)
       if (action === 'practice') return await canReplace() ? game.train(source) : null
-      if (action === 'play') return await canReplace() ? game.play(source) : null
+      if (action === 'play') return await canReplace() ? game.play(source, { sample: sampleFor(key) }) : null
       if (action !== 'edit') throw Error('Неизвестный режим открытия.')
       document = null
       return source
@@ -118,6 +118,23 @@ export function documentActions(dialogs, game, portrait) {
       if (!file.isFile() || file.size > 8388608) throw Error('Выберите изображение размером до 8 МиБ.')
       return portrait(basename(path), await readFile(path))
     },
+    editionInfo: () => game.editionInfo(),
+    compareSample: () => game.compareSample(),
+    async compareFile() {
+      const selection = await choose()
+      return selection ? game.compareEdition(selection.source) : null
+    },
+    compareDraft: source => game.compareEdition(source),
+    comparePrevious: () => game.comparePrevious(),
+    applyEdition: token => game.applyEdition(token),
+    async saveEdition() {
+      const source = game.project()
+      const name = game.editionId + ' ' + source.name
+      const path = await dialogs.destination('Сохранить текущие правила и кампанию', name, 'npprj')
+      if (!path) return null
+      await exportProject(path, source)
+      return { path }
+    },
     async openGame() {
       const selection = await choose()
       return selection && await canReplace() ? game.play(selection.source) : null
@@ -126,7 +143,7 @@ export function documentActions(dialogs, game, portrait) {
       return await canReplace() ? game.play(source) : null
     },
     async saveGame() {
-      const path = await dialogs.destination('Сохранить партию', game.name, 'npsave')
+      const path = await dialogs.destination('Сохранить партию', game.editionId + ' ' + game.name, 'npsave')
       return path ? game.save(path) : null
     },
     async loadGame() {

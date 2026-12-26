@@ -110,6 +110,8 @@
     grid-area: left; padding: 15px 11px; border-right: var(--border);
     background: linear-gradient(90deg, #0c1d1d, #172b2b 18%, #142626 82%, #0c1919);
   }
+  & .mk-parameter-name { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px }
+  & .mk-parameter-hint { white-space: pre-wrap }
   & .mk-list { display: flex; flex-direction: column; gap: 3px }
   & .mk-item {
     width: 100%; justify-content: flex-start; text-align: left; gap: 10px; padding: 9px;
@@ -418,6 +420,8 @@
   .np-maker .mk-main .mk-section { padding: 9px }
 }
 @media (max-height: 740px) {
+  .np-maker .mk-campaign .mk-left > .mk-stack { gap: 6px }
+  .np-maker .mk-campaign .mk-left .mk-item { padding-block: 7px }
   .np-maker .mk-map .mk-left .mk-stack > .mk-mini { display: none }
   .np-maker .mk-obstacles { height: 23vh }
   .np-maker .mk-inspector .mk-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px }

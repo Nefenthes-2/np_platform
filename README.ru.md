@@ -2,7 +2,7 @@
 
 [English](README.md) · [Как играть](np_platform/README.ru.md) · [Руководство автора](np_platform/docs/AUTHORING.md) · [Проверки](np_platform/docs/TESTING.md)
 
-Здесь можно описать правила настольной игры, собрать кампанию и провести партию за ведущего или игрока. Это предварительная версия **0.3.0-expedition.1**.
+Здесь можно описать правила настольной игры, собрать кампанию и провести партию за ведущего или игрока. Это предварительная версия **0.3.0-expedition.2**.
 
 ![Вид со стороны игрока на заставе](np_platform/docs/screens/expedition-start.png)
 
@@ -31,7 +31,9 @@ npm run web
 | [NP Maker](np_platform/packages/maker/) | Редакторы правил, сущностей и карт |
 | [NP Runner](np_platform/packages/runner/) | Игровой стол, подключение и управление персонажами |
 
-Оставьте оба каталога рядом. Ядро языка совпадает с [опубликованной ревизией NP Script](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36). Добавлены проверка большой карты, расширенные тесты кубиков и [пример курьера](npscript_core_engine/docs/courier.md).
+Оставьте оба каталога рядом. Эта версия расширяет [опубликованную ревизию NP Script](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36). Добавлены изолированные серии проб `createTrial()`, проверка большой карты, тесты кубиков и [пример курьера](npscript_core_engine/docs/courier.md).
+
+За ведущего попробуйте [изменить правила во время партии](np_platform/docs/EDITIONS.md). Добавьте ракетницу, сократите время следующей подсветки и верните прежнюю позицию. В [«Знаке стража»](np_platform/docs/MODULES.md) можно выдать и снять класс, изменив одну связь.
 
 ## Проверка исходников
 

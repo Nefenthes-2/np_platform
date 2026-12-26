@@ -83,6 +83,24 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return changed()
   }
 
+  // Смена редакции сохраняет подключение и чат. Старая команда не может
+  // попасть в новую сессию даже при одинаковом номере ревизии.
+  function replace(session, build, commit) {
+    requireGM()
+    if (operation) throw Error('Дождитесь подключения к комнате.')
+    room?.checkEdition()
+    const previous = engine.view('gm').sessionId
+    const next = session.view('gm')
+    if (next?.role !== 'gm' || !next.sessionId || next.sessionId === previous)
+      throw Error('Нужна новая сессия ведущего.')
+    commit()
+    engine = session
+    assets = build.assets ?? {}
+    if (!room) return changed()
+    room.edition(previous)
+    return status()
+  }
+
   function requireGM() {
     if (!engine || link || lost) throw Error('Доступно только ведущему открытой партии.')
   }
@@ -197,6 +215,6 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return begin(signal => enterRoom({ ...prior.endpoint, name: prior.name }, prior, callbacks, signal), true)
   }
 
-  return { open, save, status, dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
+  return { open, replace, save, status, dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
     host, join, reconnect, sendChat, leave, close }
 }

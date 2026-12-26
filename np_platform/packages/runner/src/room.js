@@ -97,6 +97,27 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     game.changed()
   }
 
+  function checkEdition() {
+    for (const p of peers.values()) {
+      if (p.wire && !p.wire.canChangeEdition)
+        throw Error('Участник «' + p.name + '» использует предыдущий Runner. Обновите клиент или дождитесь его выхода.')
+    }
+  }
+
+  function edition(previous) {
+    pool = []
+    for (const player of peers.values()) {
+      player.wish = null
+      player.last = null
+      player.notice = ''
+      if (!player.wire) continue
+      player.wire.sent.clear()
+      player.wire.send({ type: 'edition', previous, ...state(player),
+        notice: 'Ведущий обновил правила. Дождитесь подтверждения управления.' })
+    }
+    game.changed()
+  }
+
   function publish(except) {
     if (pool.length) prune(game.view('gm'))
     for (const p of peers.values()) {
@@ -220,6 +241,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         return wire.send({ type: 'authorized', proof: proof(key, 'host', identity.fingerprint, challenge) })
       }
       if (msg.type !== 'enter') return socket.destroy()
+      wire.canChangeEdition = msg.editions === true
       if (msg.id !== undefined) {
         const prior = peers.get(msg.id)
         if (!prior || !matches(prior.ticket, msg.ticket)) return reject('Не удалось подтвердить прежнего участника.')
@@ -280,5 +302,6 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     setTimeout(() => { for (const socket of sockets) socket.destroy() }, 1000).unref()
     peers.clear()
   }
-  return { endpoint: { host, port: server.address().port }, lobby, offers, manage, stop, publish, say: text => say(gm, text) }
+  return { endpoint: { host, port: server.address().port }, lobby, offers, manage, stop, publish,
+    checkEdition, edition, say: text => say(gm, text) }
 }

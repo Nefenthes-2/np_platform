@@ -172,12 +172,24 @@ async function start(kind, key) {
   return next
 }
 
-async function download() {
+async function compareFile() {
+  const before = bridge.marker()
+  const file = await pick(false)
+  if (!file) return null
+  if (file.size > 48 * 1024 * 1024) throw Error('Выберите файл до 48 МиБ.')
+  const ext = file.name.toLowerCase().replace(/\.bak$/, '').split('.').pop()
+  const methods = new Map([['npprj', 'editionProject'], ['json', 'editionJSON'], ['npscript', 'editionScript']])
+  if (!methods.has(ext)) throw Error('Выберите .npprj, .json или .npscript.')
+  return bridge.invoke(methods.get(ext), file, before)
+}
+
+async function download(method = 'save') {
   const title = status.view.name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 60).trim()
-  const file = await bridge.invoke('save')
+  const { file, edition } = await bridge.invoke(method)
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
-  link.download = (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') + '.npsave'
+  link.download = edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
+    (method === 'save' ? '.npsave' : '.npprj')
   document.body.append(link)
   link.click()
   link.remove()
@@ -202,7 +214,10 @@ async function init() {
   runner = mountRunner($('#runner'), {
     ...bridge.api, library,
     openGame: () => guest ? library() : start('open'),
-    loadGame: () => start('restore'), saveGame: download,
+    loadGame: () => start('restore'), saveGame: () => download(),
+    editionInfo: () => bridge.invoke('editionInfo'), compareFile, saveEdition: () => download('project'),
+    compareSample: () => bridge.invoke('compareSample'),
+    comparePrevious: () => bridge.invoke('comparePrevious'), applyEdition: token => bridge.invoke('applyEdition', token),
   })
   const commands = {
     library, guide,

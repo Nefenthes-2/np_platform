@@ -7,6 +7,7 @@ import { attachPanels } from './panels.js'
 import { publicEntry } from './journal.js'
 import { mapMarks } from './marks.js'
 import { attachRulings } from './rulings.js'
+import { parameterView } from './parameters.js'
 import { absent } from './map.js'
 import { GM, canControl, visible, fieldMeta, fieldAllowed, referencesHidden } from './fields.js'
 export { GM, canControl, visible, fieldAllowed, referencesHidden } from './fields.js'
@@ -127,6 +128,7 @@ export function projectView(build, live, sessionId, user) {
   if (typeof build.description === 'string') view.description = build.description
   if (gm) Object.assign(view, { assignments: state.assignments, pending: state.pending, modeAccess: state.modeAccess })
   if (gm && build.timers.length) view.timers = build.timers
+  if (gm && build.ui?.parameters?.length) view.parameters = parameterView(build.ui.parameters, world, entities)
   attachPanels(build.ui, entities)
   attachRulings(entities, state, gm)
   return structuredClone(view)

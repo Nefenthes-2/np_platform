@@ -1,4 +1,6 @@
 import { sheetRulings } from './rulings.js'
+import { rulesDialog } from './editions.js'
+import { showParameters } from './parameters.js'
 import { bindingPanel, keyLabel } from './bindings.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
@@ -216,6 +218,110 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     return remove
   }
 
+  function statusControls(entity, view) {
+    const actor = entity.id, { sessionId } = view
+    const list = box('rn-status-list')
+    let signature, prompt, pending = false
+
+    function duration(effect) {
+      const time = effect.remaining == null ? 'Без таймера' : 'Осталось ' + effect.remaining
+      return effect.stacks > 1 ? time + ' · ×' + effect.stacks : time
+    }
+    function refresh() {
+      const now = status().view
+      if (now?.role !== 'gm' || now.sessionId !== sessionId || !now.entities[actor]) return close()
+      if (pending) return
+      const effects = now.entities[actor].statuses ?? {}
+      if (prompt) return prompt.update(now, effects)
+      const key = JSON.stringify(effects)
+      if (signature === key) return
+      signature = key
+      list.replaceChildren()
+      const entries = Object.entries(effects)
+      list.hidden = !entries.length
+      if (entries.length) list.append(head('Состояния'))
+      for (const [name, effect] of entries) {
+        const summary = note(duration(effect))
+        const clear = button('Снять', 'minus', () => ask(name, clear, summary), '', 'Снять · ' + name)
+        clear.dataset.clearStatus = name
+        clear.setAttribute('aria-label', 'Снять · ' + name)
+        list.append(box('rn-status-row',
+          box('rn-line', box('rn-status-info', span('', name), summary), clear)))
+      }
+    }
+    function ask(name, clear, summary) {
+      if (pending) return
+      prompt?.cancel()
+      if (!clear.isConnected) return
+      let revision = status().view.revision
+      const feedback = box('rn-negative')
+      feedback.setAttribute('role', 'status')
+      const confirm = button('Снять состояние', 'check', commit, 'rn-primary')
+      confirm.dataset.runner = 'confirmClear'
+      const back = button('Отмена', 'back', cancel)
+      const details = note('')
+      const panel = box('rn-status-ask', span('', entity.label + ' · Снять состояние «' + name + '»?'),
+        details, feedback, box('rn-line rn-wrap', back, confirm))
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); cancel() }
+      })
+      clear.hidden = true
+      clear.parentNode.after(panel)
+      function cancel() {
+        if (pending) return
+        panel.remove()
+        clear.hidden = false
+        prompt = null
+        refresh()
+        if (clear.isConnected) clear.focus()
+        else layer.querySelector('button')?.focus()
+      }
+      function update(now, effects) {
+        if (confirm.disabled) return
+        if (!Object.hasOwn(effects, name)) {
+          if (document.activeElement === confirm) back.focus()
+          confirm.disabled = true
+          summary.textContent = 'Действие завершено'
+          details.hidden = true
+          feedback.textContent = 'Состояние уже снято или истекло.'
+          return
+        }
+        const effect = effects[name]
+        summary.textContent = duration(effect)
+        details.textContent = (effect.stacks > 1 ? 'Снимаются все уровни. ' : '') +
+          'Сработают правила завершения состояния.'
+        if (now.revision !== revision)
+          feedback.textContent = 'Партия изменилась. Сверьте состояние перед снятием.'
+      }
+      async function commit() {
+        if (pending || confirm.disabled || !panel.isConnected) return
+        refresh()
+        if (confirm.disabled || !panel.isConnected) return
+        if (revision !== status().view.revision) {
+          revision = status().view.revision
+          feedback.textContent = 'Проверьте обновлённое состояние и подтвердите снятие ещё раз.'
+          return
+        }
+        pending = true
+        panel.setAttribute('aria-busy', 'true')
+        feedback.textContent = ''
+        const result = await send({ kind: 'clear', actor, status: name, sessionId, revision })
+        pending = false
+        if (!panel.isConnected) return
+        panel.removeAttribute('aria-busy')
+        feedback.textContent = result?.code === 'STALE' ? 'Партия изменилась. Проверьте состояние и подтвердите снятие ещё раз.'
+          : result?.message || 'Нет подтверждения. Проверьте состояние.'
+        revision = status().view.revision
+        refresh()
+      }
+      prompt = { update, cancel }
+      refresh()
+      back.focus()
+    }
+    refresh()
+    return { list, refresh }
+  }
+
   function sheet(entity) {
     const state = status(), { view } = state
     const actor = entity.id
@@ -229,7 +335,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       } else parts.push(box(info.type === 'String' ? 'rn-detail rn-summary' : 'rn-detail', span('', info.label), span('', readable(view, value))))
     }
     const statuses = Object.entries(entity.statuses ?? {})
-    if (statuses.length) parts.push(head('Состояния'), ...statuses.map(([id, s]) =>
+    const effects = view.role === 'gm' && statusControls(entity, view)
+    if (effects) parts.push(effects.list)
+    else if (statuses.length) parts.push(head('Состояния'), ...statuses.map(([id, s]) =>
       box('rn-detail', span('', id), span('', s.remaining == null ? 'Постоянно' : 'Осталось ' + s.remaining))))
     if (view.role === 'gm') {
       parts.push(head('Инструменты ведущего'))
@@ -263,6 +371,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       }
     }
     show('sheet', entity.label, ...parts)
+    if (effects) live = effects.refresh
     if (view.role === 'player') live = () => {
       const current = status().view.entities[actor]
       if (!current) return close()
@@ -435,6 +544,19 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       !free && turns.current && button('Пропустить ход', 'next', () => send({ kind: 'skip' }))),
       formRow('Добавить время · сейчас ' + time, amount, 'Добавить', () => ({ kind: 'time', amount: amount.valueAsNumber })),
       button('Назначить персонажей', 'group', room)]
+    if (status().view.role === 'gm' && status().view.parameters?.length) {
+      const parameters = button('Параметры партии', 'edit', () => {
+        live = showParameters({ show, close, status, dispatch, back: tools })
+      })
+      parameters.dataset.runner = 'parameters'
+      parts.push(parameters)
+    }
+    if (api.editionInfo) {
+      const rules = button('Правила партии', 'book', () =>
+        rulesDialog({ api, show, report, update, back: tools, status }))
+      rules.dataset.runner = 'editions'
+      parts.push(rules)
+    }
     if (!free && turns.order.length) {
       parts.push(head('Очередь хода'))
       for (const id of turns.order) {
@@ -911,6 +1033,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. Можно сразу нажать правой кнопкой на клетку. Отметку видите только вы, пока не разрешите показ игрокам.')),
       !player && note('На паузе выберите любую фигуру для действий вне очереди. Проверки и затраты сохраняются. Завершение хода всегда относится к текущему участнику.'),
       !player && note('В полном листе нажмите «Добавить запись». Выдайте предмет, опишите состояние или оставьте подсказку. Владелец и остальные игроки увидят только то, что вы откроете.'),
+      !player && view.parameters?.length > 0 && note('Откройте «Ведущий» → «Параметры партии». Для каждого значения есть своя кнопка «Применить».'),
+      !player && note('Чтобы снять отдельное состояние, откройте полный лист, нажмите «Снять» рядом с его названием и подтвердите.'),
       !player && note('Для расстановки без затрат и очереди включите «Ставить» и двигайте выбранную фигуру клавишами или мышью. Можно также удерживать Shift при перетаскивании. Чтобы идти по правилам, выберите ходьбу.'),
       button('Настроить клавиши', 'keys', keys),
       player && !status().practice && note('В чате нажмите «Ведущему» для личного ответа. Второе нажатие вернёт общий черновик. Команда /gm текст отправляет одно сообщение только ведущему.'),

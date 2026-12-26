@@ -61,6 +61,12 @@ function unpack(data, file) {
   return source
 }
 
+// Скачивание кампании в браузере использует ту же оболочку, что и запись на диск.
+export function encodeProject(source) {
+  buildProject(source)
+  return asBytes(envelope('np-project', source), 'project.npprj')
+}
+
 export async function exportProject(path, source) {
   const build = buildProject(source)
   return fileOperation(path, async file => {

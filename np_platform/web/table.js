@@ -1,8 +1,8 @@
 // A browser tab owns its Runner, exactly like a desktop window.
 // An invited tab enters through the regular player service, never through the GM's session.
 import { gameController } from '../desktop/game.js'
-import { example } from '../desktop/examples.js'
-import { decodeProject } from '../packages/project/index.js'
+import { example, sampleFor } from '../desktop/examples.js'
+import { decodeProject, encodeProject } from '../packages/project/index.js'
 
 export const loopback = '127.0.0.1'
 const artwork = new Set(['ira.png', 'lev.png', 'panel.png', 'human.png', 'goblin.png', 'bartender.png'])
@@ -83,13 +83,24 @@ export function browserTable({ joinPort, canJoin }) {
     if (current.practice && !['example', 'practice', 'npprj', 'json', 'npscript'].includes(method))
       throw Error('Сначала завершите тренировку.')
     expect(before)
+    if (method === 'editionInfo') return game.editionInfo()
+    if (method === 'compareSample') return game.compareSample()
+    if (method === 'comparePrevious') return game.comparePrevious()
+    if (method === 'applyEdition') {
+      game.applyEdition(arg)
+      return
+    }
+    if (['editionProject', 'editionScript', 'editionJSON'].includes(method)) {
+      const ext = { editionProject: 'npprj', editionScript: 'npscript', editionJSON: 'json' }[method]
+      return game.compareEdition(decodeProject(arg, 'project.' + ext))
+    }
     if (method === 'host') return game.table.host(localOptions(arg))
     if (method === 'restore') return game.restore(arg)
     if (method === 'example' || method === 'practice') {
       if (typeof arg !== 'string') throw Error('Неизвестная кампания.')
       const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))
       expect(before)
-      return method === 'practice' ? game.train(doc) : game.play(doc)
+      return method === 'practice' ? game.train(doc) : game.play(doc, { sample: sampleFor(arg) })
     }
     if (['npprj', 'json', 'npscript'].includes(method))
       return game.play(decodeProject(arg, 'project.' + method))
@@ -109,14 +120,24 @@ export function browserTable({ joinPort, canJoin }) {
     }
     if (busy) throw Error('Дождитесь окончания предыдущей операции.')
     busy = true
-    try { await change(method, arg, before) } finally { busy = false }
+    try {
+      const output = await change(method, arg, before)
+      if (['editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionScript', 'editionJSON'].includes(method))
+        return output
+    } finally { busy = false }
   }
 
   return {
     get seq() { return seq },
     get port() { return current.connection === 'host' ? current.endpoint.port : null },
     get active() { return current.connection !== 'offline' },
+    get editionId() { return game.editionId },
     snapshot, wait, call,
+    project(before) {
+      expect(before)
+      if (joinPort) throw Error('Кампания доступна только ведущему.')
+      return encodeProject(game.project())
+    },
     download(before) {
       expect(before)
       if (joinPort) throw Error('Сохранить партию может ведущий.')

@@ -19,6 +19,7 @@ import { configureAudience, recordWitnesses, restrictedEntry } from './audience.
 import { saveMemory } from './exploration.js'
 import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
+import { validateParameters } from './parameters.js'
 
 export function snapshot(live) {
   const { state, world, fog, index } = live
@@ -36,17 +37,22 @@ function validateWorld(build, world, saved) {
   requireThat(isDeepStrictEqual(world.save(), saved), 'STATE', 'Снимок мира не воспроизводится без изменений')
 }
 
-function validEntry(build, ids, entry, revision) {
+function journalTargets(build, schema, { actor, action, args }) {
+  const type = build.script.entities[actor]?.type
+  return argumentIds(build.script.entities, args, schema.types[type]?.actions?.[action])
+}
+
+function validEntry(build, schema, ids, entry, revision) {
   const { command, refs, receipts, user, kind, text } = entry
   envelope(command)
   if (entry.revision !== revision || command.revision !== revision - 1 || command.kind !== kind ||
       !token(user) || !Array.isArray(receipts) || !Array.isArray(refs) || !refs.every(id => ids.has(id)) ||
       text !== describeCommand(build, command)) return false
-  const { actor, action, args } = command
+  const { actor, action } = command
   if (actor && !refs.includes(actor)) return false
   if (kind === 'cells') return false
   if (kind === 'action' || kind === 'route') {
-    if (!argumentIds(build.script.entities, args).every(id => refs.includes(id))) return false
+    if (!journalTargets(build, schema, command).every(id => refs.includes(id))) return false
     const terrain = build.scene.map?.terrain?.id
     if (terrain && build.ui?.actions?.[action]?.input?.kind === 'cell' && !refs.includes(terrain)) return false
   } else if (entry.motion !== undefined) return false
@@ -58,7 +64,7 @@ function validEntry(build, ids, entry, revision) {
   return isDeepStrictEqual(entry.public, summary)
 }
 
-function validateState(build, world, state) {
+function validateState(build, world, state, schema) {
   const { revision, time, turns, hidden, assignments, pending, journal } = state
   const ids = new Set(world.ids)
   requireThat(state.scene === build.scene.id && counter(revision) && counter(time),
@@ -86,12 +92,12 @@ function validateState(build, world, state) {
   let active = boardFor(build, state.initialBoard ?? build.atlas?.home)
   const flags = flagHistory(build, world, journal)
   for (const [i, entry] of journal.entries()) {
-    requireThat(validEntry(active, ids, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    requireThat(validEntry(active, schema, ids, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
     if (flags && active.scene.map?.presence) {
       const missing = id => absent(active.scene.map, flags, id)
       if (entry.kind === 'action' || entry.kind === 'route') {
         requireThat(!missing(entry.command.actor) && (entry.user === GM ||
-          !argumentIds(build.script.entities, entry.command.args).some(missing)),
+          !journalTargets(build, schema, entry.command).some(missing)),
         'STATE', 'Действие с отсутствующей фигурой')
       }
       requireThat(!entry.public || !entry.refs.some(missing), 'STATE', 'Запись об отсутствующей фигуре')
@@ -109,6 +115,14 @@ function validateState(build, world, state) {
     if (flags) for (let j = plain ? 1 : 0; j < entry.receipts.length; j++) flags.advance(entry.receipts[j])
     if (entry.kind === 'ruling')
       requireThat(verifyAdjustment(entry), 'STATE', 'Поправка расходится с решением ведущего')
+    if (entry.kind === 'clear') {
+      const { actor, status } = entry.command
+      const { type } = build.script.entities[actor]
+      // Статуса в итоговом мире уже может не быть. Обработчик снятия
+      // не запускаем повторно при сверке закрытого журнала.
+      requireThat(Object.hasOwn(schema.types[type].statuses, status) && entry.receipts.length === 1 &&
+        Array.isArray(entry.receipts[0]?.changes), 'STATE', 'Неверная запись о снятии статуса')
+    }
     if (entry.kind === 'mark') {
       requireThat(!entry.receipts.length && !entry.refs.length &&
         isDeepStrictEqual(markCell(active, expected, entry.command), entry.command),
@@ -158,6 +172,7 @@ export function open(build, saved, seed, limits) {
   if (!build.owners) configureAudience(build, schema)
   configureAtlas(build, world, schema, restored)
   configurePresence(build, schema)
+  validateParameters(build, schema)
   let state
   if (!restored) {
     const flow = initialFlow(build, world)
@@ -183,7 +198,7 @@ export function open(build, saved, seed, limits) {
   }
   build.timers = configureTimers(build, schema)
   validateConditions(build, schema)
-  validateState(build, world, state)
+  validateState(build, world, state, schema)
   if (restored) state.pending = Object.keys(state.assignments)
   if (!build.movement) configureMovement(build, world, schema)
   const active = boardFor(build, state.board)

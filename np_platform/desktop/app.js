@@ -81,6 +81,10 @@ runner = mountRunner($('#runner'), {
   status: bridge.status, dispatch: bridge.dispatch, check: bridge.check, host: bridge.host,
   join: bridge.join, reconnect: bridge.reconnect, sendChat: bridge.sendChat, leave: bridge.leave,
   openGame: () => start(bridge.openGame()), saveGame: bridge.saveGame,
+  editionInfo: bridge.editionInfo, compareFile: bridge.compareFile, saveEdition: bridge.saveEdition,
+  compareSample: bridge.compareSample, comparePrevious: bridge.comparePrevious, applyEdition: bridge.applyEdition,
+  draftName: () => editorReady ? maker.source().name : null,
+  compareDraft: () => bridge.compareDraft(maker.source()),
   loadGame: () => start(bridge.loadGame()), library: () => show('library'),
 })
 bridge.onStatus(receive)

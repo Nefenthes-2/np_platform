@@ -16,6 +16,8 @@ import { zoneDialog } from './zones.js'
 import { practiceDialog, rowDialog, tabDialog } from './panel-forms.js'
 import { timerDialog } from './timer-forms.js'
 import { timerErrors } from './timers.js'
+import { parameterDialog } from './parameter-forms.js'
+import { parameterErrors } from './parameters.js'
 import {
   active, box, button, confirmEdit, dialog, el, empty, hint, icon, input, jsonDialog,
   labeled, mini, pair, row, spacer, span, stack,
@@ -127,6 +129,13 @@ function jump(ctx, error) {
   if (/^(?:campaign\.)?scene\.practice\b/.test(path)) {
     ctx.go({ page: 'campaign', tab: 'cast' })
     return practiceDialog(ctx)
+  }
+  const parameter = /^(?:campaign\.)?ui\.parameters(?:\[(\d+)\])?/.exec(path)
+  if (parameter) {
+    ctx.go({ page: 'campaign', tab: 'parameters' })
+    if (error.code === 'KEY' || !Array.isArray(source.campaign.ui?.parameters)) return ctx.sourceJSON()
+    if (parameter[1] !== undefined) return parameterDialog(ctx, Number(parameter[1]), error)
+    return
   }
   const sheet = /^(?:campaign\.)?ui\.panels\.([^.[]+)(?:\[(\d+)\])?(?:\.rows\[(\d+)\])?/.exec(path)
   if (sheet) {
@@ -353,11 +362,11 @@ export function mountMaker(root, api) {
       ctx.inspection = result
       ctx.checking = false
       const extra = [...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
-        ...modeErrors(snapshot, result), ...timerErrors(snapshot, result)]
+        ...modeErrors(snapshot, result), ...timerErrors(snapshot, result), ...parameterErrors(snapshot, result)]
       ctx.errors = [...extra]
       for (const error of result.errors) {
         const local = extra.find(item => item.path === error.path ||
-          ['MODE', 'MAP', 'TIMER'].includes(item.code) && String(error.path).startsWith(item.path + '.'))
+          ['MODE', 'MAP', 'TIMER', 'PARAMETER'].includes(item.code) && String(error.path).startsWith(item.path + '.'))
         if (!local || error.code === 'KEY') ctx.errors.push(error)
         else if (local.code === 'MODE') local.path = error.path
       }

@@ -8,6 +8,7 @@ import { route } from './src/routes.js'
 import { configureModes } from './src/modes.js'
 import { recipient } from './src/audience.js'
 export { lineOfSight, visibilityMask } from './vision.js'
+export { transferState } from './src/transfer.js'
 
 function failure(user, error, build) {
   const internal = error.code === 'LIMIT' || error.code === 'ATLAS' ||

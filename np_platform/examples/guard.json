@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "guard",
+  "name": "Знак стража",
+  "version": "0.1.0",
+  "rules": {
+    "types": {
+      "Герой": {
+        "relations": {"знак": "Знак"},
+        "fields": {
+          "активации": 0,
+          "страж": {"type": "Boolean", "calc": "self.знак.владелец == self"},
+          "защита": {"calc": "4 + (self.страж ? self.знак.бонус : 0)"}
+        },
+        "statuses": {
+          "Стойка": {
+            "duration": 2,
+            "modifiers": [{"field": "защита", "add": 2}],
+            "on_apply": ["self.активации += 1"]
+          }
+        },
+        "triggers": {
+          "СнятьСтойку": {
+            "event": "change",
+            "field": "страж",
+            "when": "!self.страж",
+            "do": ["remove(self, 'Стойка')"]
+          }
+        }
+      },
+      "Знак": {
+        "relations": {"владелец": "Герой?"},
+        "fields": {"бонус": 3, "заряды": {"default": 2, "min": 0}},
+        "grantTo": "владелец",
+        "grants": {
+          "Страж.Стойка": {"cost": {"source.заряды": 1}, "do": ["apply(self, 'Стойка')"]}
+        }
+      }
+    }
+  },
+  "packs": [],
+  "assets": {},
+  "campaign": {
+    "entities": {
+      "ira": {"type": "Герой", "relations": {"знак": "badge"}},
+      "lev": {"type": "Герой", "relations": {"знак": "badge"}},
+      "badge": {"type": "Знак", "relations": {"владелец": null}}
+    },
+    "scene": {"id": "post", "mode": "Fight", "participants": ["ira", "lev"], "map": null},
+    "ui": {}
+  }
+}

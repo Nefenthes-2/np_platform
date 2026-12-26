@@ -34,7 +34,8 @@ export async function connect({ change, network, notify }) {
       error.status = response.status
       throw error
     }
-    if (name === 'save') return response.blob()
+    if (name === 'save' || name === 'project')
+      return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
     return response.json()
   }
 
@@ -85,10 +86,11 @@ export async function connect({ change, network, notify }) {
 
   async function invoke(method, arg, before) {
     const response = await post(method, arg, before)
-    if (method === 'save') return response
+    if (method === 'save' || method === 'project') return response
     accept(response)
     if (method === 'dispatch') return { ...response.result, view: latest.view }
-    if (method === 'check' || method === 'sendChat') return response.result
+    if (['check', 'sendChat', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionJSON', 'editionScript']
+      .includes(method)) return response.result
     return latest
   }
 

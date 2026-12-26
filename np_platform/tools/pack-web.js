@@ -3,6 +3,9 @@ import { cp, copyFile, mkdir, writeFile, readFile, lstat } from 'node:fs/promise
 import { basename, join, relative, dirname, extname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { library } from '../desktop/catalog.js'
+import { example } from '../desktop/examples.js'
+import { encodeProject, readProject } from '../packages/project/index.js'
+import { signalEdition } from '../desktop/signal-demo.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
@@ -54,11 +57,17 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','catalog.js','game.js','practice.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['examples.js','catalog.js','game.js','edition.js','signal-demo.js','practice.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
+// The optional update is a file chosen by the GM. Never serve raw campaign files over HTTP.
+const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
+const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))
+await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
+const guard = await readProject(join(root, 'examples/guard.json'))
+await writeFile(join(dir, 'guard.npprj'), encodeProject(guard), { flag: 'wx' })
 const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
 await writeFile(join(dir, 'examples/art/README.md'), art
   .replace(/Четыре обложки[^\n]+/, 'Четыре обложки, портреты и жетон созданы в ImageGen. Для игрового стола включены уменьшенные копии портретов.')

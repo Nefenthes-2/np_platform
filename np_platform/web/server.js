@@ -11,12 +11,12 @@ const files = new Set([
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
-  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'dialogs.js', 'rulings.js', 'sheets.js', 'widgets.js']
+  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'dialogs.js', 'editions.js', 'parameters.js', 'rulings.js', 'sheets.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),
   ...library.map(story => '/examples/art/' + story.cover),
 ])
 const content = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' }
-const uploads = new Set(['npprj', 'json', 'npscript', 'restore'])
+const uploads = new Set(['npprj', 'json', 'npscript', 'restore', 'editionProject', 'editionJSON', 'editionScript'])
 const json = 'application/json'
 const binary = 'application/octet-stream'
 const policies = {
@@ -125,9 +125,11 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     tab.seen = Date.now()
     const { table } = tab
     const before = req.headers['x-np-before']
-    if (method === 'save') {
-      const bytes = table.download(before)
-      res.setHeader('Content-Disposition', 'attachment; filename="NP.npsave"')
+    if (method === 'save' || method === 'project') {
+      const bytes = method === 'save' ? table.download(before) : table.project(before)
+      res.setHeader('X-NP-Edition', table.editionId)
+      res.setHeader('Content-Disposition', 'attachment; filename="NP-' + table.editionId +
+        (method === 'save' ? '.npsave"' : '.npprj"'))
       return send(res, 200, bytes, binary)
     }
     if (method === 'sync') {

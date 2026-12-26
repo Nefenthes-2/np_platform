@@ -36,6 +36,7 @@ All exports are available from [index.js](index.js). File operations take a path
 | `readProject(path)` | Read a directory containing `project.json`, a JSON source file, `.npscript`, a legacy JSON rules file or a `.npprj` edition |
 | `readJSON(text)` | Parse pasted text synchronously with the same duplicate-key and size checks as a file. Build the project separately to validate its rules |
 | `decodeProject(bytes, label)` | Decode a project, package or script from bytes. The label defaults to `project.json` and is a format hint for diagnostics only. No path is opened |
+| `encodeProject(source)` | Validate the build and return the same `Buffer` as a file-based `.npprj` export |
 | `encodeSave(build, state)` | Return the same `Buffer` that a file-based `.npsave` write would use |
 | `decodeSave(bytes, build)` | Check the envelope, size, checksum and build identity, then return the state to restore in Engine |
 | `writeProject(directory, source)` | Write `project.json` with all original layers. An unfinished formula or an unresolved reference can be saved as a draft |
@@ -335,6 +336,25 @@ In this example Vika carries a 30 g letter. The first row of the Mail tab shows 
 Transferring a personal item removes it and its granted actions from the previous player's view. A player needs confirmed control of the visible owner in the active roster. Hidden owners and references outside the roster give no access. This also applies without fog. Tabs use only the fields and actions visible to the recipient. Anyone with a copy of the `.npprj` file can inspect the complete source, including story secrets.
 
 [Tests for character tabs, letter transfer and restored access](spec/panels.test.js).
+
+## Session parameters for the GM
+
+Use `campaign.ui.parameters` in NP Maker to pick fields the GM changes frequently during play. This example for [Crossing](../../examples/crossing.json) adds the guard’s shield, the signal lamp and a note about the ford. The field names match the original rules.
+
+```json
+[
+  {"id": "goblin", "field": "щит", "label": "Guard shield"},
+  {"id": "panel", "field": "горит"},
+  {"id": "goblin", "field": "секрет", "hint": "Describe where the ford is"}
+]
+```
+
+- **Fields.** List up to 64 distinct `id` and `field` pairs in display order. Use concrete entity IDs after applying packs and campaign overrides. Inherited fields and off-map entities are supported.
+- **Types.** Choose writable `Number`, `Boolean` or `String` fields. Computed fields, constants, nullable types, collections, relations and piece coordinates are excluded. The coordinate restriction covers reserves and every linked board.
+- **Presentation.** An optional `label` allows up to 256 characters and a `hint` up to 2048. If omitted, the label comes from `fieldInfo`. Read the current value from `view.entities[id].fields[field]`. NP Engine adds finite numeric bounds to `view.parameters` as `min` and `max`.
+- **Access.** Only the GM receives the list in NP Runner. Updating one parameter uses the regular `set` command. Existing field permissions and player visibility are preserved. Anyone with the full `.npprj` can read author hints.
+
+An empty or omitted list leaves `view.parameters` absent. Older projects keep their original keys. Editing or reordering parameters changes the build ID. [Parameter and archive tests](spec/parameters.test.js).
 
 ## Compatibility and recovery
 

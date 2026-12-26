@@ -150,10 +150,38 @@ function checkGreeting(greeting, path, fields) {
   }
 }
 
+function checkParameters(parameters, entities, types, scene) {
+  const root = 'campaign.ui.parameters'
+  ensure(Array.isArray(parameters), 'SHAPE', root, 'нужен список параметров партии')
+  ensure(parameters.length <= 64, 'LIMIT', root, 'разрешено не более 64 параметров партии')
+  const maps = sceneMaps(scene)
+  const seen = new Map()
+  parameters.forEach((parameter, i) => {
+    const path = root + '[' + i + ']'
+    record(parameter, path, ['id', 'field', 'label', 'hint'])
+    const { id, field, label, hint } = parameter
+    const { type } = reference(entities, id, path + '.id')
+    const at = path + '.field'
+    const def = reference(types[type].fields, field, at)
+    const editable = def.writable && !def.computed && !def.constant && !def.relation
+    ensure(editable && ['Number', 'Boolean', 'String'].includes(def.type), 'INPUT', at,
+      'выберите изменяемое поле типа Number, Boolean или String у объекта «' + id + '»')
+    // Учитываем и другие доски, и временно отсутствующие фигуры.
+    ensure(!maps.some(map => (field === map.x || field === map.y) && map.pieces.includes(id)),
+      'MAP', at, 'координату фигуры «' + id + '» меняйте на карте')
+    const pair = JSON.stringify([id, field])
+    ensure(!seen.has(pair), 'DUPLICATE', at, 'поле уже выбрано в ' + seen.get(pair))
+    seen.set(pair, path)
+    if (label !== undefined) text(label, path + '.label')
+    if (hint !== undefined) text(hint, path + '.hint', 2048)
+  })
+}
+
 function checkedUI(source, { entities, assets, types, scene, params, world }) {
   const root = 'campaign.ui'
-  record(source, root, ['entities', 'fields', 'actions', 'panels'])
+  record(source, root, ['entities', 'fields', 'actions', 'panels', 'parameters'])
   const ui = { entities: {}, fields: {}, actions: {}, ...source }
+  if (ui.parameters !== undefined) checkParameters(ui.parameters, entities, types, scene)
   for (const [id, meta] of Object.entries(record(ui.entities, root + '.entities'))) {
     const path = root + '.entities.' + id
     const { type } = reference(entities, id, path)

@@ -20,10 +20,13 @@ foreach ($folder in @($root, $language, $dist, $binary)) {
 foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
+foreach ($demo in @('expedition-signal.npprj', 'guard.npprj')) {
+    if (!(Test-Path -LiteralPath (Join-Path $binary "campaigns/$demo") -PathType Leaf)) { throw "Missing $demo" }
+}
 $suffix = $Build.Substring($base.Length)
 $winZip = Join-Path $dist "$Build.zip"
 $srcZip = Join-Path $dist "NP-$version-sources$suffix.zip"
-$checks = Join-Path $dist "SHA256SUMS$suffix.txt"
+$checks = Join-Path $dist "SHA256SUMS-$version$suffix.txt"
 $outputs = @($winZip, $srcZip, $checks)
 if ($WebBuild) {
     $webName = "NP-Runner-Web-$version"
@@ -33,6 +36,9 @@ if ($WebBuild) {
     if (!$webInfo.PSIsContainer -or ($webInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected a local browser directory' }
     foreach ($name in @('web/run.js','web/server.js','core/index.js','NP-Runner-Web.cmd','examples/expedition.json','examples/arena.json','examples/parcel.json','examples/outpost.json','packages/runner/ui/sheets.js','examples/crossing.json','packages/runner/view.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $webDir $name) -PathType Leaf)) { throw "Missing $name in browser distribution" }
+    }
+    foreach ($demo in @('expedition-signal.npprj', 'guard.npprj')) {
+        if (!(Test-Path -LiteralPath (Join-Path $webDir $demo) -PathType Leaf)) { throw "Missing $demo in browser distribution" }
     }
     $webZip = Join-Path $dist "$WebBuild.zip"
     $outputs += $webZip

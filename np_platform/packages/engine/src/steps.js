@@ -1,6 +1,7 @@
 import { NPScriptError } from '../../../script.js'
 import { Refusal, counter, record, requireThat } from './protocol.js'
-import { GM, checkControl, fieldAllowed, offers, referencesHidden } from './view.js'
+import { GM, checkControl, fieldAllowed, offers } from './view.js'
+import { argumentIds } from './actions.js'
 import { freeCell, afterStep } from './map.js'
 import { stepPreparation } from './movement.js'
 import { targetKnown } from './fog.js'
@@ -58,7 +59,8 @@ export function accepts(build, state, user, prepared, actor, args) {
   const { input, name } = offer
   // В пачке вердикт относится к конкретной клетке. Если вернуть ошибку
   // на всю пачку лишь для закрытого ID, он будет отличим от неизвестного.
-  requireThat(user === GM || !Object.values(args).some(value => referencesHidden(value, state.hidden)), 'RULE', refusal)
+  requireThat(user === GM || !state.hidden.length ||
+    !argumentIds(build.script.entities, args, offer).some(id => state.hidden.includes(id)), 'RULE', refusal)
   if (input?.kind === 'cell' && (!targetKnown(state.sight, input, args[input.x], args[input.y]) ||
       !available(index, input, args[input.x], args[input.y]))) {
     if (user === GM) throw new Refusal('CELL', 'Клетка недоступна')

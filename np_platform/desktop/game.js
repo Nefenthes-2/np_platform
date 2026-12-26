@@ -3,6 +3,7 @@ import { readSave, writeSave, buildProject, encodeSave, decodeSave } from '../pa
 import { createSession } from '../packages/engine/index.js'
 import { createRunnerService } from '../packages/runner/index.js'
 import { openPractice } from './practice.js'
+import { editions } from './edition.js'
 
 // У сессии есть одна неизменная сборка. Смена выделенной игры в библиотеке
 // и любые правки в Maker не могут изменить идентификатор активного сохранения.
@@ -10,8 +11,13 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
   let practice = null, current = null, generation = 0
   const table = runner({ onChange: status => { if (!practice) onChange?.(status) } })
   let storedRevision = 0
+  const editing = editions(requireHost, table, next => {
+    current = next
+    storedRevision = -1
+  })
 
   function stopPractice() {
+    editing.clear()
     generation++
     practice?.close()
     practice = null
@@ -47,14 +53,14 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     return status
   }
 
-  function start(build, state, seed) {
+  function start(build, state, seed, source = current?.source, sample) {
     if (!build.scene.participants.length) throw Error('В кампании нет участников. Добавьте их в NP Maker.')
     const session = createSession(build, state === undefined
       ? { seed: seed ?? randomBytes(4).readUInt32LE() } : { state })
     // Старое состояние остаётся рабочим, если сборка или снимок не прошли проверку.
     stopPractice()
     const status = table.open(session, build)
-    current = { build, session }
+    current = { build, session, source, sample }
     storedRevision = status.view.revision
     return status
   }
@@ -72,13 +78,26 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
       return !!current && current.session.view('gm').revision !== storedRevision
     },
     get name() { return current?.build.name },
+    get editionId() { return requireHost().build.id.slice(0, 10) },
     get id() { return current?.build.projectId },
-    play(source, options = {}) { return start(buildProject(source), undefined, options.seed) },
+    play(source, options = {}) {
+      return start(buildProject(source), undefined, options.seed, structuredClone(source), options.sample)
+    },
+    project() { return structuredClone(requireHost().source) },
+    editionInfo: editing.info,
+    compareSample: () => {
+      const { source, sample } = requireHost()
+      if (!sample) throw Error('Для этой кампании нет встроенного примера смены правил.')
+      return editing.preview(sample.create(source))
+    },
+    compareEdition: source => editing.preview(source),
+    comparePrevious: () => editing.preview(null, true),
+    applyEdition: editing.apply,
     // Downloading a file cannot confirm a durable write on the user's machine.
     download() { return encodeSave(requireHost().build, table.save()) },
     restore(bytes) {
-      const { build } = requireHost()
-      return start(build, decodeSave(bytes, build))
+      const { build, source, sample } = requireHost()
+      return start(build, decodeSave(bytes, build), undefined, source, sample)
     },
     async save(path) {
       const base = requireHost()
@@ -93,7 +112,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
       const state = await readSave(path, base.build)
       if (base !== current || base.session.view('gm').revision !== revision)
         throw Error('Состояние изменилось во время чтения. Повторите загрузку.')
-      return start(base.build, state)
+      return start(base.build, state, undefined, base.source, base.sample)
     },
     close,
   }

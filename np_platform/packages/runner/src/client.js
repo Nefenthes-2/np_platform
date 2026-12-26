@@ -62,8 +62,16 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     }
     function update(msg) {
       if (msg.view) {
-        if (msg.view.role !== 'player' || (link.view && msg.view.sessionId !== link.view.sessionId))
-          throw Error('Некорректное представление игрока.')
+        const switching = msg.type === 'edition'
+        const allowed = switching
+          ? link.view && msg.previous === link.view.sessionId && typeof msg.view.sessionId === 'string' &&
+            msg.view.sessionId && msg.view.sessionId !== msg.previous
+          : !link.view || msg.view.sessionId === link.view.sessionId
+        if (msg.view.role !== 'player' || !allowed) throw Error('Некорректное представление игрока.')
+        if (switching) {
+          link.portraits = {}
+          link.recovery = null
+        }
         const keys = new Set(Object.values(msg.view.entities).map(e => e.portrait).filter(Boolean))
         const available = { ...link.portraits, ...msg.portraits }
         for (const [id, parts] of fragments) {
@@ -110,7 +118,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'authorized' && step === 'authorized') {
         if (!matches(proof(key, 'host', fingerprint, challenge), msg.proof)) return fail('Ведущий не подтверждён.')
         step = 'welcome'
-        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket })
+        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true })
         return
       }
       if (msg.type === 'portrait' && (step === 'welcome' || step === 'active')) {

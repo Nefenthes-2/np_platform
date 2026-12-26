@@ -18,6 +18,7 @@ import { checkTiming } from './timing.mjs'
 import { checkAtlas } from './atlas.mjs'
 import { checkEncounters } from './encounters.mjs'
 import { checkNumbers } from './numbers.mjs'
+import { checkParameters } from './parameters.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
@@ -158,6 +159,13 @@ try {
   if (run('numbers')) {
     exported = join(scratch, 'numbers.npprj')
     await checkNumbers({ page, $, press, button, source, tick, submit, dirty, load, viewportCheck, library, exports })
+  }
+  if (run('parameters')) {
+    opened = null
+    folder = join(scratch, 'parameters')
+    exported = join(scratch, 'parameters.npprj')
+    await checkParameters({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, library, exports })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)

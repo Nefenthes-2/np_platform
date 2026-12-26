@@ -274,6 +274,9 @@ export function referencesTo(source, id) {
   }
   if (list(scene?.participants).includes(id)) result.push('Состав участников')
   if (list(scene?.practice).includes(id)) result.push('Состав тренировки')
+  list(source.campaign.ui?.parameters).forEach((parameter, index) => {
+    if (parameter?.id === id) result.push('Параметр партии № ' + (index + 1) + ' · ' + parameter.field)
+  })
   list(scene?.timers).forEach((timer, index) => {
     if (timer?.id === id) result.push('Получатель таймера № ' + (index + 1) + ' · ' + timer.event)
   })

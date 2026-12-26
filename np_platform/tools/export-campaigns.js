@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { portrait } from '../desktop/files.js'
 import { example } from '../desktop/examples.js'
 import { library } from '../desktop/catalog.js'
-import { buildProject, exportProject, importProject } from '../packages/project/index.js'
+import { buildProject, exportProject, importProject, readProject } from '../packages/project/index.js'
 import { createSession } from '../packages/engine/index.js'
+import { signalEdition } from '../desktop/signal-demo.js'
 
 async function assemble() {
   const target = process.argv.at(-1)
@@ -23,6 +24,13 @@ async function assemble() {
   }
   const out = join(dir, 'campaigns')
   await mkdir(out)
+  const guard = await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))
+  const badge = join(out, 'guard.npprj')
+  await exportProject(badge, guard)
+  const checked = buildProject(await importProject(badge))
+  assert.equal(checked.id, buildProject(guard).id)
+  assert.equal(createSession(checked).view('gm').entities.ira.fields.защита, 4)
+  console.log(guard.id, checked.id)
   for (const { key } of library) {
     const source = await example(key, portrait)
     const file = join(out, key + '.npprj')
@@ -32,6 +40,12 @@ async function assemble() {
     const opening = createSession(got).view('gm')
     assert.ok(opening.turns.participants.length > 0)
     console.log(key, got.id)
+    if (key === 'expedition') {
+      const updated = signalEdition(source)
+      const versioned = join(out, 'expedition-signal.npprj')
+      await exportProject(versioned, updated)
+      assert.equal(buildProject(await importProject(versioned)).id, buildProject(updated).id)
+    }
   }
 }
 

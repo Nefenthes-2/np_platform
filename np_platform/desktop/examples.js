@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { fromScript } from '../packages/project/index.js'
 import { library } from './catalog.js'
+import { signalEdition } from './signal-demo.js'
+
+export function sampleFor(key) {
+  if (key === 'expedition') return { label: 'Пример с ракетницей', create: signalEdition }
+}
 
 const location = file => new URL('../examples/' + file, import.meta.url)
 

@@ -535,9 +535,20 @@ async function directions() {
   } finally { await keys.up('ArrowRight') }
   assert.deepEqual(commands.slice(count), ['action', 'action', 'action'])
   assert.equal(await guest.locator('.rn-picker').count(),0)
-  await dispatch(guest, () => keys.down('ArrowLeft'))
+  // При каждом шаге кнопка рюкзака создаётся заново. На загруженном ПК
+  // ожидание стабильного DOM-узла могло продлиться до самого края карты.
+  // Наводим мышь заранее и нажимаем сразу после отправки первого шага.
+  const rect = await el(guest, '[data-panel=pack]').boundingBox()
+  assert.ok(rect, 'Рюкзак виден перед нажатием стрелки')
+  const bag = [rect.x + rect.width / 2, rect.y + rect.height / 2]
+  await guest.mouse.move(...bag)
   try {
-    await click(guest, '[data-panel=pack]')
+    await dispatch(guest, async () => {
+      const sent = guest.waitForRequest(r => r.url().endsWith('/api/dispatch'))
+      await keys.down('ArrowLeft')
+      await sent
+      await guest.mouse.click(...bag)
+    })
     await seen(guest, 'dialog[data-character-panel][open]')
     const checks = checked.length
     await keys.press('1')

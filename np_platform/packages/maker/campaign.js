@@ -11,6 +11,7 @@ import { modeInspector, modeOptions, modesPage } from './mode-forms.js'
 import { zonesSection } from './zones.js'
 import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
 import { timerInspector, timersPage } from './timer-forms.js'
+import { parameterInspector, parametersPage } from './parameter-forms.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
   jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
@@ -239,7 +240,8 @@ export function campaignPage(ctx) {
   const { source, state } = ctx
   const tabs = [
     ['overview', 'Проект', 'flag', overview], ['modes', 'Режимы', 'compass', ctx => modesPage(ctx, zonesSection(boardContext(ctx)))],
-    ['timers', 'Таймеры', 'time', timersPage], ['packs', 'Правила и пакеты', 'book', packages],
+    ['timers', 'Таймеры', 'time', timersPage], ['parameters', 'Параметры', 'settings', parametersPage],
+    ['packs', 'Правила и пакеты', 'book', packages],
     ['cast', 'Участники', 'people', cast], ['panels', 'Листы героев', 'book', panelsPage],
     ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', assets],
   ]
@@ -252,7 +254,7 @@ export function campaignPage(ctx) {
     })),
     main: current[3](ctx),
     side: current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
-      current[0] === 'panels' ? sheetInspector(ctx) :
+      current[0] === 'parameters' ? parameterInspector(ctx) : current[0] === 'panels' ? sheetInspector(ctx) :
       stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),
       heading('Сводка'), ...[
         ['Типов', names(source.rules.types).length], ['Сущностей', catalogue(source).size],

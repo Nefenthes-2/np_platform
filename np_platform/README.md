@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.3.0-expedition.1 · Windows x64 expedition preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.3.0-expedition.2 · Windows x64 expedition preview** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
 
 **[NP Runner for a local browser](docs/WEB.md)** lets the GM and players use separate tabs on one computer. Use Node.js 20+ and run `npm run web` or double-click [NP-Runner-Web.cmd](NP-Runner-Web.cmd) on Windows. The console prints the address, usually `http://127.0.0.1:47831/`. No Electron installation or additional packages are needed for this mode. NP Maker stays in the desktop app. Run `npm run web:pack` to build a standalone folder for Node.
 
@@ -35,6 +35,8 @@ For actions that accept a set of visible characters, select several names in the
 
 ## Host a game
 
+For a live change, try **Северный тракт → За ведущего → Ведущий → Правила партии → Пример с ракетницей**. Compare the versions and save the current project and progress before confirming. Launch a flare from Ira's backpack. Use **Ведущий → Параметры партии** to set the next flare's duration. Remove the active light from the full character sheet. See the [walkthrough and recovery guide](docs/EDITIONS.en.md).
+
 Extract the entire Windows package and run **NP.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
 
 1. Select “Маяк перед туманом” (Lighthouse) and click “За ведущего” (Host). Ira carries a key and has four energy points.
@@ -53,7 +55,7 @@ Extract the entire Windows package and run **NP.exe**. Keep the libraries and `r
 | [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
 | [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
 
-The library includes all eight scenarios. The Windows package also contains eight ready-to-open `.npprj` files in `campaigns`. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+The Windows folder `campaigns` contains the eight library projects and two additional `.npprj` files. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
 
 ## Create and share
 
@@ -92,11 +94,11 @@ npm start
 
 Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all eight campaigns.
 
-Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check`, `npm run player:check` and `npm run expedition:check` require [Playwright](docs/WEB.md).
+Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check`, `npm run player:check`, `npm run expedition:check` and `npm run edition:check` require [Playwright](docs/WEB.md).
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.3.0-expedition.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.3.0-expedition.1` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.3.0-expedition.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.3.0-expedition.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 

@@ -99,6 +99,13 @@ function administer(build, live, cmd, effects) {
     case 'apply':
       requireThat(token(cmd.status))
       return [world.apply(actor, cmd.status)]
+    case 'clear': {
+      // В NP Script снятие неактивного статуса допускается как пустая
+      // операция. В партии для неё не создаём ревизию и запись журнала.
+      const active = world.save().entities[actor].statuses
+      requireThat(active && Object.hasOwn(active, cmd.status), 'STATUS', 'У объекта нет такого активного статуса')
+      return [world.clear(actor, cmd.status)]
+    }
     case 'tick':
       return [world.tick(actor)]
     case 'time':
@@ -132,13 +139,16 @@ export function describeCommand(build, cmd) {
     case 'mark': return (cmd.text ? 'Отметка' : 'Отметка снята') + ' (' + cmd.x + ', ' + cmd.y + ')'
     case 'ruling': return label + (cmd.card ? ' — запись · ' + cmd.card.title : ' — запись снята')
     case 'apply': return label + ' — статус ' + cmd.status
+    case 'clear': return label + ' — снят статус ' + cmd.status
     case 'tick': return label + ' — тик статусов'
     case 'time': return 'Прошло времени — ' + cmd.amount
   }
 }
 
-// Собираем ссылки за один обход аргументов, включая вложенные записи.
-export function argumentIds(entities, args) {
+// Тип собственного действия известен и при загрузке. Для grants источник
+// к этому времени мог смениться, поэтому сохраняем строгую проверку.
+export function argumentIds(entities, args, action) {
+  const params = action?.via ? undefined : action?.params
   const ids = new Set()
   function visit(value) {
     if (typeof value === 'string' && Object.hasOwn(entities, value)) ids.add(value)
@@ -149,7 +159,11 @@ export function argumentIds(entities, args) {
       }
     }
   }
-  for (const value of Object.values(args ?? {})) visit(value)
+  for (const [name, value] of Object.entries(args ?? {})) {
+    const type = params?.[name]
+    if (typeof value === 'string' && (type === 'String' || type === 'String?')) continue
+    visit(value)
+  }
   return [...ids]
 }
 
@@ -215,7 +229,7 @@ export function execute(build, live, user, cmd, prepared) {
     }
     if (offer.via?.source) refs.push(offer.via.source)
     if (offer.input?.kind === 'cell' && build.scene.map?.terrain?.id) refs.push(build.scene.map.terrain.id)
-    refs.push(...argumentIds(build.script.entities, args))
+    refs.push(...argumentIds(build.script.entities, args, offer))
     if (build.ui?.actions?.[action]?.visibility !== 'gm') summary = { kind, actor, action }
   } else {
     if (user === GM && actor !== undefined) requireThat(Object.hasOwn(build.script.entities, actor))
