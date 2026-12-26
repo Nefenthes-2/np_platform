@@ -2,7 +2,11 @@
 
 [English](README.md) · [Как играть](np_platform/README.ru.md) · [Руководство автора](np_platform/docs/AUTHORING.md) · [Проверки](np_platform/docs/TESTING.md)
 
-Здесь можно описать правила настольной игры, собрать кампанию и провести партию за ведущего или игрока. Это предварительная версия **0.4.0-travel.1**.
+В **NP Platform 0.5.0** можно описать правила настольной игры, собрать кампанию и провести партию за ведущего или игрока.
+
+[Windows x64 · Maker и Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Браузерный Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Описание выпуска и контрольные суммы](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)
+
+Для первой партии распакуйте весь архив Windows, запустите `NP.exe` и выберите **Пять путников → За игрока**. Щёлкните по герою и двигайтесь стрелками. Щёлкните по другому герою, чтобы передать ему управление. Перетащите фишку, чтобы увидеть маршрут до подтверждения.
 
 [Пятеро на одной карте](np_platform/docs/TRAVEL.md) · Свободное движение, проход через товарищей, перетаскивание и проверка в Docker.
 

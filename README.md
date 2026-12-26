@@ -2,7 +2,11 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-Build a tabletop campaign with your own rules, then play as a host or a guest. This is the **0.4.0-travel.1 preview**. The interface is currently in Russian.
+**NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
+
+[Windows x64 · Maker and Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Web Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Release notes and checksums](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)
+
+For a quick start, extract the full Windows archive, launch `NP.exe` and choose **Пять путников → За игрока**. Click a hero and use the arrow keys to walk. Click another hero to take control. Drag a token to review a route before confirming it.
 
 [Five players on one board](np_platform/docs/TRAVEL.en.md) · Concurrent movement, dragging, keyboard controls and the Docker test.
 
@@ -37,7 +41,7 @@ From `np_platform`, run `npm ci` and `npm start` for the desktop application. Us
 | [NP Maker](np_platform/packages/maker/) | Desktop editors for rules, entities and maps |
 | [NP Runner](np_platform/packages/runner/) | Game table, networking and player controls |
 
-Keep both top-level directories together. The language runtime builds on the [standalone revision](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36). This preview adds isolated `createTrial()` runs, a [courier example](npscript_core_engine/docs/courier.md), dice checks and a large-map test.
+Keep both top-level directories together. The language runtime builds on the [standalone revision](https://github.com/Nefenthes-2/npscript_core_engine/commit/d3f694dc84e96ee05384d511dda7ecc772a31d36). This version adds isolated `createTrial()` runs, a [courier example](npscript_core_engine/docs/courier.md), dice checks and a large-map test.
 
 As the host, try [changing the rules of a running game](np_platform/docs/EDITIONS.en.md). Add a flare gun, change the duration of the next flare, then restore the previous position. The [guard badge example](np_platform/docs/MODULES.md) shows how the rules can grant and withdraw a class by changing one relationship.
 
