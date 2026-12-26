@@ -22,7 +22,7 @@ The interface uses Russian labels. Open a library campaign as the host with **З
 
 In Maker, choose **Кампания → Параметры → Добавить параметр**. Pick an object and a field. Give the setting a name and a short explanation, then click **Добавить**. Set its starting value under **Сущности**.
 
-To try a transferable class, open [the guard badge](MODULES.md) from `campaigns/guard.npprj` in the Windows distribution or `guard.npprj` in the web distribution. Set the owner of `badge` to `ira`, use **Страж.Стойка**, then transfer the badge to `lev`. The old stance ends and the action moves to Lev.
+To try a transferable class, open [the guard badge](MODULES.md) from `campaigns/guard.npprj` in the Windows distribution or `guard.npprj` in the web distribution. Set **Владелец** on **Знак стража** to **Ира**, use **Стойка**, then transfer the badge to **Лев**. The old stance ends and the action moves to Lev. Changing **Бонус к защите** under **Параметры партии** immediately updates the current owner's defense.
 
 Use the [sample](../desktop/signal-demo.js) to see how a relation grants an action, a status changes visibility and an event counts steps. The same mechanism works for class abilities. Each project defines its own types.
 

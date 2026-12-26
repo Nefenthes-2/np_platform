@@ -42,7 +42,8 @@ async function choose(source, expected = 200) {
   })
   const response = await result
   assert.equal(response.status(), expected)
-  return response.json()
+  await response.finished()
+  if (expected === 200) await control('apply').waitFor()
 }
 async function apply() {
   const result = reply('applyEdition')
@@ -78,7 +79,11 @@ async function guardBadge() {
   await (await pick).setFiles(file)
   const loaded = reply('npprj')
   await page.locator('#replace [value="agree"]').click()
-  assert.equal((await (await loaded).json()).status.view.entities.ira.fields.защита, 4)
+  assert.equal((await loaded).status(), 200)
+  await page.locator('[data-actor="ira"]').waitFor()
+  await page.locator('[data-runner="sheet"]').first().click()
+  await page.locator('.rn-dialog.rn-sheet .rn-detail').filter({ hasText: /Защита\s*4/ }).waitFor()
+  await page.keyboard.press('Escape')
   const select = async id => {
     await tool('objects')
     await page.locator('[data-object="' + id + '"]').click()
@@ -86,7 +91,7 @@ async function guardBadge() {
   const assign = async id => {
     await select('badge')
     await tool('sheet')
-    const form = page.locator('.rn-dialog.rn-sheet form').filter({ hasText: 'владелец' })
+    const form = page.locator('.rn-dialog.rn-sheet form').filter({ hasText: 'Владелец' })
     await form.locator('select').selectOption(id)
     const grant = reply('dispatch')
     await form.locator('button').click()
@@ -100,13 +105,25 @@ async function guardBadge() {
   const used = reply('dispatch')
   await tool('confirm')
   assert.equal((await (await used).json()).status.view.entities.ira.fields.защита, 9)
+  await tool('tools')
+  await tool('parameters')
+  const bonus = page.locator('[data-parameter="0"]')
+  await bonus.locator('input').fill('5')
+  const changed = reply('dispatch')
+  await bonus.locator('button').click()
+  assert.equal((await (await changed).json()).status.view.entities.ira.fields.защита, 11)
+  await page.keyboard.press('Escape')
   const moved = await assign('lev')
   assert.equal(moved.ira.fields.защита, 4)
-  assert.equal(moved.lev.fields.защита, 7)
+  assert.equal(moved.lev.fields.защита, 9)
   assert.equal(moved.badge.fields.заряды, 1)
   assert.equal(moved.ira.actions.some(a => a.name === 'Страж.Стойка'), false)
   assert.ok(moved.lev.actions.some(a => a.name === 'Страж.Стойка'))
   await select('lev')
+  const end = reply('dispatch')
+  await tool('endTurn')
+  assert.equal((await (await end).json()).status.view.turns.current, 'lev')
+  await page.locator('[data-action="Страж.Стойка"]').first().waitFor()
   if (output) await page.screenshot({path:join(output, 'rules-badge.png')})
 }
 try {
@@ -135,9 +152,8 @@ try {
   source.rules.types.Мастер.fields.слава = 1
   source.rules.types.Мастер.actions = { Награда: { do: ['self.слава += 1'] } }
   source.rules.functions.рейтинг.calc = 'мастер.опыт * 3 + мастер.слава'
-  const first = await choose(source)
-  assert.equal(first.result.changes.affected, 3)
-  await control('apply').waitFor()
+  await choose(source)
+  await dialog().getByText('Что изменится в партии · 3', {exact:true}).waitFor()
   await shot('compare')
   await dialog().locator('summary').first().click()
   await dialog().getByText(/Пропуск · уровень/).waitFor()
@@ -186,9 +202,11 @@ try {
   await control('sample').waitFor()
   const file = process.env.NP_WEB_DIR ? resolve(process.env.NP_WEB_DIR, 'expedition-signal.npprj') :
     signalEdition(decodeProject(await backup('project', '.npprj'), 'expedition.npprj'))
-  const update = await choose(file)
-  assert.equal(update.result.to.id, preview.to.id)
-  assert.equal(update.result.changes.added, 1)
+  // Edge can evict an uploaded file request before Playwright reads the body.
+  // Compare the actual version and entity count displayed to the GM.
+  await choose(file)
+  await dialog().getByText(new RegExp(preview.to.id + '$')).waitFor()
+  await dialog().locator('.rn-detail').filter({ hasText: /Новых объектов\s*1$/ }).waitFor()
   await shot('signal')
   const road = await apply()
   assert.equal(road.entities.ira.fields.ракеты, 2)
