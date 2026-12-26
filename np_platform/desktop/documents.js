@@ -1,5 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity } from '../packages/project/index.js'
 import { example, emptyProject, sampleFor } from './examples.js'
@@ -50,6 +51,11 @@ export function documentActions(dialogs, game, portrait) {
 
   const operations = {
     async example(key, action) {
+      if (key === 'guard' && action === 'edit') {
+        const source = await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))
+        document = null
+        return source
+      }
       const source = await example(key, portrait)
       if (action === 'practice') return await canReplace() ? game.train(source) : null
       if (action === 'play') return await canReplace() ? game.play(source, { sample: sampleFor(key) }) : null

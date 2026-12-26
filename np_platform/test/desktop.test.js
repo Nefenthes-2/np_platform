@@ -39,6 +39,25 @@ test('Заготовка в NP Maker переносит связь и остав
 
 const step = x => ({ kind: 'action', action: 'Шаг', actor: 'ira', args: { x, y: 1 } })
 
+test('Учебная копия открывается независимо от прежнего пути даже у двух проектов с тем же ID', async t => {
+  const folder = await scratch(t)
+  const user = join(folder, 'Мой знак'), lesson = join(folder, 'Учебная копия')
+  const editor = documentActions({
+    choose: () => join(user, 'project.json'), directory: () => lesson,
+  })
+  const original = await editor.example('guard', 'edit')
+  const saved = structuredClone(original)
+  saved.name = 'Мой отряд'
+  await writeProject(user, saved)
+  assert.deepEqual(await editor.open(), saved)
+  const fresh = await editor.example('guard', 'edit')
+  fresh.rules.types.Герой.statuses.Стойка.duration = 4
+  await editor.saveDraft(fresh)
+  assert.deepEqual(await readProject(user), saved)
+  assert.deepEqual(await readProject(lesson), fresh)
+  assert.deepEqual(await editor.example('guard', 'edit'), original)
+})
+
 test('Два открытых редактора сохраняют разные правки, исходник и копия остаются доступны', async t => {
   const dir = await scratch(t)
   const copy = join(dir, 'Другая расстановка')

@@ -201,6 +201,42 @@ async function network(test) {
   }
 }
 
+async function lesson(test) {
+  const { js, click, until, shot } = test
+  await click('[data-operation="lesson"]')
+  await until('!document.querySelector("#maker").hidden && document.querySelector("#maker .mk-inspector .mk-primary")',
+    'Учебный проект')
+  await shot('maker-lesson')
+  await click('#maker .mk-inspector .mk-primary')
+  await until('document.querySelector("#maker .mk-trial[open]")')
+  await js("(() => { const n = document.querySelector('#maker .mk-trial [aria-label=\"Владелец для пробы\"]'); n.value = 'ira'; n.dispatchEvent(new Event('input',{bubbles:true})) })()")
+  await click('#maker .mk-trial button[type="submit"]')
+  await until('document.querySelector("#maker .mk-trial-output .mk-ok")', 'Проба выданной способности')
+  assert.match(await js('document.querySelector("#maker .mk-trial-output").innerText'), /7\s+→\s+9/)
+  await shot('maker-badge-trial')
+  await click('#maker .mk-trial .mk-modal-foot button[type="button"]')
+  await until('document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+  await click('[data-tab="library"]')
+}
+
+async function trial(test) {
+  const { js, click, until, shot } = test
+  await click('#maker [data-action="Шаг"] .mk-item')
+  await click('#maker [data-visual="effect"]')
+  await until('document.querySelectorAll("#maker [data-effect-row]").length === 2', 'Две команды шага')
+  await click('#maker [data-effect="apply"]')
+  await click('#maker [data-maker="try-action"]')
+  await until('document.querySelector("#maker .mk-trial[open]")')
+  await js("['x', 'y'].forEach(k => { const n = document.querySelector('#maker .mk-trial [aria-label=' + k + ']'); n.value = '1'; n.dispatchEvent(new Event('input',{bubbles:true})) })")
+  await click('#maker .mk-trial button[type="submit"]')
+  await until('document.querySelector("#maker .mk-trial-output .mk-ok")', 'Проба шага')
+  assert.match(await js('document.querySelector("#maker .mk-trial-output").innerText'), /4\s+→\s+2/)
+  await shot('maker-action-trial')
+  await click('#maker .mk-trial .mk-modal-foot button[type="button"]')
+  await click('#maker dialog[open] .mk-form > .mk-heading .mk-mini')
+  await until('document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+}
+
 async function editor(test) {
   const { js, click, invoke, until, shot, perform } = test
   await click('[data-operation="edit"]')
@@ -212,7 +248,14 @@ async function editor(test) {
   await click('[data-maker="rules"]')
   await click('#maker [data-type="Техник"]')
   await shot('maker-rules')
+  await trial(test)
   await click('#maker [data-field="лимит"] button')
+  await click('#maker [data-visual="expression"]')
+  await until('document.querySelector("#maker .mk-formula [data-formula-preview]")?.textContent.includes("подготовка")',
+    'Загрузка визуальной формулы')
+  await shot('maker-formula-tree')
+  await click('#maker .mk-formula button[type="submit"]')
+  await until('!document.querySelector("#maker .mk-formula[open]")')
   const formula = value => js(`(() => {
     const control = document.querySelector('#maker dialog[open] textarea')
     control.value = ${JSON.stringify(value)}
@@ -233,6 +276,16 @@ async function editor(test) {
   await perform('Шаг', '[data-cell="1,1"]')
   const baseline = (await invoke('status')).view
   assert.equal(baseline.entities.ira.fields.силы, 2)
+  // An isolated Maker trial must neither advance nor replace an active table.
+  await click('[data-tab="maker"]')
+  await click('#maker [data-action="Шаг"] .mk-item')
+  await click('#maker [data-maker="try-action"]')
+  await click('#maker .mk-trial button[type="submit"]')
+  await until('document.querySelector("#maker .mk-trial-output :is(.mk-ok,.mk-alert)")', 'Проба при живом столе')
+  await click('#maker .mk-trial .mk-modal-foot button[type="button"]')
+  await click('#maker dialog[open] .mk-form > .mk-heading .mk-mini')
+  await click('[data-tab="runner"]')
+  assert.deepEqual((await invoke('status')).view, baseline)
   await click('#runner [data-runner="tools"]')
   await click('#runner [data-runner="editions"]')
   await click('#runner [data-edition="draft"]')
@@ -391,6 +444,9 @@ export async function run(win, dir, issues) {
     await restore(test, resume.split('=')[1], dir)
   } else {
     await test.shot('library')
+    win.setContentSize(1024, 680)
+    await lesson(test)
+    win.setContentSize(1440, 900)
     await playerCrossing(test)
     await test.click('[data-story="lighthouse"]')
     await editor(test)

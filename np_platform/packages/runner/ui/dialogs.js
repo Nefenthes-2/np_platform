@@ -4,6 +4,26 @@ import { showParameters } from './parameters.js'
 import { bindingPanel, keyLabel } from './bindings.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
+// A grant transfer can change the same field several times in one action.
+// The compact GM log needs the final value before it limits the visible rows.
+function actionSummary(entry, view) {
+  const fields = new Map()
+  for (const receipt of entry.receipts) {
+    for (const { id, field, before, after } of receipt.changes ?? []) {
+      const key = JSON.stringify([id, field])
+      const current = fields.get(key)
+      if (current) {
+        current.after = after
+        current.repeated = true
+      } else if (Number.isFinite(before)) fields.set(key, { id, field, before, after, repeated: false })
+    }
+  }
+  return [...fields.values()].filter(({ id, field, before, after, repeated }) =>
+    Number.isFinite(after) && before !== after &&
+    (repeated || id !== entry.command?.actor || view.entities[id]?.fieldInfo?.[field]?.maxField))
+    .sort((a, b) => Number(b.repeated) - Number(a.repeated)).slice(0, 3)
+}
+
 export function journalRow(entry, view, full = false, members = []) {
   let text = entry.text
   const player = entry.command?.player
@@ -21,16 +41,6 @@ export function journalRow(entry, view, full = false, members = []) {
   }
   for (const receipt of entry.receipts ?? []) {
     for (const text of receipt.log ?? []) row.append(box('rn-result', String(text)))
-    if (!full && entry.kind === 'action') {
-      const changes = (receipt.changes ?? []).filter(({ id, field, before, after }) =>
-        Number.isFinite(before) && Number.isFinite(after) && before !== after &&
-        (id !== entry.command?.actor || view.entities[id]?.fieldInfo?.[field]?.maxField))
-      for (const { id, field, before, after } of changes.slice(0, 3)) {
-        const entity = view.entities[id]
-        const key = entity?.fieldInfo?.[field]?.label ?? field
-        row.append(box('rn-change', (entity?.label ?? id) + ' · ' + key + '  ' + before + ' → ' + after))
-      }
-    }
     if (full) {
       for (const change of receipt.changes ?? []) {
         const entity = view.entities[change.id]
@@ -40,6 +50,13 @@ export function journalRow(entry, view, full = false, members = []) {
           readable(view, change.before ?? change.from) + ' → ' + readable(view, change.after ?? change.to)))
       }
       for (const roll of receipt.rolls ?? []) row.append(box('rn-change', (roll.notation ?? 'Бросок') + ' · ' + roll.total))
+    }
+  }
+  if (!full && entry.kind === 'action' && entry.receipts?.length) {
+    for (const { id, field, before, after } of actionSummary(entry, view)) {
+      const entity = view.entities[id]
+      const key = entity?.fieldInfo?.[field]?.label ?? field
+      row.append(box('rn-change', (entity?.label ?? id) + ' · ' + key + '  ' + before + ' → ' + after))
     }
   }
   return row

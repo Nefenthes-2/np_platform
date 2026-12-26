@@ -24,13 +24,15 @@ async function assemble() {
   }
   const out = join(dir, 'campaigns')
   await mkdir(out)
-  const guard = await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))
-  const badge = join(out, 'guard.npprj')
-  await exportProject(badge, guard)
-  const checked = buildProject(await importProject(badge))
-  assert.equal(checked.id, buildProject(guard).id)
-  assert.equal(createSession(checked).view('gm').entities.ira.fields.защита, 4)
-  console.log(guard.id, checked.id)
+  for (const [name, defense] of [['guard', 4], ['guard-shift', 7]]) {
+    const source = await readProject(fileURLToPath(new URL('../examples/' + name + '.json', import.meta.url)))
+    const file = join(out, name + '.npprj')
+    await exportProject(file, source)
+    const checked = buildProject(await importProject(file))
+    assert.equal(checked.id, buildProject(source).id)
+    assert.equal(createSession(checked).view('gm').entities.ira.fields.защита, defense)
+    console.log(source.id, checked.id)
+  }
   for (const { key } of library) {
     const source = await example(key, portrait)
     const file = join(out, key + '.npprj')

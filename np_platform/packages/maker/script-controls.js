@@ -1,4 +1,7 @@
-import { check, entries, fieldsOf, get, list, numeric, own, readJSON, record, referenceType, typedValue } from './model.js'
+import { check, copy, entries, fieldsOf, get, numeric, own, readJSON, record, referenceType, typedValue } from './model.js'
+import { fieldChoices } from './scope-fields.js'
+import { structuredValue } from './structured-value.js'
+import { authorText } from './structured-model.js'
 import {
   area, box, button, dialog, el, hint, input, labeled, markError, mini, pair, parsePosition,
   pretty, row, select, span, spacer, stack, toggle,
@@ -7,6 +10,21 @@ import {
 export const visibilityOptions = [['public', 'Всем'], ['owner', 'Владельцу персонажа'], ['gm', 'Только ГМу']]
 
 export function valueControl(source, type, value) {
+  return structuredValue(source, type, value, scalarControl) || scalarControl(source, type, value)
+}
+
+// Composite values own a group of inputs. Moving a single child into a label
+// would detach part of a structure and lose its input handlers.
+export function valueField(caption, editor) {
+  if (editor.structured) {
+    editor.control.setAttribute('aria-label', caption)
+    return stack(el('strong', '', caption), editor.node)
+  }
+  const label = labeled(caption, editor.control)
+  return stack(label, ...editor.node.children)
+}
+
+function scalarControl(source, type, value) {
   const name = String(type).replace(/\?$/, '')
   const optional = name !== type
   const none = toggle('Пусто', value === null || optional && value === undefined)
@@ -23,7 +41,8 @@ export function valueControl(source, type, value) {
   if (optional) none.control.onchange()
   return {
     node: stack(control, optional && none.node), control,
-    read: () => optional && none.value ? null : variants ? control.value : typedValue(name, control.value),
+    read: () => optional && none.value ? null : variants ? control.value :
+      name === 'String' ? authorText(value, control.value) : typedValue(name, control.value),
   }
 }
 
@@ -49,22 +68,42 @@ function arithmetic(ctx, fields, insert) {
     () => insert(left.read() + ' ' + op.value + ' ' + right.read()), { ok: 'Вставить' })
 }
 
-// Parse syntax through the bridge. Source stays text unless the author explicitly
-// selects the tree representation. Object-valued rules are preserved verbatim.
+// Read the current controls at click time. Parameters and grant owners can
+// change while the author is editing the enclosing form.
+function visualButton(ctx, label, title, category, scope, read, write, fail) {
+  const effect = category === 'effect'
+  const b = button(label, effect ? 'edit' : 'formula', async () => {
+    if (b.disabled) return
+    b.disabled = true
+    try {
+      const options = { ...scope(), category, title, value: copy(read()), allowRoll: effect, onApply: write }
+      const open = effect ? (await import('./effect-dialog.js')).openEffects :
+        (await import('./formula-dialog.js')).openFormula
+      if (b.isConnected) await open(ctx, options)
+    } catch (error) { fail(error) }
+    finally { b.disabled = false }
+  }, label ? '' : 'mk-mini', title)
+  b.dataset.visual = category
+  return b
+}
+
+// Keep the exact author value when an unrelated part of the rule is edited.
+// This matters for quoted strings, multi-line commands and mixed trees.
 export function expression(ctx, caption, value, category, fields, options = {}) {
   const isEffect = category === 'effect'
-  let treeMode = isEffect ? list(value).some(v => typeof v !== 'string' || /[\r\n]/.test(v)) :
-    record(value) || Array.isArray(value) || value === null
-  const sourceText = isEffect && !treeMode ? list(value).join('\n') :
-    treeMode ? pretty(value) : String(value ?? '')
-  const control = area(sourceText, isEffect ? 4 : treeMode ? 5 : 2)
+  const asTree = raw => isEffect ? !Array.isArray(raw) || raw.some(v => typeof v !== 'string' || /[\r\n]/.test(v)) :
+    record(raw) || Array.isArray(raw) || raw === null
+  const show = raw => treeMode ? pretty(raw) : isEffect && Array.isArray(raw) ? raw.join('\n') : String(raw ?? '')
+  let treeMode = asTree(value)
+  const control = area(show(value), isEffect ? 4 : treeMode ? 5 : 2)
+  let saved = value, sourceText = control.value
   control.placeholder = options.placeholder || ''
   const note = el('div', 'mk-hint')
   const output = el('pre', 'mk-tree')
   const details = el('details', 'mk-details', el('summary', '', 'Структура выражения'), output)
   const read = () => {
     const text = control.value
-    if (text === sourceText && !treeMode && value !== undefined) return value
+    if (text === sourceText && saved !== undefined) return copy(saved)
     if (!text.trim()) return isEffect ? [] : undefined
     if (treeMode) return readJSON(text)
     if (isEffect) return text.split(/\r?\n/).filter(s => s.trim())
@@ -115,11 +154,14 @@ export function expression(ctx, caption, value, category, fields, options = {}) 
     timer = setTimeout(() => { if (control.isConnected) parse() }, 200)
     options.onChange?.()
   }
-  const write = raw => {
-    treeMode = typeof raw !== 'string'
-    control.value = treeMode ? pretty(raw) : raw
+  const write = (raw, forceTree = false) => {
+    treeMode = forceTree || (isEffect && typeof raw === 'string' ? false : asTree(raw))
+    control.value = show(raw)
+    saved = isEffect && typeof raw === 'string' ? undefined : copy(raw)
+    sourceText = control.value
     control.rows = treeMode ? 6 : isEffect ? 4 : 2
     mode.textContent = treeMode ? 'JSON' : 'NP Script'
+    sync()
     changed()
     control.focus()
   }
@@ -131,13 +173,14 @@ export function expression(ctx, caption, value, category, fields, options = {}) 
       note.textContent = 'Для текстового литерала сохраните кавычки в исходной формуле.'
       return
     }
-    write(result.tree)
+    write(result.tree, true)
   }, 'mk-subtle', 'Заменить исходную запись редактируемым деревом')
   const asText = button('В текст', 'edit', async () => {
     try {
       check(ctx.api.format, 'Форматирование недоступно в этой оболочке.')
       const before = control.value
-      const source = await ctx.api.format({ category, tree: read() })
+      const raw = read()
+      const source = await ctx.api.format(raw?.category === category ? raw : { category, tree: raw })
       if (before !== control.value) return
       if (isEffect) {
         check(source.every(s => typeof s === 'string' && !/[\r\n]/.test(s)),
@@ -146,8 +189,13 @@ export function expression(ctx, caption, value, category, fields, options = {}) 
       } else write(source)
     } catch (e) { report(e) }
   }, 'mk-subtle')
-  const tools = row(mode, spacer(), fields && !isEffect &&
-    button('Конструктор', 'formula', () => arithmetic(ctx, fields, write), 'mk-subtle'), convert, asText)
+  const scope = options.scope || (() => ({ fields }))
+  const edit = visualButton(ctx, isEffect ? 'Изменить шаги' : category === 'predicate' ? 'Собрать условие' : 'Редактор формулы',
+    caption, category, scope, read, write, report)
+  const quick = fields && !isEffect && button('Конструктор', 'formula', () => {
+    try { arithmetic(ctx, scope().fields, write) } catch (e) { report(e) }
+  }, 'mk-subtle', 'Быстрая операция с двумя числами')
+  const tools = row(edit, quick, spacer(), mode, convert, asText)
   const sync = () => {
     convert.hidden = treeMode
     asText.hidden = !treeMode
@@ -164,34 +212,78 @@ export function expression(ctx, caption, value, category, fields, options = {}) 
     node, control, read, report,
     append(command) {
       if (treeMode) {
-        const commands = read()
+        const raw = read()
+        const wrapped = raw?.category === 'effect'
+        const commands = wrapped ? raw.tree : raw
         check(Array.isArray(commands), 'Нужен массив команд.')
+        if (wrapped) {
+          const before = control.value
+          return ctx.api.parse('effect', [command]).then(({ tree }) => {
+            if (control.isConnected && before === control.value) write({ ...raw, tree: [...commands, ...tree] })
+          })
+        }
         write([...commands, command])
-      } else write([control.value, command].filter(Boolean).join('\n'))
+      } else write([...read(), command])
     },
   }
 }
 
+// A numeric limit or cost can be a number, a formula or a source tree. Use
+// one compact field for all three and retain the original value on a round trip.
+export function numberRule(ctx, label, value, placeholder, scope, onChange) {
+  const text = v => typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')
+  const control = input(text(value), placeholder)
+  control.setAttribute('aria-label', label)
+  let saved = value, original = control.value
+  const error = box('mk-alert')
+  function read() {
+    if (control.value === original && saved !== '') return copy(saved)
+    const raw = control.value.trim()
+    if (!raw) return undefined
+    if (/^[\[{]/.test(raw)) return readJSON(raw)
+    return /^-?\d+(\.\d+)?$/.test(raw) ? numeric(raw) : control.value
+  }
+  control.oninput = () => { error.textContent = ''; onChange?.() }
+  const edit = visualButton(ctx, '', 'Формула · ' + label, 'expression',
+    () => ({ ...scope(), expected: 'Number' }), read, next => {
+      saved = copy(next)
+      control.value = text(next)
+      original = control.value
+      control.oninput()
+    }, e => { error.textContent = e.message })
+  return { control, edit, error, read }
+}
+
 let listId = 0
-export function dictionary(title, initial, keyLabel, valueLabel, suggestions, costs = false) {
+export function dictionary(title, initial, keyLabel, valueLabel, suggestions, costOptions) {
+  const costs = !!costOptions
   const container = stack()
   const rows = new Set()
   function add(key = '', value = '') {
     const name = input(key, keyLabel)
     name.setAttribute('aria-label', keyLabel)
-    const raw = typeof value === 'object'
-    const text = raw ? area(pretty(value), 3) : input(value, valueLabel)
+    const amount = costs && numberRule(costOptions.ctx, valueLabel, value, valueLabel, costOptions.scope)
+    const text = costs ? amount.control : input(value, valueLabel)
     text.setAttribute('aria-label', valueLabel)
     const options = el('datalist')
     options.id = 'mk-choice-' + (++listId)
-    for (const v of suggestions) options.append(new Option(v, v))
+    for (const v of suggestions) options.append(Array.isArray(v) ? new Option(v[1], v[0]) : new Option(v, v))
     const target = costs ? name : text
     target.setAttribute('list', options.id)
-    const entry = { name, text, value, raw }
-    const node = row(name, text, options, mini('Убрать строку', 'close', () => {
+    if (costs) name.addEventListener('focus', () => {
+      try {
+        const fields = fieldChoices(costOptions.ctx, costOptions.scope())
+        const choices = fields.filter(f => f.writable && f.type === 'Number' && f.path.includes('.'))
+        amount.error.textContent = ''
+        options.replaceChildren(...choices.map(f => new Option(f.label,
+          /^self\.[^.]+$/.test(f.path) ? f.path.slice(5) : f.path)))
+      } catch (e) { amount.error.textContent = e.message }
+    })
+    const entry = { name, text, amount }
+    const node = stack(row(name, text, options, amount?.edit, mini('Убрать строку', 'close', () => {
       rows.delete(entry)
       node.remove()
-    }))
+    })), amount?.error)
     rows.add(entry)
     container.append(node)
     return name
@@ -199,16 +291,12 @@ export function dictionary(title, initial, keyLabel, valueLabel, suggestions, co
   for (const [k, v] of entries(initial)) add(k, v)
   const read = () => {
     const result = {}
-    for (const { name, text, raw, value } of rows) {
+    for (const { name, text, amount } of rows) {
       const key = name.value.trim(), data = text.value.trim()
       if (!key && !data) continue
       check(key && data && key !== '__proto__', 'Заполните обе колонки · ' + title)
       check(!own(result, key), 'Повтор имени «' + key + '».')
-      if (raw) result[key] = readJSON(data)
-      else if (text.value === String(value)) result[key] = value
-      else if (costs && (value === '' || typeof value === 'number') && /^-?\d+(\.\d+)?$/.test(data))
-        result[key] = numeric(data)
-      else result[key] = text.value
+      result[key] = costs ? amount.read() : text.value
     }
     return result
   }
@@ -243,9 +331,9 @@ export function effectBuilder(ctx, effects, fields, params, grantedBy) {
   value.onchange = () => { raw.hidden = !!value.value }
   dialog(ctx, 'Изменить значение', stack(pair(labeled('Поле', target), labeled('Действие', op)),
     labeled('Взять значение', value), raw, !targets.length && hint('Сначала создайте изменяемые поля или выберите тип цели.')),
-  () => {
+  async () => {
     const v = value.value || raw.value.trim()
     check(target.value && v, 'Выберите поле и значение.')
-    effects.append(target.value + ' ' + op.value + ' ' + v)
+    await effects.append(target.value + ' ' + op.value + ' ' + v)
   }, { ok: 'Добавить команду' })
 }

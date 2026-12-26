@@ -9,6 +9,7 @@ import { gameController } from './game.js'
 import { desktopDialogs, portrait } from './files.js'
 import { documentActions } from './documents.js'
 import { diagnostic, inspect, parse } from './inspect.js'
+import { tryAction } from './try-action.js'
 import { home, page } from './protocol.js'
 
 const testing = process.argv.includes('--smoke')
@@ -52,7 +53,7 @@ async function start() {
   const qa = testing ? await import('./smoke.js') : null
   const dialogs = qa ? qa.testDialogs(testPath) : desktopDialogs(win)
   const commands = new Map(Object.entries({
-    ...documentActions(dialogs, game, portrait), inspect, parse, readJSON, format: formatLambda,
+    ...documentActions(dialogs, game, portrait), inspect, parse, readJSON, format: formatLambda, tryAction,
     discard: () => dialogs.confirm('Открыть другой проект?', 'Несохранённые изменения в NP Maker будут потеряны.', 'Открыть'),
   }))
   for (const name of ['status', 'dispatch', 'check', 'host', 'join', 'reconnect', 'sendChat', 'leave'])

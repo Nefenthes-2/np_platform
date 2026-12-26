@@ -1,3 +1,9 @@
+@import './status-dialog.css';
+@import './effect-dialog.css';
+@import './formula-dialog.css';
+@import './function-dialog.css';
+@import './structured-value.css';
+
 /* NP Maker · the outer application owns the 52 px product header. */
 .np-maker {
   --bg: var(--np-bg, #0d1b1c);
@@ -383,6 +389,27 @@
   & .mk-modal-body { padding: 18px; overflow-y: auto; min-height: 0; overscroll-behavior: contain }
   & .mk-modal-foot { border-top: var(--border); border-bottom: 0; background: #0c1e1ea8 }
   & .mk-form > .mk-alert { padding: 8px 18px; max-height: 18vh; overflow-y: auto }
+  & .mk-trial-columns {
+    display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 16px;
+    & > .mk-stack, & .mk-trial-output { max-height: 52vh; overflow-y: auto; overscroll-behavior: contain }
+    & > .mk-stack { padding-inline-end: 4px }
+    & details[open] summary { margin-bottom: 8px }
+  }
+  & .mk-trial-list, & .mk-trial-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
+  & .mk-trial-output {
+    padding: 12px; background: #0c2020; border: var(--faint);
+    & h3 { margin: 0; color: var(--gold); font: 600 14px var(--sans) }
+    & .mk-trial-diff {
+      display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 1em minmax(0, 1fr);
+      align-items: baseline; gap: 6px; border-bottom: var(--faint); padding-bottom: 5px;
+      & > :nth-child(2) { text-align: right }
+      & > :nth-child(n+2) { white-space: pre-wrap; overflow-wrap: anywhere }
+      &.mk-trial-wide {
+        grid-template-columns: minmax(0, 1fr) 1em minmax(0, 1fr);
+        & > :first-child { grid-column: 1 / -1 }
+      }
+    }
+  }
   & .mk-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #e8dcc1 }
   & .mk-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 0 }
   & .mk-code, & .mk-tree, & .mk-fragment, & kbd { font: 14px/1.45 Consolas, monospace }

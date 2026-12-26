@@ -1,17 +1,52 @@
 import { ancestry, catalogue, entityLabel, entries, fieldUI, fieldsOf, get, names, own, valuesOf } from './model.js'
 import { placeable } from './board.js'
 import { shapes } from './area.js'
+import { statusSection } from './status-dialog.js'
+import { functionSection } from './function-dialog.js'
+import { dataTypeSection } from './data-type-dialog.js'
+import { prioritySection } from './priority-dialog.js'
+import { openTrial } from './trial.js'
+import { typeLabel } from './type-choices.js'
 import {
   actionDialog, advancedType, fieldDialog, presentationDialog, removeRule, stepDialog, typeDialog,
 } from './rule-forms.js'
 import {
-  badge, box, button, display, el, empty, heading, hint, item, library, mini, portrait,
+  badge, box, button, dialog, display, el, empty, heading, hint, item, library, mini, portrait,
   recordRow, row, section, span, spacer, stack, title,
 } from './ui.js'
 
+// Keep the list in place when a nested dialog commits. Each accepted change
+// is still one normal project edit with inspection and undo in the main view.
+export function commonRules(ctx, issue) {
+  const body = stack()
+  const modal = dialog(ctx, 'Общие правила', body, null, { cls: 'mk-wide mk-common-rules' })
+  const inner = Object.create(ctx)
+  try {
+    const render = () => {
+      body.replaceChildren(functionSection(inner), dataTypeSection(inner), prioritySection(inner))
+      if (issue) body.prepend(box('mk-alert', issue.message))
+    }
+    inner.edit = (...args) => {
+      const result = ctx.edit(...args)
+      issue = null
+      if (modal.open) render()
+      return result
+    }
+    render()
+    const [, group, marker] = /^(?:rules\.)?(enums|structs|functions|priorities)\.([^.[\]]+)/.exec(issue?.path || '') || []
+    const row = marker && [...body.querySelectorAll('[data-type-name],[data-function],[data-priority]')]
+      .find(({ dataset: d }) => group === 'functions' ? d.function === marker : group === 'priorities' ?
+        d.priority === marker : d.typeKind + 's' === group && d.typeName === marker)
+    if (row) row.querySelector('button')?.focus()
+    else body.querySelector('button')?.focus({ preventScroll: true })
+  } catch (e) {
+    body.replaceChildren(box('mk-alert', e.message))
+  }
+}
+
 function fieldInfo(ctx, type, name, def) {
   const ui = fieldUI(ctx.source, type, name)
-  const detail = [def.type]
+  const detail = [typeLabel(def.type)]
   if (def.computed) detail.push((def.constant ? 'один раз · ' : '') + display(def.calc))
   else if (own(def, 'default')) detail.push('по умолчанию ' + display(def.default))
   else if (def.required) detail.push('обязательно')
@@ -23,7 +58,9 @@ function fieldInfo(ctx, type, name, def) {
   if (owner !== type) detail.push('от ' + owner)
   const kind = def.relation ? 'relations' : 'fields'
   const edit = () => fieldDialog(ctx, owner, name, def.relation ? 'relation' : 'value')
-  const result = recordRow(name + (ui.label && ui.label !== name ? ' · ' + ui.label : ''), detail.join('  ·  '),
+  const caption = ui.label && String(ui.label).toLowerCase() === name.toLowerCase() ? ui.label :
+    ui.label ? name + ' · ' + ui.label : name
+  const result = recordRow(caption, detail.join('  ·  '),
     def.relation ? 'link' : def.computed ? 'formula' : 'cube', edit,
     mini('Подпись и видимость · ' + name, ui.visibility === 'gm' ? 'lock' : 'eye',
       () => presentationDialog(ctx, type, name)), owner === type ?
@@ -52,8 +89,10 @@ function actionList(ctx, type, group, titleText, addLabel) {
       ...entries(action.cost).map(([field, amount]) => field + ' − ' + display(amount)), action.when && display(action.when),
       meta?.panelOnly && 'только на вкладках', owner !== type && 'от ' + owner].filter(Boolean).join(' · ')
     const node = recordRow(meta?.label && meta.label !== name ? meta.label + ' · ' + name : name,
-      details || 'Команд · ' + (action.do?.length || 0), meta?.icon || (group === 'grants' ? 'link' : 'spark'),
+      details || 'Команд · ' + (action.do?.length ?? action.do?.tree?.length ?? 0), meta?.icon || (group === 'grants' ? 'link' : 'spark'),
       () => actionDialog(ctx, owner, group, name),
+      group !== 'triggers' && ctx.api.tryAction && mini('Проверить · ' + name, 'dice',
+        () => openTrial(ctx, ctx.source, owner, group, name)),
       owner === type && mini('Удалить · ' + name, 'trash', () => removeRule(ctx, type, group, name)))
     node.dataset.action = name
     return node
@@ -64,10 +103,16 @@ function actionList(ctx, type, group, titleText, addLabel) {
 
 function inspector(ctx, type) {
   const { source, inspection } = ctx
+  const { guide } = ctx.state
+  const exercise = guide && get(get(source.rules.types, guide.type)?.[guide.group], guide.action)
   const samples = [...catalogue(source)].filter(([, { entity }]) => ancestry(source, entity?.type).includes(type))
   const fields = fieldsOf(source, inspection, type)
   const calc = entries(fields).filter(([, f]) => f.computed)
-  return stack(heading('Проверка значений', badge(samples.length)),
+  const lesson = exercise && box('mk-section', heading(guide.title,
+    mini('Скрыть подсказку', 'close', () => ctx.go({ guide: null }))),
+    hint(guide.text), button('Проверить действие', 'dice',
+      () => openTrial(ctx, source, guide.type, guide.group, guide.action), 'mk-primary'))
+  return stack(lesson, heading('Проверка значений', badge(samples.length)),
     samples.length ? samples.map(([id, { entity }]) => {
       const values = valuesOf(source, inspection, id, entity)
       const rows = calc.length ? calc : entries(fields).filter(([, f]) => !f.relation).slice(0, 5)
@@ -86,6 +131,9 @@ export function rulesPage(ctx) {
   const types = source.rules.types
   const type = state.type
   const newType = () => typeDialog(ctx)
+  const common = button('Общие правила', 'book', () => commonRules(ctx), '',
+    'Функции, списки выбора, структуры и приоритеты для всего проекта')
+  common.dataset.maker = 'common-rules'
   const left = library('Типы', mini('Новый тип', 'plus', newType),
     entries(types).map(([key, spec]) => {
       const b = item(key, [spec?.abstract && 'Абстрактный', spec?.extends && 'от ' + spec.extends].filter(Boolean)
@@ -93,7 +141,7 @@ export function rulesPage(ctx) {
       () => ctx.go({ type: key, field: null }), key === type)
       b.dataset.type = key
       return b
-    }), stack(button('Новый тип', 'plus', newType), button('NP Script', 'code', ctx.rulesJSON)))
+    }), stack(button('Новый тип', 'plus', newType), common, button('NP Script', 'code', ctx.rulesJSON)))
   if (!type) return { left, main: empty('book', 'Создайте первый тип',
     'Тип объединяет общие поля, связи и действия. Затем на его основе можно добавить персонажей или предметы.',
     button('Создать тип', 'plus', newType, 'mk-primary')),
@@ -118,7 +166,8 @@ export function rulesPage(ctx) {
     actionList(ctx, type, 'actions', 'Действия', 'Действие'),
     actionList(ctx, type, 'grants', 'Действия владельца', 'Выдать'),
     actionList(ctx, type, 'triggers', 'Триггеры', 'Триггер'),
-    row(button('Исходник типа', 'code', () => advancedType(ctx, type)), hint('Статусы, приоритеты и полное описание'))),
+    statusSection(ctx, type),
+    row(button('Исходник типа', 'code', () => advancedType(ctx, type)), hint('Приоритеты и полное описание'))),
     side: inspector(ctx, type),
   }
 }

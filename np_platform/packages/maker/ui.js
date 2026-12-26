@@ -245,7 +245,7 @@ export function dialog(ctx, caption, body, submit, options = {}) {
     options.danger ? 'mk-danger' : 'mk-primary', 'Ctrl + Enter')
   accept.type = 'submit'
   const form = el('form', 'mk-form', header, box('mk-modal-body', body), alert,
-    box('mk-modal-foot', options.extra, spacer(), button(submit ? 'Отмена' : 'Закрыть', '', close), submit && accept))
+    box('mk-modal-foot', options.extra, spacer(), button(options.cancel || (submit ? 'Отмена' : 'Закрыть'), '', close), submit && accept))
   modal.append(form)
   ctx.root.append(modal)
   modal.addEventListener('close', () => modal.remove(), { once: true })

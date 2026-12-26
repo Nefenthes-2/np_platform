@@ -1,22 +1,21 @@
 import {
   actionUsed, check, copy, entries, fieldSpec, fieldUI, fieldsOf, get, group, identifier,
-  names, numeric, own, readJSON, record, referenceType, same, set, writeAction,
+  names, own, record, referenceType, same, set, writeAction,
 } from './model.js'
 import { stepRecipe } from './board.js'
 import { areaControls } from './area.js'
+import { openTrial } from './trial.js'
+import { priorityControl } from './priority-dialog.js'
+import { typeChoices } from './type-choices.js'
 import {
   area, box, button, confirmEdit, dialog, display, heading, hint, iconPicker, input, jsonDialog, labeled,
   pair, row, select, stack, toggle,
 } from './ui.js'
-import { dictionary, effectBuilder, expression, valueControl, visibilityOptions } from './script-controls.js'
+import {
+  dictionary, effectBuilder, expression, numberRule, valueControl, valueField, visibilityOptions,
+} from './script-controls.js'
 
 const optional = (obj, key, value) => set(obj, key, value === '' ? undefined : value)
-function formulaLimit(text, before) {
-  if (typeof before === 'object' && before !== null) return readJSON(text)
-  if (text === String(before)) return before
-  if (text.trim() === '') return undefined
-  return /^-?\d+(\.\d+)?$/.test(text.trim()) ? numeric(text) : text.trim()
-}
 
 export function typeDialog(ctx, type) {
   const { source } = ctx
@@ -27,7 +26,7 @@ export function typeDialog(ctx, type) {
   name.readOnly = !!type
   const parent = select([['', 'Нет'], ...names(types).filter(t => t !== type)], old.extends)
   const abstract = toggle('Абстрактный тип · только для наследования', old.abstract)
-  const priority = input(old.turnPriority, 'По умолчанию 0')
+  const priority = priorityControl(ctx, 'Приоритет хода', old.turnPriority)
   const map = source.campaign.scene?.map
   const x = map?.x || 'x', y = map?.y || 'y'
   const coords = toggle('Добавить координаты ' + x + ' и ' + y + ' для карты', !type)
@@ -36,17 +35,14 @@ export function typeDialog(ctx, type) {
     if (inherited[x] || inherited[y]) coords.control.checked = false
   }
   dialog(ctx, type ? 'Свойства типа' : 'Новый тип', stack(pair(labeled('Имя типа', name), labeled('Родитель', parent)),
-    labeled('Приоритет хода', priority, 'Меньше — ходит раньше. При равенстве важен порядок участников.'),
+    priority.node,
     abstract.node, coords.node), () => {
     const key = identifier(name.value.trim())
     check(type || !own(types, key), 'Такой тип уже существует.')
     const next = copy(old)
     optional(next, 'extends', parent.value)
     if (old.abstract !== undefined || abstract.value) next.abstract = abstract.value
-    if (priority.value !== String(old.turnPriority ?? '')) {
-      const p = priority.value.trim()
-      optional(next, 'turnPriority', /^-?\d+$/.test(p) ? Number(p) : p)
-    }
+    set(next, 'turnPriority', priority.read())
     if (coords.value) {
       const fields = fieldsOf(source, ctx.inspection, key)
       const inherited = fieldsOf(source, ctx.inspection, parent.value)
@@ -113,8 +109,7 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
   const count = select([['one', 'Одна обязательная'], ['optional', 'Одна или пусто'], ['Set', 'Набор без повторов'],
     ['List', 'Список с повторами']], originalType.startsWith('Set<') ? 'Set' : originalType.startsWith('List<') ?
     'List' : originalType.endsWith('?') ? 'optional' : 'one')
-  const typeName = select(['Number', 'Boolean', 'String', 'Number?', 'Boolean?', 'String?', 'List<Number>',
-    'List<List<Number>>', 'Set<String>', ...names(source.rules.enums), ...names(source.rules.structs)], originalType)
+  const typeName = select(typeChoices(source), originalType)
   const mode = select([['value', 'Начальное значение'], ['empty', 'Без значения по умолчанию'],
     ['formula', 'Формула'], ['constant', 'Разовая формула']], own(spec, 'calc') ?
     spec.constant ? 'constant' : 'formula' : field && !own(spec, 'default') ? 'empty' : category)
@@ -124,16 +119,17 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
     const defaultValue = typeName.value === originalType && own(spec, 'default') ? spec.default :
       typeName.value === 'Number' ? 0 : undefined
     editor = valueControl(source, typeName.value, defaultValue)
-    editor.control.setAttribute('aria-label', 'Начальное значение')
-    initial.replaceChildren(labeled('Начальное значение', editor.control), ...[...editor.node.children])
+    initial.replaceChildren(valueField('Начальное значение', editor))
   }
   regenerate()
-  const minimum = input(record(spec.min) ? JSON.stringify(spec.min) : spec.min, 'Нет ограничения')
-  const maximum = input(record(spec.max) ? JSON.stringify(spec.max) : spec.max, 'Например, self.лимит')
-  const limits = pair(labeled('Минимум', minimum), labeled('Максимум', maximum))
+  const scope = () => ({ fields, selfType: type, params: {}, expected: typeName.value })
+  const minimum = numberRule(ctx, 'Минимум', spec.min, 'Нет ограничения', scope, schedule)
+  const maximum = numberRule(ctx, 'Максимум', spec.max, 'Например, self.лимит', scope, schedule)
+  const limit = (title, rule) => stack(row(labeled(title, rule.control), rule.edit), rule.error)
+  const limits = pair(limit('Минимум', minimum), limit('Максимум', maximum))
   const result = box('mk-preview')
   const formula = expression(ctx, 'Формула', spec.calc, 'expression', fields, {
-    onChange: () => schedule(), placeholder: '2 + self.подготовка',
+    scope, onChange: () => schedule(), placeholder: '2 + self.подготовка',
   })
   const build = () => {
     if (relation) {
@@ -156,8 +152,8 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
       delete next.calc
       delete next.constant
     }
-    for (const [k, control] of [['min', minimum], ['max', maximum]])
-      set(next, k, typeName.value === 'Number' ? formulaLimit(control.value, spec[k]) : undefined)
+    for (const [k, rule] of [['min', minimum], ['max', maximum]])
+      set(next, k, typeName.value === 'Number' ? rule.read() : undefined)
     if (field && !record(old) && same(next, { default: old }))
       return old
     return next
@@ -202,7 +198,7 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
   }
   typeName.onchange = () => { regenerate(); sync() }
   mode.onchange = sync
-  key.oninput = minimum.oninput = maximum.oninput = schedule
+  key.oninput = schedule
   sync()
   const body = stack(labeled(relation ? 'Имя связи' : 'Имя поля', key),
     relation ? pair(labeled('Тип цели', target), labeled('Количество', count)) :
@@ -242,13 +238,21 @@ export function actionDialog(ctx, type, sectionName, before) {
   const actor = () => grant ? fieldsOf(source, inspection, referenceType(get(ownFields, owner.value)?.type)) : ownFields
   const event = input(old.event ?? source.campaign.scene?.turnStart ?? 'turn_start')
   const eventField = select([['', 'Любое поле'], ...names(ownFields)], old.field)
+  const priority = trigger && priorityControl(ctx, 'Приоритет триггера', old.priority)
   const params = dictionary('Параметры', old.params, 'Имя параметра', 'Тип параметра',
-    ['Number', 'String', 'Boolean', ...names(source.rules.types)])
-  const costs = dictionary('Стоимость', old.cost, 'Поле ресурса', 'Цена или формула', names(actor()), true)
+    typeChoices(source, { entities: true }))
+  const scope = () => ({
+    selfType: grant ? referenceType(get(ownFields, owner.value)?.type) : type,
+    sourceType: grant ? type : undefined, fields: actor(), grantedBy: grant ? ownFields : null,
+    params: trigger ? {} : readParams(),
+  })
+  const costs = dictionary('Стоимость', old.cost, 'Поле ресурса', 'Цена или формула', names(actor()), { ctx, scope })
   const condition = expression(ctx, 'Условие', old.when, 'predicate', actor(), {
+    scope: () => ({ ...scope(), expected: 'Boolean' }),
     placeholder: 'Всегда доступно', blank: 'Пустое условие допускает действие без проверки when.',
   })
   const effects = expression(ctx, 'Последствия', old.do || [], 'effect', null, {
+    scope,
     placeholder: 'self.силы = self.лимит', blank: 'По одной команде на строку.',
   })
   const binding = select([['', 'Обычные параметры'], ['entity', 'Выбрать сущность'], ['cell', 'Выбрать клетку']],
@@ -301,19 +305,20 @@ export function actionDialog(ctx, type, sectionName, before) {
     grant && stack(labeled('Связь с владельцем', owner), hint(owners.length ?
       'Общая для всех выдаваемых действий типа. self — владелец, source — предмет.' :
       'Сначала добавьте одиночную связь с владельцем.')),
-    trigger ? labeled('Фильтр события change', eventField) :
+    trigger ? pair(labeled('Фильтр события change', eventField), priority.node) :
       stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), entityTarget, coords,
         hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
     condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError,
     !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),
       hint('Для действия без быстрой кнопки добавьте строку в «Кампания → Листы героев». Права определяют правила.')))
-  dialog(ctx, (trigger ? 'Триггер' : grant ? 'Выдаваемое действие' : 'Действие') + ' · ' + type, body, () => {
+  function collect() {
     const key = identifier(name.value.trim(), !trigger)
     const next = copy(old)
     const ui = copy(meta)
     if (trigger) {
       next.event = identifier(event.value.trim())
       optional(next, 'field', eventField.value)
+      set(next, 'priority', priority.read())
     } else {
       const p = readParams(), cost = costs.read()
       set(next, 'params', names(p).length || own(old, 'params') ? p : undefined)
@@ -334,16 +339,35 @@ export function actionDialog(ctx, type, sectionName, before) {
     }
     set(next, 'when', condition.read())
     next.do = effects.read()
-    check(Array.isArray(next.do), 'Последствия должны быть списком команд.')
-    ctx.edit((trigger ? 'Триггер' : 'Действие') + ' · ' + key, s => {
+    check(Array.isArray(next.do) || next.do?.category === 'effect' && Array.isArray(next.do.tree),
+      'Последствия должны быть списком команд или деревом effect.')
+    const write = s => {
       if (grant) {
         check(owner.value, 'Выберите связь с владельцем.')
         if (def.grantTo != null || get(inspection?.schema?.types, type)?.grantTo !== owner.value)
           s.rules.types[type].grantTo = owner.value
       }
       writeAction(s, type, sectionName, before, key, next, ui)
-    })
-  }, { cls: 'mk-wide' })
+    }
+    return { key, write }
+  }
+  const test = !trigger && ctx.api.tryAction && button('Проверить действие', 'dice', () => {
+    try {
+      const { key, write } = collect()
+      const draft = copy(source)
+      write(draft)
+      openTrial(ctx, draft, type, sectionName, key)
+      builderError.textContent = ''
+    } catch (e) {
+      builderError.textContent = e.message
+      builderError.scrollIntoView({ block: 'center' })
+    }
+  }, '', 'Выполнить один раз на копии черновика')
+  if (test) test.dataset.maker = 'try-action'
+  dialog(ctx, (trigger ? 'Триггер' : grant ? 'Выдаваемое действие' : 'Действие') + ' · ' + type, body, () => {
+    const { key, write } = collect()
+    ctx.edit((trigger ? 'Триггер' : 'Действие') + ' · ' + key, write)
+  }, { cls: 'mk-wide', extra: test })
 }
 
 export function stepDialog(ctx, type) {

@@ -10,7 +10,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const screens = [
   /^\/packages\/engine\/vision\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/maker\/(?:[\w-]+\.js|style\.css)$/,
+  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
   /^\/examples\/art\/(?:crossing|lighthouse|barfight|workshop)\.png$/,
   /^\/examples\/art\/(?:expedition|arena|parcel|outpost)\.svg$/,

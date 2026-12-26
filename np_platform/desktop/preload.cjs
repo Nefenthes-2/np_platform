@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 const commands = [
   'exportEntity', 'pickEntity', 'importEntity',
   'editionInfo', 'compareFile', 'compareDraft', 'compareSample', 'comparePrevious', 'applyEdition', 'saveEdition',
-  'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview',
+  'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview', 'tryAction',
   'openGame', 'saveGame', 'loadGame', 'inspect', 'parse', 'readJSON', 'format', 'status', 'dispatch',
   'check', 'host', 'join', 'reconnect', 'leave', 'sendChat', 'discard',
 ]

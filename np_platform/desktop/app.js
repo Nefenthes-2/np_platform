@@ -68,6 +68,7 @@ async function start(result) {
 maker = mountMaker($('#maker'), {
   open: bridge.open, saveDraft: bridge.saveDraft, exportProject: bridge.exportProject,
   inspect: bridge.inspect, parse: bridge.parse, readJSON: bridge.readJSON, format: bridge.format,
+  tryAction: bridge.tryAction,
   exportEntity: bridge.exportEntity, pickEntity: bridge.pickEntity, importEntity: bridge.importEntity,
   pickImage: bridge.pickImage, preview: source => start(bridge.preview(source)),
   changed() {
@@ -89,11 +90,11 @@ runner = mountRunner($('#runner'), {
 })
 bridge.onStatus(receive)
 
-async function edit(getDocument) {
+async function edit(getDocument, guide) {
   if (editorReady && maker.dirty() && !await bridge.discard()) return
   const source = await getDocument()
   if (!source) return
-  await maker.load(source)
+  await maker.load(source, guide)
   editorName = source.name
   editorReady = true
   show('maker')
@@ -103,6 +104,11 @@ const commands = {
   library: () => show('library'),
   edit: () => edit(() => bridge.example(selected().key, 'edit')),
   blank: () => edit(bridge.blank),
+  lesson: () => edit(() => bridge.example('guard', 'edit'), {
+    type: 'Знак', action: 'Страж.Стойка', group: 'grants',
+    title: 'Как работает стойка',
+    text: 'Выберите Иру владельцем для пробы и нажмите «Выполнить». В исходном проекте защита вырастет с 7 до 9. В «Герой» → «Стойка» измените прибавку с 2 на 3. Повторите пробу. Должно получиться 10.',
+  }),
   open: () => edit(bridge.open),
   maker: () => editorReady ? show('maker') : commands.edit(),
   play: () => start(bridge.example(selected().key, 'play')),

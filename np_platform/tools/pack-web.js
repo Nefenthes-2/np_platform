@@ -66,8 +66,10 @@ await copy('web/START.txt', 'НАЧАТЬ.txt')
 const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
 const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
-const guard = await readProject(join(root, 'examples/guard.json'))
-await writeFile(join(dir, 'guard.npprj'), encodeProject(guard), { flag: 'wx' })
+for (const name of ['guard', 'guard-shift']) {
+  const source = await readProject(join(root, 'examples', name + '.json'))
+  await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
+}
 const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
 await writeFile(join(dir, 'examples/art/README.md'), art
   .replace(/Четыре обложки[^\n]+/, 'Четыре обложки, портреты и жетон созданы в ImageGen. Для игрового стола включены уменьшенные копии портретов.')

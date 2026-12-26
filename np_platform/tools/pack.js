@@ -65,6 +65,6 @@ const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'ex
 })
 if (child.error) throw child.error
 if (child.status !== 0) throw Error('Campaign export failed')
-for (const key of [...library.map(row => row.key), 'guard', 'expedition-signal'])
+for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
   if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
 console.log('Ready · ' + relative(root, join(dir, 'NP.exe')))

@@ -6,7 +6,7 @@ import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
 import { mapDialog, mapPage, partyStrip, tools } from './map.js'
 import { fogDialog, presenceDialog, repairDialog } from './map-forms.js'
-import { rulesPage } from './rules.js'
+import { commonRules, rulesPage } from './rules.js'
 import { actionDialog, advancedType, fieldDialog, presentationDialog } from './rule-forms.js'
 import { appearanceDialog, entitiesPage, entityDialog } from './entities.js'
 import { campaignPage, packJSON, projectDialog, sceneDialog } from './campaign.js'
@@ -213,6 +213,10 @@ function jump(ctx, error) {
     ctx.sourceJSON()
     return
   }
+  if (/^(?:rules\.)?(?:functions|enums|structs|priorities)(?:\.|$)/.test(path)) {
+    ctx.go({ page: 'rules' })
+    return commonRules(ctx, error)
+  }
   const parts = /^(?:rules\.)?types\.([^.]+)(?:\.([^.]+)\.(.+))?/.exec(path)
   if (parts && own(source.rules.types, parts[1])) {
     const [, type, section, rest] = parts
@@ -221,6 +225,10 @@ function jump(ctx, error) {
     if (name && ['fields', 'relations'].includes(section))
       return fieldDialog(ctx, type, name, section === 'relations' ? 'relation' : 'value', error)
     if (name && ['actions', 'grants', 'triggers'].includes(section)) return actionDialog(ctx, type, section, name)
+    if (section === 'statuses' && name) {
+      const row = [...ctx.root.querySelectorAll('[data-status]')].find(el => el.dataset.status === name)
+      if (row?.querySelector('.mk-item')) return row.querySelector('.mk-item').click()
+    }
     return advancedType(ctx, type)
   }
   if (path.includes('ui.actions.')) {
@@ -390,13 +398,16 @@ export function mountMaker(root, api) {
     const label = ctx.draft.travel(redo)
     if (label) changed((redo ? 'Повторено · ' : 'Отменено · ') + label, { layer: null, zoneIndex: null, zoneErase: false })
   }
-  function load(source, fresh = false) {
+  function load(source, fresh = false, guide) {
     validateShape(source)
     for (const modal of root.querySelectorAll('dialog[open]')) modal.close()
     toast.hidden = true
     ctx.draft = new Draft(source, !fresh)
     needsPath = fresh
     ctx.state = initialState(source)
+    if (guide && own(source.rules.types, guide.type)) {
+      Object.assign(ctx.state, { page: 'rules', type: guide.type, guide })
+    }
     ctx.history.length = 0
     renderedPage = undefined
     return changed((fresh ? 'Создан проект · ' : 'Открыт проект · ') + source.name)
@@ -506,6 +517,8 @@ export function mountMaker(root, api) {
       ['Ctrl + S', 'Сохранить черновик'], ['Ctrl + Shift + S', 'Сохранить копию'],
       ['Ctrl + Z / Y', 'Отменить или повторить изменение'], ['Ctrl + E', 'Экспорт'],
       ['F5 / F7', 'Пробная партия или проверка'], ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
+      ['Правила', 'В «Общих правилах» находятся функции, списки выбора, структуры и приоритеты. У каждого типа есть свои поля, действия и статусы.'],
+      ['Проверить действие', 'Кубик у действия запускает одну пробу на копии. В форме можно проверить изменения до сохранения.'],
       ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
       ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],
       ['Пробел + мышь', 'Сдвинуть карту с любой кистью. Также работает средняя или правая кнопка'],
@@ -556,7 +569,7 @@ export function mountMaker(root, api) {
   document.addEventListener('keydown', keydown)
   render()
   return {
-    load: source => load(source), source: () => copy(ctx.source), dirty: () => ctx.draft.dirty, markSaved,
+    load: (source, guide) => load(source, false, guide), source: () => copy(ctx.source), dirty: () => ctx.draft.dirty, markSaved,
     destroy() {
       destroyed = true
       token++

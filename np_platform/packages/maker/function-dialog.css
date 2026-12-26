@@ -1,0 +1,33 @@
+.np-maker .mk-function-dialog {
+  & .mk-form > .mk-heading h2 {
+    max-width: calc(100% - 58px);
+    max-height: 3.8em;
+    overflow-y: auto;
+  }
+  & .mk-function-signature {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 1.25fr;
+    align-items: end;
+    gap: 12px;
+  }
+  & .mk-function-params { display: grid; gap: 6px }
+  & .mk-function-params:empty { display: none }
+  & .mk-function-param {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+    gap: 8px;
+    & > .mk-muted { text-align: center }
+    & > .mk-row { gap: 4px; flex-wrap: nowrap }
+  }
+  & .mk-function-warning { color: var(--gold) }
+}
+@media (max-width: 700px) {
+  .np-maker .mk-function-dialog {
+    & .mk-function-signature { grid-template-columns: 1fr 1fr }
+    & .mk-function-signature > :first-child { grid-column: span 2 }
+    & .mk-function-param { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px }
+    & .mk-function-param > select { grid-column: 2; grid-row: 2 }
+    & .mk-function-param > .mk-row { grid-column: 3; grid-row: 1 / span 2 }
+  }
+}

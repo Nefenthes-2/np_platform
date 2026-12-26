@@ -61,13 +61,13 @@ async function shot(name) {
   assert.ok(size.excess <= 2 && size.width <= page.viewportSize().width, JSON.stringify(size))
   if (output) await page.screenshot({ path: join(output, 'rules-' + name + '.png') })
 }
-async function guardBadge() {
-  const file = process.env.NP_WEB_DIR ? resolve(process.env.NP_WEB_DIR, 'guard.npprj') : {
-    name: 'guard.npprj', mimeType: 'application/octet-stream',
-    buffer: encodeProject(decodeProject(await readFile(new URL('../examples/guard.json', import.meta.url)))),
+async function loadBadge(id) {
+  const file = process.env.NP_WEB_DIR ? resolve(process.env.NP_WEB_DIR, id + '.npprj') : {
+    name: id + '.npprj', mimeType: 'application/octet-stream',
+    buffer: encodeProject(decodeProject(await readFile(new URL('../examples/' + id + '.json', import.meta.url)))),
   }
-  if (process.env.NP_CAMPAIGNS && typeof file === 'string') {
-    for (const name of ['guard.npprj', 'expedition-signal.npprj']) {
+  if (id === 'guard' && process.env.NP_CAMPAIGNS && typeof file === 'string') {
+    for (const name of ['guard.npprj', 'guard-shift.npprj', 'expedition-signal.npprj']) {
       const win = await readFile(join(process.env.NP_CAMPAIGNS, name))
       const web = await readFile(join(process.env.NP_WEB_DIR, name))
       assert.ok(win.equals(web), name + ' differs across the two packages')
@@ -81,6 +81,9 @@ async function guardBadge() {
   await page.locator('#replace [value="agree"]').click()
   assert.equal((await loaded).status(), 200)
   await page.locator('[data-actor="ira"]').waitFor()
+}
+async function guardBadge() {
+  await loadBadge('guard')
   await page.locator('[data-runner="sheet"]').first().click()
   await page.locator('.rn-dialog.rn-sheet .rn-detail').filter({ hasText: /Защита\s*4/ }).waitFor()
   await page.keyboard.press('Escape')
@@ -125,6 +128,41 @@ async function guardBadge() {
   assert.equal((await (await end).json()).status.view.turns.current, 'lev')
   await page.locator('[data-action="Страж.Стойка"]').first().waitFor()
   if (output) await page.screenshot({path:join(output, 'rules-badge.png')})
+}
+async function shift() {
+  const execute = async (action, target) => {
+    await page.locator('[data-action="' + action + '"]').first().click()
+    if (target) await page.locator('[data-target="' + target + '"]').first().click()
+    const sent = reply('dispatch')
+    await tool('confirm')
+    const packet = await (await sent).json()
+    assert.ok(packet.result?.ok, packet.result?.message)
+    return packet.status.view.entities
+  }
+  for (const stance of [true, false]) {
+    await loadBadge('guard-shift')
+    if (stance) assert.equal((await execute('Страж.Стойка')).ira.fields.защита, 10)
+    const { ira, lev, badge } = await execute('Передать', 'lev')
+    assert.equal(ira.fields.защита, 4)
+    assert.equal(ira.fields.силы, 3)
+    assert.equal(lev.fields.защита, stance ? 10 : 7)
+    assert.equal(badge.fields.заряды, stance ? 1 : 2)
+    assert.equal(badge.fields.владелец, 'lev')
+    if (stance) {
+      const short = page.locator('.rn-log .rn-log-row').filter({ hasText: 'Передать' }).last()
+      await short.locator('.rn-change').filter({ hasText: /Лев · Защита\s+4 → 10/ }).waitFor()
+      assert.match(await short.innerText(), /Ира · Защита\s+10 → 4/)
+      await tool('journal')
+      const record = page.locator('.rn-journal .rn-log-row').filter({ hasText: 'Передать' }).first()
+      assert.match(await record.innerText(), /Лев · Защита\s+4 → 7[\s\S]*Лев · Защита\s+7 → 10/)
+      await page.keyboard.press('Escape')
+    }
+    const end = reply('dispatch')
+    await tool('endTurn')
+    assert.equal((await (await end).json()).status.view.turns.current, 'lev')
+    await page.locator('[data-action="Передать"]').first().waitFor()
+    if (output) await page.screenshot({ path: join(output, stance ? 'shift-after.png' : 'shift-immediate.png') })
+  }
 }
 try {
   if (output) await mkdir(output, { recursive: true })
@@ -252,9 +290,11 @@ try {
   assert.equal(finalView.entities.flare.fields.заряды, 0)
   await page.locator('.np-sheet-heading button').click()
   await guardBadge()
+  await shift()
   assert.deepEqual(errors, [])
-  console.log('Rules preview, rejected update, backup pair, return, two flares, GM parameters, clear and class transfer OK')
+  console.log('Rules preview, rejected update, backup pair, return, two flares, GM parameters, clear, class transfer and both guard handovers OK')
 } catch (error) {
+  if (output && page) await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
   if (page) console.error((await page.locator('body').innerText()).slice(-900))
   throw error
 } finally {

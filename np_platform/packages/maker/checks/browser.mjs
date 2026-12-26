@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect, parse } from '../../../desktop/inspect.js'
+import { tryAction } from '../../../desktop/try-action.js'
 import { example } from '../../../desktop/examples.js'
 import { formatLambda } from '../../../script.js'
 import { buildProject, exportProject, importProject, readJSON, readProject, writeProject } from '../../project/index.js'
@@ -19,6 +20,11 @@ import { checkAtlas } from './atlas.mjs'
 import { checkEncounters } from './encounters.mjs'
 import { checkNumbers } from './numbers.mjs'
 import { checkParameters } from './parameters.mjs'
+import { checkStatuses } from './status-editor.mjs'
+import { checkAuthoring } from './authoring.mjs'
+import { checkFunctions } from './function-editor.mjs'
+import { checkDataTypes } from './data-type-editor.mjs'
+import { checkPriorities } from './priority-editor.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
@@ -56,6 +62,7 @@ await page.exposeFunction('bridge', async (method, ...args) => {
       return true
     case 'importEntity': return (await import('../../project/index.js')).importEntity(...args)
     case 'inspect': return inspect(source)
+    case 'tryAction': return tryAction(...args)
     case 'parse': return parse(...args)
     case 'format': return formatLambda(source)
     case 'readJSON': {
@@ -90,7 +97,7 @@ const button = (text, parent = page) => parent.getByRole('button', { name: text,
 const field = text => modal().getByLabel(text, { exact: true })
 const source = () => page.evaluate(() => maker.source())
 const dirty = () => page.evaluate(() => maker.dirty())
-const load = value => page.evaluate(value => maker.load(value), value)
+const load = (value, guide) => page.evaluate(([value, guide]) => maker.load(value, guide), [value, guide])
 const tick = () => page.waitForFunction(() => !document.querySelector('dialog[open]') &&
   !document.querySelector('[data-maker="inspect"]').textContent.includes('…'))
 const submit = async () => {
@@ -118,7 +125,7 @@ try {
   await page.evaluate(async () => {
     const { mountMaker } = await import('/packages/maker/view.js')
     const api = window.api = { changed() { window.changed = (window.changed || 0) + 1 } }
-    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'preview', 'pickImage',
+    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'preview', 'tryAction', 'pickImage',
       'pickEntity', 'importEntity', 'exportEntity'])
       api[key] = (...args) => window.bridge(key, ...args)
     window.maker = mountMaker(document.querySelector('#maker'), api)
@@ -166,6 +173,19 @@ try {
     exported = join(scratch, 'parameters.npprj')
     await checkParameters({ page, $, press, field, modal, button, source, tick,
       submit, dirty, load, viewportCheck, library, exports })
+  }
+  if (run('functions')) await checkFunctions({ page })
+  if (run('priorities')) await checkPriorities({ page })
+  if (run('types')) await checkDataTypes({ page, $, press, field, modal, source, tick,
+    dirty, load, viewportCheck })
+  if (run('statuses')) await checkStatuses({ page, $, press, field, modal, source, tick,
+    submit, dirty, load, viewportCheck })
+  if (run('authoring')) {
+    opened = null
+    folder = join(scratch, 'authoring')
+    exported = join(scratch, 'authoring.npprj')
+    await checkAuthoring({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, exports, pickShift: () => { exported = join(scratch, 'guard-shift.npprj') } })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)

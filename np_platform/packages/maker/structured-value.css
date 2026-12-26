@@ -1,0 +1,46 @@
+.np-maker .mk-structured {
+  container: structured / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  & .mk-structured-fields, & .mk-structured-list, & .mk-structured-rows,
+  & .mk-structured-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+  & .mk-structured-field { gap: 5px }
+  & .mk-structured-field + .mk-structured-field { padding-top: 8px; border-top: var(--faint) }
+  & .mk-structured-caption {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 3px 8px; flex-wrap: wrap;
+  }
+  & .mk-structured { padding-left: 9px; border-left: var(--border) }
+  & .mk-structured-list > button { justify-self: start }
+  & .mk-structured-row {
+    display: grid; grid-template-columns: 2ch minmax(0, 1fr) max-content; gap: 6px;
+    align-items: start;
+  }
+  & .mk-structured-row > .mk-muted { margin-top: 7px; text-align: right }
+  & .mk-structured-row:has(> .mk-structured-key) {
+    grid-template-columns: 2ch minmax(0, 1fr) minmax(0, 1fr) max-content;
+  }
+  & .mk-structured-buttons { display: flex; gap: 3px }
+  & .mk-structured-row textarea {
+    min-height: 34px; height: auto; resize: vertical; font: inherit;
+  }
+  & .mk-structured-rows:empty { display: none }
+}
+.np-maker .mk-structured-optional {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+  & > select[data-structured-presence] { justify-self: start; width: min(100%, 155px) }
+  & > .mk-structured-body { padding: 0; margin: 0; border: 0; min-width: 0 }
+}
+@container structured (max-width: 240px) {
+  .np-maker .mk-structured .mk-structured-row:not(:has(> .mk-structured-key)) {
+    grid-template-columns: 2ch minmax(0, 1fr);
+    & .mk-structured-buttons { grid-column: 2; justify-self: end }
+  }
+}
+@container structured (max-width: 310px) {
+  .np-maker .mk-structured .mk-structured-row:has(> .mk-structured-key) {
+    grid-template-columns: 2ch minmax(0, 1fr) max-content;
+    & > :nth-child(3) { grid-area: 2 / 2 }
+    & .mk-structured-buttons { grid-area: 1 / 3 }
+  }
+}
