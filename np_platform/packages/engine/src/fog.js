@@ -2,6 +2,9 @@ import { sightGrid, visitVisible } from '../vision.js'
 import { requireThat, record, token } from './protocol.js'
 import { loadMemory, branchMemory, remember } from './exploration.js'
 
+// Флаг u считает кодовые точки, включая знаки за пределами BMP.
+const badgePattern = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,6}$/u
+
 // Вне поля зрения держим только последнее наблюдение настила.
 // Текущие фигуры и источники обзора каждый раз выводятся из мира и прав.
 export function validateMap(build, { index, schema }) {
@@ -9,13 +12,19 @@ export function validateMap(build, { index, schema }) {
   if (!map) return
   const { fog, landscape } = map
   if (landscape !== undefined) {
+    const invalidLandscape = 'Проверьте размер оформления карты и легенду'
     requireThat(record(landscape) && record(landscape.legend) && Array.isArray(landscape.rows) &&
       landscape.rows.length === index.tiles.length && landscape.rows.every(row =>
         typeof row === 'string' && row.length === index.width && /^[A-Za-z0-9]+$/.test(row) &&
-        [...row].every(code => Object.hasOwn(landscape.legend, code))) &&
-      Object.values(landscape.legend).every(item => record(item) &&
-        (item.opaque === undefined || typeof item.opaque === 'boolean')),
-    'MAP', 'Проверьте размер оформления карты и легенду')
+        [...row].every(code => Object.hasOwn(landscape.legend, code))),
+    'MAP', invalidLandscape)
+    for (const item of Object.values(landscape.legend)) {
+      requireThat(record(item) && (item.opaque === undefined || typeof item.opaque === 'boolean'), 'MAP', invalidLandscape)
+      const { badge } = item
+      if (badge === undefined) continue
+      requireThat(typeof badge === 'string' && badgePattern.test(badge) && badge.trim() === badge,
+        'MAP', 'Для подписи нужны 1–6 символов без пробелов по краям, переносов строк и управляющих символов')
+    }
   }
   if (fog === undefined) return
   requireThat(record(fog) && Number.isInteger(fog.radius) && fog.radius >= 1 && fog.radius <= 64 &&

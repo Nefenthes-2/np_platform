@@ -8,11 +8,11 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
   const instance = 'rn-side-' + ++counter
   const strip = box('rn-side-tabs')
   strip.setAttribute('role', 'tablist')
-  strip.setAttribute('aria-label', 'Правая панель')
+  strip.setAttribute('aria-label', 'Панель вкладок')
   const names = { sheet: 'Лист', actions: 'Действия', journal: 'Журнал', chat: 'Чат' }
   const ids = Object.keys(names)
-  const buttons = {}, pages = {}, docks = {}
-  let active, primary = 'sheet', beforeChoice
+  const buttons = {}, pages = {}, docks = {}, separate = new Map()
+  let active, primary = 'sheet', beforeChoice, remember
   side.append(strip)
   for (const [index, id] of ids.entries()) {
     const page = pages[id] = el('section', 'rn-side-page rn-page-' + id)
@@ -42,8 +42,22 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
   pages.actions.append(picker, orders)
   const transcript = span('rn-tab-badge')
   buttons.chat.append(transcript)
+  const empty = box('rn-tabs-empty', span('rn-muted', 'Окна вынесены. Нажмите вкладку, чтобы открыть нужное окно.'))
+  empty.hidden = true
+  side.append(empty)
+
+  function fallback(except) {
+    return [primary, 'sheet', 'actions', 'journal'].find(key =>
+      key !== except && !separate.has(key) && !docks[key]?.floating())
+  }
 
   function select(id) {
+    if (separate.has(id)) {
+      separate.get(id)()
+      buttons[id].classList.remove('rn-has-news')
+      onSelect?.(id)
+      return
+    }
     if (active === id) return
     const old = active
     active = id
@@ -51,7 +65,17 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
       docks[old]?.hide()
       pages[old].hidden = true
     }
+    empty.hidden = !!id
+    if (!id) {
+      for (const key of ids) {
+        buttons[key].setAttribute('aria-selected', 'false')
+        buttons[key].tabIndex = key === 'sheet' ? 0 : -1
+      }
+      side.dataset.section = ''
+      return
+    }
     if (!docks[id]) primary = id
+    else remember?.(id, false)
     for (const key of ids) {
       buttons[key].setAttribute('aria-selected', String(key === id))
       buttons[key].tabIndex = key === id ? 0 : -1
@@ -83,13 +107,39 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
       buttons[key].classList.remove('rn-has-news')
       pages[key].scrollTop = 0
     }
-    select('sheet')
+    primary = 'sheet'
+    select(fallback())
   }
   return {
     select, begin, finish, reset, pages,
+    separate(id, raise) {
+      if (raise) {
+        separate.set(id, raise)
+        if (id === active) select(fallback())
+        pages[id].hidden = false
+      } else {
+        separate.delete(id)
+        pages[id].hidden = id !== active
+        side.append(pages[id])
+        if (!active) select(id)
+      }
+      buttons[id].classList.toggle('rn-separated', !!raise)
+      buttons[id].title = raise ? names[id] + ' · показать отдельное окно' : names[id]
+    },
+    detached: id => separate.has(id),
     current: () => active,
     register(id, hooks) { docks[id] = hooks },
-    leave(id) { if (id === active) select(primary) },
+    isWindow: id => !!docks[id]?.floating(),
+    onWindow(callback) { remember = callback },
+    showWindow(id, { focus = true, save = true } = {}) {
+      if (id === active) select(fallback(id))
+      docks[id].float(focus)
+      if (save) remember?.(id, true)
+    },
+    leave(id) {
+      remember?.(id, false)
+      if (id === active) select(fallback(id))
+    },
     flash(id) { if (id !== active) buttons[id].classList.add('rn-has-news') },
     chatCount(n) {
       transcript.textContent = n ? n > 99 ? '99+' : String(n) : ''

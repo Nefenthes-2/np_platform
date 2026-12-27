@@ -20,7 +20,7 @@ foreach ($folder in @($root, $language, $dist, $binary)) {
 foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
-$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj',
+$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj',
     'legacy/crossing.npprj', 'legacy/expedition.npprj', 'legacy/expedition-signal.npprj')
 foreach ($demo in $demos) {
     if (!(Test-Path -LiteralPath (Join-Path $binary "campaigns/$demo") -PathType Leaf)) { throw "Missing $demo" }
@@ -44,6 +44,13 @@ if ($WebBuild) {
         $winDemo = (Get-FileHash -LiteralPath (Join-Path $binary "campaigns/$demo") -Algorithm SHA256).Hash
         $webDemo = (Get-FileHash -LiteralPath (Join-Path $webDir $demo) -Algorithm SHA256).Hash
         if ($winDemo -ne $webDemo) { throw "Windows and web builds differ for $demo" }
+    }
+    foreach ($asset in @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
+        'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
+        'packages/runner/src/sketches.js', 'packages/engine/src/teams.js')) {
+        $winAsset = Get-FileHash -LiteralPath (Join-Path $binary "resources/app/$asset") -Algorithm SHA256
+        $webAsset = Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256
+        if ($winAsset.Hash -ne $webAsset.Hash) { throw "Windows and web builds differ for $asset" }
     }
     $webZip = Join-Path $dist "$WebBuild.zip"
     $outputs += $webZip

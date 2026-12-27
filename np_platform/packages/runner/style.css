@@ -1,3 +1,6 @@
+@import './ui/layout.css';
+@import './ui/ink.css';
+
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);
   --panel: var(--np-panel, #15292a);
@@ -191,6 +194,8 @@
   & .rn-frame { flex: none; margin: auto; display: grid; place-items: center }
   & .rn-grid {
     position: relative;
+    isolation: isolate;
+    contain: layout style;
     background: #132626;
     box-shadow: 0 0 0 2px #071212, 0 0 0 3px #9a8053, 0 0 0 6px #17201c, 0 0 0 7px #564c35, 0 12px 30px 6px #020908aa;
   }
@@ -202,6 +207,7 @@
   & .rn-row { left: -35px; width: 26px; height: var(--rn-unit) }
   & .rn-cell {
     position: absolute;
+    transition: none;
     padding: 0;
     width: var(--rn-unit); height: var(--rn-unit); min-height: 0;
     border-radius: 0;
@@ -215,7 +221,6 @@
       repeating-linear-gradient(2deg, #d6cb9010 0 1px, transparent 1px 6px),
       repeating-linear-gradient(0deg, #07191766 0 1px, #bac79f0d 1px 2px, transparent 2px 25%),
       linear-gradient(135deg, #40534a, #2b403b);
-    &:nth-child(3n) { background-color: #3a5549 }
     &:hover:enabled, &:focus-visible {
       outline: 2px solid var(--gold); outline-offset: -3px;
       z-index: 3; background-color: #54736a; border-color: #755f3d;
@@ -228,7 +233,9 @@
       background: repeating-linear-gradient(170deg, #80c4b010 0 3px, transparent 3px 14px), radial-gradient(#295b60, #1c4248);
       & svg { color: #89c4bb }
     }
-    & .rn-price { position: absolute; right: 7%; bottom: 5%; font: bold 16px var(--sans); color: #beecdf }
+    & .rn-price { position: absolute; right: 2px; bottom: 2px; max-width: calc(100% - 3px);
+      overflow: hidden; white-space: nowrap; border-radius: 2px; padding: 1px 2px;
+      font: bold var(--rn-note-size)/1.1 var(--sans); background: #061819d6; color: #dfefdc; pointer-events: none }
     & .rn-veil { position: absolute; top: 4px; right: 4px; background: #10201f; border-radius: 50%; padding: 2px; z-index: 1 }
     &.rn-allowed {
       box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 32px #65e9c665;
@@ -271,7 +278,6 @@
   & .rn-small .rn-cell .rn-portrait { margin: 0; width: 76%; height: 76%; border-width: 1px }
   & .rn-tiny .rn-cell > svg { width: 17px }
   & .rn-tiny .rn-water > svg { display: none }
-  & .rn-tiny .rn-cell .rn-price { position: static }
   & .rn-free {
     & .rn-frame { width: min(94%, 790px); padding: 16px }
     & .rn-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 12px; box-shadow: none; background: none }
@@ -437,7 +443,7 @@
     box-shadow: inset 0 0 0 2px #122321, inset 0 0 0 3px #b4a06635, 0 8px 28px #0009;
     border-radius: 4px;
   }
-  & .rn-peek { position: absolute; z-index: 5; bottom: 2px; padding: 12px; width: 276px; max-height: 90%; overflow: auto; overscroll-behavior: contain }
+  & .rn-peek { position: absolute; z-index: 9; padding: 12px; width: 276px; max-height: 82%; overflow: auto; overscroll-behavior: contain }
   & .rn-peek .rn-stat { margin-top: 6px }
   /* Окна не блокируют карту и друг друга. Отступ над ними оставляет меню доступным. */
   & .rn-floats { position: absolute; inset: 44px 0 0; z-index: 8; pointer-events: none }
@@ -768,10 +774,12 @@
   & .rn-cell .rn-portrait, & .rn-cell .rn-tag { pointer-events: none }
   & .rn-overview {
     position: absolute; z-index: 5; right: 15px; bottom: 15px; overflow: hidden;
+    box-sizing: content-box; padding-top: 14px;
     border-radius: 2px; background: #0b1919; outline: 1px solid var(--gold);
     box-shadow: 0 0 0 4px #071415e6, 0 3px 15px #000b;
     &[data-corner="top"] { top: 15px; bottom: auto }
     &[data-corner="left"] { left: 15px; right: auto }
+    & .rn-overview-map { position: relative; width: 100%; height: 100%; overflow: hidden }
     & canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; touch-action: none }
     & canvas:active { cursor: grabbing }
     & .rn-viewport {
@@ -779,7 +787,7 @@
       background: #fdefac15; box-shadow: 0 0 0 1px #0e1e1dc9, 0 0 0 500px #05141635;
     }
   }
-  & .rn-grid .rn-cell[data-terrain] {
+  & .rn-grid:where(:not(.rn-raster)) .rn-cell[data-terrain] {
     background: linear-gradient(135deg,#fffceb09, #0616144a), var(--rn-land);
     border-color: #08191263;
     box-shadow: inset 0 0 0 1px #eee6bf15;
@@ -790,24 +798,42 @@
     &:is([data-terrain=road],[data-terrain=bridge]) > svg { height: 96% }
     &.rn-blocked { background-image: repeating-linear-gradient(135deg,#09111352 0 2px, transparent 2px 9px) }
     &.rn-blocked > svg { color: #fff3cdaf }
-    & .rn-price { padding: 0 3px; border-radius: 2px; font-size: 13px; background: #061819d6; color: #dfefdc }
   }
-  & .rn-grid.rn-tiny .rn-cell[data-terrain] .rn-price { position: absolute; bottom: 2px; right: 2px }
-  & .rn-grid .rn-cell.rn-memory {
+  & .rn-grid:where(:not(.rn-raster)) .rn-cell.rn-memory {
     background-image: linear-gradient(#07162194, #091824a1);
     border-color: #111f24ab;
     & > svg { opacity: .48 }
     & .rn-price { opacity: .77 }
   }
-  & .rn-grid .rn-cell.rn-unknown {
+  & .rn-grid:where(:not(.rn-raster)) .rn-cell.rn-unknown {
     background: #091417; box-shadow: none; border-color: #14212488;
     cursor: grab;
+  }
+  & .rn-grid.rn-raster {
+    background: linear-gradient(#14212488 1px,transparent 1px),
+      linear-gradient(90deg,#14212488 1px,transparent 1px), #091417;
+    background-size: var(--rn-unit) var(--rn-unit);
+  }
+  & .rn-grid.rn-raster > canvas { position: absolute; pointer-events: none; z-index: -1 }
+  & .rn-grid.rn-raster > button.rn-cell {
+    contain: layout style;
+    background: none;
+    border-color: transparent;
+    &.rn-unknown { cursor: grab }
+    &:not(.rn-mark,.rn-allowed,.rn-drop-ok,.rn-drop-no) { box-shadow: none }
   }
   & .rn-grid .rn-cell:is(.rn-allowed,.rn-drop-ok) {
     box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 30px #65e9c665;
   }
   & .rn-mark-editor { display: grid; gap: 10px }
   & .rn-dialog.rn-map-note { width: min(440px, 100%) }
+  & .rn-dialog.rn-cell-labels { width: min(510px, 100%) }
+  & .rn-label-options { display: grid; gap: 5px }
+  & .rn-label-options button { text-align: left; justify-content: flex-start; gap: 12px; padding: 8px 12px }
+  & .rn-label-options button > div { display: grid; gap: 2px; min-width: 0 }
+  & .rn-label-options button > div > span { color: #b6c8c0; font-size: 13px }
+  & .rn-label-options button[aria-pressed=true] > div > span { color: #ffebc5 }
+  & .rn-label-options button[aria-pressed=false] svg { color: var(--muted) }
   & .rn-mark-body { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text }
   & .rn-grid .rn-pin {
     position: absolute; top: 1px; right: 1px; z-index: 2; cursor: pointer;

@@ -24,6 +24,12 @@ export function outpostDrill(source) {
   }
   delete entities.lev.statuses.Вахта
   scene.participants.push(actor)
+  // Only the training copy has a third seat. The authored game still
+  // resolves the same response immediately after its second hero.
+  scene.modes.Fight.teams = [
+    { label: 'Защитники', members: ['ira', 'lev'] },
+    { label: 'Противники', members: [actor] },
+  ]
   ui.entities[actor] = { label: 'Отряд противника', icon: 'sword' }
   ui.fields.Сторона = { пост: { visibility: 'gm' } }
 

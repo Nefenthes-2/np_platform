@@ -420,7 +420,15 @@ test('Протокол — версия до входа и проверка фа
   send({ type: 'dispatch', rpc: 'c', cmd: { ...cmd, kind: 'set' } })
   await until(() => messages.some(m => m.rpc === 'c'))
   assert.ok(messages.filter(m => m.rpc).every(m => m.result.ok === false))
-  assert.doesNotMatch(JSON.stringify(messages), /тайник|линза|секрет|174[34]|eHl6|private|receipts|assignments|world|script|seed|Латунная/)
+  // Случайные challenge и UUID могут содержать 1743 или 1744. Исключаем
+  // только служебные строки ожидаемой формы, сохраняя проверку всех данных игры.
+  const wireData = JSON.stringify(messages, (key, value) => {
+    if (typeof value !== 'string') return value
+    if (['salt', 'challenge', 'proof', 'ticket'].includes(key) && /^[a-f0-9]{64}$/.test(value)) return '[hex]'
+    if (['id', 'sessionId'].includes(key) && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)) return '[uuid]'
+    return value
+  })
+  assert.doesNotMatch(wireData, /тайник|линза|секрет|174[34]|eHl6|private|receipts|assignments|world|script|seed|Латунная/)
   assert.equal(gm.status().view.revision, 2)
 })
 

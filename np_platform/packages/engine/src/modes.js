@@ -1,5 +1,6 @@
 import { requireThat, token, record, counter } from './protocol.js'
 import { beginOrder } from './turns.js'
+import { teamIndex } from './teams.js'
 
 const defaults = {
   Travel: { flow: 'free', label: 'Путешествие' },
@@ -66,7 +67,8 @@ export function configureModes(build) {
     requireThat(initiative === undefined || (flow === 'turns' && record(initiative) && token(initiative.field) &&
       (initiative.descending === undefined || typeof initiative.descending === 'boolean')),
     'MODE', 'Укажите числовое поле инициативы для пошагового режима')
-    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative, blockPieces,
+    const teams = teamIndex(raw.teams, flow, roster, members)
+    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative, blockPieces, teams,
       to: to.map(modeId), enterWhen, exitWhen, after: after.map(rule => ({ ...rule, to: modeId(rule.to) })) })
   }
   for (const mode of modes.values()) {
@@ -90,6 +92,9 @@ export function zoneIndex(scene, modes) {
     requireThat(scene.map && record(zone) && modes.has(modeId(zone.mode)) &&
       (zone.participants === undefined || participants(zone.participants)) &&
       Array.isArray(zone.cells) && zone.cells.length > 0, 'ZONE', 'Проверьте режим и состав зоны')
+    const { teams } = modes.get(modeId(zone.mode))
+    requireThat(!teams || !zone.participants || zone.participants.every(id => teams.has(id)),
+      'ZONE', 'Распределите всех участников зоны по командам выбранного режима')
     for (const cell of zone.cells) {
       requireThat(record(cell) && counter(cell.x) && counter(cell.y), 'ZONE', 'Нужны целые координаты зоны')
       const key = cell.x + ',' + cell.y
@@ -100,10 +105,14 @@ export function zoneIndex(scene, modes) {
   return cells
 }
 
-export function membersOf(state, mode, selection) {
+export function membersOf(state, mode, selection, zone = false) {
   const roster = new Set(state.roster)
   if (selection !== undefined) {
-    requireThat(list(selection, id => roster.has(id)), 'MODE', 'Проверьте выбранных участников')
+    // Зона содержит авторский список. Удалённых за время партии в нём
+    // пропускаем. Ручной выбор ведущего должен целиком входить в состав.
+    if (zone && mode.teams) return selection.filter(id => roster.has(id))
+    requireThat(list(selection, id => roster.has(id) && (!mode.teams || mode.teams.has(id)) &&
+      (!mode.initiativeMembers || mode.initiativeMembers.has(id))), 'MODE', 'Проверьте выбранных участников')
     return selection
   }
   return mode.participants.filter(id => roster.has(id))
@@ -121,6 +130,17 @@ export function initialFlow(build, world, replay = false, opening) {
 export function validateConditions(build, schema) {
   let names
   for (const mode of build.modes.values()) {
+    if (mode.teams && mode.initiative) {
+      mode.initiativeMembers = new Set([...mode.teams.keys()].filter(id => {
+        const type = build.script.entities[id]?.type
+        return schema.types[type]?.fields[mode.initiative.field]?.type === 'Number'
+      }))
+      for (const { scene } of build.atlas?.areas.values() ?? [build]) {
+        for (const zone of scene.zones ?? []) if (modeId(zone.mode) === mode.id && zone.participants)
+          requireThat(zone.participants.every(id => mode.initiativeMembers.has(id)),
+            'MODE', 'Для инициативы нужно числовое поле у всех участников зоны')
+      }
+    }
     if (mode.initiative) for (const id of mode.participants) {
       const { type } = build.script.entities[id]
       requireThat(schema.types[type].fields[mode.initiative.field]?.type === 'Number',
@@ -171,7 +191,7 @@ export function changeMode(build, world, state, target, selection, gm,
     'FORBIDDEN', 'Переход недоступен')
   const mode = build.modes.get(id)
   requireThat(mode && id !== state.mode, 'MODE', 'Выберите другой режим')
-  const members = membersOf(state, mode, selection)
+  const members = membersOf(state, mode, selection, zone)
   if (mode.flow === 'turns' || mode.blockPieces) beforeOrder?.()
   const order = beginOrder(world, mode, members, replay, scores)
   state.turns = order.turns

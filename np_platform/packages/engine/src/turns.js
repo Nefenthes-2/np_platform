@@ -1,29 +1,34 @@
 import { requireThat } from './protocol.js'
+import { teamOrder } from './teams.js'
 
 // Порядок при равных приоритетах совпадает с исходным списком участников.
-export function makeTurns(world, mode, participants) {
+export function makeTurns(world, mode, participants, { teams, scores, descending = true } = {}) {
   const ids = new Set(world.ids)
   if (!['free', 'turns'].includes(mode) || !Array.isArray(participants) ||
       new Set(participants).size !== participants.length || participants.some(id => !ids.has(id)))
     throw new Error('Некорректный режим или состав участников')
-  const order = mode === 'free' ? [] : [...participants].sort((a, b) => world.priorityOf(a) - world.priorityOf(b))
+  let order = []
+  if (teams) order = teamOrder(teams, participants, scores, descending)
+  else if (scores) {
+    const rows = participants.map((id, i) => ({ id, score: scores[i] }))
+    rows.sort((a, b) => descending ? b.score - a.score : a.score - b.score)
+    order = rows.map(row => row.id)
+  } else if (mode === 'turns') order = [...participants].sort((a, b) => world.priorityOf(a) - world.priorityOf(b))
   return { mode, participants: [...participants], order, current: order[0] ?? null, round: order.length ? 1 : 0 }
 }
 
 // Freeze scores before the first turn. A later buff or wound must not
 // reorder this encounter on restore. Dynamic values stay in the host snapshot.
 export function beginOrder(world, mode, participants, replay = false, saved) {
-  const turns = makeTurns(world, mode.flow, participants)
-  if (!mode.initiative) return { turns }
-  const { field, descending = true } = mode.initiative
-  const scores = replay ? saved : participants.map(id => world.get(id, field))
-  requireThat(Array.isArray(scores) && scores.length === participants.length &&
-    scores.every(Number.isFinite), 'STATE', 'Для очереди нужны значения инициативы всех участников')
-  const rows = participants.map((id,i) => ({ id, score: scores[i] }))
-  rows.sort((a,b) => descending ? b.score - a.score : a.score - b.score)
-  turns.order = rows.map(row => row.id)
-  turns.current = turns.order[0] ?? null
-  return { turns, scores }
+  const { flow, teams, initiative } = mode
+  let scores
+  if (initiative) {
+    scores = replay ? saved : participants.map(id => world.get(id, initiative.field))
+    requireThat(Array.isArray(scores) && scores.length === participants.length &&
+      scores.every(Number.isFinite), 'STATE', 'Для очереди нужны значения инициативы всех участников')
+  }
+  const turns = makeTurns(world, flow, participants, { teams, scores, descending: initiative?.descending })
+  return scores ? { turns, scores } : { turns }
 }
 
 export function startTurn(world, turns, event) {

@@ -3,6 +3,7 @@ import { addresses, chatText, options } from './src/channel.js'
 import { startRoom } from './src/room.js'
 import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
+import { createSketches } from './src/sketches.js'
 
 function pictures(assets, view) {
   const result = new Map()
@@ -20,7 +21,8 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   let message = ''
   let localChat = []
   let bindings = []
-  const gm = { id: 'gm', name: 'Ведущий', online: true }
+  const gm = { id: 'gm', name: 'Ведущий', online: true, inkSlot: 0 }
+  const sketches = createSketches(randomUUID)
 
   function status() {
     if (link || lost) {
@@ -30,7 +32,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
           connection: link ? 'client' : 'disconnected', me: current.id, endpoint: current.endpoint,
           view: link?.view ?? null, members: link?.members ?? [],
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
-          chat: link?.chat ?? [], recovery: link?.recovery ?? null, message,
+          chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null, message,
         }),
         portraits: { ...link?.portraits },
       }
@@ -39,6 +41,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', me: engine ? 'gm' : null,
       view, portraits: view ? pictures(assets, view) : {}, message,
+      sketches: view ? structuredClone(sketches.visible(view)) : [],
       endpoint: room ? { ...room.endpoint } : null,
       addresses: engine && !room ? [...bindings] : [],
       ...structuredClone(room?.offers() ?? {}),
@@ -69,6 +72,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   function close() {
     resetNetwork()
     engine = assets = null
+    sketches.reset()
     localChat = []
     return changed()
   }
@@ -77,6 +81,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     if (session.view('gm')?.role !== 'gm') throw Error('Для открытия партии требуется сессия ведущего.')
     resetNetwork()
     engine = session
+    sketches.reset()
     assets = build.assets ?? {}
     bindings = addresses()
     localChat = []
@@ -95,6 +100,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       throw Error('Нужна новая сессия ведущего.')
     commit()
     engine = session
+    sketches.reset(next.sessionId)
     assets = build.assets ?? {}
     if (!room) return changed()
     room.edition(previous)
@@ -117,6 +123,15 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     const { sessionId, revision } = link?.view ?? (cmd.sessionId && cmd.revision != null ? cmd : engine.view('gm'))
     const request = { sessionId, revision, requestId: randomUUID(), ...cmd }
     if (link) return link.request(method, { cmd: request })
+    if (method === 'dispatch' && request.kind === 'sketch') {
+      const view = engine.view('gm')
+      const result = sketches.dispatch('gm', view, request)
+      if (result.ok && !result.duplicate) {
+        if (room) room.publishSketches()
+        else changed()
+      }
+      return { ...result, view }
+    }
     if (room && method === 'dispatch' && ['pool', 'declineControl'].includes(request.kind)) return room.manage(request)
     const answer = engine[method]('gm', request)
     if (method === 'dispatch' && answer.ok && !answer.duplicate) {
@@ -173,6 +188,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     const config = options(opts, true)
     const game = {
       view: id => engine.view(id),
+      sketches,
       portraits: view => pictures(assets, view),
       check: (id, cmd) => engine.check(id, cmd),
       dispatch: (id, cmd) => engine.dispatch(id, cmd),
@@ -196,7 +212,8 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     changed(current) { if (link === current) changed() },
     lost(current, ended) {
       if (link !== current) return
-      const { id, name, key, ticket, endpoint, fingerprint, unsure } = current
+      const { id, name, key, ticket, endpoint, fingerprint } = current
+      const unsure = current.unsure ?? current.drawing
       lost = ended ? null : { id, name, key, ticket, endpoint, fingerprint, unsure }
       link = null
       message = ended ? 'Ведущий завершил сетевую партию.' : 'Связь с ведущим потеряна. Действия приостановлены.'

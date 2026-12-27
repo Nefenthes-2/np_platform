@@ -4,7 +4,7 @@ import { Draft, copy, newProject } from '../model.js'
 import { configureMap, grid, mapErrors, paint, place } from '../board.js'
 import { cameraFrame, panCamera, pointAt, revealCamera, zoomCamera } from '../camera.js'
 import {
-  checkFog, checkLandscape, deleteMaterial, flood, line, makeLandscape, materialAt, opaqueAt,
+  checkEntry, checkFog, checkLandscape, deleteMaterial, flood, line, makeLandscape, materialAt, opaqueAt,
   paintLandscape, rectangle, resizeLandscape,
 } from '../landscape.js'
 import { visibilityMask } from '../../engine/vision.js'
@@ -126,6 +126,47 @@ test('one history entry covers a combined layer and price edit, resize keeps fog
   assert.deepEqual(draft.value, source)
   assert.equal(draft.dirty, false)
   assert.ok(!Object.hasOwn(draft.value.campaign.scene.map, 'landscape'))
+})
+
+test('Подпись покрытия измеряется кодовыми точками Unicode, пробелы и управляющие символы проверяются отдельно', () => {
+  const map = terrain().campaign.scene.map
+  map.landscape = makeLandscape(map.terrain)
+  const entry = map.landscape.legend.g
+  const letter = String.fromCodePoint(0x10437)
+  assert.equal(Object.hasOwn(entry, 'badge'), false)
+  for (const badge of ['Л', 'Тр. 07', '№ 2', letter.repeat(6), 'е\u0301'.repeat(3)]) {
+    checkEntry({ ...entry, badge })
+  }
+  const controls = [...Array.from({ length: 32 }, (_, i) => i),
+    ...Array.from({ length: 33 }, (_, i) => i + 127), 0x2028, 0x2029]
+  for (const badge of ['', null, 2, false, {}, [], ' ', ' Л', 'Л ', 'Л\u00a0', 'абвгдеж',
+    letter.repeat(7), 'е\u0301'.repeat(4), ...controls.map(n => 'а' + String.fromCodePoint(n) + 'б')]) {
+    assert.throws(() => checkEntry({ ...entry, badge }), /подпис/iu)
+  }
+  assert.equal(Object.hasOwn(entry, 'badge'), false)
+})
+
+test('Кисть зрения не подменяет подпись похожим покрытием при создании и повторном использовании вариантов', () => {
+  const source = terrain(), { map } = source.campaign.scene
+  map.landscape = makeLandscape(map.terrain)
+  const { legend } = map.landscape
+  legend.g.badge = 'Луг 1'
+  legend.q = { ...legend.g, opaque: true, badge: 'Луг 2' }
+  legend.j = { ...legend.g }
+  delete legend.j.badge
+  const sight = (x, opaque) => paintLandscape(map, map.terrain, [{ x, y: 1 }], { tool: 'sight', opaque })
+  sight(0, true)
+  sight(1, true)
+  assert.notEqual(materialAt(map, 0, 1), legend.q)
+  assert.equal(materialAt(map, 0, 1), materialAt(map, 1, 1))
+  assert.deepEqual(materialAt(map, 0, 1), { ...legend.g, opaque: true })
+  sight(0, undefined)
+  assert.equal(materialAt(map, 0, 1), legend.g)
+  paintLandscape(map, map.terrain, [{ x: 2, y: 1 }], { tool: 'land', code: 'j' })
+  sight(2, true)
+  assert.equal(Object.hasOwn(materialAt(map, 2, 1), 'badge'), false)
+  assert.equal(legend.q.badge, 'Луг 2')
+  assert.deepEqual(mapErrors(source), [])
 })
 
 test('invalid legends, incomplete rows, exhausted palettes and fog settings fail safely', () => {

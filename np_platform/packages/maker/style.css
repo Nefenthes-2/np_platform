@@ -60,6 +60,7 @@
   & :is(input,textarea)::placeholder { color: #97a79d }
   & input[type=checkbox] { accent-color: var(--accent); height: 16px; width: 16px; margin: 0 }
   & textarea { resize: vertical; min-height: 64px }
+  & textarea.mk-cell-badge { resize: none; min-height: 32px }
   & input[readonly] { color: var(--muted) }
   & [aria-invalid=true] { border-color: var(--danger); background: #381f1d }
   & button { cursor: pointer; user-select: none }
@@ -363,6 +364,19 @@
   }
   & .mk-mode-form select:disabled { opacity: 1; color: var(--muted) }
   & .mk-mode-form .mk-section { scroll-margin-block: 12px }
+  & .mk-teams-dialog {
+    & .mk-team, & .mk-team-pool { gap: 5px }
+    & .mk-team > .mk-row { flex-wrap: nowrap }
+    & .mk-team > .mk-row input { color: var(--gold); font-weight: 600 }
+    & .mk-team-member {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 35%) 32px 32px;
+      align-items: center; gap: 8px; padding-top: 5px; border-top: var(--faint);
+    }
+    & .mk-team-actor .mk-badge { margin-left: 8px }
+    & .mk-team-pool, & details[open] { background: #0c2020; padding: 10px; border: var(--faint) }
+    & summary { color: var(--gold) }
+    & .mk-team-pool .mk-team-member, & details .mk-team-member { grid-template-columns: 1fr 45% }
+  }
   & .mk-choices {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
     gap: 4px 14px; padding: 5px 10px; background: #091b1a75; border: var(--faint);

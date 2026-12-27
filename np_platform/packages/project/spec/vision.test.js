@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { createSession } from '../../engine/index.js'
 import { digest } from '../src/json.js'
 import {
-  buildProject, decodeProject, decodeSave, encodeSave, exportProject, importProject,
+  buildProject, decodeProject, decodeSave, encodeProject, encodeSave, exportProject, importProject,
   readProject, readSave, writeProject, writeSave,
 } from '../index.js'
 import { sample, folder } from './sample.js'
@@ -78,6 +78,44 @@ test('Прежняя карта сохраняет метку сборки. Оф
   assert.equal(both.scene.map.landscape.legend.G.opaque, true)
   assert.equal(both.scene.map.landscape.legend['0'].opaque, false)
   assert.ok(!Object.hasOwn(both.scene.map.landscape.legend.g, 'opaque'))
+})
+
+test('Подписи клеток переносятся без обрезки, после удаления возвращается прежняя метка порта', () => {
+  const source = port()
+  const { legend } = source.campaign.scene.map.landscape
+  const old = buildProject(source)
+  // Метка проекта с настроенной легендой до введения badge.
+  assert.equal(old.id, '8821f8726ee3a9f05becfffc942859b5203088e53c5ad4aa7431df14524c9e3b')
+  const save = encodeSave(old, createSession(old).save())
+  legend.G.badge = '🌲 Юг-1'
+  legend['0'].badge = '🌊'
+  const imported = decodeProject(encodeProject(source), 'Порт.npprj')
+  assert.deepEqual(imported, source)
+  const marked = buildProject(imported)
+  assert.deepEqual(marked.scene.map.landscape.legend, legend)
+  assert.ok(!Object.hasOwn(marked.scene.map.landscape.legend.g, 'badge'))
+  assert.notEqual(marked.id, old.id)
+  assert.throws(() => decodeSave(save, marked), { code: 'BUILD_MISMATCH' })
+  delete legend.G.badge
+  delete legend['0'].badge
+  const restored = buildProject(source)
+  assert.deepEqual(restored, old)
+  assert.equal(decodeSave(save, restored).buildId, old.id)
+})
+
+test('У ошибки короткой подписи есть путь до кода легенды, управляющие знаки запрещены и внутри', () => {
+  const source = port()
+  const { G } = source.campaign.scene.map.landscape.legend
+  for (const badge of [
+    null, 3, false, [], {}, '', ' Лес', 'Лес ', '\u00a0Лес', 'Лес\u2003',
+    '🌲 Юг-12', 'е\u0308лка А', 'а\0б', 'а\tб', 'а\rб', 'а\nб', 'а\u001fб',
+    'а\u007fб', 'а\u0080б', 'а\u0085б', 'а\u009fб', 'а\u2028б', 'а\u2029б',
+  ]) {
+    G.badge = badge
+    assert.throws(() => encodeProject(source), {
+      code: 'MAP', path: 'campaign.scene.map.landscape.legend.G.badge',
+    }, JSON.stringify(badge))
+  }
 })
 
 test('У разных фигур радиус берётся из числового поля либо из настроек карты', () => {

@@ -1,4 +1,4 @@
-// From np_platform: node tools/travel/docker.mjs [--host=20|22|24] [--large] [--blocked] [--out=result.json]
+// From np_platform: node tools/travel/docker.mjs [--host=20|22|24] [--large] [--ink] [--blocked] [--out=result.json]
 // --baseline=PATH uses the old np_platform runtime and checks the original 1/5 regression.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -15,6 +15,7 @@ const { values } = parseArgs({ options: {
   host: { type: 'string', default: '20' }, out: { type: 'string' },
   baseline: { type: 'string' }, large: { type: 'boolean', default: false },
   blocked: { type: 'boolean', default: false },
+  ink: { type: 'boolean', default: false },
 } })
 const images = {
   20: 'node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0',
@@ -23,6 +24,7 @@ const images = {
 }
 assert.ok(Object.hasOwn(images, values.host), 'Choose --host=20, --host=22, or --host=24')
 assert.ok(!values.baseline || !values.blocked, 'Old builds do not understand blockPieces')
+assert.ok(!values.baseline || !values.ink, 'Old builds do not understand sketches')
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const platform = values.baseline ? resolve(values.baseline) : root
 const version = JSON.parse(readFileSync(join(platform, 'package.json'), 'utf8')).version
@@ -118,6 +120,8 @@ try {
   copy(platform, 'np_platform', ['package.json', 'script.js', 'packages/engine/vision.js',
     ...['engine','project','runner'].flatMap(name => ['src','index.js','package.json'].map(sub => 'packages/' + name + '/' + sub))])
   copy(root, 'np_platform', ['examples/travel-five.json', 'tools/travel/peer.mjs'])
+  if (values.ink) copy(root, 'np_platform', ['packages/runner/ui/brush.js'])
+  result.ink = values.ink
   network = docker('network', 'create', '--driver', 'bridge', '--internal', '--label', label, id)
   assert.equal(docker('network', 'inspect', '--format', '{{.Internal}}', network), 'true')
   const configs = [values.host, '20', '22', '24', '22', '24'].map((major, i) => create(i ? 'p' + i : 'gm', major))

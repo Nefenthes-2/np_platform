@@ -2,9 +2,11 @@
 // transitions and actions a player can actually perform at runtime.
 import {
   catalogue, check, entries, fieldsOf, get, group, identifier, list, names, own, projectKey, record, same, sceneBoards, set,
+  setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
-import { checkInitiative } from './initiative.js'
+import { checkInitiative, initiativeFields, initiativeIssue } from './initiative.js'
+import { checkTeams, checkTeamZone } from './teams.js'
 
 export const builtins = {
   Travel: { label: 'Путешествие', flow: 'free' },
@@ -152,7 +154,9 @@ export function writeMode(source, inspection, previous, id, def, start = false) 
   ids.add(id)
   checkMode(scene, id, def, ids, new Set(actionNames(source, inspection)), new Set(movementNames(source, inspection)),
     conditionFields(source, inspection))
-  checkInitiative(source, inspection, def, modeUses(scene, previous ?? id).zones)
+  const zones = modeUses(scene, previous ?? id).zones
+  checkTeams(scene, def, zones)
+  checkInitiative(source, inspection, def, zones)
   const rename = previous != null && previous !== id
   if (rename) {
     check(own(scene.modes, previous), 'Исходный режим не найден.')
@@ -186,12 +190,62 @@ export function modeUses(scene, id) {
   }
 }
 
+// A new participant automatically enters inherited rosters. Explicit rosters
+// and zone selections are independent, including those on the other boards.
+export function membershipConflicts(source, inspection, type, id) {
+  const scene = source.campaign.scene
+  const conflicts = []
+  let available
+  for (const [key, mode] of entries(scene?.modes)) {
+    const field = mode?.initiative?.field
+    if (!field) continue
+    available ??= fieldsOf(source, inspection, type)
+    if (get(available, field)?.type === 'Number') continue
+    const { zones } = modeUses(scene, key)
+    if (mode.participants !== undefined && !list(mode.participants).includes(id) &&
+      !zones.some(zone => list(zone.participants).includes(id))) continue
+    conflicts.push({ key, field, label: modeName(scene, key),
+      fallback: mode.teams ? 'По порядку команд' : 'По приоритету типа',
+      fields: initiativeFields(source, inspection, mode.participants, zones, type) })
+  }
+  return conflicts
+}
+
+// Check every decision before changing the roster. A null replacement is an
+// explicit choice to use the normal order, never the default for an empty form.
+export function includeParticipant(source, inspection, id, assignments, replacements = new Map()) {
+  const scene = group(source.campaign, 'scene')
+  if (list(scene.participants).includes(id)) return
+  const type = catalogue(source).get(id)?.entity?.type
+  const conflicts = membershipConflicts(source, inspection, type, id)
+  for (const { key, label, field, fields } of conflicts) {
+    const chosen = replacements.get(key)
+    check(chosen === null || fields.includes(chosen),
+      'В режиме «' + label + '» выберите замену для инициативы «' + field + '» или отмените добавление.')
+  }
+  setMembership(scene, id, true, assignments)
+  for (const { key } of conflicts) {
+    const mode = scene.modes[key], chosen = replacements.get(key)
+    if (chosen === null) delete mode.initiative
+    else mode.initiative.field = chosen
+  }
+}
+
+export function zoneInitiativeIssue(source, inspection, modeId, participants) {
+  if (!participants?.length) return ''
+  const scene = source.campaign.scene
+  const mode = get(scene.modes, canonical(modeId))
+  const issue = initiativeIssue(source, inspection, mode?.initiative?.field, participants)
+  return issue && issue + ' Измените состав зоны или инициативу в режиме «' + modeName(scene, modeId) + '» → «Состав».'
+}
+
 export function removeMode(scene, id, replacement) {
   check(own(scene.modes, id), 'Режим не найден.')
   if (!own(builtins, id)) {
     const { initial, incoming, automatic, zones, timers } = modeUses(scene, id)
     if (initial || zones.length || timers.length) {
       check(replacement && replacement !== id && modeIds(scene).includes(replacement), 'Выберите режим на замену.')
+      for (const zone of zones) checkTeamZone(get(scene.modes, replacement), replacement, zone?.participants)
       if (initial) setStart(scene, replacement)
       for (const zone of zones) zone.mode = replacement
       for (const timer of timers) {
@@ -224,6 +278,7 @@ export function zoneCells(scene, skip) {
 export function checkZone(scene, mode, participants) {
   check(modeIds(scene).includes(canonical(mode)), 'Укажите существующий режим для зоны.')
   checkRoster(scene, participants)
+  checkTeamZone(get(scene.modes, canonical(mode)), canonical(mode), participants)
 }
 
 function cellProblem(tiles, point, occupied) {
@@ -288,7 +343,9 @@ export function modeErrors(source, inspection) {
     for (const [id, def] of entries(scene.modes)) {
       verify('modes.' + id, () => {
         checkMode(scene, id, def, ids, actions, movement, conditions)
-        checkInitiative(source, inspection, def, modeUses(scene, id).zones)
+        const zones = modeUses(scene, id).zones
+        checkTeams(scene, def, zones)
+        checkInitiative(source, inspection, def, zones)
       }, { modeId: id })
     }
   }

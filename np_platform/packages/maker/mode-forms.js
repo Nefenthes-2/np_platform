@@ -3,9 +3,10 @@ import {
 } from './model.js'
 import {
   actionNames, afterActions, afterLimit, builtins, canonical, conditionFields, flowName, modeIds, modeName, modeSummary, modeUses,
-  movementNames, removeMode, setStart, writeMode,
+  movementNames, removeMode, setStart, writeMode, zoneInitiativeIssue,
 } from './modes.js'
-import { initiativeFields, initiativeOrder } from './initiative.js'
+import { initiativeFields, initiativeIssue, initiativeOrder } from './initiative.js'
+import { teamEditor } from './team-forms.js'
 import {
   badge, box, button, confirmEdit, dialog, el, heading, hint, input, labeled, mini, pair,
   recordRow, row, section, select, spacer, stack, toggle,
@@ -88,7 +89,7 @@ export function rosterChoices(source, current, zone = false) {
   return choices({ key: 'participants', title: 'Состав', inherit: zone ? 'Из целевого режима' : 'Все участники сцены',
     available: list(scene?.participants), current, ordered: true,
     name: id => withId(entityLabel(source, id), id), empty: 'Пустой состав. Ни у кого не будет хода.',
-    help: 'При равных приоритетах порядок задаёт список. Новых участников добавляйте в кампании.' })
+    help: 'Без команд при равных приоритетах порядок задаёт список. Новых участников добавляйте в кампании.' })
 }
 
 function conditionEditor(source, fields, old, title) {
@@ -258,7 +259,7 @@ function eventEditor(source, def, turn, travel) {
   }
 }
 
-function initiativeEditor(ctx, original, flow, roster, zones) {
+function initiativeEditor(ctx, original, flow, roster, zones, teams) {
   const { source, inspection } = ctx
   const scene = source.campaign.scene
   const key = select([])
@@ -266,12 +267,33 @@ function initiativeEditor(ctx, original, flow, roster, zones) {
     original?.descending === false ? 'asc' : 'desc')
   const order = labeled('Порядок инициативы', direction)
   const example = hint('')
-  const node = stack(pair(labeled('Инициатива', key), order), example)
+  example.setAttribute('aria-live', 'polite')
+  const queue = box('')
+  queue.setAttribute('aria-live', 'polite')
+  const node = stack(pair(labeled('Инициатива', key), order), queue, example)
   const selected = () => roster.read() ?? scene?.participants ?? []
   function preview() {
     order.hidden = !key.value
+    queue.hidden = true
+    key.options[0].text = teams.enabled && flow.value === 'turns' ? 'По порядку команд' : 'По приоритету типа'
+    const problem = flow.value === 'turns' && initiativeIssue(source, inspection, key.value, selected(), zones)
+    example.classList.toggle('mk-alert', !!problem)
+    if (problem) {
+      example.textContent = problem + ' Измените состав режима или зоны, выберите общее поле или «' +
+        key.options[0].text + '».'
+      return
+    }
     if (flow.value !== 'turns') {
       example.textContent = 'Для свободного режима отключите инициативу, выбрав приоритет типа.'
+      return
+    }
+    if (teams.enabled) {
+      const initiative = key.value && { field: key.value, descending: direction.value === 'desc' }
+      queue.replaceChildren(...teams.preview(initiative))
+      queue.hidden = !queue.childElementCount
+      example.textContent = initiative ?
+        'Первой ходит команда с лучшей инициативой. Внутри неё действует та же сортировка. При равенстве сохраняется заданный порядок.' :
+        'В очереди показаны участники режима. При входе через зону состав может измениться.'
       return
     }
     if (!key.value) {
@@ -288,15 +310,20 @@ function initiativeEditor(ctx, original, flow, roster, zones) {
   }
   function sync(preserve = true) {
     const current = preserve ? key.value : original?.field
-    const fields = initiativeFields(source, inspection, selected(), zones)
+    const participants = selected()
+    const fields = initiativeFields(source, inspection, participants, zones)
     key.replaceChildren(new Option('По приоритету типа', ''), ...fields.map(k => new Option(k, k)))
-    if (current && !fields.includes(current)) key.add(new Option('Нет общего поля · ' + current, current))
+    if (current && !fields.includes(current)) {
+      const active = participants.length || zones.some(zone => list(zone?.participants).length)
+      key.add(new Option(active ? 'Нет общего поля · ' + current : current + ' · нет участников', current))
+    }
     key.value = current ?? ''
     node.hidden = flow.value !== 'turns' && !key.value
     preview()
   }
   sync(false)
   key.onchange = direction.onchange = preview
+  teams.node.addEventListener('change', preview)
   roster.node.addEventListener('change', () => sync())
   roster.node.addEventListener('click', event => { if (event.target.closest('button')) preview() })
   return { node, sync, read() {
@@ -325,7 +352,9 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
   const initial = !fresh && canonical(scene?.mode) === previous
   const start = toggle('Сделать начальным режимом', false)
   const roster = rosterChoices(source, def.participants)
-  const initiative = initiativeEditor(ctx, def.initiative, flow, roster, fresh ? [] : modeUses(scene, previous).zones)
+  const zones = fresh ? [] : modeUses(scene, previous).zones
+  const teams = teamEditor(ctx, def.teams, flow, roster, zones)
+  const initiative = initiativeEditor(ctx, def.initiative, flow, roster, zones, teams)
   const actionName = key => withId(get(source.campaign.ui?.actions, key)?.label, key)
   const actions = choices({ key: 'actions', title: 'Действия', inherit: 'Все действия',
     available: actionNames(source, inspection), current: def.actions, name: actionName,
@@ -352,6 +381,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     turn.node.hidden = flow.value !== 'turns' && !own(def, 'turnStart')
     step.node.hidden = flow.value === 'turns' && !own(def, 'stepStart')
     passage.hidden = flow.value !== 'free'
+    teams.sync()
     initiative.sync()
   }
   flow.onchange()
@@ -363,7 +393,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     section('Переходы', exits.node, (conditions.size > 0 || def.enterWhen || def.exitWhen) && pair(enter.node, leave.node),
       hint(conditions.size ? 'При переходе игрока и входе в зону действуют условия выхода из старого режима и входа в новый. Ведущий может сменить режим вручную.' :
         'Для условий перехода добавьте сущность с логическим полем. Подходит и вычисляемое значение.')),
-    section('Участники и действия', roster.node, initiative.node, pair(actions.node, movement.node), passage),
+    section('Участники и действия', roster.node, teams.node, initiative.node, pair(actions.node, movement.node), passage),
     after.node,
     section('События NP Script', turn.node, step.node))
   const sections = body.querySelectorAll(':scope > section')
@@ -382,6 +412,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     if (duplicate || typeof def.label !== 'string' || label.value !== def.label.replace(/[\r\n]/g, ''))
       set(next, 'label', label.value.trim() || undefined)
     set(next, 'participants', roster.read())
+    set(next, 'teams', teams.read())
     set(next, 'initiative', initiative.read())
     set(next, 'actions', actions.read())
     set(next, 'movement', movement.read())
@@ -407,6 +438,11 @@ function deleteDialog(ctx, id) {
   const reset = own(builtins, id)
   const replace = !reset && (initial || zones.length || timers.length)
   const options = select([['', 'Выберите режим'], ...modeOptions(scene).filter(([key]) => key !== id)])
+  const warning = box('mk-alert')
+  warning.setAttribute('aria-live', 'polite')
+  const affected = zones.flatMap(zone => list(zone?.participants))
+  const redirectIssue = () => options.value && zoneInitiativeIssue(ctx.source, ctx.inspection, options.value, affected)
+  options.onchange = () => { warning.textContent = redirectIssue() }
   const description = reset ? hint('Встроенный режим сохранится. Его особые настройки, в том числе разрешения игрокам, будут сброшены.') :
     stack(incoming.length ? hint('Разрешения на переход сюда будут удалены из режимов «' +
       incoming.map(key => modeName(scene, key)).join('», «') + '».') : hint('Настройки режима будут удалены.'),
@@ -414,10 +450,14 @@ function deleteDialog(ctx, id) {
       automatic.map(key => modeName(scene, key)).join('», «') + '».'),
     replace && labeled('Режим на замену', options,
       [initial && 'Начальный режим', zones.length > 0 && 'Зон на карте · ' + zones.length,
-        timers.length > 0 && 'Таймеров · ' + timers.length].filter(Boolean).join(' · ')))
+        timers.length > 0 && 'Таймеров · ' + timers.length].filter(Boolean).join(' · ')), warning)
   const verb = reset ? 'Сбросить' : 'Удалить'
   confirmEdit(ctx, verb + ' «' + modeName(scene, id) + '»?', description, verb,
-    () => ctx.edit(verb + ' режим · ' + id, s => removeMode(s.campaign.scene, id, options.value), { zoneMode: null }))
+    () => {
+      const problem = redirectIssue()
+      check(!problem, problem)
+      ctx.edit(verb + ' режим · ' + id, s => removeMode(s.campaign.scene, id, options.value), { zoneMode: null })
+    })
 }
 
 export function modesPage(ctx, zones) {
@@ -436,6 +476,7 @@ export function modesPage(ctx, zones) {
     const current = canonical(scene?.mode) === id
     const to = list(def.to).map(key => modeName(scene, key))
     const desc = flowName(def.flow) + ' · ' + (base ? 'встроенный' : id) +
+      (list(def.teams).length ? ' · команд ' + def.teams.length : '') +
       (def.initiative?.field ? ' · инициатива ' + def.initiative.field : '') +
       (def.enterWhen || def.exitWhen ? ' · с условием' : '') +
       (list(def.after).length ? ' · после действий ' + def.after.length : '') +
@@ -471,6 +512,7 @@ export function modeInspector(ctx) {
   return stack(heading('Начало партии', mini('Настроить начальный режим', 'edit', () => modeDialog(ctx, id))),
     box('mk-preview', modeSummary(scene)),
     detail('Состав', party || 'Нет участников'),
+    turns && list(def.teams).length > 0 && detail('Команды', def.teams.map(team => team?.label).join(', ')),
     turns && def.initiative && detail('Инициатива', def.initiative.field +
       (def.initiative.descending === false ? ' · по возрастанию' : ' · по убыванию')),
     detail('Действия', own(def, 'actions') ? labels(def.actions) || 'Нет действий' : 'Все по правилам'),

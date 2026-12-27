@@ -131,7 +131,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
         const observed = recipient(build, live, user)
         if (cmd.kind === 'action') prepared = preview(build, observed, user, cmd)
         else if (cmd.kind === 'route') prepared = route(build, observed, user, cmd, { remember: true })
-        else if (cmd.kind === 'endTurn' || (cmd.kind === 'mode' && user !== GM))
+        else if (cmd.kind === 'endTurn' || cmd.kind === 'endTeam' || (cmd.kind === 'mode' && user !== GM))
           checkControl(build, observed.state, user, cmd)
         else requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
         candidate = draft(live, cmd.kind, prepared?.world === live.world ? undefined : prepared?.world)

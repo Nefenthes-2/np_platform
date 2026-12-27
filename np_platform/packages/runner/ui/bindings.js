@@ -29,7 +29,7 @@ export function defaults(role, count = 9) {
   const keys = { north: 'ArrowUp', west: 'ArrowLeft', south: 'ArrowDown', east: 'ArrowRight',
     walk: 'KeyW', next: 'KeyN', center: 'Home', minimap: 'KeyM',
     zoomOut: 'Minus', zoomIn: 'Equal', objects: 'KeyO', journal: 'KeyJ', dice: 'KeyD',
-    endTurn: 'KeyT', bindings: 'KeyK' }
+    endTurn: 'KeyT', endTeam: '', bindings: 'KeyK' }
   if (role === 'gm') keys.place = 'KeyP'
   for (let i = 1; i <= Math.max(9, count); i++) keys['slot' + i] = i <= 9 ? 'Digit' + i : ''
   return keys
@@ -105,7 +105,7 @@ const labels = {
   north: 'Шаг вверх', south: 'Шаг вниз', west: 'Шаг влево', east: 'Шаг вправо',
   walk: 'Ходьба по правилам', next: 'Выбрать следующую фигуру', center: 'Вернуться к персонажу',
   minimap: 'Мини-карта', zoomIn: 'Увеличить', zoomOut: 'Уменьшить', place: 'Расстановка ведущего',
-  objects: 'Объекты', journal: 'Журнал', dice: 'Кубики', endTurn: 'Завершить ход', bindings: 'Настроить клавиши',
+  objects: 'Объекты', journal: 'Журнал', dice: 'Кубики', endTurn: 'Передать ход следующему', endTeam: 'Завершить ход команды', bindings: 'Настроить клавиши',
 }
 
 // Удорожание или новый расход требуют осознанного повторного нажатия.
@@ -215,7 +215,7 @@ export function bindingPanel(status, current, actor, actionList, apply) {
   const list = box('rn-key-list', head('Перемещение'), ...Object.keys(directions).map(row), row('walk'),
     ...(role === 'gm' ? [row('place')] : []),
     ...(specific.size ? [head('По названию · ' + actor.label), ...Array.from(specific.keys(), row)] : []),
-    head('По месту слева'), ...slots.map(row),
+    head('По месту на панели действий'), ...slots.map(row),
     head('Карта и стол'), ...Object.keys(draft).filter(id => !controls.has(id) && !id.startsWith('action:')).map(row))
   panel.append(note('Локальный профиль · ' + profileName(status) + '. RU и EN. Клавиша по названию следует за действием персонажа, по месту — за кнопкой.'),
     list, feedback, box('rn-line', reset, span('rn-push'), save))

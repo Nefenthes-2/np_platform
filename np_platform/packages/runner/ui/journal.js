@@ -15,7 +15,12 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
   panel.insertBefore(entries, panel.lastElementChild)
   let full = true, dirty = true
   const trigger = () => menu.querySelector('[data-runner="journal"]')
-  tabs.register('journal', { show: slot => show(true, slot), hide })
+  tabs.register('journal', { show: slot => show(true, slot), hide,
+    floating: () => !panel.hidden && !frame.docked,
+    float(focus) {
+      show(true)
+      if (focus) frame.handle.focus({ preventScroll: true })
+    } })
   function defaults(area, mode) {
     if (mode === 'short') {
       const w = Math.min(364, area.width - 12), h = Math.min(228, area.height * .36)
@@ -69,15 +74,11 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
   }
   function switchDock(dock) {
     if (dock) tabs.select('journal')
-    else {
-      tabs.leave('journal')
-      show(true)
-      frame.handle.focus({ preventScroll: true })
-    }
+    else tabs.showWindow('journal')
   }
   function toggle() {
     if (!panel.hidden) return close()
-    switchDock(false)
+    tabs.showWindow('journal', { save: false })
   }
   function reset() {
     opened.clear()

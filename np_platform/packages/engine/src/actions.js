@@ -3,8 +3,8 @@ import { afterStep, indexMap, place } from './map.js'
 import { checkLanding, disperse } from './stacks.js'
 import { beginTrail, recordStep } from './fog.js'
 import { moveClock } from './timers.js'
-import { boardFor, boardKey, sameBoardForStep } from './atlas.js'
-import { markCell } from './marks.js'
+import { boardFor, boardKey, sameBoardForStep, validateSize, validateTerrain } from './atlas.js'
+import { markCell, validateMarks } from './marks.js'
 import { adjustment, recordRuling } from './rulings.js'
 import { advance, removeParticipant, startTurn } from './turns.js'
 import { GM, checkControl } from './view.js'
@@ -16,7 +16,7 @@ function revoke(state, actor) {
 }
 
 export function transition(build, world, state, user, cmd,
-  { motion, replay = false, scores, flags, beforeOrder } = {}) {
+  { motion, replay = false, scores, flags, beforeOrder, onAdvance } = {}) {
   const { turns } = state
   const { actor, player, hidden, mode, kind } = cmd
   const gm = user === GM
@@ -24,6 +24,15 @@ export function transition(build, world, state, user, cmd,
   // активировать зону. При загрузке сверяем такой вход по прежним правам.
   const control = replay && gm && state.paused && motion?.zone !== undefined
     ? { ...state, paused: false } : state
+  if (kind === 'endTeam') {
+    const ended = checkControl(build, control, user, cmd)
+    for (const id of ended) {
+      const step = advance(turns)
+      // При загрузке двигаем только очередь, без событий NP Script.
+      onAdvance?.(step, id === ended.at(-1))
+    }
+    return { ended }
+  }
   if (kind === 'action' || kind === 'route' || kind === 'endTurn' || (kind === 'mode' && !gm))
     checkControl(build, control, user, cmd)
   else requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
@@ -127,6 +136,7 @@ export function describeCommand(build, cmd) {
     case 'action':
     case 'route': return label + ' — ' + (build.ui?.actions?.[cmd.action]?.label ?? cmd.action)
     case 'endTurn': return label + ' завершает ход'
+    case 'endTeam': return label + ' завершает ход команды'
     case 'skip': return 'Ведущий пропускает ход'
     case 'pause': return cmd.paused ? 'Ведущий поставил игру на паузу' : 'Ведущий продолжил игру'
     case 'modeAccess': return cmd.allowed ? 'Переходы по правилам доступны игрокам' : 'Режим меняет только ведущий'
@@ -199,11 +209,51 @@ function enteredZone(build, state, gm, cmd, motion) {
   return zone
 }
 
+// Личная вещь или резерв могут измениться по правилу, даже если игрок
+// не указывал их в параметрах. Эти ссылки нужны и при сверке снимка.
+export function includePrivateRefs(build, refs, receipts) {
+  if (build.owners.size || build.conditionalPieces) {
+    const presence = build.scene.map?.presence
+    for (const receipt of receipts) for (const { id } of receipt.changes ?? []) {
+      if ((build.owners.has(id) || (presence && Object.hasOwn(presence, id))) && !refs.includes(id))
+        refs.push(id)
+    }
+  }
+  return refs
+}
+
 export function execute(build, live, user, cmd, prepared) {
   const { state, world, index } = live
   const { kind, actor, action, args = {} } = cmd
   const receipts = []
   let summary, motion, scores, after, plan
+  // В одной ветви последовательно выполняем обычные окончания хода.
+  // Поздний обработчик не может исправить недопустимую позицию на
+  // промежуточном ходу. Последнее состояние проверит общий finish.
+  let area = build, trail
+  function onAdvance(step, last) {
+    const part = administer(build, live, cmd, step)
+    receipts.push(...part)
+    if (last || !build.scene.map) return
+    const next = build.atlas ? boardFor(area, boardKey(build, world)) : build
+    live.index = next === area ? afterStep(world, area.scene.map, live.index, part)
+      : indexMap(world, next.scene.map)
+    area = next
+    validateMarks(area, state, live.index)
+    // Как на маршруте, видимые промежуточные клетки запоминаем только
+    // в черновой ветви. Память доски принадлежит её опубликованной ревизии.
+    if (live.fog && area.board?.id === build.board?.id) {
+      trail ??= beginTrail(live.fog)
+      recordStep(trail, area, live, world, live.index)
+      if (trail) live.fog = trail
+    }
+    if (build.atlas) {
+      validateSize(area, live.index)
+      validateTerrain(area, world, { receipts: part })
+      requireThat(user === GM || !area.excluded.has(state.turns.current),
+        'CONTROL', 'Нет управления персонажем')
+    }
+  }
   // Общая точка для команды ведущего, перехода игрока, зоны и after.
   // Загружая снимок, transition сверяет очередь без повторных записей.
   function beforeOrder() {
@@ -256,25 +306,18 @@ export function execute(build, live, user, cmd, prepared) {
     if (build.ui?.actions?.[action]?.visibility !== 'gm') summary = { kind, actor, action }
   } else {
     if (user === GM && actor !== undefined) requireThat(Object.hasOwn(build.script.entities, actor))
-    const effects = transition(build, world, state, user, cmd, { beforeOrder })
+    const effects = transition(build, world, state, user, cmd, { beforeOrder, onAdvance })
     if (kind === 'mark') cmd = markCell(build, state, cmd, index)
     scores = effects.scores
     if (kind === 'remove' && index?.stacks?.some(group => group.ids.includes(actor)))
       live.index = disperse(world, build.scene.map, index, receipts, undefined, actor)
-    receipts.push(...administer(build, live, cmd, effects))
-    if (kind === 'endTurn') summary = { kind, actor }
+    if (effects.ended) refs.push(...effects.ended.slice(1))
+    else receipts.push(...administer(build, live, cmd, effects))
+    if (kind === 'endTurn' || kind === 'endTeam') summary = { kind, actor }
   }
   const revision = ++state.revision
   const text = describeCommand(build, cmd)
-  // Личная вещь может измениться по правилу, даже если игрок не указывал
-  // её в параметрах. Не отдаём такую запись постороннему наблюдателю.
-  if (summary && (build.owners.size || build.conditionalPieces)) {
-    const presence = build.scene.map?.presence
-    for (const receipt of receipts) for (const { id } of receipt.changes ?? []) {
-      if ((build.owners.has(id) || (presence && Object.hasOwn(presence, id))) && !refs.includes(id))
-        refs.push(id)
-    }
-  }
+  if (summary) includePrivateRefs(build, refs, receipts)
   const entry = { revision, kind, text, user, command: structuredClone(cmd), receipts, refs }
   if (build.board) entry.board = build.board.id
   if (motion) entry.motion = motion

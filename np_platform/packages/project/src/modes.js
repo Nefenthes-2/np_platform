@@ -4,7 +4,7 @@ const base = new Map([['Travel', 'free'], ['Fight', 'turns']])
 const aliases = new Map([['free', 'Travel'], ['turns', 'Fight']])
 const modeKeys = [
   'label', 'flow', 'participants', 'actions', 'movement', 'turnStart', 'stepStart', 'to', 'enterWhen', 'exitWhen',
-  'initiative', 'after', 'blockPieces',
+  'initiative', 'after', 'blockPieces', 'teams',
 ]
 
 function event(value, path) {
@@ -127,7 +127,33 @@ function checkInitiative(mode, path, roster, entities, types) {
   }
 }
 
-function checkZones({ zones = [], rows, path: root }, { known, roster, modes, entities, types }) {
+function checkTeams(mode, path, roster) {
+  const { teams } = mode
+  ensure(mode.flow === 'turns', 'MODE', path, 'команды доступны только в пошаговом режиме')
+  ensure(Array.isArray(teams), 'SHAPE', path, 'нужен список команд')
+  ensure(teams.length >= 2 && teams.length <= 64, 'LIMIT', path, 'укажите от 2 до 64 команд')
+  const labels = new Set(), members = new Map()
+  teams.forEach((team, i) => {
+    const at = path + '[' + i + ']'
+    record(team, at, ['label', 'members'])
+    const label = typeof team.label === 'string' ? team.label.trim() : team.label
+    text(label, at + '.label', 80)
+    ensure(!labels.has(label), 'DUPLICATE', at + '.label', 'команда «' + label + '» уже есть')
+    labels.add(label)
+    list(team.members, at + '.members', (id, location) => {
+      ensure(roster.has(id), 'MISSING_REF', location, 'добавьте «' + id + '» в campaign.scene.participants')
+      ensure(!members.has(id), 'DUPLICATE', location, '«' + id + '» уже входит в команду «' + members.get(id) + '»')
+      members.set(id, label)
+    })
+    ensure(team.members.length, 'INPUT', at + '.members', 'включите в команду хотя бы одного участника')
+  })
+  for (const id of mode.participants ?? roster) {
+    ensure(members.has(id), 'MISSING_REF', path, 'назначьте участника режима «' + id + '» в команду')
+  }
+  return members
+}
+
+function checkZones({ zones = [], rows, path: root }, { known, roster, modes, entities, types, teams }) {
   ensure(Array.isArray(zones), 'SHAPE', root, 'нужен список зон')
   const occupied = new Map()
   zones.forEach((zone, i) => {
@@ -135,6 +161,11 @@ function checkZones({ zones = [], rows, path: root }, { known, roster, modes, en
     record(zone, path, ['mode', 'cells', 'participants'])
     const modeId = modeRef(zone.mode, path + '.mode', known)
     participants(zone.participants, path + '.participants', roster)
+    const members = teams.get(modeId)
+    if (members) zone.participants?.forEach((id, j) => {
+      ensure(members.has(id), 'MISSING_REF', path + '.participants[' + j + ']',
+        'назначьте «' + id + '» в команду режима «' + modeId + '» или уберите из состава зоны')
+    })
     // Зона может заменить объявленный состав режима своим списком.
     const initiative = Object.hasOwn(modes, modeId) && modes[modeId].initiative
     if (initiative && zone.participants) {
@@ -163,6 +194,7 @@ export function checkModes(scene, { boards, params, actions, entities, types }) 
   record(modes, 'campaign.scene.modes')
   const known = new Set([...base.keys(), ...Object.keys(modes)])
   const roster = new Set(scene.participants)
+  const teams = new Map()
   modeRef(scene.mode, 'campaign.scene.mode', known)
   event(scene.turnStart, 'campaign.scene.turnStart')
   for (const [id, mode] of Object.entries(modes)) {
@@ -179,6 +211,7 @@ export function checkModes(scene, { boards, params, actions, entities, types }) 
       ensure(typeof mode.blockPieces === 'boolean', 'INPUT', path + '.blockPieces', 'ожидается true или false')
     }
     participants(mode.participants, path + '.participants', roster)
+    if (mode.teams !== undefined) teams.set(id, checkTeams(mode, path + '.teams', roster))
     checkInitiative(mode, path + '.initiative', roster, entities, types)
     const { allowed, movement } = checkActions(mode, path, params, actions)
     if (mode.after !== undefined) {
@@ -195,5 +228,5 @@ export function checkModes(scene, { boards, params, actions, entities, types }) 
     })
   }
   checkTimers(timers, known, entities, types)
-  for (const board of boards) checkZones(board, { known, roster, modes, entities, types })
+  for (const board of boards) checkZones(board, { known, roster, modes, entities, types, teams })
 }

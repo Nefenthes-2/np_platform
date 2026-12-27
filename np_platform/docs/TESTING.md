@@ -1,6 +1,14 @@
-# Как проверить 0.5.1-preview.2
+# Как проверить 0.6.0
 
 В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. Первая глава «Чужой ход» рассчитана на одного человека. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. «Скачать отчёт» сохраняет Markdown на устройстве.
+
+## Проверки 0.6.0
+
+[Подробные шаги и ожидаемые результаты](TABLETOP.md) · 107 снимков, 245 отметок. В меню руководства есть отдельные главы «Крупная карта», «Подпись автора», «Ход команды», «Раскладка», «Два цвета» и «Очередь в Maker».
+
+- На минимальном масштабе «Северного тракта» сдвигайте камеру по диагонали. Дальние края должны оставаться доступными. Нажмите по очереди оба угла мини-карты. Сдвиньте её отдельно за ручку. Подпись «Aa» и масштаб меняются без игрового действия.
+- В «Двух дозорах» один игрок передаёт ход Льву, другой ждёт. Ведущий на время отдаёт Льва второму игроку. Первый больше не должен иметь возможности пропустить Льва. Верните управление и пройдите оба варианта передачи.
+- На двух экранах сравните свободные стрелки разного цвета. Проверьте наведение на чужой штрих, своё удаление, очистку ведущим и сохранение привязки при перемещении камеры.
 
 ## Короткий маршрут за игрока
 
@@ -20,10 +28,16 @@
 ```powershell
 node tools/test.js
 npm run turns:check
-node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.5.1-preview.2
-node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.5.1-preview.2
-node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.5.1-preview.2
+npm run tabletop:check
+npm run map:bench
+node tools/travel/docker.mjs --large --ink
+node tools/travel/docker.mjs --blocked --ink --host=24
+node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.6.0
+node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.6.0
+node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.6.0
 ```
+
+Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.6.0 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
 
 Для проверки Windows запустите `NP.exe --smoke` из распакованной сборки. Тест использует временный профиль, локальную тренировку, ведущего и второго игрока в отдельном процессе. Встроенные окна NP открываются по-настоящему. Путь при выборе файла подставляется из тестовой папки. Смена партии, выход, открытие другого проекта и перезапись черновика используют те же запросы и кнопки, что обычное приложение.
 
@@ -33,12 +47,23 @@ node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.5.1-preview.2
 
 ```powershell
 $shots = Join-Path $env:TEMP ('np-guide-' + [guid]::NewGuid())
-$web = 'dist/NP-Runner-Web-0.5.1-preview.2'
+$web = 'dist/NP-Runner-Web-0.6.0'
 $env:NP_SCREENSHOTS = Join-Path $shots 'windows'
 node tools/windows-check.mjs --web=$web
 $env:NP_SCREENSHOTS = Join-Path $shots 'turns'
 node tools/turns-check.mjs --web=$web
+$env:NP_SCREENSHOTS = Join-Path $shots 'tabletop'
+node tools/tabletop-check.mjs --web=$web
 Remove-Item Env:NP_SCREENSHOTS
+$maker = Join-Path $shots 'maker'
+New-Item -ItemType Directory -Path $maker | Out-Null
+$exe = Resolve-Path 'dist/NP-0.6.0-win-x64/NP.exe'
+foreach ($mode in @('--smoke-teams', '--smoke-labels')) {
+    $out = & $exe --smoke $mode | Out-String
+    if ($LASTEXITCODE -ne 0 -or $out -notmatch '(?m)^NP smoke · ([^\r\n]+[\\/]NP-smoke-[\w-]+)') { throw $out }
+    Get-ChildItem -LiteralPath $Matches[1] -File -Filter 'maker-*' |
+        Where-Object Extension -In '.png','.json' | Copy-Item -Destination $maker
+}
 $practice = Join-Path $shots 'practice'
 node tools/travel/browser.mjs --web=$web --practice --grouping --shots=$practice
 $guide = Join-Path $shots 'NP-Runner-guide.html'

@@ -1,0 +1,89 @@
+/* Слой остаётся внутри сетки и под мини-картой при любом масштабе. */
+.np-runner .rn-grid > .rn-ink-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  --pen: clamp(2.6px, calc(var(--rn-unit) * .06), 5px);
+  & path { vector-effect: non-scaling-stroke; stroke-width: var(--pen); pointer-events: none }
+  & .rn-ink-edge { stroke-width: calc(var(--pen) + 3px); stroke: #081012 }
+  & .rn-ink-hit .rn-ink-edge { stroke: #fff4d2; stroke-width: calc(var(--pen) + 6px) }
+  & [data-ink-preview] { opacity: .8 }
+}
+
+/* События остаются адресованы клетке. Жест рисования перехватывает
+   прокручиваемая область до обработчиков клеток и перемещения фигур. */
+.np-runner .rn-scroll[data-ink-tool] {
+  --ink-cursor: crosshair;
+  cursor: var(--ink-cursor);
+  & .rn-grid, & .rn-grid .rn-cell, & .rn-grid .rn-pin { cursor: var(--ink-cursor) }
+  &[data-ink-tool=eraser] { --ink-cursor: cell }
+  &.rn-ink-space { --ink-cursor: grab }
+  &.rn-ink-panning { --ink-cursor: grabbing }
+}
+
+.np-runner .rn-ink {
+  & .rn-ink-body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 10px 11px 14px;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  & .rn-ink-body > * { flex: none }
+  & .rn-ink-body button { padding: 3px 4px; min-height: 30px; font-size: 13px; gap: 4px }
+  & .rn-ink-modes, & .rn-ink-tools, & .rn-ink-palette, & .rn-ink-actions {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 5px;
+  }
+  & .rn-ink-tools button { flex-direction: column; min-height: 48px; font-size: 12px; gap: 2px }
+  & .rn-ink-id, & .rn-ink-author { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  & .rn-ink-id { justify-content: space-between }
+  & .rn-ink-author { font-size: 12px; color: var(--ink); overflow: hidden; overflow-wrap: anywhere; max-height: 32px }
+  & .rn-ink-id button { flex: none; padding: 3px 9px }
+  & .rn-ink-id button::before, & .rn-ink-author::before {
+    content: ''; width: 12px; height: 12px; flex: none; background: var(--swatch);
+    border-radius: 50%; border: 1px solid #eeffff88; box-shadow: 0 0 0 1px #0a1717;
+  }
+  & .rn-ink-tools svg { max-width: 100% }
+  & .rn-ink-palette { gap: 7px }
+  & button.rn-ink-color {
+    background: var(--swatch);
+    border: 2px solid #0b1c1d;
+    box-shadow: inset 0 0 0 1px #fff3, 0 0 0 1px #e6d9a955;
+    & svg { color: #0c2022; stroke-width: 3; visibility: hidden }
+    &[aria-pressed=true] svg { visibility: visible }
+    &:is(:hover, [aria-pressed=true], :focus-visible) {
+      outline: 2px solid var(--ink);
+      outline-offset: 0;
+      background: var(--swatch);
+    }
+  }
+  & .rn-ink-custom { position: relative; display: flex }
+  & .rn-ink-custom input { padding: 0; height: 30px; min-height: 30px; cursor: pointer; border-color: var(--gold) }
+  & .rn-ink-custom svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #102222;
+    border-radius: 2px;
+    color: var(--ink);
+  }
+  & .rn-ink-actions { grid-auto-columns: auto }
+  & .rn-ink-actions button { padding-inline: 5px }
+  & .rn-ink-actions .rn-caption { white-space: normal; overflow-wrap: anywhere }
+  & :is([data-ink=clearAll], [data-ink=confirm]) { color: var(--danger); border-color: #9c624c }
+  & .rn-ink-hint, & .rn-ink-prompt { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere }
+  & .rn-ink-hint:not(.rn-negative) { white-space: pre-line; color: var(--muted) }
+  & .rn-ink-prompt { margin: 4px 0 11px; color: var(--ink); font-size: 13px }
+}

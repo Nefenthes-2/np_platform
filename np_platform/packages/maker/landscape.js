@@ -30,10 +30,24 @@ export function nextCode(legend) {
   return [...codes].find(code => !own(legend, code))
 }
 
+// A badge is optional. Only the form accepts an empty value to remove it.
+export function badgeProblem(value) {
+  if (typeof value !== 'string' || !/^.{1,6}$/su.test(value))
+    return 'Подпись на клетке должна содержать от 1 до 6 символов.'
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(value))
+    return 'Уберите из подписи переносы строк и управляющие символы.'
+  if (value.trim() !== value) return 'Уберите пробелы в начале и конце подписи.'
+  return ''
+}
+
 export function checkEntry(entry) {
   check(record(entry) && own(colors, entry.kind), 'Выберите вид местности из списка.')
   check(typeof entry.label === 'string' && entry.label.trim() && entry.label.length <= 120 && !entry.label.includes('\0'),
     'Укажите название от 1 до 120 символов.')
+  if (own(entry, 'badge')) {
+    const problem = badgeProblem(entry.badge)
+    check(!problem, problem)
+  }
   if (own(entry, 'color')) check(validColor(entry.color), 'Цвет задаётся шестью цифрами после #. Например, #457856.')
   if (own(entry, 'opaque')) check(typeof entry.opaque === 'boolean', 'Укажите, перекрывает ли местность обзор.')
 }
@@ -118,7 +132,7 @@ function variant(legend, original, opaque) {
   if (entry.opaque === opaque) return original
   const match = entries(legend).find(([, candidate]) =>
     entry.kind === candidate.kind && entry.label === candidate.label && entry.color === candidate.color &&
-    candidate.opaque === opaque)
+    entry.badge === candidate.badge && candidate.opaque === opaque)
   if (match) return match[0]
   const key = nextCode(legend)
   check(key, 'Все 62 кода палитры заняты. Объедините ненужные покрытия или измените обзор в свойствах покрытия.')

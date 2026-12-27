@@ -2,6 +2,7 @@ import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
 import { bindingPanel, keyLabel } from './bindings.js'
+import { labelModes } from './cell-labels.js'
 import { travelTitle } from './travel-log.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
@@ -1092,14 +1093,61 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     }
   }
 
+  function finishTeam(view) {
+    const { sessionId, revision, turns } = view
+    const { current, team } = turns
+    if (!team?.canEnd || !team.nextActor) return
+    const remaining = team.members.slice(team.members.indexOf(current) + 1)
+      .map(id => view.entities[id]?.label).filter(Boolean)
+    const cancel = button('Отмена', 'back', close)
+    const agree = button('Завершить ход команды', 'flag', () => {
+      if (agree.disabled) return
+      agree.disabled = true
+      send({ kind: 'endTeam', actor: current, sessionId, revision }).finally(() => { agree.disabled = false })
+    }, 'rn-primary')
+    agree.dataset.runner = 'confirmTeam'
+    show('finish-team', 'Завершить ход команды «' + team.label + '»?',
+      note((remaining.length === 1 ? 'Пропустит' : 'Пропустят') + ' ход в этом раунде — ' + remaining.join(', ') + '.'),
+      note(team.nextLabel ? 'Ход перейдёт к команде «' + team.nextLabel + '».' : 'Игра перейдёт к следующей команде.'),
+      box('rn-line rn-wrap', cancel, agree))
+    cancel.focus()
+    live = () => {
+      const current = status().view
+      if (current?.sessionId !== sessionId || current.revision !== revision) close()
+    }
+  }
+
+  function cellLabels(current, apply) {
+    const entries = Object.values(status().view.map?.landscape?.legend ?? {})
+    const choices = labelModes.map(([id, title, detail]) => {
+      if (id === 'terrain' && !entries.length) detail = 'У известных клеток пока нет названий местности.'
+      if (id === 'badge' && !entries.some(e => e.badge)) detail = 'На известной части карты пока нет авторских подписей.'
+      const option = button('', '', () => { close(); apply(id) })
+      option.dataset.cellLabels = id
+      option.setAttribute('aria-pressed', String(current === id))
+      option.append(span('', icon(current === id ? 'check' : 'labels', 16)), box('',
+        el('strong', '', title), span('', detail)))
+      return option
+    })
+    show('cell-labels', 'Подписи на клетках',
+      note('Ваш выбор сохраняется на этом устройстве отдельно для каждого имени и роли.'),
+      box('rn-label-options', ...choices),
+      note('Расход сил зависит от правил персонажа. Для точной цены проверьте действие. Если текст не помещается, приблизьте карту или наведите на клетку.'))
+    layer.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
+  }
+
   function help() {
     const { view } = status()
     const player = view.role === 'player'
     show('help', 'Как играть', ...(view.description ? [head(view.name), note(view.description)] : []),
-      note('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для действий с дополнительными параметрами откройте «Действия» или используйте кнопки слева.'),
+      note('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для дополнительных параметров откройте «Действия» или используйте панель быстрых действий.'),
       note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
       note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
-      view.turns.mode === 'turns' && note('В пошаговом режиме двигается участник, чей ход сейчас идёт. Для передачи хода нажмите «Завершить ход»' + (bindings().endTurn ? ' или клавишу ' + keyLabel(bindings().endTurn) : '') + '.'),
+      view.turns.mode === 'turns' && note('В пошаговом режиме действует участник, чей ход сейчас идёт.' + (bindings().endTurn ? ' Клавиша ' + keyLabel(bindings().endTurn) + ' передаёт ход следующему персонажу.' : '')),
+      view.turns.team && note('«Передать ход» отдаёт очередь следующему персонажу своей команды. «Завершить ход команды» передаёт ход другой стороне. Пропустить остальных можно только с правом управления всеми оставшимися героями или от лица ведущего.'),
+      note('Нажмите «Окна» в верхнем меню, чтобы переместить панели, поменять их местами или вернуть стандартный вид. Раскладка сохраняется на этом устройстве отдельно для каждого имени и роли.'),
+      view.map && note('Кнопка «Aa» под картой меняет подписи клеток. По умолчанию видны пометки автора или цена местности, если она отличается от единицы. При отдалении надписи исчезают. Полные сведения доступны при наведении.'),
+      view.map && note('Карандаш под картой включает общее рисование. Ведите мышью от руки или удерживайте Shift для прямой линии. Цвет назначается каждому игроку отдельно, его можно сменить. Средняя кнопка двигает карту, Esc возвращает управление героями. Рисунки видны только на разведанной территории и остаются до закрытия партии.'),
       note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
       view.map && note('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.'),
       player && view.turns.mode === 'turns' && note('В чужой ход смотрите на имя над картой. Цветная полоса и надпись «Чужой ход» в журнале выделяют ответ другого участника.'),
@@ -1122,12 +1170,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       note('Тёмная штриховка означает преграду. Золотистая показывает примерную область действия. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.'),
       ...[[['west','north','south','east'].map(id => keyLabel(bindings()[id], true) || '·').join(' '), 'Шаг влево, вверх, вниз, вправо'],
         ['Стрелки', 'Перемещение курсора при выборе цели'], ['Enter', 'Выбор или подтверждение'],
-        [view.turns.mode === 'turns' && keyLabel(bindings().endTurn), 'Завершить ход'],
+        [view.turns.mode === 'turns' && keyLabel(bindings().endTurn), 'Передать ход следующему'],
+        [view.turns.team && keyLabel(bindings().endTeam), 'Завершить ход команды'],
         ['Esc', 'Отмена или закрытие'], ['Ctrl + Enter', 'Чат'], [keyLabel(bindings().journal), 'Журнал'],
         [keyLabel(bindings().objects), 'Объекты'], [keyLabel(bindings().center), 'Вернуться к персонажу'],
         [keyLabel(bindings().dice), 'Кубики'], ...(!player ? [['Ctrl + S', 'Сохранить']] : []), ['F1', 'Справка']].filter(([key]) => key).map(([key, description]) =>
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
+  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, cellLabels, help, finishTeam, showJoin, active: () => active, refresh: () => live?.() }
 }

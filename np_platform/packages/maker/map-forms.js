@@ -1,9 +1,9 @@
 import {
-  catalogue, check, copy, entityLabel, entries, fieldUI, fieldsOf, get, list, names, numeric, own, record, set,
+  catalogue, check, copy, entityLabel, entries, fieldUI, fieldsOf, get, list, names, numeric, own, record, same, set,
   updateList, valuesOf,
 } from './model.js'
 import {
-  checkEntry, checkFog, deleteMaterial, ensureLandscape, layerErrors, makeLandscape, materialAt, materialColor, materials,
+  badgeProblem, checkEntry, checkFog, deleteMaterial, ensureLandscape, layerErrors, makeLandscape, materialAt, materialColor, materials,
   nextCode, opaqueAt, palette, resizeLandscape, selectedMaterial, validColor,
 } from './landscape.js'
 import { place, placeable, positions, presenceFields, rectangular, setPresence, terrainOf } from './board.js'
@@ -18,6 +18,7 @@ import {
 const opacityChoices = [['auto', 'По цене клетки'], ['block', 'Перекрывает'], ['clear', 'Пропускает']]
 const opacityOf = entry => entry?.opaque == null ? 'auto' : entry.opaque ? 'block' : 'clear'
 const materialLabel = (code, entry) => code + ' · ' + (entry?.label || '?') +
+  (entry?.badge ? ' · «' + entry.badge + '»' : '') +
   (entry?.opaque === true ? ' · закрыто' : entry?.opaque === false ? ' · прозрачно' : '')
 
 export function jumpDialog(ctx) {
@@ -201,15 +202,48 @@ export function sightPicker(ctx, pieces) {
     hint('Показана прямая видимость одной фигуры. Права и память игрока проверяются в партии.'))
 }
 
-function materialDialog(ctx, code) {
+function cellBadge(value) {
+  // A text input silently strips pasted line breaks. A one-row textarea lets
+  // us report them and count Unicode code points instead of UTF-16 units.
+  const field = el('textarea', 'mk-cell-badge')
+  field.dataset.maker = 'material-badge'
+  field.rows = 1
+  field.wrap = 'off'
+  field.spellcheck = false
+  field.placeholder = 'Например, Лес'
+  field.value = typeof value === 'string' ? value : ''
+  const note = el('span')
+  function validate() {
+    const problem = field.value && badgeProblem(field.value)
+    field.setAttribute('aria-invalid', String(!!problem))
+    note.classList.toggle('mk-alert', !!problem)
+    note.setAttribute('role', problem ? 'alert' : 'status')
+    note.textContent = problem || [...field.value].length + ' из 6. Пустое поле убирает подпись.'
+    return !problem
+  }
+  field.oninput = validate
+  field.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey) return
+    event.preventDefault()
+    field.form.requestSubmit()
+  }
+  validate()
+  return { node: labeled('Подпись на клетке', field, note), field, validate }
+}
+
+function materialDialog(ctx, code, repairBadge = false) {
   const map = ctx.source.campaign.scene.map
   const tiles = terrainOf(ctx.source, ctx.inspection)
   const legend = palette(map)
   const original = get(legend, code)
   const id = code ?? nextCode(legend)
   if (!id) return ctx.message('Все 62 кода заняты. Уберите одно из покрытий.', true)
-  const name = input(original?.label ?? '', 'Название покрытия')
+  // Imported labels can contain line breaks. Display a one-line version, but
+  // keep the exact original when only the badge or other properties change.
+  const initialName = typeof original?.label === 'string' ? original.label.replace(/\r\n?|\n/g, ' ') : ''
+  const name = input(initialName, 'Название покрытия')
   name.maxLength = 120
+  const caption = cellBadge(original?.badge)
   const kind = select(materials.map(([, kind, title]) => [kind, title]), original?.kind || 'grass')
   const opacity = select(opacityChoices, opacityOf(original))
   const custom = toggle('Свой цвет', own(original, 'color'))
@@ -228,21 +262,30 @@ function materialDialog(ctx, code) {
     }
   }
   dialog(ctx, (original ? 'Покрытие' : 'Новое покрытие') + ' · ' + id,
-    stack(labeled('Название покрытия', name), pair(labeled('Вид местности', kind), labeled('Препятствие для взгляда', opacity)),
-      custom.node, controls, hint('По цене клетки взгляд перекрывают только клетки с нулевой ценой.'),
-      hint('Правка покрытия меняет все клетки с кодом «' + id + '». Для одной клетки используйте кисть «Зрение».')),
+    stack(repairBadge && hint('Исправьте подпись из проекта или оставьте поле пустым, чтобы её убрать.'),
+      pair(labeled('Название покрытия', name), caption.node),
+      pair(labeled('Вид местности', kind), labeled('Препятствие для взгляда', opacity)),
+      custom.node, controls, hint('По цене клетки взгляд перекрывают только клетки с нулевой ценой. Для отдельной клетки есть кисть «Зрение».'),
+      hint(original ? 'Изменения затронут все клетки с кодом «' + id + '». Чтобы подписать одну клетку, создайте отдельное покрытие.' :
+        'Нанесите новое покрытие на нужные клетки кистью «Рельеф».')),
   () => {
+    if (!caption.validate()) { caption.field.focus(); return false }
     const entry = record(original) ? copy(original) : {}
-    if (name.value !== original?.label) entry.label = name.value.trim()
+    if (!original || name.value !== initialName) entry.label = name.value.trim()
     entry.kind = kind.value
     set(entry, 'color', custom.value ? color.value.trim() : undefined)
     set(entry, 'opaque', opacity.value === 'auto' ? undefined : opacity.value === 'block')
+    set(entry, 'badge', caption.field.value || undefined)
     checkEntry(entry)
+    if (same(entry, original)) return
     ctx.edit('Покрытие · ' + entry.label, s => {
-      const target = ensureLandscape(s.campaign.scene.map, tiles)
+      const current = s.campaign.scene.map
+      // Validate the edited entry above. A second bad badge in an imported
+      // draft must not prevent fixing the first one.
+      const target = current.landscape ?? ensureLandscape(current, tiles)
       set(target.legend, id, entry)
     }, { material: id })
-  }, { focus: name })
+  }, { focus: repairBadge ? caption.field : name })
 }
 
 function removeMaterial(ctx, code) {
@@ -268,6 +311,9 @@ function resetButton(ctx) {
 export function repairDialog(ctx, reason) {
   const tiles = terrainOf(ctx.source, ctx.inspection)
   if (!rectangular(tiles)) return ctx.sourceJSON()
+  const invalid = entries(ctx.source.campaign.scene.map?.landscape?.legend).find(([key, entry]) =>
+    /^[a-zA-Z0-9]$/.test(key) && record(entry) && own(entry, 'badge') && badgeProblem(entry.badge))
+  if (invalid) return materialDialog(ctx, invalid[0], true)
   const modal = dialog(ctx, 'Проверка ландшафта',
     stack(box('mk-alert', reason), hint('При восстановлении карта сохранит известные покрытия. Неизвестные коды и новые клетки получат базовое покрытие.'),
       button('Восстановить по размеру карты', 'fit', () => {

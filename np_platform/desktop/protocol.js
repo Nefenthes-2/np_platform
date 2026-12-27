@@ -14,6 +14,7 @@ const screens = [
   /^\/desktop\/(?:index\.html|app\.js|question\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout)\.css|src\/sketches\.js)$/,
 ]
 
 export async function page(request) {

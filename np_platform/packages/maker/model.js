@@ -282,6 +282,9 @@ export function referencesTo(source, id) {
   })
   for (const [mode, spec] of entries(scene?.modes)) {
     if (list(spec?.participants).includes(id)) result.push('Состав режима · ' + mode)
+    for (const team of list(spec?.teams)) {
+      if (list(team?.members).includes(id)) result.push('Команда «' + team.label + '» · ' + mode)
+    }
     if (spec?.enterWhen?.id === id) result.push('Условие входа · ' + mode)
     if (spec?.exitWhen?.id === id) result.push('Условие выхода · ' + mode)
     list(spec?.after).forEach((rule, index) => {
@@ -306,11 +309,12 @@ export function referencesTo(source, id) {
 export function removeEntity(source, id, layerKey) {
   const layer = layers(source).find(l => l.key === layerKey)
   check(own(layer?.data?.entities, id), 'Сущность отсутствует в слое.')
-  delete layer.data.entities[id]
-  if (catalogue(source).has(id)) return
+  const last = !layers(source).some(l => l.key !== layerKey && own(l.data?.entities, id))
   const { scene, ui } = source.campaign
+  if (last && Array.isArray(scene?.participants)) setMembership(scene, id, false)
+  delete layer.data.entities[id]
+  if (!last) return
   if (ui?.entities) delete ui.entities[id]
-  if (Array.isArray(scene?.participants)) setMembership(scene, id, false)
   if (Array.isArray(scene?.hidden)) scene.hidden = updateList(scene.hidden, id, false)
   for (const [, board] of sceneBoards(scene)) {
     if (board?.map) detachPiece(board.map, id)
@@ -334,7 +338,8 @@ function compositions(scene) {
 }
 
 export function hasSpecificMembership(scene, id) {
-  return list(scene?.practice).includes(id) || compositions(scene).some(group => list(group?.participants).includes(id))
+  return list(scene?.practice).includes(id) || compositions(scene).some(group =>
+    list(group?.participants).includes(id) || list(group?.teams).some(team => list(team?.members).includes(id)))
 }
 
 function excludeFromPractice(scene, id) {
@@ -350,14 +355,38 @@ export function setHidden(scene, id, hidden) {
   if (hidden || scene.hidden) scene.hidden = updateList(scene.hidden, id, hidden)
 }
 
-export function setMembership(scene, id, include) {
+// Modes that inherit the scene roster must also get an explicit team choice
+// at the time of insertion. A mode with its own roster keeps it unchanged.
+export function teamAssignments(scene, id) {
+  return entries(scene?.modes).filter(([, mode]) => mode?.participants === undefined &&
+    Array.isArray(mode?.teams) && !mode.teams.some(team => list(team?.members).includes(id)))
+}
+
+export function setMembership(scene, id, include, assignments = new Map()) {
   if (include && !list(scene.participants).includes(id)) {
     const board = sceneBoards(scene).find(([, b]) => own(b?.map?.presence, id))
     if (board) throw new Error('Сначала отключите условие появления на карте «' +
       (board[1].label || board[0] || scene.id) + '». Участники должны быть в игре постоянно.')
+    const targets = teamAssignments(scene, id).map(([key, mode]) => {
+      const index = assignments.get(key)
+      const team = Number.isInteger(index) && mode.teams[index]
+      check(Array.isArray(team?.members), 'Выберите команду нового участника в режиме «' + key + '».')
+      return team
+    })
+    for (const team of targets) team.members.push(id)
   }
   const removed = !include && list(scene.participants).includes(id)
-  if (removed) excludeFromPractice(scene, id)
+  if (removed) {
+    const teams = []
+    for (const [key, mode] of entries(scene.modes)) for (const team of list(mode?.teams)) {
+      if (!list(team?.members).includes(id)) continue
+      check(team.members.some(actor => actor !== id), 'В режиме «' + key + '» опустеет команда «' +
+        team.label + '». Сначала добавьте ей другого участника или отключите команды.')
+      teams.push(team)
+    }
+    excludeFromPractice(scene, id)
+    for (const team of teams) team.members = updateList(team.members, id, false)
+  }
   scene.participants = updateList(scene.participants, id, include)
   if (!removed) return
   for (const group of compositions(scene)) {

@@ -195,7 +195,7 @@ export async function checkEncounters({ page, $, press, field, modal, button, so
   assert.deepEqual(await after(), rules, 'outer cancel discards order and deletion')
   const n = exports.length
   await press('export')
-  await page.waitForFunction(() => document.querySelector('.mk-toast')?.textContent.includes('Экспорт ·'))
+  await page.locator('.mk-toast').filter({ hasText: 'encounters.npprj' }).waitFor({ state: 'visible' })
   assert.equal(exports.length, n + 1)
   const result = exports.at(-1)
   assert.deepEqual(result, configured)

@@ -30,14 +30,14 @@ export function floatingWindows(body) {
   observer.observe(layer)
 
   function create(node, { name, glyph, caption, label, tools = [], close, defaults, switchDock,
-    min = { w: 246, h: 128 }, onLayout, onDrag }) {
+    min = { w: 246, h: 128 }, onLayout, onDrag, dockLabel = 'В правую панель', onDrop }) {
     const handle = box('rn-window-handle', icon(glyph, 17), caption)
     handle.tabIndex = 0
     handle.setAttribute('role', 'group')
     handle.setAttribute('aria-label', label + '. Стрелки перемещают окно, Shift со стрелками меняет размер. Двойной щелчок возвращает на место.')
     const reset = button('', 'fit', restore, 'rn-flat', 'Вернуть исходное положение и размер')
     reset.dataset.windowReset = name
-    const dock = switchDock && button('', 'dock', () => switchDock(!attached), 'rn-flat', 'В правую панель')
+    const dock = switchDock && button('', 'dock', () => switchDock(!attached), 'rn-flat', dockLabel)
     if (dock) dock.dataset.windowDock = name
     const dismiss = button('', 'close', close, 'rn-flat', 'Закрыть · ' + label)
     dismiss.dataset.windowClose = name
@@ -72,7 +72,7 @@ export function floatingWindows(body) {
         handle.tabIndex = fixed ? -1 : 0
         handle.setAttribute('aria-label', fixed ? label : handleHelp)
         dock.replaceChildren(icon(fixed ? 'detach' : 'dock'))
-        dock.title = fixed ? 'Вынести в отдельное окно' : 'В правую панель'
+        dock.title = fixed ? 'Вынести в отдельное окно' : dockLabel
         dock.setAttribute('aria-label', dock.title)
         ;(slot ?? layer).append(node)
         if (fixed) for (const prop of ['left', 'top', 'width', 'height', 'z-index']) node.style.removeProperty(prop)
@@ -92,6 +92,25 @@ export function floatingWindows(body) {
         cancel()
         node.hidden = true
         onLayout?.(null)
+      },
+      // Start directly from a dock handle, already under the pointer. The
+      // floating window owns the remainder of this drag, even off the grid.
+      grab(event) {
+        if (attached || node.hidden || gesture || !current) return
+        const area = layer.getBoundingClientRect()
+        const anchored = { ...current, x: event.clientX - area.left - current.w / 2, y: event.clientY - area.top - 17 }
+        layout(anchored)
+        begin(event, handle)
+        if (gesture?.frame === frame) {
+          gesture.rect = anchored
+          gesture.moved = true
+          node.classList.add('rn-moving-window')
+        }
+      },
+      restore,
+      forget() {
+        preferred = current = null
+        layout()
       },
       clear() {
         frame.hide()
@@ -141,9 +160,9 @@ export function floatingWindows(body) {
       if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId)
       layout()
     }
-    function begin(event) {
-      if (attached || event.button !== 0 || !event.isPrimary || gesture || !current) return
-      const target = event.currentTarget
+    function begin(event, target = event.currentTarget) {
+      const pressed = event.type === 'pointermove' ? event.buttons & 1 : event.button === 0
+      if (attached || !pressed || !event.isPrimary || gesture || !current) return
       event.preventDefault()
       handle.focus({ preventScroll: true })
       const { pointerId, clientX, clientY } = event
@@ -170,6 +189,7 @@ export function floatingWindows(body) {
       target.addEventListener('pointerup', event => {
         if (gesture?.frame !== frame || gesture.pointerId !== event.pointerId) return
         move(event)
+        const drop = gesture.moved && target === handle
         if (gesture.moved) {
           commit()
           // После перетаскивания мышью стрелки снова управляют картой.
@@ -177,6 +197,7 @@ export function floatingWindows(body) {
           handle.blur()
         }
         cancel()
+        if (drop) onDrop?.(event)
       })
       target.addEventListener('lostpointercapture', event => {
         if (gesture?.pointerId === event.pointerId) cancel()
@@ -201,6 +222,17 @@ export function floatingWindows(body) {
   window.addEventListener('blur', cancelDrag)
   return {
     create, cancelDrag, moving: () => !!gesture,
+    reset() {
+      cancelDrag()
+      try {
+        const saved = new Set(frames.map(f => f.node.dataset.window))
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith('np.runner.window.v1.') || !key.endsWith('.' + profile)) continue
+          if (saved.has(key.split('.')[4])) localStorage.removeItem(key)
+        }
+      } catch { /* The current session can still be reset. */ }
+      for (const f of frames) f.forget()
+    },
     profile(key) {
       if (key === profile) return false
       for (const f of frames) f.clear()

@@ -169,6 +169,11 @@ export async function checkCartography({ page, $, press, button, field, source, 
   console.log('128×96 fits both layouts, wheel anchor, pan, navigator, focus and stroke cancellation passed')
 
   await prop('Покрытие').selectOption('t')
+  await button('Изменить покрытие').click()
+  assert.equal(await field('Подпись на клетке').inputValue(), '')
+  await submit()
+  assert.deepEqual(await source(), draft, 'accepting an unchanged preset must not create a landscape')
+  assert.equal(await dirty(), false)
   await prop('Также менять цену').check()
   await prop('Цена покрытия').fill('3')
   await viewportCheck('large-palette')
@@ -292,6 +297,7 @@ export async function checkCartography({ page, $, press, button, field, source, 
   await tool('land')
   await button('Новое покрытие').click()
   await field('Название покрытия').fill('Камыши')
+  await field('Подпись на клетке').fill('Кам.')
   await field('Вид местности').selectOption('marsh')
   await field('Препятствие для взгляда').selectOption('block')
   await field('Свой цвет').check()
@@ -301,7 +307,7 @@ export async function checkCartography({ page, $, press, button, field, source, 
   await prop('Размер кисти').selectOption('5')
   await click(127, 95)
   const marsh = (await map()).landscape
-  assert.deepEqual(marsh.legend[code], { kind: 'marsh', label: 'Камыши', opaque: true, color: '#A54209' })
+  assert.deepEqual(marsh.legend[code], { kind: 'marsh', label: 'Камыши', badge: 'Кам.', opaque: true, color: '#A54209' })
   assert.equal(marsh.rows[95].slice(124), 'g' + code.repeat(3))
   assert.equal(marsh.rows[92][127], 'g')
   await button('Сетка').click()

@@ -70,7 +70,7 @@ const road = await example('expedition', portrait, new URL('../web/portraits/', 
 await exportPrevious(dir, road)
 await exportPrevious(dir, await example('crossing', portrait, new URL('../web/portraits/', import.meta.url)))
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
-for (const name of ['guard', 'guard-shift', 'travel-five']) {
+for (const name of ['guard', 'guard-shift', 'travel-five', 'relay']) {
   const source = await readProject(join(root, 'examples', name + '.json'))
   await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
 }

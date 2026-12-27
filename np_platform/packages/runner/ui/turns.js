@@ -22,14 +22,14 @@ export function sameSeat(before, view) {
 export function foreignEntry(view, entry) {
   const who = view.entities[actorId(entry)]
   return view.role === 'player' && !!who && !own(who) &&
-    ['action', 'route', 'endTurn'].includes(entry.kind)
+    ['action', 'route', 'endTurn', 'endTeam'].includes(entry.kind)
 }
 
 export function turnChanges(before, view, entry) {
   if (view.turns.mode !== 'turns' || before?.turns.mode !== 'turns' ||
       !entry || entry.revision !== view.revision || !sameSeat(before, view)) return
   const actor = actorId(entry)
-  const ended = entry.kind === 'endTurn'
+  const ended = entry.kind === 'endTurn' || entry.kind === 'endTeam'
   const other = foreignEntry(view, entry)
   if ((!ended && !other) || !actor || !view.entities[actor] || !before.entities[actor]) return
   const changes = []

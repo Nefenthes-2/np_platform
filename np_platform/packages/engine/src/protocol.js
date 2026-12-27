@@ -44,6 +44,7 @@ const commands = {
   route: ['actor', 'action', 'args'],
   cells: ['actor', 'action'],
   endTurn: ['actor'],
+  endTeam: ['actor'],
   skip: [],
   mode: ['mode'],
   pause: ['paused'],

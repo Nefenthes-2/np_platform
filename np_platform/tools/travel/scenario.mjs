@@ -12,6 +12,51 @@ const visible = (pieces, actor) => {
   return Object.fromEntries(Object.entries(pieces).filter(([, [a,b]]) => (x-a)**2 + (y-b)**2 <= 36))
 }
 
+async function drawingRound(gm, guests, users, allAtOnce) {
+  const desks = [gm, ...guests]
+  const read = sizes => Promise.all(desks.map((desk,i) => desk.rpc('sketches', { count: sizes[i] })))
+  const empty = desks.map(() => 0)
+  const [before, ...players] = await read(empty)
+  assert.equal(new Set([before, ...players].map(p => p.color)).size, 6)
+  const curves = players.map(({color}, i) => ({
+    kind: 'sketch', board: 'plaza', op: 'add', requestId: 'ink-' + i,
+    line: {
+      shape: ['inward', 'line', 'arrow'][i % 3], color,
+      from: { x: 1.04, y: 5.52 + i * .2 }, to: { x: 4.65, y: 5.58 + i * .2 },
+      via: Array.from({length: 126}, (_,k) => ({
+        x: +(1.05 + k * .028).toFixed(3),
+        y: +(5.52 + i * .2 + Math.sin(k / 20) * .32).toFixed(3),
+      })),
+    },
+  }))
+  const results = await allAtOnce(curves)
+  assert.ok(results.every(r => r.ok), JSON.stringify(results))
+  const [board, ...copies] = await read(desks.map(() => 5))
+  assert.ok(copies.every(c => c.hash === board.hash))
+  assert.equal(board.save, before.save)
+  assert.deepEqual(board.colors.sort(), players.map(p => p.color).sort())
+  assert.deepEqual(board.owners.sort(), [...users].sort())
+  const again = await allAtOnce(curves)
+  assert.ok(again.every(r => r.ok && r.duplicate))
+  // Only the first three players know the northern part of the plaza.
+  const north = { ...curves[0], requestId:'north', line: {
+    ...curves[0].line, from:{ x:1.6,y:1.5 }, via:[{ x:2.2,y:1.25 }], to:{ x:3.26,y:1.7 },
+  } }
+  assert.ok((await guests[0].rpc('dispatch', { cmd:north })).ok)
+  const counts = [6, 6, 6, 6, 5, 5]
+  const filtered = await read(counts)
+  assert.ok(filtered.slice(1,4).every(row => row.hash === filtered[0].hash))
+  assert.ok(filtered.slice(4).every(row => row.hash === board.hash))
+  assert.equal((await guests[4].rpc('dispatch', { cmd:north })).ok, false)
+  const clear = { kind:'sketch', board:'plaza', op:'clearAll' }
+  assert.equal((await guests[0].rpc('dispatch', { cmd: clear })).ok, false)
+  assert.ok((await gm.rpc('dispatch',{ cmd: clear })).ok)
+  const [after] = await read(empty)
+  assert.equal(after.save, before.save)
+  return { lines:6, colors:board.colors, points:128, owners:5, duplicateChecks:5,
+    visible:counts.slice(1), matchingCopies:5, unchangedSave:true, timingMs:elapsed(results.map(r => r.ms)) }
+}
+
 export async function runTravel([gm, ...guests], report) {
   const password = randomUUID()
   const { endpoint, buildId } = await gm.rpc('host', { password, large: report.large, blocked: report.blocked })
@@ -48,6 +93,7 @@ export async function runTravel([gm, ...guests], report) {
     const at = Date.now() + 100
     return Promise.all(cmds.map((cmd,i) => guests[i].rpc('dispatch', { cmd, at })))
   }
+  if (report.ink) report.sketches = await drawingRound(gm, guests, users, allAtOnce)
   const first = actors.map((_,i) => lateral(i,3))
   const checks = await checkAll(first)
   assert.ok(checks.every(r => r.ok))
@@ -283,6 +329,7 @@ export async function runTravel([gm, ...guests], report) {
   for (const client of clients) assert.equal(client.frames.length, authority.frames.length)
   assert.deepEqual(expected, finish.pieces)
   report.summary = {
+    sketches: report.sketches,
     parallel: report.parallel, race: report.race, gathering: report.gathering, deliberateRefusals: denials, duplicateConfirmations: duplicates,
     committed: receiptById.size, revision, paidSteps: Object.values(expected).reduce((s,r) => s+r[2],0),
     playerFramesChecked: clients.length * authority.frames.length,

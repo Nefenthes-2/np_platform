@@ -1,8 +1,9 @@
-import { copy, get, list, record, set } from './model.js'
+import { check, copy, get, list, record, set } from './model.js'
 import { rectangular, terrainOf } from './board.js'
 import { boardPicker } from './atlas-forms.js'
 import {
   builtins, canonical, cellKey, checkZone, modeIds, modeName, modeUses, paintZone, removeZone, writeMode, zoneCells,
+  zoneInitiativeIssue,
 } from './modes.js'
 import { modeDialog, modeOptions, rosterChoices } from './mode-forms.js'
 import {
@@ -59,9 +60,16 @@ export function zoneDialog(ctx, index, error) {
   if (!record(zone)) return ctx.sourceJSON()
   const target = select(modeOptions(scene), canonical(zone.mode))
   const notice = hint('')
-  target.onchange = () => { notice.textContent = policy(scene, target.value) }
-  target.onchange()
   const roster = rosterChoices(source, zone.participants, true)
+  const warning = box('mk-alert')
+  warning.setAttribute('aria-live', 'polite')
+  function update() {
+    notice.textContent = policy(scene, target.value)
+    warning.textContent = zoneInitiativeIssue(source, inspection, target.value, roster.read())
+  }
+  target.onchange = update
+  roster.node.addEventListener('change', update)
+  update()
   const tiles = terrainOf(source, inspection)
   const occupied = zoneCells(scene, index)
   const valid = list(zone.cells).filter(cell => {
@@ -80,7 +88,7 @@ export function zoneDialog(ctx, index, error) {
   let clear = false
   const cells = hint('Клеток в зоне · ' + list(zone.cells).length)
   const body = stack(error && box('mk-alert', error.message), labeled('Режим зоны', target), notice,
-    roster.node, cells, cleanup || null,
+    roster.node, warning, cells, cleanup || null,
     invalid > 0 && !valid.length && hint('В зоне нет доступных клеток. Исправьте карту или удалите зону.'))
   let goToMap = false
   const modal = dialog(ctx, 'Зона № ' + (index + 1), body, () => {
@@ -88,6 +96,8 @@ export function zoneDialog(ctx, index, error) {
     goToMap = false
     const participants = roster.read()
     checkZone(scene, target.value, participants)
+    const problem = zoneInitiativeIssue(source, inspection, target.value, participants)
+    check(!problem, problem)
     ctx.edit('Настроена зона № ' + (index + 1), s => {
       const current = s.campaign.scene.zones[index]
       if (canonical(current.mode) !== target.value) current.mode = target.value

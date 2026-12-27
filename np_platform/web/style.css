@@ -86,30 +86,6 @@ body > dialog:where(#guide, #transport) button:hover { color: #fff6cf; backgroun
   .np-head #np-sound { padding-inline: 6px }
   body > dialog.np-sound-dialog { padding-inline: 14px }
 }
-@media (max-width: 545px) and (max-height: 635px) {
-  #runner .rn-game { --dock: 72px; grid-template-rows: 40px minmax(176px,1fr) 46px 176px var(--dock) }
-  #runner .rn-party .rn-hero { padding-block: 3px }
-  #runner .rn-party .rn-hero .rn-portrait { height: 46px }
-  #runner .rn-hero .rn-statline { font-size: 11px }
-}
-@media (min-width: 546px) and (max-width: 820px) and (max-height: 540px) {
-  #runner { --dock: 70px; --rail: 64px }
-  #runner .rn-game {
-    grid-template-columns: var(--rail) minmax(0,1fr) clamp(200px,30vw,256px);
-    grid-template-rows: 40px minmax(205px,1fr) var(--dock);
-    grid-template-areas: "menu menu menu" "quick center right" "party party right";
-  }
-  #runner .rn-right { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 25px }
-  #runner .rn-right .rn-footer { grid-column: 1 }
-  #runner .rn-party { padding-block: 4px }
-  #runner .rn-party .rn-hero { padding: 3px 6px }
-  #runner .rn-party .rn-hero .rn-portrait { height: 42px; width: 36px }
-  #runner .rn-hero .rn-statline { font-size: 11px }
-  #runner .rn-dice-tool .rn-caption { display: none }
-  #runner .rn-toolbar .rn-whose { display: none }
-  #runner .rn-quick .rn-shortcut { padding-inline: 2px }
-  #runner .rn-quick .rn-short-label { font-size: 12px }
-}
 @media (max-height: 580px) {
   #library .np-cover-content { padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start }
   #library #rules { display: none }

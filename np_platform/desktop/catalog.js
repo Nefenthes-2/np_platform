@@ -25,6 +25,12 @@ export const library = [
     file:'outpost.json', cover:'outpost.svg', portraits:{ ira:'ira', lev:'lev', scout:'human', thrower:'goblin', reserve:'bartender' },
   },
   {
+    key: 'relay', title: 'Два дозора', rules: 'Сигнальная эстафета', kind: 'Командная игра',
+    description: 'Поднимите два флага раньше соперника. Запад идёт на золотые посты, Восток — на голубые. По три шага до поста, ещё одна сила нужна на флаг.',
+    party: '2 × 2 связиста', map: '11 × 7 клеток', time: 'Ход команды',
+    file: 'relay.json', cover: 'relay.svg', portraits: {},
+  },
+  {
     file: 'crossing.json', cover: 'crossing.png', portraits: { ira: 'ira', lev: 'lev', goblin: 'goblin', panel: 'panel' },
     key: 'crossing', title: 'Мост в тумане', rules: 'Переправа', kind: 'Путешествие и бой',
     description: 'Проведите Иру и Льва через мост. На привале зарядите пращу, в бою сбейте щит гоблина и зажгите фонарь на другом берегу.',

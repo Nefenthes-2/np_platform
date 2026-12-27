@@ -40,6 +40,7 @@ async function assemble() {
     await exportProject(file, source)
     const got = buildProject(await importProject(file))
     assert.equal(got.id, buildProject(source).id)
+    if (key === 'relay') assert.equal(createSession(got).view('gm').turns.team.nextActor, 'lev')
     const opening = createSession(got).view('gm')
     assert.ok(opening.turns.participants.length > 0)
     console.log(key, got.id)

@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**Local preview 0.5.1-preview.2.** Choose **Заслон → За игрока** to try [target actions and the four-second enemy turn](np_platform/docs/OUTPOST.md). See [tabs and floating windows](np_platform/docs/TRAVEL.en.md) for table controls. The downloads below are the published 0.5.0 release.
+**[Local build 0.6.0](np_platform/README.md)** · Try **Два дозора → За игрока** to hand the turn to a teammate or finish the team's turn. Drag panel grips, sketch routes in your own color and use **Aa** to choose cell labels. The offline guide in the Windows and Web packages includes 107 illustrated steps. The downloads below are the published 0.5.0 release.
 
 **NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
 

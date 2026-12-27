@@ -16,6 +16,7 @@ import { checkCartography } from './cartography.mjs'
 import { checkSheets } from './sheets.mjs'
 import { checkTemplates } from './templates.mjs'
 import { checkTiming } from './timing.mjs'
+import { checkTeams } from './teams.mjs'
 import { checkAtlas } from './atlas.mjs'
 import { checkEncounters } from './encounters.mjs'
 import { checkNumbers } from './numbers.mjs'
@@ -153,6 +154,11 @@ try {
     exported = join(scratch, 'timing.npprj')
     await checkTiming({ page, $, press, field, modal, button, source, tick, submit, dirty,
       load, viewportCheck, library, exports })
+  }
+  if (run('teams')) {
+    exported = join(scratch, 'teams.npprj')
+    await checkTeams({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, exports })
   }
   if (run('atlas')) {
     folder = join(scratch, 'atlas')

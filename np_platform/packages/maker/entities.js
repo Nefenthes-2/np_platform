@@ -7,6 +7,7 @@ import { ownerFields, ownerLists, writeOwnership } from './items.js'
 import { exportButton, importButton } from './template-forms.js'
 import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
+import { assignmentFields } from './team-forms.js'
 import {
   badge, box, button, chooseImage, confirmEdit, dialog, display, el, empty, heading, hint, input,
   iconPicker, item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, row, section, select, spacer, span,
@@ -72,11 +73,15 @@ export function entityDialog(ctx, preferred, duplicate) {
   const label = input(duplicate ? entityLabel(source, duplicate) + ' · копия' : '', 'Например, Ира')
   const target = select(layers(source).map(l => [l.key, l.title]), 'campaign')
   const player = toggle('Добавить в состав участников', true)
+  const teams = assignmentFields(ctx)
+  player.control.onchange = () => { teams.node.hidden = !player.value }
   const hidden = toggle('Виден только ГМу', false)
   const fields = stack()
   let editors
   type.onchange = () => {
+    teams.sync(type.value)
     player.control.checked = !!placeable(source, inspection, type.value) || !all.size
+    player.control.onchange()
     editors = []
     fields.replaceChildren()
     const required = entries(fieldsOf(source, inspection, type.value)).filter(([, def]) => def.required)
@@ -92,7 +97,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   type.onchange()
   dialog(ctx, duplicate ? 'Копия сущности' : 'Новая сущность',
     stack(pair(labeled('Тип', type), labeled('Слой', target)), pair(labeled('ID сущности', key), labeled('Подпись', label)),
-      row(player.node, hidden.node), fields),
+      row(player.node, hidden.node), teams.node, fields),
     () => {
       const id = projectKey(key.value.trim())
       check(!all.has(id), 'ID уже используется. Для замены выберите сущность и нужный слой.')
@@ -108,7 +113,7 @@ export function entityDialog(ctx, preferred, duplicate) {
         meta.label = label.value.trim() || id
         set(group(s.campaign, 'ui', 'entities'), id, meta)
         const scene = group(s.campaign, 'scene')
-        if (player.value) scene.participants = updateList(scene.participants, id, true)
+        if (player.value) teams.include(s, id)
         if (hidden.value) scene.hidden = updateList(scene.hidden, id, true)
       }, { page: 'entities', id, layer: target.value, type: type.value })
     }, { ok: 'Создать', focus: label })
@@ -213,23 +218,27 @@ export function appearanceDialog(ctx, id) {
   const participant = toggle('В составе участников', list(ctx.source.campaign.scene?.participants).includes(id))
   const owner = ownershipControls(ctx, id, meta, participant)
   const greeting = greetingControls(ctx, id, meta.greeting)
-  const notice = hint('Исключение из состава также уберёт персонажа из списков режимов, зон и тренировки.')
+  const notice = hint('Исключение из состава также уберёт персонажа из команд, списков режимов, зон и тренировки.')
   notice.hidden = true
   const inScene = participant.value
+  const teams = assignmentFields(ctx, id)
+  teams.node.hidden = true
   participant.control.onchange = () => {
     owner.sync()
+    teams.node.hidden = inScene || !participant.value
     notice.hidden = !inScene || participant.value || !hasSpecificMembership(ctx.source.campaign.scene, id)
   }
   dialog(ctx, 'Карточка · ' + id,
     stack(pair(labeled('Подпись', name), symbol.node), image.node, hint('Портрет имеет приоритет над значком.'),
-      participant.node, notice, hidden.node, owner.node, greeting?.node), () => {
+      participant.node, teams.node, notice, hidden.node, owner.node, greeting?.node), () => {
     ctx.edit('Карточка · ' + id, s => {
       const info = copy(meta)
       if (name.value !== (meta.label || id)) info.label = name.value.trim() || id
       set(info, 'icon', symbol.value || undefined)
       image.write(s, info, 'portrait')
       const scene = group(s.campaign, 'scene')
-      setMembership(scene, id, participant.value)
+      if (participant.value && !inScene) teams.include(s, id)
+      if (!participant.value && inScene) setMembership(scene, id, false)
       setHidden(scene, id, hidden.value)
       owner.write(s, info)
       greeting?.write(info)

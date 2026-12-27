@@ -1,6 +1,7 @@
 import { connect } from 'node:tls'
 import { randomUUID } from 'node:crypto'
 import { VERSION, channel, commandLimit, digest, matches, proof, roomKey, snapshotLimit, validHex } from './channel.js'
+import { receivedSketches, sketchBoard } from './sketches.js'
 
 function networkError(code) {
   switch (code) {
@@ -44,14 +45,16 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       return new Promise((resolve, reject) => {
         if (socket.destroyed || leaving || ended) return reject(Error('Нет связи с ведущим.'))
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
-        if (type === 'dispatch' && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
+        const drawing = type === 'dispatch' && payload.cmd?.kind === 'sketch'
+        if (type === 'dispatch' && !drawing && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
         const rpc = randomUUID()
         const msg = { type, rpc, ...payload }
         if (Buffer.byteLength(JSON.stringify(msg)) > commandLimit) return reject(Error('Запрос слишком большой.'))
         if (!send(msg)) return reject(Error('Не удалось отправить запрос.'))
-        if (type === 'dispatch') link.unsure = { rpc, requestId: payload.cmd.requestId }
+        if (drawing) link.drawing = { rpc, requestId: payload.cmd.requestId }
+        else if (type === 'dispatch') link.unsure = { rpc, requestId: payload.cmd.requestId }
         const timer = setTimeout(() => socket.destroy(), 25000)
-        pending.set(rpc, { timer, resolve, reject })
+        pending.set(rpc, { timer, resolve, reject, drawing })
       })
     }
     function leave() {
@@ -83,6 +86,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         fragmentCount = 0
         link.portraits = Object.fromEntries([...keys].filter(k => Object.hasOwn(available, k)).map(k => [k, available[k]]))
         link.view = msg.view
+        link.sketches = receivedSketches(link.view, msg.sketches)
         link.pool = msg.pool ?? []
         link.requested = msg.requested ?? null
         link.notice = msg.notice ?? ''
@@ -138,9 +142,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           return fail('Не удалось войти в комнату.')
         step = 'active'
         const unsure = previous?.unsure
+        const last = msg.lastSketch?.rpc === unsure?.rpc ? msg.lastSketch : msg.last
         const recovery = unsure ? {
           requestId: unsure.requestId,
-          ok: msg.last?.rpc === unsure.rpc ? msg.last.ok : null,
+          ok: last?.rpc === unsure.rpc ? last.ok : null,
         } : null
         link = { endpoint: { host, port }, name, fingerprint, key, id: msg.id, ticket: msg.ticket, recovery, leave, request }
         try { update(msg) }
@@ -152,6 +157,13 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       }
       if (!link) return fail('Неожиданный ответ ведущего.')
       if (msg.type === 'ping') return send({ type: 'pong' })
+      if (msg.type === 'sketches') {
+        const view = link.view
+        if (msg.sessionId !== view.sessionId || msg.revision !== view.revision || !view.map ||
+            msg.board !== sketchBoard(view)) return
+        link.sketches = receivedSketches(view, msg.sketches)
+        return callbacks.changed(link)
+      }
       if (msg.type === 'result' || msg.type === 'error') {
         const wait = pending.get(msg.rpc)
         if (!wait) return
@@ -160,10 +172,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           link.unsure = null
           link.recovery = null
         }
+        if (link.drawing?.rpc === msg.rpc) link.drawing = null
         pending.delete(msg.rpc)
         clearTimeout(wait.timer)
         if (msg.type === 'error') wait.reject(Error(msg.message))
-        else wait.resolve(msg.view ? { ...msg.result, view: structuredClone(link.view) } : msg.result)
+        else wait.resolve(msg.view || wait.drawing ? { ...msg.result, view: structuredClone(link.view) } : msg.result)
       } else update(msg)
       if (msg.view || msg.members || msg.type === 'chat') callbacks.changed(link)
     })

@@ -8,6 +8,7 @@ import { boardContext, boardPatch } from './atlas.js'
 import { atlasDialog } from './atlas-forms.js'
 import { canonical, modeSummary, setStart } from './modes.js'
 import { modeInspector, modeOptions, modesPage } from './mode-forms.js'
+import { assignmentFields } from './team-forms.js'
 import { zonesSection } from './zones.js'
 import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
 import { timerInspector, timersPage } from './timer-forms.js'
@@ -149,13 +150,17 @@ function cast(ctx) {
   function membership(id, include) {
     if (include && get(source.campaign.ui?.entities, id)?.ownerField)
       return ctx.message('Личный предмет не может быть участником. Снимите привязку в его карточке.', true)
+    const choices = include ? assignmentFields(ctx, id) : null
     const change = () => ctx.edit('Состав · ' + id, s => {
-      const target = group(s.campaign, 'scene')
-      setMembership(target, id, include)
+      if (include) choices.include(s, id)
+      else setMembership(group(s.campaign, 'scene'), id, false)
     })
+    if (choices?.needed) return dialog(ctx, 'Включить в состав · ' + entityLabel(source, id),
+      stack(choices.hasTeams && hint('Выберите команду в каждом режиме, где участвует вся сцена.'), choices.node), change,
+      { ok: 'Включить' })
     if (!include && hasSpecificMembership(scene, id)) {
       return confirmEdit(ctx, 'Исключить из состава?', entityLabel(source, id) +
-        ' также покинет особые составы режимов, зон и тренировки.', 'Исключить', change)
+        ' также покинет команды и особые составы режимов, зон и тренировки.', 'Исключить', change)
     }
     try { change() } catch (e) { ctx.message(e.message, true) }
   }
@@ -168,7 +173,7 @@ function cast(ctx) {
     recordRow(entityLabel(source, id), entity?.type, portrait(source, id), () => membership(id, true),
       mini('Включить в состав', 'plus', () => membership(id, true))))
   return stack(heading('Участники', button('Создать', 'plus', () => ctx.newEntity())),
-    hint('По умолчанию сначала действует меньший приоритет типа. В режиме можно выбрать инициативу по полю. При равенстве действует порядок списка.'),
+    hint('По умолчанию первым ходит участник с меньшим приоритетом типа. В режиме можно задать команды и инициативу по полю.'),
     recordRow('Состав тренировки', scene?.practice === undefined ? 'Все доступные участники' :
       list(scene.practice).map(id => entityLabel(source, id)).join(', ') || 'Нужен хотя бы один герой',
     'play', () => practiceDialog(ctx)),

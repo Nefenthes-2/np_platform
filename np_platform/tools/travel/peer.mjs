@@ -13,15 +13,16 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const positions = view => Object.fromEntries(Object.values(view.entities)
   .filter(e => e.position).map(e => [e.id, [e.position.x, e.position.y, e.fields.steps, e.fields.energy, e.fields.signals]]))
 const frames = []
-let current, actor, session, build, recording, failure
+let current, actor, session, build, recording, initialRevision, failure
 const runner = createRunnerService({ onChange(status) {
   current = status
   if (!recording || failure) return
   try {
     assert.ok(status.view, 'Runner disconnected')
     const { view } = status
-    if (view.revision === frames.at(-1)?.revision) return
-    if (frames.length) assert.equal(view.revision, frames.at(-1).revision + 1, 'missed or reversed publication')
+    const previous = frames.at(-1)?.revision ?? initialRevision
+    if (view.revision === previous) return
+    assert.equal(view.revision, previous + 1, 'missed or reversed publication')
     if (actor) {
       assert.equal(view.role, 'player')
       assert.equal(view.assignments, undefined)
@@ -73,6 +74,17 @@ async function run({ op, ...arg }) {
     return me
   }
   if (op === 'check' || op === 'dispatch') return send(op, arg.cmd, arg.at)
+  if (op === 'sketches') {
+    const { seatColor } = await import('../../packages/runner/ui/brush.js')
+    const end = Date.now() + 10000
+    while (current?.sketches?.length !== arg.count && Date.now() < end) await wait(5)
+    const { members, me, sketches } = runner.status()
+    assert.equal(sketches.length, arg.count)
+    const i = members.findIndex(m => m.id === me)
+    assert.ok(i >= 0)
+    return { color: seatColor(members[i], i), hash: digest(sketches), colors: sketches.map(s => s.color),
+      owners: sketches.map(s => s.owner), save: actor ? null : digest(runner.save()) }
+  }
   if (op === 'burst') {
     // No barrier between steps. Keep the intent's original revision across check and dispatch.
     await at(arg.at)
@@ -103,7 +115,10 @@ async function run({ op, ...arg }) {
     assert.equal(view?.revision, arg.revision)
     assert.equal(connection, actor ? 'client' : 'host')
     assert.equal(members.filter(m => m.online).length, 6)
-    if (arg.start) recording = true
+    if (arg.start) {
+      initialRevision = view.revision
+      recording = true
+    }
     if (actor) {
       const rows = view.map.fog.rows
       const { x, y } = view.entities[actor].position

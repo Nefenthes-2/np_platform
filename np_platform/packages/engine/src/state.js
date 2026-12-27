@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { compileProject } from '../../../script.js'
 import { counter, envelope, record, requireThat, token } from './protocol.js'
-import { argumentIds, describeCommand, transition } from './actions.js'
+import { argumentIds, describeCommand, includePrivateRefs, transition } from './actions.js'
 import { startTurn } from './turns.js'
 import { absent, afterStep, configurePresence, indexMap, validateZones } from './map.js'
 import { flagHistory } from './history.js'
@@ -62,8 +62,24 @@ function validEntry(build, schema, ids, entry, revision) {
   // Поля публичной записи не должны позволять подмешать произвольные данные из файла.
   const summary = { revision, text, kind, actor }
   if (['action', 'route'].includes(kind) && build.ui?.actions?.[action]?.visibility !== 'gm') summary.action = action
-  else if (kind !== 'endTurn') return false
+  else if (kind !== 'endTurn' && kind !== 'endTeam') return false
   return isDeepStrictEqual(entry.public, summary)
+}
+
+function validateTeamEnd(build, entry, ended, current, event) {
+  const { receipts, refs } = entry
+  const stride = event ? 2 : 1
+  const valid = ok => requireThat(ok, 'STATE', 'Окончание хода команды расходится с журналом')
+  valid(receipts.length === ended.length * stride && receipts.every(r => Array.isArray(r?.changes)))
+  // Нельзя открыть скрытый пропуск, просто удалив ID из закрытых ссылок.
+  valid(isDeepStrictEqual(refs, includePrivateRefs(build, [...ended], receipts)))
+  for (const [i, id] of ended.entries()) {
+    valid(entry.user === GM || !build.excluded?.has(id))
+    if (event) {
+      const start = receipts[i * stride + 1].events?.[0]
+      valid(start?.name === event && start.id === (ended[i + 1] ?? current))
+    }
+  }
 }
 
 function validateState(build, world, state, schema) {
@@ -113,8 +129,9 @@ function validateState(build, world, state, schema) {
       flags.advance(entry.receipts[0])
     }
     const from = active.modes.get(expected.mode)
-    const { scores, after } = transition(active, world, expected, entry.user, entry.command,
+    const { scores, after, ended } = transition(active, world, expected, entry.user, entry.command,
       { motion: entry.motion, replay: true, scores: entry.initiative, flags })
+    if (ended) validateTeamEnd(active, entry, ended, expected.turns.current, from.turnStart)
     requireThat(after === entry.after, 'STATE', 'Неверное правило перехода после действия')
     if (flags) for (let j = plain ? 1 : 0; j < entry.receipts.length; j++) flags.advance(entry.receipts[j])
     if (entry.kind === 'ruling')
@@ -234,7 +251,8 @@ export function finish(build, live, before, trail) {
   requireThat(counter(live.state.revision) && counter(live.state.turns.round) && counter(live.state.time))
   const entry = live.state.journal.at(-1)
   if (entry?.kind === 'mark') return
-  let previousFog = before?.fog
+  // В endTeam ветвь уже могла запомнить обзор на промежуточных ходах.
+  let previousFog = live.fog
   if (build.atlas) {
     if (entry.motion || entry.kind === 'route') sameBoardForStep(build, live.world)
     live.state.board = boardKey(build, live.world)

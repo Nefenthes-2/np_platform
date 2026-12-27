@@ -218,8 +218,8 @@ async function client(test, port) {
   const denied = await invoke('dispatch', { kind: 'set', actor: 'ira', field: 'силы', value: 0 })
   assert.equal(denied.ok, false)
   await until('(await window.np.status()).view.entities.ira.controlled', 'Передача персонажа')
-  await perform('Шаг', '[data-cell="1,1"]')
   await until('(await window.np.status()).chat.some(m => m.text === "Есть связь")', 'Чат ведущего')
+  await perform('Шаг', '[data-cell="1,1"]')
   await shot('player')
   await invoke('sendChat', 'Ход принят')
   await until('(await window.np.status()).chat.some(m => m.text === "Вижу ход")', 'Подтверждение')
@@ -283,11 +283,35 @@ async function network(test) {
       field.form.requestSubmit()
     })()`)
     await until(`(await window.np.status()).view.assignments.ira === ${JSON.stringify(player)}`)
+    // Keep an unsaved form in Maker while the guest moves on the hosted map.
+    await click('#runner .rn-dialog-title button')
+    await click('.np-head [data-tab="maker"]')
+    await click('#maker [data-maker="rules"]')
+    await click('#maker [data-type="Техник"]')
+    await click('#maker [data-field="лимит"] button')
+    await until('document.querySelector("#maker dialog[open] textarea")')
+    await js(`(() => {
+      const field = document.querySelector('#maker dialog[open] textarea')
+      field.value = '6 + self.подготовка'
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+    })()`)
+    await until('document.querySelector("#maker dialog .mk-preview").textContent.includes("Ира = 8")')
+    const before = (await invoke('status')).view
     await invoke('sendChat', 'Есть связь')
     await until('(await window.np.status()).chat.some(m => m.text === "Ход принят")', 'Ход второго окна', 20000)
     const now = await invoke('status')
+    assert.equal(now.view.sessionId, before.sessionId)
+    assert.equal(now.view.revision, before.revision + 1)
     assert.equal(now.view.entities.ira.fields.силы, 2)
     assert.equal(now.view.entities.ira.position.x, 1)
+    assert.equal(await js('document.querySelector("#maker dialog[open] textarea").value'), '6 + self.подготовка')
+    await click('#maker dialog[open] button[type="submit"]')
+    await until('!document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+    await click('.np-head [data-tab="runner"]')
+    await until('!document.querySelector("#runner").hidden && document.querySelector(\'#runner [data-cell="1,1"] .rn-tag\')?.textContent === "Ира"')
+    assert.deepEqual((await invoke('status')).view, now.view)
+    assert.equal(now.view.entities.ira.fields.лимит, 4)
+    console.log('NP smoke · OK · live TLS guest moved while GM edited a Maker draft, session retained')
     await invoke('sendChat', 'Вижу ход')
     await child.done()
   } finally {
@@ -542,6 +566,98 @@ async function play(test, win, dir) {
   assert.equal((await invoke('status')).view.entities.а.fields.энергия, 2)
 }
 
+// Capture the same in-app buttons used by the standalone, annotated tutorial.
+function guidePoints({ js, until, shot }, dir) {
+  return async function point(id, ...selectors) {
+    await until(`(${JSON.stringify(selectors)}).every(s => document.querySelector(s)?.getClientRects().length)`, id)
+    await shot(id)
+    const points = await js(`(${JSON.stringify(selectors)}).map(s => document.querySelector(s).getBoundingClientRect().toJSON())`)
+    for (const r of points) assert.ok(r.x >= 0 && r.y >= 0 && r.right <= 1367 && r.bottom <= 769, id + ' ' + JSON.stringify(r))
+    await writeFile(join(dir, id + '.json'), JSON.stringify(points))
+  }
+}
+
+async function makeMapBadge(test, dir) {
+  const { click, js, until, invoke } = test
+  const point = guidePoints(test, dir)
+  const story = '[data-story="expedition"]'
+  const edit = '[data-operation="edit"]'
+  const map = '[data-maker="map"]', land = '[data-tool="land"]'
+  const road = '.mk-palette button[aria-label*="Тракт"]'
+  const pencil = '#maker button[title="Изменить покрытие"]'
+  const field = '[data-maker="material-badge"]'
+  const apply = '#maker dialog[open] button[type="submit"]'
+  const preview = '[data-maker="preview"]'
+  await click(story)
+  await point('maker-north', story, edit)
+  await click(edit)
+  await click(map)
+  await point('maker-land', map, land)
+  await click(land)
+  await click(road)
+  await point('maker-palette', road, pencil)
+  await click(pencil)
+  await until('document.querySelector(\'[data-maker="material-badge"]\')')
+  await js("(() => { const field = document.querySelector('[data-maker=material-badge]'); field.value='Т'; field.dispatchEvent(new Event('input',{bubbles:true})); field.focus() })()")
+  await point('maker-sign', field, apply)
+  await click(apply)
+  await until('!document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+  await point('maker-check', preview, '[data-maker="undo"]')
+  await click(preview)
+  await until('!document.querySelector("#runner").hidden && (await window.np.status()).view?.map?.landscape?.legend?.d?.badge === "Т"')
+  const { view } = await invoke('status')
+  assert.equal(view.map.landscape.rows[47][14], 'd')
+  await point('maker-sign-play', '#runner [data-cell="14,47"]', '#runner [data-runner="tileLabels"]')
+  console.log('NP smoke · OK · Maker authoring to Runner, custom badge on the road')
+}
+
+async function makeTeams(test, dir) {
+  const { click, js, until, invoke } = test
+  const point = guidePoints(test, dir)
+  const story = '[data-story="relay"]'
+  const campaign = '[data-maker="campaign"]'
+  const modes = '[data-campaign="modes"]'
+  const edit = '[data-mode="Fight"] .mk-item'
+  const members = '.mk-mode-form .mk-modal-foot button[title*="Состав"]'
+  const open = '[data-maker="teams"]'
+  const earlier = '[data-team="1"] button[title="Команда выше"]'
+  const shift = '[data-team-member="boris"] button[title="Участник выше"]'
+  const close = '.mk-teams-dialog button[type=submit]'
+  const apply = '.mk-mode-form button[type=submit]'
+  const preview = '[data-maker="preview"]'
+  await click(story)
+  await point('maker-shelf', story, '[data-operation="edit"]')
+  await click('[data-operation="edit"]')
+  await click(campaign)
+  await point('maker-modes', campaign, modes)
+  await click(modes)
+  await point('maker-fight', edit)
+  await click(edit)
+  await click(members)
+  await js("document.querySelector('[data-maker=teams]').scrollIntoView({block:'center'})")
+  await point('maker-roster', members, open)
+  await click(open)
+  await point('maker-teams', earlier, shift)
+  await click(earlier)
+  await click(shift)
+  await until('document.querySelector("[data-team-member]")?.dataset.teamMember === "boris"')
+  await point('maker-first', '[data-team-member="boris"] select', close)
+  await click(close)
+  await until('!document.querySelector(".mk-teams-dialog[open]")')
+  assert.equal(await js('document.querySelector("#draft-dot").hidden'), true)
+  await point('maker-apply', apply)
+  await click(apply)
+  await until('!document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+  await point('maker-try', preview, '[data-maker="undo"]')
+  await click(preview)
+  await until('!document.querySelector("#runner").hidden && (await window.np.status()).view.turns.current === "boris"')
+  const view = (await invoke('status')).view
+  assert.equal(view.turns.team.label, 'Восток')
+  assert.equal(view.turns.team.nextActor, 'nina')
+  await point('maker-first-turn', '.rn-turn-name', '[data-runner="endTurn"]')
+  console.log('NP smoke · OK · Maker authoring to Runner preview, Boris then Nina')
+}
+
 export async function run(win, dir, issues, startupError) {
   console.log('NP smoke · ' + dir)
   win.setContentSize(1440, 900)
@@ -557,6 +673,12 @@ export async function run(win, dir, issues, startupError) {
     await client(test, Number(peer.split('=')[1]))
   } else if (resume) {
     await restore(test, resume.split('=')[1], dir)
+  } else if (process.argv.includes('--smoke-labels')) {
+    win.setContentSize(1366, 768)
+    await makeMapBadge(test, dir)
+  } else if (process.argv.includes('--smoke-teams')) {
+    win.setContentSize(1366, 768)
+    await makeTeams(test, dir)
   } else {
     const message = 'Проверьте расположение файлов приложения. <b>проверка</b> # 1 & 2'
     const notice = await startupError(message)

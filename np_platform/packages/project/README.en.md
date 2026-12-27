@@ -209,6 +209,28 @@ Advancing from 0 to 5 in Travel lets Vika rest at 2 and 4, then the bell rings a
 - In a turn-based mode `initiative.field` names a `Number` field on every participant, including anyone selected by a zone. Computed fields are valid. Higher values act first by default. Set `descending: false` for lower values first. Ties follow participant order.
 - Changes to a score during combat leave the current order intact. Loading a save preserves order and time. Entering the mode again recalculates initiative. Omitting these settings keeps the original turn rules. [Tests for timers, initiative and saved progress](spec/time.test.js).
 
+## Teams in turn-based modes
+
+Set `teams` in `campaign.scene.modes.Fight` or any other mode with `flow: "turns"` to group consecutive character turns. Here Ira and Lev act for North, followed by Nina for South. Boris joins South if a zone or the GM includes him. All four IDs must belong to `scene.participants`.
+
+```json
+{
+  "flow": "turns",
+  "participants": ["p1", "p2", "p3"],
+  "teams": [
+    { "label": "North", "members": ["p1", "p2"] },
+    { "label": "South", "members": ["p3", "p4"] }
+  ]
+}
+```
+
+- Define 2 to 64 teams. Trimmed labels must be unique and 1 to 80 characters long. Each team needs at least one member. Each ID may occur only once in the entire table.
+- Assign every mode participant (by default the whole scene) and everyone selected by an override in a zone targeting this mode on any board. Other scene participants can belong to a team as reserves or stay unassigned.
+- Without `initiative`, team and member order follow the table. With initiative, each team's best active score determines team order. The same sort applies within teams. Ties follow table order. Inactive characters and teams with no active members are skipped. A single team can remain active.
+- `endTurn` passes to the next character. `endTeam` completes all remaining turns of the current team in one revision. The GM or a player controlling the current character and every remaining teammate may do this.
+
+Omitting `teams` preserves previous turn rules and build IDs. [Team validation and archive tests](spec/teams.test.js).
+
 ## Map appearance and fog of war
 
 The `landscape` and `fog` sections under `campaign.scene.map` are independent. In this example Ira starts at (0, 0). Entering the grove costs 2 and the grove blocks sight. Water blocks movement but allows sight through it.
@@ -220,7 +242,7 @@ The `landscape` and `fog` sections under `campaign.scene.map` are independent. I
   "landscape": {
     "legend": {
       "g": { "label": "Meadow", "kind": "grass", "color": "#80AD4A" },
-      "f": { "label": "Grove", "kind": "forest", "opaque": true },
+      "f": { "label": "Grove", "kind": "forest", "opaque": true, "badge": "🌲 S-01" },
       "0": { "label": "Water", "kind": "water", "opaque": false }
     },
     "rows": ["gf0", "ggg"]
@@ -231,6 +253,8 @@ The `landscape` and `fog` sections under `campaign.scene.map` are independent. I
 
 - **Layout.** Each character of `landscape.rows` refers to a case-sensitive ASCII letter or digit in `legend`. Dimensions must match the final `terrain`. A 128×96 map uses 96 strings of 128 characters each. An unknown code in row three, column five points to `campaign.scene.map.landscape.rows[2][4]`.
 - **Legend.** Each entry requires a nonempty `label` of up to 120 characters and a `kind` from `grass`, `forest`, `rock`, `water`, `road`, `sand`, `marsh`, `snow`, `floor`, `wall`, `bridge` or `ruins`. An optional `color` uses `#RRGGBB`. By default, zero-cost cells block sight. Set `opaque` to override that behavior per code. The blocking cell itself stays visible. Movement costs always come from `terrain`.
+- **Cell labels.** Set `map.landscape.legend[code].badge` to give every cell with that code on one board a short label. In the example the full `label` remains “Grove”. The badge `🌲 S-01` uses exactly six Unicode code points. The tree counts as one. Linked boards can each define their own badges.
+- **Allowed text.** Use 1 to 6 Unicode code points. Internal spaces are fine. Leading or trailing whitespace, C0 controls, DEL, C1 controls and the separators U+2028 and U+2029 are invalid. To remove a badge, clear the field in Maker or delete the `badge` key in JSON. An empty string fails validation. Older projects without the key keep their original data and build ID.
 - **Sight.** Set `fog.radius` to an integer from 1 to 64. An optional `field` names a numeric field on a piece, including a computed field. Engine clamps the piece's value to 0–64 and uses the default radius when the field is absent or a `Number?` value is `null`.
 - **Exploration.** By default each piece remembers terrain along its route. Set `memory: false` to keep current sight only. Guests receive the combined sight of visible pieces assigned to them after the GM confirms control. Memory excludes the former positions of other pieces.
 

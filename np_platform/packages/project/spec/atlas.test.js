@@ -128,6 +128,7 @@ test('Сборка указывает конкретную доску, клет�
     [(s, a, b) => b.map.pieces.push('кладовщик'), board + '.map.pieces[3]'],
     [(s, a, b) => b.map.terrain.id = 'нет склада', board + '.map.terrain.id'],
     [(s, a, b) => b.map.landscape.rows[2] = 'ffffXf', board + '.map.landscape.rows[2][4]'],
+    [(s, a, b) => b.map.landscape.legend.f.badge = 'На склад', board + '.map.landscape.legend.f.badge'],
     [(s, a, b) => b.map.fog.radius = 0, board + '.map.fog.radius'],
     [s => s.campaign.entities['пол.склада'].fields.пол[1][1] = 0, board + '.map.pieces[0]'],
     [s => s.campaign.entities.кладовщик.fields = { x: 1, y: 1 }, board + '.map.pieces[2]'],
@@ -219,13 +220,16 @@ test('Группа переходит в склад и обратно, восс�
   const file = join(root, 'Два берега.npprj')
   const save = join(root, 'На складе.npsave')
   const source = harbour()
+  source.campaign.scene.map.landscape.legend.g.badge = 'Пирс'
+  source.campaign.scene.atlas.boards['зал.2'].map.landscape.legend.f.badge = 'Скл №2'
   await exportProject(file, source)
   const desktop = buildProject(await importProject(file))
   const web = buildProject(decodeProject(await readFile(file), 'Два берега.npprj'))
   const game = createSession(desktop, { seed: 39 })
   const start = assign(game)
   assert.deepEqual(start.map.board, { id: 'pier', label: source.name })
-  assert.doesNotMatch(JSON.stringify(start), /зал\.2|Таможенный склад|кладовщик|Хранитель ключей/)
+  assert.equal(start.map.landscape.legend.g.badge, 'Пирс')
+  assert.doesNotMatch(JSON.stringify(start), /зал\.2|Таможенный склад|кладовщик|Хранитель ключей|Скл №2/)
   assert.equal(game.view('gm').entities.кладовщик.position, undefined)
   assert.equal(start.entities['письмо.1'].fields.owner, 'вика')
   move(game, 'gm', { kind: 'route', actor: 'вика', action: 'Идти', args: { кX: 6, кY: 1 } })
@@ -246,6 +250,7 @@ test('Группа переходит в склад и обратно, восс�
   assert.deepEqual(inside.map.board, { id: 'зал.2', label: 'Таможенный склад' })
   assert.equal(inside.map.tiles[0].length, 6)
   assert.equal(inside.map.landscape.rows[1][1], 'f')
+  assert.equal(inside.map.landscape.legend.f.badge, 'Скл №2')
   assert.deepEqual(inside.entities.ник.position, { x: 1, y: 2 })
   assert.ok(!Object.hasOwn(inside.entities, 'сторож'))
   assert.ok(!Object.hasOwn(inside.entities, 'порт:почта'))
@@ -271,6 +276,7 @@ test('Группа переходит в склад и обратно, восс�
   assert.equal(awake.entities.узел.fields.звонки, 1)
   const outside = play(restored, 'anna', 'Выйти')
   assert.equal(outside.map.board.id, 'pier')
+  assert.equal(outside.map.landscape.legend.g.badge, 'Пирс')
   assert.equal(outside.map.fog.rows[1][1], '1')
   assert.equal(outside.map.tiles[1][1], 1)
   assert.equal(restored.view('gm').map.tiles[1][1], 7)

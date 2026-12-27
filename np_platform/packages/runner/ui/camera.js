@@ -5,6 +5,13 @@ export const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
 // при малом окне, без накопления лишнего масштаба на границах.
 export const margin = { x: 36, y: 32 }
 
+// Pointer capture keeps reporting the map as event.target after the pointer
+// crosses a floating window. Check what is actually under the release point.
+export function overBoard(board, event) {
+  const top = board.ownerDocument.elementFromPoint(event.clientX, event.clientY)
+  return !!top && board.contains(top)
+}
+
 // Исходной точкой выбора при входе на другую доску служит участник,
 // имеющий позицию на ней. Осматриваемый объект прежней доски не подходит.
 export function boardLeader(view, preferred) {
@@ -128,7 +135,7 @@ export function legendOf(map) {
   for (const [key, item] of Object.entries(map.landscape?.legend ?? {})) {
     if (!Object.hasOwn(colors, item.kind)) continue
     const color = /^#[a-f\d]{6}$/i.test(item.color) ? item.color : colors[item.kind]
-    legend.set(key, { kind: item.kind, label: item.label, color })
+    legend.set(key, { kind: item.kind, label: item.label, color, ...(item.badge && { badge: item.badge }) })
   }
   return legend
 }
@@ -161,7 +168,7 @@ export function tileInfo(map, legend, x, y, entity, group) {
   const figure = light === 2 ? entity : undefined
   const stack = figure && group
   const people = stack ? stack.map(e => e.label).join(', ') + ' · Выбрать фигуру' : figure?.label
-  const label = [people, surface?.label, cost ? (surface ? '×' + cost : 'Местность ×' + cost) : 'Непроходимо',
+  const label = [people, surface?.label, surface?.badge, cost ? (surface ? '×' + cost : 'Местность ×' + cost) : 'Непроходимо',
     light === 1 && 'Вне поля зрения'].filter(Boolean).join(' · ')
   return { x, y, light, cost, surface, entity: figure, label, ...(stack && { stack }) }
 }
@@ -183,7 +190,12 @@ export function createOverview(stage, move) {
   canvas.setAttribute('role', 'group')
   canvas.setAttribute('aria-label', 'Мини-карта. Перемещайте камеру мышью или стрелками.')
   canvas.title = 'Переместить камеру · щелчок, перетаскивание или стрелки'
-  wrap.append(canvas, outline)
+  // The movable title bar lives outside the projection. Every pixel of the
+  // canvas, including both corners, must still navigate the main board.
+  const projection = document.createElement('div')
+  projection.className = 'rn-overview-map'
+  projection.append(canvas, outline)
+  wrap.append(projection)
   stage.append(wrap)
   let width, height, scale, area, pointer, request, palette, rect
   let rows = []
@@ -219,7 +231,8 @@ export function createOverview(stage, move) {
       terrain.height = canvas.height = h * scale
       rows = []
     }
-    const base = terrain.getContext('2d')
+    const base = terrain.getContext('2d'), ink = canvas.getContext('2d')
+    if (!base || !ink || base.isContextLost?.() || ink.isContextLost?.()) return clear()
     for (let y = 0; y < h; y++) {
       const row = map.landscape?.rows[y] ?? ''
       const key = row + '/' + (map.fog?.rows[y] ?? '') + '/' + map.tiles[y].join(',')
@@ -235,7 +248,6 @@ export function createOverview(stage, move) {
         }
       }
     }
-    const ink = canvas.getContext('2d')
     ink.drawImage(terrain, 0, 0)
     const radius = Math.max(scale * .6, Math.max(canvas.width, canvas.height) / 84)
     for (const piece of pieces.values()) {
@@ -321,8 +333,14 @@ export function createOverview(stage, move) {
       y: (rect.top + rect.bottom + dy * (rect.bottom - rect.top)) / 2 })
   })
 
+  canvas.addEventListener('contextlost', clear)
   return {
-    clear, render, frame, covers,
+    clear, frame, covers,
+    render(...args) {
+      try { render(...args) }
+      catch { clear() }
+    },
+    available: () => !!width,
     visible: () => !wrap.hidden,
     toggle() {
       if (!width) return

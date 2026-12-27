@@ -16,6 +16,9 @@ const projectSigns = new Set([
 ])
 
 const drawings = {
+  labels: 'M2 19 8 5l6 14M4 14h8m3-3c1-3 7-3 7 1v7m0-5c-10-2-8 9 0 3',
+  layout: 'M3 4h18v16H3ZM3 8h18M8 8v12M16 8v12M8 16h8',
+  grip: 'M8 5h.1M15 5h.1M8 12h.1M15 12h.1M8 19h.1M15 19h.1',
   detach: 'M11 5H4v15h15v-7M14 3h7v7M21 3l-11 11',
   dock: 'M3 4h18v16H3ZM15 4v16M6 12h6m-3-3 3 3-3 3',
   pin: 'M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7ZM12 15v7',
@@ -77,6 +80,9 @@ const drawings = {
   wall: 'M2 5h20v14H2ZM2 10h20M2 15h20M9 5v5M15 10v5M9 15v4',
   chest: 'M2 10q0-6 4-6h12q4 0 4 6v10H2ZM2 11h20M10 11v4h4v-4M6 4v16M18 4v16',
 }
+
+// Only built-in paths enter the terrain renderer.
+export const symbolPath = name => drawings[name] ?? drawings.star
 
 export function icon(name, size = 18) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

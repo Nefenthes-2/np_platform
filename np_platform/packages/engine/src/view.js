@@ -9,6 +9,7 @@ import { mapMarks } from './marks.js'
 import { attachRulings } from './rulings.js'
 import { parameterView } from './parameters.js'
 import { absent } from './map.js'
+import { canEndTeam, currentTeam, teamView } from './teams.js'
 import { GM, canControl, visible, fieldMeta, fieldAllowed, referencesHidden } from './fields.js'
 export { GM, canControl, visible, fieldAllowed, referencesHidden } from './fields.js'
 
@@ -53,8 +54,14 @@ export function checkControl(build, state, user, { actor, kind }) {
   }
   requireThat(state.turns.participants.includes(actor) && canControl(state, user, actor),
     'CONTROL', 'Нет управления персонажем')
-  requireThat((state.turns.mode === 'free' && kind !== 'endTurn') || state.turns.current === actor,
+  requireThat((state.turns.mode === 'free' && kind !== 'endTurn' && kind !== 'endTeam') || state.turns.current === actor,
     'TURN', 'Сейчас чужой ход')
+  if (kind === 'endTeam') {
+    const team = currentTeam(build.modes.get(state.mode), state.turns)
+    requireThat(team, 'MODE', 'В этом режиме нет командной очереди')
+    requireThat(canEndTeam(state, user, team.remaining), 'CONTROL', 'Нужно управление всеми оставшимися в команде')
+    return team.remaining
+  }
 }
 
 export function projectView(build, live, sessionId, user) {
@@ -134,6 +141,7 @@ export function projectView(build, live, sessionId, user) {
       return [publicEntry(build, entities, entry, user, !!state.read)]
     }),
   }
+  if (mode.teams && view.turns.current !== null) view.turns.team = teamView(mode, state, user)
   if (view.map) {
     if (build.board) view.map.board = build.board
     for (const { x, y, ids } of index.stacks ?? []) {

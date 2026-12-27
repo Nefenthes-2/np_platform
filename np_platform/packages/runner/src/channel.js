@@ -86,7 +86,7 @@ function* packets(msg) {
 
 export function orderedSender(socket, write) {
   const queue = []
-  let busy = false
+  let busy = false, sketchTail = false
   function flush() {
     if (socket.destroyed || !socket.writable) return
     while (queue.length) {
@@ -112,6 +112,10 @@ export function orderedSender(socket, write) {
       queue.length = 0
       return write(msg)
     }
+    // В конце очереди достаточно последнего полного рисунка получателя.
+    // Через ответ, смену состояния или другую рамку объединять нельзя.
+    if (msg.type === 'sketches' && sketchTail && queue.length) queue.pop()
+    sketchTail = msg.type === 'sketches'
     if (queue.length >= 128) return socket.destroy()
     queue.push(packets(msg))
     if (!busy) {

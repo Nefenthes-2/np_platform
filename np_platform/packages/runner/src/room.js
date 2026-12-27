@@ -2,12 +2,13 @@ import { createServer } from 'node:tls'
 import { randomUUID } from 'node:crypto'
 import { VERSION, certificate, channel, commandLimit, displayName, matches, nonce, orderedSender, proof, roomKey } from './channel.js'
 import { chatEntry } from './chat.js'
+import { sketchBoard } from './sketches.js'
 
-function rate(capacity) {
+function rate(capacity, perSecond = capacity) {
   let balance = capacity, last = Date.now()
   return (units = 1) => {
     const now = Date.now()
-    balance = Math.min(capacity, balance + (now - last) * capacity / 1000)
+    balance = Math.min(capacity, balance + (now - last) * perSecond / 1000)
     last = now
     if (units > balance) return false
     balance -= units
@@ -21,7 +22,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const key = await roomKey(password, salt)
   signal.throwIfAborted()
   const peers = new Map(), wires = new Set(), sockets = new Set(), chat = []
-  const gm = { id: 'gm', name, online: true }
+  const gm = { id: 'gm', name, online: true, inkSlot: 0 }
   let stopped = false, sequence = 0
   let pool = []
 
@@ -72,7 +73,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   }
 
   function members() {
-    return [gm, ...Array.from(peers.values(), p => ({ id: p.id, name: p.name, online: !!p.wire }))]
+    return [gm, ...Array.from(peers.values(), p => ({ id: p.id, name: p.name, online: !!p.wire, inkSlot: p.inkSlot }))]
   }
 
   function lobby() {
@@ -109,6 +110,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     for (const player of peers.values()) {
       player.wish = null
       player.last = null
+      player.lastSketch = null
       player.notice = ''
       if (!player.wire) continue
       player.wire.sent.clear()
@@ -126,13 +128,30 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     game.changed()
   }
 
+  // Не рассылаем ни содержимое, ни сам факт добавления скрытой линии.
+  // Полный state заново фильтрует рисунок при каждой смене карты и обзора.
+  function publishSketches() {
+    for (const p of peers.values()) {
+      if (!p.wire) continue
+      const view = game.view(p.id)
+      const sketches = game.sketches.visible(view)
+      const before = p.wire.sketches
+      if (before.length === sketches.length && before.every((s, i) => s === sketches[i])) continue
+      p.wire.sketches = sketches
+      p.wire.send({ type: 'sketches', sessionId: view.sessionId, revision: view.revision,
+        board: sketchBoard(view), sketches })
+    }
+    game.changed()
+  }
+
   // Кэш направлен в одну сторону и привязан к одному сокету. После
   // скрытия объекта обе стороны забывают его больше не нужный портрет.
   function state(p, view = game.view(p.id)) {
     const portraits = game.portraits(view)
     const fresh = Object.fromEntries(Object.entries(portraits).filter(([id]) => !p.wire.sent.has(id)))
     p.wire.sent = new Set(Object.keys(portraits))
-    return { view, portraits: fresh, ...privateOffer(p, view) }
+    p.wire.sketches = game.sketches.visible(view)
+    return { view, portraits: fresh, sketches: p.wire.sketches, ...privateOffer(p, view) }
   }
 
   function say(member, text) {
@@ -154,6 +173,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     if (type === 'pong') return
     if (type === 'leave') {
       peers.delete(p.id)
+      game.sketches.forget(p.id)
       p.wire = null
       wire.socket.end()
       updateLobby()
@@ -165,7 +185,9 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     // поэтому подсветка большой карты не мешает подтвердить действие.
     const batch = type === 'check' && cmd?.kind === 'cells'
     const route = type === 'check' && cmd?.kind === 'route'
-    const rate = type !== 'check' ? wire.commandRate : route ? wire.routeRate : batch ? wire.cellRate : wire.checkRate
+    const drawing = type === 'dispatch' && cmd?.kind === 'sketch'
+    const rate = drawing ? wire.sketchRate : type !== 'check' ? wire.commandRate
+      : route ? wire.routeRate : batch ? wire.cellRate : wire.checkRate
     if (!rate(batch && Array.isArray(cmd.cells) ? Math.max(8, cmd.cells.length) : 1))
       return wire.send({ type: 'error', rpc, message: 'Слишком много запросов. Повторите через секунду.' })
     if (type === 'chat') {
@@ -176,6 +198,12 @@ export async function startRoom({ host, port, name, password }, game, signal) {
 
     // Данные входа, имя и поля команды не определяют роль пользователя.
     // Команды администрирования не передаются движку с удалённого сокета.
+    if (drawing) {
+      const result = game.sketches.dispatch(p.id, game.view(p.id), cmd)
+      p.lastSketch = { rpc, ok: result.ok }
+      if (result.ok && !result.duplicate) publishSketches()
+      return wire.send({ type: 'result', rpc, result })
+    }
     if (type === 'dispatch' && cmd?.kind === 'requestControl') {
       const view = game.view(p.id)
       const ok = cmd.sessionId === view.sessionId && cmd.revision === view.revision &&
@@ -192,7 +220,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const playerMode = type === 'dispatch' && cmd?.kind === 'mode' &&
       typeof cmd.actor === 'string' && !Object.hasOwn(cmd, 'participants')
     const allowed = cmd?.kind === 'action' || cmd?.kind === 'route' || batch ||
-      (type === 'dispatch' && cmd?.kind === 'endTurn') || playerMode
+      (type === 'dispatch' && (cmd?.kind === 'endTurn' || cmd?.kind === 'endTeam')) || playerMode
     let answer
     try {
       if (allowed) answer = game[type](p.id, cmd)
@@ -220,7 +248,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const challenge = nonce()
     let player, authorized = false
     const timeout = setTimeout(() => socket.destroy(), 12000)
-    const wire = { socket, sent: new Set(), checkRate: rate(300), commandRate: rate(12),
+    const wire = { socket, sent: new Set(), checkRate: rate(300), commandRate: rate(12), sketchRate: rate(40, 10),
       cellRate: rate(640), routeRate: rate(12) }
     wires.add(wire)
     function reject(message) {
@@ -254,13 +282,18 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         if (members().some(m => m.name.toLowerCase() === label.toLowerCase()))
           return reject('Имя уже занято. Выберите другое имя или вернитесь в свою партию.')
         if (peers.size >= 24) return reject('В комнате нет свободных мест.')
-        player = { id: randomUUID(), ticket: nonce(), name: label }
+        // Потеря связи сохраняет место и цвет. Освобождает номер только
+        // явный выход, без перенумерации остальных участников.
+        const taken = new Set(Array.from(peers.values(), p => p.inkSlot))
+        let inkSlot = 1
+        while (taken.has(inkSlot)) inkSlot++
+        player = { id: randomUUID(), ticket: nonce(), name: label, inkSlot }
         peers.set(player.id, player)
       }
       player.wire = wire
       clearTimeout(timeout)
       socket.setTimeout(35000)
-      wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last,
+      wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
         members: members(), chat: historyFor(player), ...state(player) })
       updateLobby(player)
     })
@@ -300,8 +333,9 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wire.socket.end()
     }
     setTimeout(() => { for (const socket of sockets) socket.destroy() }, 1000).unref()
+    for (const id of peers.keys()) game.sketches.forget(id)
     peers.clear()
   }
-  return { endpoint: { host, port: server.address().port }, lobby, offers, manage, stop, publish,
+  return { endpoint: { host, port: server.address().port }, lobby, offers, manage, stop, publish, publishSketches,
     checkEdition, edition, say: text => say(gm, text) }
 }

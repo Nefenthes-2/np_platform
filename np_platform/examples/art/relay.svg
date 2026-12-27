@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 360 360">
+  <title>Два дозора. Сигнальные башни у переправы</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#122834"/><stop offset=".38" stop-color="#3a737b"/>
+      <stop offset=".57" stop-color="#f0be74"/><stop offset=".84" stop-color="#876a51"/>
+    </linearGradient>
+    <linearGradient id="river" x2=".28" y2="1">
+      <stop stop-color="#fbd580"/><stop offset=".28" stop-color="#72a591"/>
+      <stop offset=".8" stop-color="#24505b"/><stop offset="1" stop-color="#122d39"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".06" y2="1">
+      <stop stop-color="#50807b"/><stop offset="1" stop-color="#142f33"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop stop-color="#fff5ce" stop-opacity=".85"/><stop offset="1" stop-color="#f2bc60" stop-opacity="0"/>
+    </radialGradient>
+    <path id="pine" d="M0 0L-3 5L-9 24L-6 23L-14 40L-10 38L-20 56L-3 53L-2 64H2L4 53L20 56L11 38L14 40L6 23L9 24Z"/>
+    <g id="tower">
+      <path d="M-31 6H21L28 96L-44 97Z" fill="#192d30"/>
+      <path d="M8 16L26 10L32 92L9 97Z" fill="#b1734a"/>
+      <path d="M-27 21L6 17L4 91L-36 91Z" fill="#335050"/>
+      <path d="M-31 15L-36 8V-12H-24V-3H-12V-12H0V-4H11V-12H29V8L21 17L-28 22Z" fill="#172b30"/>
+      <path d="M-33 -12H-24M-12 -12H0M11 -12H29V7L24 12M-28 21L9 17L25 12" fill="none" stroke="#f8d48e" stroke-width="2"/>
+      <path d="M-20 57V38Q-17 30 -14 37V56ZM12 41L18 39V52L12 54Z" fill="#faaf50"/>
+      <path d="M-28 29L4 26M-31 64L5 61M-13 63V73M-25 45H-18M-9 40L5 38M-3 25V31M-29 74L4 71M12 61L26 57M13 30L23 27" fill="none" stroke="#162b30" stroke-width="2"/>
+      <path d="M-7 0V-108" stroke="#141e24" stroke-width="6"/>
+      <path d="M-5 -3V-108" stroke="#e6c382" stroke-width="1.7"/>
+      <path d="M-7 -119L-2 -110L-7 -103L-12 -110Z" fill="#f3d899"/>
+      <path d="M-10 -98C-39 -111 -45 -83 -81 -96L-69 -74L-85 -53C-54 -39 -37 -69 -10 -54Z" stroke="#1b2b30" stroke-width="2" fill="currentColor"/>
+      <path d="M-11 -98C-39 -111 -45 -83 -81 -96M-10 -54C-36 -69 -55 -39 -85 -53" fill="none" stroke="#ffdfa1" stroke-width="1.6"/>
+      <path d="M-37 -92L-24 -78L-37 -64L-51 -78ZM-37 -85L-44 -78L-37 -71L-30 -78Z" fill-rule="evenodd" fill="#ffefc7"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H360V360H0Z"/>
+  <circle cx="180" cy="147" r="115" fill="url(#sun)"/>
+  <g stroke="#ffdda6" fill="none" opacity=".56">
+    <circle cx="180" cy="147" r="105"/><circle cx="180" cy="147" r="115"/>
+    <path d="M180 11V75M172 23L180 12L188 23L180 34ZM156 41H204M30 147H330"/>
+  </g>
+  <circle cx="180" cy="147" r="37" fill="#ffedb9"/>
+  <g fill="#e2e4bb">
+    <circle cx="47" cy="41" r="1"/><circle cx="212" cy="65" r="1.5"/><circle cx="302" cy="55" r="1.4"/>
+    <path d="M121 35L122 42L127 43L122 44L121 51L120 44L115 43L120 42ZM244 18L245 24L249 25L245 26L244 31L243 26L239 25L243 24Z"/>
+  </g>
+  <path d="M0 105L76 163L125 119L167 167L195 150L218 125L269 167L317 129L360 106V230H0Z" fill="#537d76"/>
+  <path d="M94 148L125 119L152 150L129 139L123 144L114 139ZM174 170L218 125L246 149L213 139L205 150L200 149Z" fill="#ebcf96"/>
+  <path d="M0 131L111 169L132 155L179 193L237 159L255 169L360 121V277H0Z" fill="url(#rock)"/>
+  <path d="M167 199H197L178 216L205 236L186 260L233 289L257 360H102L159 306L146 279L170 250L146 217Z" fill="url(#river)"/>
+  <g fill="none" stroke="#e6d595" opacity=".7">
+    <path d="M172 209H184M159 222H181M173 229H185M167 254H183M157 275H194M178 283H202M160 300H198M157 318H191M179 331H220"/>
+  </g>
+  <use href="#tower" transform="translate(97 175)" color="#d4802d"/>
+  <use href="#tower" transform="translate(263 175) scale(-1 1)" color="#319fba"/>
+  <path d="M75 240H286V283L240 272L226 292H216C215 242 145 242 144 292H136L119 273L75 285Z" fill="#142b30"/>
+  <path d="M75 241H286M143 276Q180 226 217 276M128 239V230H233V239M146 230V240M180 230V240M214 230V240" stroke="#bf955f" stroke-width="2" fill="none"/>
+  <path d="M0 223L82 249L114 263L133 304L68 360H0ZM360 201L284 241L249 257L213 286L279 360H360Z" fill="#162d30"/>
+  <g fill="#0c2025">
+    <use href="#pine" transform="translate(14 139) scale(2.4)"/><use href="#pine" transform="translate(50 209) scale(1.7)"/>
+    <use href="#pine" transform="translate(336 120) scale(2.8)"/><use href="#pine" transform="translate(303 186) scale(1.9)"/>
+    <path d="M0 250L106 280L150 319L126 360H0ZM360 261L267 307L234 339L228 360H360Z"/>
+  </g>
+</svg>
