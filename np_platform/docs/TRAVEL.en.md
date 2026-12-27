@@ -5,7 +5,7 @@
 ## Try Five Travellers
 
 1. Choose **Пять путников → За игрока**. In practice one player controls all five characters. At a network table the host can divide them among five guests or give a guest several characters.
-2. Select Ira (Ира) on the map or in the bottom strip. Press **Down** twice. Ira moves to (2, 3), then joins Lev on (2, 4). She has 998 energy left. The **2** on the token indicates a group.
+2. Select Ira (Ира) on the map or in the party panel. Press **Down** twice. Ira moves to (2, 3), then joins Lev on (2, 4). She has 998 energy left. The **2** on the token indicates a group.
 3. Click the group, choose Lev (Лев) and press **Right**. He moves to (3, 4). Free movement needs no End Turn command. Inspecting another player's token gives you no control over it.
 4. Drag Lev to (6, 4). Check the cost, cancel with **Esc**, then repeat and click **Пройти маршрут**. Lev has 996 energy left. Drag the background to pan. Use the middle button or hold Space to pan from a token.
 5. Press **J** and expand the row labelled **Путь**. The count describes requests, so a route across several cells counts once. Each player sees only authorized details. The save retains the complete journal.

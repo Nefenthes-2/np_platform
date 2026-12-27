@@ -754,7 +754,7 @@ export function mountRunner(root, api) {
     }
     const block = explainWait(state.view, entity)
     if (block) return report(block)
-    if (inspecting(state.view, entity)) return report('Для движения выберите своего персонажа на карте или внизу.')
+    if (inspecting(state.view, entity)) return report('Для движения выберите своего персонажа на карте или в отряде.')
     if (target.cost == null) return report('Клетка ещё не разведана.')
     const moves = quickActions(entity).filter(a => a.input?.movement === true)
     if (moves.length === 1) {

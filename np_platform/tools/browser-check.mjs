@@ -103,8 +103,17 @@ async function scenarios() {
     await value(host, '#story-title', story.title)
     await host.locator('#scene-art').evaluate(image=>image.decode())
     await click(host, '[data-operation=guide]')
-    await value(host, '#guide', story.title)
+    await visible(host, '#guide[open] ol li')
+    assert.equal(await host.locator('#guide-title').textContent(), story.title)
+    const instructions = await host.locator('#guide ol li').allTextContents()
+    assert.ok(instructions.length > 1 && instructions.every(s => s.trim()), story.key)
+    if (story.key === 'relay') {
+      assert.match(instructions.join(' '), /Передать ход · Лев/)
+      assert.match(instructions.join(' '), /Завершить ход команды/)
+    }
+    if (story.key === 'expedition') assert.match(instructions[0], /Aa/)
     await click(host, '#guide button')
+    await host.locator('#guide').waitFor({ state: 'hidden' })
   }
   await click(host, '[data-story="lighthouse"]')
   await shot(host, 'web-library')
