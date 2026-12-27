@@ -64,6 +64,46 @@ function ui(win, dir, issues) {
   return { js, until, click, shot, invoke, perform }
 }
 
+async function sharedTile(test) {
+  const { click, until, invoke, shot, perform, js } = test
+  await click('[data-story="travel-five"]')
+  await click('[data-operation="practice"]')
+  await click('#runner [data-actor="p1"]')
+  const before = (await invoke('status')).view
+  assert.equal(before.role, 'player')
+  await click('#runner [data-describe="Walk"]')
+  await until('document.querySelector("#runner .rn-description.rn-pinned:not([hidden])")')
+  assert.equal(await js('document.querySelector("#runner [data-action=Walk]").hasAttribute("title")'), false)
+  await click('#runner [data-window-close=description]')
+  await perform('Walk','[data-cell="2,4"]')
+  await click('#runner [data-stack-size="2"]')
+  await click('#runner [data-stack-actor=p2]')
+  await until('document.querySelector("#runner .rn-sheet[data-actor-id=p2]")')
+  await click('#runner [data-runner=chat]')
+  await click('#runner [data-runner=journal]')
+  await until('[".rn-chat",".rn-journal"].every(q=>document.querySelector(q+".rn-window:not([hidden])"))')
+  await shot('shared-cell')
+  await click('#runner .rn-journal .rn-expand')
+  await click('#runner [data-window-close=chat]')
+  const travel = (await invoke('status')).view
+  assert.deepEqual(travel.map.stacks, [{ x:2, y:4, ids:['p2','p1'] }])
+  assert.equal(travel.revision, before.revision + 1)
+  assert.ok(travel.journal.every(e => !('stackedOn' in e)))
+  await click('#runner [data-runner=mode]')
+  await click('#runner [data-mode-id=Fight]')
+  await click('#runner [data-runner=confirmMode]')
+  await until('document.querySelector("#runner [data-mode=Fight]")')
+  const battle = (await invoke('status')).view
+  assert.equal(battle.revision, travel.revision + 1)
+  assert.equal(battle.map.stacks, undefined)
+  assert.deepEqual(battle.entities.p2.position,{ x:2, y:4 })
+  assert.deepEqual(battle.entities.p1.position,{ x:2, y:3 })
+  assert.equal(battle.entities.p1.fields.steps, 2)
+  assert.equal(battle.entities.p1.fields.energy, 998)
+  await click('[data-tab="library"]')
+  console.log('NP smoke · OK · floating panels and shared tile to Fight')
+}
+
 // Starts the same training room a player opens in the library. It has no
 // privileged IPC commands for preparing the combat or setting the shield.
 async function playerCrossing(test) {
@@ -447,6 +487,7 @@ export async function run(win, dir, issues) {
     win.setContentSize(1024, 680)
     await lesson(test)
     win.setContentSize(1440, 900)
+    await sharedTile(test)
     await playerCrossing(test)
     await test.click('[data-story="lighthouse"]')
     await editor(test)

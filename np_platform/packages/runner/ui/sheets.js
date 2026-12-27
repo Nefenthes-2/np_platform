@@ -82,8 +82,8 @@ function open(root, trigger, first, initial) {
     focus?.focus({ preventScroll: true })
   }
 
-  function say(message, error = false) {
-    feedback.textContent = message
+  function say(message, error = false, label = '') {
+    feedback.replaceChildren(...(label ? [el('strong', '', label)] : []), message)
     feedback.classList.toggle('np-warn', error)
   }
 
@@ -142,19 +142,22 @@ function open(root, trigger, first, initial) {
           kind: 'action', sessionId: session, revision: view.revision, requestId: crypto.randomUUID(),
           actor: actor.id, action: action.name, args,
         }
-        const b = button(action.label, '', run, '', action.hint || action.label)
+        const b = button(action.label, '', run, '', null)
+        if (action.hint) b.setAttribute('aria-description', action.hint)
         b.dataset.sheetAction = action.name
         b.dataset.sheetKey = JSON.stringify([pane, row.item || i, name])
         b.disabled = !!blocked
         commands.append(b)
-        let verified
+        let verified, refusal
         function validate() {
           if (verified) return verified
           verified = Promise.resolve().then(() => api.check(command)).then(result => {
             if (epoch !== token) return false
             if (!result.ok) {
               b.setAttribute('aria-disabled', 'true')
-              b.title = action.hint || result.message || 'Действие сейчас недоступно'
+              refusal = result.message || 'Действие сейчас недоступно.'
+              b.setAttribute('aria-description', [refusal, action.hint].filter(Boolean).join(' '))
+              if (b.matches(':hover,:focus')) explain()
               return false
             }
             const costs = (result.costs ?? []).filter(c => c.amount > 0).map(c =>
@@ -171,8 +174,8 @@ function open(root, trigger, first, initial) {
         const explain = () => {
           if (pending) return
           if (args !== null && !blocked) void validate()
-          const disabled = b.getAttribute('aria-disabled') === 'true'
-          say((disabled ? 'Недоступно. ' : '') + (action.hint || b.title || action.label), disabled)
+          const message = [blocked || refusal, action.hint].filter(Boolean).join(' ')
+          say(message || (args === null ? 'Выберите цель или укажите параметры.' : 'Выполнить действие.'), !!(blocked || refusal), action.label)
         }
         b.addEventListener('focus', explain)
         b.addEventListener('pointerenter', explain)
@@ -188,7 +191,7 @@ function open(root, trigger, first, initial) {
           try {
             const ok = await validate()
             if (epoch !== token) return
-            if (!ok) return say(verified ? 'Недоступно. ' + (action.hint || b.title) : 'Не удалось проверить действие. Повторите попытку.', true)
+            if (!ok) return say(refusal || 'Не удалось проверить действие. Повторите попытку.', true, action.label)
             const result = await ctx.dispatch(command)
             if (opened.get(api) !== controller) return
             if (!result?.ok) return say(result?.message || 'Стол изменился. Проверьте действие ещё раз.', true)

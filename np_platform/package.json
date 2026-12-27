@@ -1,6 +1,6 @@
 {
   "name": "np-platform",
-  "version": "0.5.0",
+  "version": "0.5.1-preview.1",
   "description": "NP Maker и NP Runner · настольная платформа для авторов и ведущих",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     "test": "node tools/test.js",
     "travel:docker": "node tools/travel/docker.mjs",
     "travel:check": "node tools/travel-ui-check.mjs && node packages/runner/qa/travel-controls.mjs && node tools/travel/browser.mjs",
+    "windows:check": "node tools/windows-check.mjs",
     "start": "electron .",
     "web": "node web/run.js",
     "expedition:check": "node tools/expedition-check.mjs",

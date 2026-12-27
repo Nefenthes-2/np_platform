@@ -2,7 +2,8 @@ import { NPScriptError } from '../../../script.js'
 import { Refusal, counter, record, requireThat } from './protocol.js'
 import { GM, checkControl, fieldAllowed, offers, visible } from './view.js'
 import { argumentIds } from './actions.js'
-import { freeCell, afterStep } from './map.js'
+import { freeCell, afterStep, directions } from './map.js'
+import { visiblyFull } from './stacks.js'
 import { stepPreparation } from './movement.js'
 import { targetKnown } from './fog.js'
 import { sameBoardForStep } from './atlas.js'
@@ -15,15 +16,46 @@ export function knownPieces(build, live, user) {
   const { index, state } = live
   const map = build.scene.map
   const known = new Map()
-  for (const [id, point] of index.positions) {
-    const type = build.script.entities[id].type
-    if (visible(state, user, id) && [map.x, map.y].every(field => fieldAllowed(build, state, user, id, type, field)))
-      known.set(point.y * index.width + point.x, id)
+  for (const [key, pieces] of index.occupied) {
+    const seen = pieces.filter(id => {
+      const type = build.script.entities[id].type
+      return visible(state, user, id) && [map.x, map.y].every(field => fieldAllowed(build, state, user, id, type, field))
+    })
+    if (seen.length) known.set(key, seen)
   }
   return known
 }
 
 export const occupied = () => new Refusal('OCCUPIED', 'Клетка на пути занята. Выберите другую клетку.')
+
+function sameGroup(ids, other) {
+  return ids.length === other?.length && ids.every((id, i) => id === other[i])
+}
+
+// Промежуточный проход сохраняет старые права. Для остановки нужны
+// все видимые участники отряда и явный выбор этой клетки до подготовки.
+export function passAt(known, index, actor, x, y) {
+  const key = y * index.width + x
+  const others = known?.get(key)
+  if (others && !others.includes(actor) && sameGroup(others, index.occupied.get(key)))
+    return { actor, others, x, y }
+}
+
+export function landingAt(build, live, user, prepared, actor, x, y, known) {
+  const { index, state } = live
+  if (!prepared.offer.input?.movement || state.turns.mode !== 'free' ||
+      !counter(x) || !counter(y) || x >= index.width || !index.occupied.has(y * index.width + x)) return
+  known ??= knownPieces(build, live, user)
+  const seen = known.get(y * index.width + x)
+  if (!seen?.some(id => id !== actor)) return
+  if (!prepared.offer.input.stackable || !seen.every(id => state.roster.includes(id))) throw occupied()
+  requireThat(passAt(known, index, actor, x, y), 'RULE', refusal)
+  const landing = passAt(known, prepared.index, actor, x, y)
+  if (!landing) throw occupied()
+  // Оптимистичный расчёт по открытой части карты нужен только при отказе.
+  landing.visiblyFull = () => user === GM || visiblyFull(live, known, landing)
+  return landing
+}
 
 export function guardOccupied(build, live, user, actor, path, previously) {
   const { index, state } = live
@@ -34,9 +66,8 @@ export function guardOccupied(build, live, user, actor, path, previously) {
     const key = y * index.width + x
     if (!index.occupied.has(key)) continue
     known ??= knownPieces(build, live, user)
-    const id = known.get(key)
-    if (id && id !== actor && id !== previously?.get(key))
-      throw occupied()
+    const prior = previously?.get(key)
+    if (known.get(key)?.some(id => id !== actor && !prior?.includes(id))) throw occupied()
   }
 }
 
@@ -58,7 +89,7 @@ function selected(build, live, user, cmd) {
 
 // В Travel подготовка может вызвать событие из проекта. Весь её результат
 // остаётся на копии. Для всех клеток одной подсказки достаточно одной копии.
-export function prepare(build, live, user, cmd, { isolated = false, transit } = {}) {
+export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   const offer = selected(build, live, user, cmd)
   const { actor, kind } = cmd
   if (kind === 'cells' || kind === 'route') {
@@ -70,12 +101,6 @@ export function prepare(build, live, user, cmd, { isolated = false, transit } = 
         fieldAllowed(build, live.state, user, actor, type, build.scene.map[axis])), 'ACTION', 'Позиция недоступна')
     }
   }
-  // Подготовка шага может сдвинуть соседнюю фигуру. Для прямого шага
-  // учитываем и исходную видимую занятость, как для цели маршрута.
-  if (kind === 'action' && offer.input?.movement) {
-    const { x, y } = offer.input
-    guardOccupied(build, live, user, actor, [{ x: cmd.args?.[x], y: cmd.args?.[y] }])
-  }
   const start = stepPreparation(build, live.state, actor, offer)
   if (!start) return { offer, world: live.world, index: live.index, receipts: [] }
   // Продолжение маршрута уже работает на отдельной ветви. Следующая
@@ -83,7 +108,7 @@ export function prepare(build, live, user, cmd, { isolated = false, transit } = 
   const world = isolated ? live.world : live.world.fork()
   const receipt = start(world)
   sameBoardForStep(build, world)
-  const index = receipt ? afterStep(world, build.scene.map, live.index, [receipt], transit) : live.index
+  const index = receipt ? afterStep(world, build.scene.map, live.index, [receipt]) : live.index
   const after = selected(build, { ...live, world }, user, cmd)
   const from = live.index.positions.get(actor), to = index.positions.get(actor)
   requireThat(after.input?.movement && from && to && from.x === to.x && from.y === to.y &&
@@ -123,14 +148,17 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
     !state.hidden.includes(id) && fieldAllowed(build, state, user, id, build.script.entities[id].type, field))
 }
 
-export function preview(build, live, user, cmd, charges) {
-  const prepared = prepare(build, live, user, cmd)
-  const args = cmd.args ?? {}
-  const costs = accepts(build, live.state, user, prepared, cmd.actor, args, { charges })
-  return { ...prepared, costs }
+function target(build, live, user, prepared, actor, args, charges, known) {
+  const { input } = prepared.offer
+  const landing = input?.movement &&
+    landingAt(build, live, user, prepared, actor, args[input.x], args[input.y], known)
+  const costs = accepts(build, live.state, user, prepared, actor, args, { charges, transit: landing })
+  return { ...prepared, costs, landing }
 }
 
-export const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]
+export function preview(build, live, user, cmd, charges) {
+  return target(build, live, user, prepare(build, live, user, cmd), cmd.actor, cmd.args ?? {}, charges)
+}
 
 export function argsFor(input, args, x, y) {
   return { ...args, [input.x]: x, [input.y]: y }
@@ -144,21 +172,21 @@ export function cells(build, live, user, cmd, test) {
   const origin = prepared.index.positions.get(cmd.actor)
   const requested = cmd.cells ?? directions.map(([dx, dy]) => ({ x: origin.x + dx, y: origin.y + dy }))
   const seen = new Set(), result = []
+  let known
   for (const { x, y } of requested) {
     // Пачкой нельзя сканировать занятость ранее исследованных клеток.
     // Движение по памяти проверяется для одной выбранной цели или пути.
     if (live.state.sight && live.state.sight.rows[y]?.[x] !== '2') continue
-    if (!available(prepared.index, prepared.offer.input, x, y)) continue
+    if (x >= prepared.index.width || y >= prepared.index.tiles.length) continue
     const key = y * prepared.index.width + x
     if (seen.has(key)) continue
     seen.add(key)
     const args = argsFor(prepared.offer.input, cmd.args, x, y)
     try {
-      if (prepared.offer.input.movement && prepared.index !== live.index)
-        guardOccupied(build, live, user, cmd.actor, [{ x, y }])
-      const costs = accepts(build, live.state, user, prepared, cmd.actor, args)
-      test?.(prepared, args)
-      result.push({ x, y, costs })
+      if (prepared.offer.input.movement && live.index.occupied.has(key)) known ??= knownPieces(build, live, user)
+      const step = target(build, live, user, prepared, cmd.actor, args, undefined, known)
+      test?.(step, args)
+      result.push({ x, y, costs: step.costs })
     } catch (error) {
       if (error.code === 'LIMIT' || !(error instanceof Refusal || error instanceof NPScriptError)) throw error
     }

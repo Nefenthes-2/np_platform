@@ -1,22 +1,13 @@
 import { requireThat, counter, Refusal, routeStepLimit } from './protocol.js'
 import { GM } from './view.js'
-import { accepts, argsFor, directions, knownPieces, occupied, prepare } from './steps.js'
-import { afterStep } from './map.js'
+import { accepts, argsFor, knownPieces, landingAt, occupied, passAt, prepare } from './steps.js'
+import { afterStep, directions } from './map.js'
 import { zoneAt } from './modes.js'
 import { beginTrail, recordStep } from './fog.js'
 import { sameBoardForStep } from './atlas.js'
 
 const maxVisited = 4096
 const unavailable = 'Маршрут недоступен. Проверьте путь и запас ресурсов.'
-
-// Пропускаем только мимо конкретной видимой фигуры, которая осталась
-// на знакомом месте. Реакция могла переместить её или вызвать другую.
-function transitAt(pass, index, actor, x, y) {
-  const other = pass?.get(y * index.width + x)
-  if (!other || actor === other) return
-  const point = index.positions.get(other)
-  if (point?.x === x && point.y === y) return { actor, other, x, y }
-}
 
 function pathTo(plan, blocked, origin, goal, diagonal, avoid, budget, pass, visibleOnly = false) {
   const { tiles, width, minCost, rows } = plan
@@ -167,8 +158,8 @@ export function route(build, live, user, cmd, { remember = false, charges } = {}
   // Поиск не использует скрытые препятствия. Изгиб пути выдал бы их положение.
   const known = knownPieces(build, live, user)
   if (known.has(goal.y * index.width + goal.x)) {
-    if (live.state.turns.mode === 'free') throw occupied()
-    throw new Refusal('ROUTE', unavailable)
+    if (live.state.turns.mode !== 'free') throw new Refusal('ROUTE', unavailable)
+    landingAt(build, live, user, first, actor, goal.x, goal.y, known)
   }
   const pass = offer.input.passThrough ? known : null
   const blocked = pass ? new Set() : known
@@ -209,7 +200,7 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
   const path = [], receipts = [], totals = new Map()
   let world = first.world
   let current = { ...first }, previous = origin
-  let expensive = null, excess = 0, zone, transit
+  let expensive = null, excess = 0, zone, landing
   let throughMemory = false
   for (const cell of planned) {
     if (live.state.sight?.rows[cell.y][cell.x] === '1') throughMemory = true
@@ -217,14 +208,20 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     const step = argsFor(offer.input, args, cell.x, cell.y)
     if (path.length) {
       current = prepare(build, { ...live, world, index: current.index }, user,
-        { ...cmd, args: step }, { isolated: true, transit })
+        { ...cmd, args: step }, { isolated: true })
       requireThat(current.offer.via?.source === offer.via?.source &&
         current.offer.via?.status === offer.via?.status, 'ROUTE', unavailable)
     }
     const edge = (previous.y * index.width + previous.x) + '>' + (cell.y * index.width + cell.x)
-    transit = cell !== planned.at(-1) && transitAt(pass, current.index, actor, cell.x, cell.y)
-    let costs
+    const final = cell === planned.at(-1)
+    let costs, transit
     try {
+      if (final) {
+        landing = landingAt(build, live, user, current, actor, cell.x, cell.y, pass)
+        transit = landing
+      } else if (passAt(pass, live.index, actor, cell.x, cell.y)) {
+        transit = passAt(pass, current.index, actor, cell.x, cell.y)
+      }
       costs = accepts(build, live.state, user, current, actor, step, { charges, transit })
     } catch (error) {
       if (throughMemory && error instanceof Refusal && error.code !== 'LIMIT') throw new Refusal('ROUTE', unavailable)
@@ -256,13 +253,13 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     path.push(cell)
     zone = zoneAt(build, live.state, user === GM, previous, cell, world)
     if (zone !== undefined) {
-      // Зона делает промежуточную клетку фактическим финишем. Даже
-      // начало нового хода не может исправлять перекрытие на этом шаге.
-      if (transit && transitAt(pass, current.index, actor, cell.x, cell.y)) throw occupied()
+      // Зона не превращает проход через соседа в намеренную остановку.
+      if (!final && current.index.occupied.get(cell.y * index.width + cell.x)?.length > 1) throw occupied()
       break
     }
     previous = cell
   }
   // Не показываем частичную сумму как цену всего маршрута.
-  return { world, offer, receipts, path, costs: throughMemory ? [] : [...totals.values()], zone, trail }
+  return { world, offer, receipts, path, costs: throughMemory ? [] : [...totals.values()],
+    zone, trail, index: current.index, landing }
 }

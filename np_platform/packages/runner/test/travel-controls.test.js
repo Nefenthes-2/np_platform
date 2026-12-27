@@ -106,7 +106,7 @@ test('Портрет не рисуется через туман, закрыту
   assert.equal(see().map.fog.rows[2][22], '0')
 })
 
-test('Через видимую фигуру проходим только по подтверждённому пути, финиш на ней запрещён', () => {
+test('Прогноз прохода и общей клетки следует разрешению хоста на видимом маршруте', () => {
   const closed = structuredClone(project)
   closed.campaign.scene.modes.Travel.blockPieces = true
   for (const [game, pass] of [[build, true], [buildProject(closed), false]]) {
@@ -122,8 +122,10 @@ test('Через видимую фигуру проходим только по 
     const direct = [{ x: 3, y: 3 }, { x: 4, y: 4 }, { x: 5, y: 5 }, { x: 6, y: 6 }]
     assert.equal(!!predictedPath(view, goal, direct), pass)
     const occupied = request(guest, walk('p1', 4, 4, 'route'))
-    assert.equal(predictedPath(view, occupied, direct.slice(0, 2)), undefined)
-    assert.equal(session.check(guest, occupied).ok, false)
+    const landing = session.check(guest, occupied)
+    assert.equal(landing.ok, pass)
+    assert.equal(!!travelAction(view, 'p1', 'Walk').input.stackable, pass)
+    assert.deepEqual(predictedPath(view, occupied, direct.slice(0, 2)), pass ? landing.path : undefined)
     assert.deepEqual(view, see())
   }
 })

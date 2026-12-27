@@ -2,6 +2,8 @@
 
 [English](README.md) · [Как играть](np_platform/README.ru.md) · [Руководство автора](np_platform/docs/AUTHORING.md) · [Проверки](np_platform/docs/TESTING.md)
 
+**Локальная сборка 0.5.1-preview.1.** В этой ветке можно попробовать [плавающие окна, общие клетки и расстановку перед боем](np_platform/docs/TRAVEL.md). Ссылки ниже ведут на опубликованную версию 0.5.0.
+
 В **NP Platform 0.5.0** можно описать правила настольной игры, собрать кампанию и провести партию за ведущего или игрока.
 
 [Windows x64 · Maker и Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Браузерный Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Описание выпуска и контрольные суммы](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)

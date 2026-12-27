@@ -2,6 +2,8 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
+**Local preview 0.5.1-preview.1.** Build this branch to try [movable windows, shared tiles and combat formation](np_platform/docs/TRAVEL.en.md). The downloads below are the published 0.5.0 release.
+
 **NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
 
 [Windows x64 · Maker and Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Web Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Release notes and checksums](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)

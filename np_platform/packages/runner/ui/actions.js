@@ -25,10 +25,19 @@ export function sameTravel(before, after, id, name) {
   return !!next && a.x === b.x && a.y === b.y && JSON.stringify(action) === JSON.stringify(next)
 }
 
-// Направление задаёт только прямой отрезок до первой свободной клетки.
-// Видимую фигуру можно пройти по разрешённому хостом маршруту. Любой
-// вариант с обходом или ранней остановкой игрок выбирает на карте сам.
-export function directionPath(origin, [dx, dy], at, passThrough) {
+export function occupants(target) {
+  return target?.stack?.map(e => e.id) ?? (target?.entity ? [target.entity.id] : [])
+}
+
+export function canShare(view, id, action, target) {
+  if (!target?.entity || !action?.input?.stackable || view.turns.mode !== 'free' || view.paused) return false
+  const ids = occupants(target)
+  return ids.length > 0 && ids.every(other => other !== id && view.roster?.includes(other))
+}
+
+// Сначала пытаемся остановиться на видимом участнике. Если места нет,
+// отдельный запрос может проверить старый прямой путь до свободной клетки.
+export function directionPath(origin, [dx, dy], at, passThrough, share) {
   if (Math.abs(dx) + Math.abs(dy) !== 1) return { message: 'Выберите направление.' }
   const path = []
   let { x, y } = origin
@@ -40,7 +49,7 @@ export function directionPath(origin, [dx, dy], at, passThrough) {
     if (target.light !== 2) return { message: 'Клетка вне поля зрения. Выберите видимую клетку.' }
     if (!target.cost) return { message: 'Непроходимая клетка.' }
     path.push({ x, y })
-    if (!target.entity) return { path, target }
+    if (!target.entity || (path.length === 1 && share?.(target))) return { path, target }
     if (passThrough !== true) return { message: refusal({ code: 'OCCUPIED' }, true) }
   } while (true)
 }
@@ -58,14 +67,22 @@ export function predictedPath(view, cmd, path) {
   const { x, y } = action.input
   const steps = cmd.kind === 'action' ? [{ x: cmd.args[x], y: cmd.args[y] }] : cmd.kind === 'route' && path
   if (!Array.isArray(steps) || !steps.length) return
-  const busy = new Set(Object.values(view.entities).filter(e => e.position).map(e => cellKey(e.position)))
+  const busy = new Map()
+  for (const e of Object.values(view.entities)) if (e.position) {
+    const key = cellKey(e.position)
+    if (!busy.has(key)) busy.set(key, [])
+    busy.get(key).push(e)
+  }
   let last = view.entities[cmd.actor].position
   for (const [i, step] of steps.entries()) {
     const through = action.input.passThrough === true && i < steps.length - 1
+    const group = busy.get(cellKey(step))
+    const share = group && cmd.revision === view.revision && i === steps.length - 1 &&
+      canShare(view, cmd.actor, action, { entity: group[0], stack: group })
     if (!Number.isInteger(step.x) || !Number.isInteger(step.y) ||
         Math.max(Math.abs(step.x - last.x), Math.abs(step.y - last.y)) !== 1 ||
         sight(view.map, step.x, step.y) !== 2 || !(view.map.tiles[step.y][step.x] > 0) ||
-        (!through && busy.has(cellKey(step)))) return
+        (!through && group && !share)) return
     last = step
   }
   return steps
@@ -79,7 +96,7 @@ export function costText(view, costs) {
 }
 
 export function refusal(answer, movement, group) {
-  if (answer.code === 'OCCUPIED') return 'Клетка занята. Выберите свободную клетку.'
+  if (answer.code === 'OCCUPIED') return 'Клетка занята. Проверьте карту и выберите цель заново.'
   if (answer.code === 'STALE') return 'Состояние изменилось. Выберите цель заново.'
   if (answer.code === 'PAUSED') return 'Ведущий поставил игру на паузу.'
   if (answer.code === 'TURN') return 'Дождитесь своего хода.'
@@ -320,7 +337,10 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const none = !any && !checking && !tasks.length && results.size
       const fallback = none ? movement ? 'Нет доступных шагов. Проверьте ресурсы.'
         : 'Нет доступных целей. Выберите вариант для проверки.' : placeholder
-      const text = chosen ? result?.text || waiting : args ? fallback : waiting
+      // Подсказка соседней клетки могла прийти ещё до выбора цели.
+      const together = result?.ok && movement && choice && canShare(view, entity.id, action, choice) &&
+        (!steps || cellKey(steps.at(-1)) === keyOf(choice))
+      const text = chosen ? (together ? 'Вместе · ' : '') + (result?.text || waiting) : args ? fallback : waiting
       info.classList.toggle('rn-negative', result?.ok === false || (!chosen && !!none))
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
@@ -360,7 +380,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     function blocked(target) {
       if (destination && target.cost == null) return 'Клетка ещё не разведана.'
       if (!movement) return
-      if (target.entity) return 'Клетка занята. Выберите свободную клетку.'
+      if (target.entity && !canShare(view, entity.id, action, target)) return 'Клетка занята. Выберите свободную клетку.'
       if (!target.cost) return 'Клетка закрыта. Выберите другую.'
     }
 
@@ -368,7 +388,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     // Держим исходные revision и requestId даже при новом состоянии стола.
     function aim(target, delay) {
       const key = keyOf(target)
-      const pending = intent = { key, light: target.light, revision: view.revision, requestId: crypto.randomUUID() }
+      const pending = intent = { key, light: target.light, occupants: occupants(target), revision: view.revision, requestId: crypto.randomUUID() }
       const reason = blocked(target)
       if (reason) return pending.result = { ok: false, text: reason, blocked: true }
       const hint = results.get(key)
@@ -471,7 +491,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     function hint(target) {
       if (mapGroup) return mapGroup.hint(target.entity?.id)
       if (!selector) return null
-      if (destination && target.cost != null && (!movement || (target.cost && !target.entity))) {
+      if (destination && target.cost != null && (!movement || (target.cost && (!target.entity || canShare(view, entity.id, action, target))))) {
         // Большая карта не превращается в список сетевых запросов. Дальнюю
         // цель проверяем отдельно при выборе. Эффекты на клетках сохраняют
         // свою область применения, в том числе занятые фигурами клетки.
@@ -588,7 +608,10 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (travel) {
         if (!submitted && intent) {
           if (!choice || !sameArgs()) return false
-          const text = blocked(choice) || (choice.light !== intent.light && 'Обзор изменился. Выберите клетку заново.')
+          const currentIds = occupants(choice)
+          const changed = currentIds.length !== intent.occupants.length || currentIds.some((id, i) => intent.occupants[i] !== id)
+          const text = blocked(choice) || (choice.light !== intent.light && 'Обзор изменился. Выберите клетку заново.') ||
+            (changed && (currentIds.length ? 'Клетка занята. Выберите её заново.' : 'Клетка освободилась. Выберите её заново.'))
           if (text || intent.result?.blocked) {
             immediate = null
             intent = { ...intent, result: { ok: false, blocked: true,

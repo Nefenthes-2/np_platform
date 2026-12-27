@@ -30,7 +30,7 @@ const runner = createRunnerService({ onChange(status) {
       assert.ok(Object.entries(view.entities).every(([id,e]) => id === actor || (!e.controlled && !e.assigned)))
       assert.equal(own.fields.energy + own.fields.steps, 1000)
       assert.equal(view.map.fog.rows[own.position.y][own.position.x], '2')
-      assert.ok(view.journal.every(e => !e.command && !e.receipts && !e.witnesses))
+      assert.ok(view.journal.every(e => !e.command && !e.receipts && !e.witnesses && !('stackedOn' in e)))
     }
     frames.push({ revision: view.revision, pieces: positions(view) })
   } catch (e) { failure = e }
@@ -115,7 +115,7 @@ async function run({ op, ...arg }) {
     }
     return {
       digest: digest(view), mode: view.mode.id, turn: view.turns.current,
-      pieces: positions(view),
+      pieces: positions(view), stacks: view.map.stacks ?? [],
       projections: arg.users?.map(user => digest(session.view(user))),
     }
   }

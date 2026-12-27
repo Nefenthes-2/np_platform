@@ -117,7 +117,7 @@ function simulate(frame, observed, user, cmd) {
   const entry = execute(build, candidate, user, applied, prepared)
   finish(build, candidate, frame, prepared.trail)
   const effects = consequences(frame, candidate, entry)
-  return { candidate, prepared, outcome: { charges, costs: prepared.costs, effects } }
+  return { candidate, prepared, outcome: { charges, costs: prepared.costs, landing: prepared.landing?.others, effects } }
 }
 
 export function revalidateTravel(history, live, user, cmd) {
@@ -138,7 +138,17 @@ export function revalidateTravel(history, live, user, cmd) {
   })
   const { path } = original.outcome.effects.motion
   const through = cmd.kind === 'route' && original.prepared.offer.input.passThrough
-  guardOccupied(live.build, observed, user, cmd.actor, through ? [path.at(-1)] : path)
+  // Запрос на свободную клетку никогда не означает согласие присоединиться
+  // к появившейся на ней группе. Исходная группа тоже не может подмениться.
+  const { landing } = original.outcome
+  const prior = landing && knownPieces(initial.build, initial, user)
+  guardOccupied(live.build, observed, user, cmd.actor, through ? [path.at(-1)] : path, prior)
+  if (landing) {
+    for (let revision = cmd.revision; revision < live.state.revision; revision++) {
+      const row = history.get(revision)
+      if (!row || landing.some(id => row.moved.has(id))) throw stale()
+    }
+  }
   // Встречная фигура на промежуточной клетке допустима лишь при точном
   // совпадении пути и результата. Не выбираем за игрока новый обход.
   function conflict(cells) {

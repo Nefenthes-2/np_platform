@@ -4,7 +4,7 @@ import { boardLeader } from './ui/camera.js'
 import { sheetTabs } from './ui/sheets.js'
 import { tableClock } from './ui/clock.js'
 import { actionKey, directions, higherCost, keyLabel, ownerOf, profileKey, profileName, readKeys, writeKeys, stepRepeater } from './ui/bindings.js'
-import { actionPicker, costText, directionPath, refusal, samePath, sameTravel, travelAction } from './ui/actions.js'
+import { actionPicker, canShare, costText, directionPath, occupants, refusal, samePath, sameTravel, travelAction } from './ui/actions.js'
 import { dialogs, endpointText } from './ui/dialogs.js'
 import { floatingWindows } from './ui/floating.js'
 import { floatingJournal } from './ui/journal.js'
@@ -128,9 +128,21 @@ export function mountRunner(root, api) {
   chat.append(history, form)
   const chatWindow = windows.create(chat, {
     name: 'chat', glyph: 'chat', caption: chatTitle, label: 'Чат', tools: [replyGM], close: toggleChat,
-    min: { w: 256, h: 153 },
+    min: { w: 256, h: 132 },
     defaults: area => {
       const w = Math.min(365, area.width - 12), h = Math.min(306, area.height * .45)
+      // Use spare space under the actions before covering part of a small map.
+      // A manually placed chat keeps its own rectangle.
+      if (area.width > 820) {
+        const bounds = side.getBoundingClientRect()
+        const last = actions.hidden ? pickerPanel : actions
+        const room = Math.floor(bounds.bottom - last.getBoundingClientRect().bottom - side.scrollTop - 5)
+        if (room >= 132 && bounds.width >= 268) {
+          const height = Math.min(h, room)
+          return { x: bounds.left - area.left + 6, y: bounds.bottom - area.top - height,
+            w: bounds.width - 12, h: height }
+        }
+      }
       const boardEdge = stage.getBoundingClientRect().left - area.left
       return { w, h, x: Math.max(6, boardEdge + 8), y: Math.max(6, area.height - h - party.offsetHeight - 44) }
     },
@@ -321,7 +333,7 @@ export function mountRunner(root, api) {
       : inspecting(view, actor) ? 'Осмотр · ' + view.entities[selected]?.label
       : view.turns.mode === 'turns' && view.turns.current === actor.id ? 'Ваш ход' : 'Вы · ' + actor.label
     const clock = timer.control(view)
-    const goal = view.description && tool('goal', 'Цель', 'aim', modal.help, 'rn-flat rn-goal', view.description)
+    const goal = view.description && tool('goal', 'Цель', 'aim', modal.help, 'rn-flat rn-goal', 'Открыть описание партии')
     toolbar.replaceChildren(tag, span('rn-turn-name', turnText(view)),
       ...(whose ? [span('rn-good rn-whose', whose)] : []), clock,
       ...(goal ? [goal] : []),
@@ -574,7 +586,10 @@ export function mountRunner(root, api) {
     if (busy) return
     if (marking) return openMark(target)
     showControls()
-    if (target.entity && state.view.turns.mode === 'free' && selectedAction?.input?.movement)
+    const pickActor = selectedAction?.input?.kind === 'entity' || picker.choosingGroup()
+    if (target.stack && (!picker.active() || pickActor)) return modal.stack(target, selected, pickActor)
+    if (target.entity && state.view.turns.mode === 'free' && selectedAction?.input?.movement &&
+        !canShare(state.view, selected, selectedAction, target))
       return choose(target.entity.id, false)
     if (picker.active()) return picker.pick(target)
     if (target.entity) return choose(target.entity.id, false)
@@ -1083,10 +1098,11 @@ export function mountRunner(root, api) {
       if (actor.position.x !== expected.x || actor.position.y !== expected.y ||
           (!setup && JSON.stringify(dragAction(actor)) !== JSON.stringify(first))) return false
       const travel = !setup && travelAction(view, id, first.name)
-      const scan = () => directionPath(actor.position, vector, board.at, travel?.input?.passThrough)
-      const { target, path, message } = scan()
+      const share = target => canShare(view, id, travel, target)
+      const scan = through => directionPath(actor.position, vector, board.at, travel?.input?.passThrough, through ? null : share)
+      let { target, path, message } = scan(false)
       if (!target) return report(message)
-      const { x, y } = target
+      let { x, y } = target
       let result
       if (setup) result = await place(actor, target)
       else {
@@ -1096,13 +1112,30 @@ export function mountRunner(root, api) {
           picker.pick(target)
           return false
         }
-        const kind = path.length > 1 ? 'route' : 'action'
-        const cmd = { kind, actor: id, action: action.name, sessionId: session, revision: view.revision,
-          requestId: crypto.randomUUID(), args: { [input.x]: x, [input.y]: y } }
-        let answer
-        checkingStep = cmd
-        inspect(board.inspected())
-        try { answer = await api.check(cmd) }
+        let cmd, answer, jump = false
+        const check = () => {
+          cmd = { kind: path.length > 1 ? 'route' : 'action', actor: id, action: action.name, sessionId: session,
+            revision: view.revision, requestId: crypto.randomUUID(), args: { [input.x]: x, [input.y]: y } }
+          checkingStep = cmd
+          inspect(board.inspected())
+          return api.check(cmd)
+        }
+        try {
+          answer = await check()
+          // Отказ сценария, гонка за пустую клетку и скрытое препятствие
+          // никогда не превращаются в команду идти ещё на одну клетку.
+          if (!answer.ok && answer.code === 'OCCUPIED' && current() && valid() && !busy &&
+              state.view.revision === view.revision && input.passThrough && share(target)) {
+            const next = scan(true)
+            if (!next.target) return report(next.message, true)
+            jump = true
+            target = next.target
+            path = next.path
+            x = target.x
+            y = target.y
+            answer = await check()
+          }
+        }
         catch {
           if (current() && valid()) report('Не удалось проверить движение. Проверьте связь с ведущим.', true)
           return false
@@ -1116,10 +1149,12 @@ export function mountRunner(root, api) {
         if (!answer.ok) return report(refusal(answer, true), true)
         if (state.view.revision !== cmd.revision && !sameTravel(view, state.view, id, action.name))
           return report(refusal({ code: 'STALE' }, true), true)
-        if (board.at(x, y)?.entity) return report(refusal({ code: 'OCCUPIED' }, true), true)
-        const latest = scan()
+        const ids = occupants(board.at(x, y)), prior = occupants(target)
+        if (ids.length !== prior.length || ids.some((who, i) => who !== prior[i]))
+          return report(refusal({ code: ids.length ? 'OCCUPIED' : 'STALE' }, true), true)
+        const latest = scan(jump)
         if (!latest.target) return report(latest.message, true)
-        if (!samePath(path, latest.path) || (kind === 'route' && !samePath(path, answer.path)))
+        if (!samePath(path, latest.path) || (cmd.kind === 'route' && !samePath(path, answer.path)))
           return report('Путь изменился или требует обхода. Выберите маршрут на карте.', true)
         const costs = answer.costs ?? []
         if (higherCost(previousCosts, costs))
@@ -1192,7 +1227,8 @@ export function mountRunner(root, api) {
       else if (peekId) hidePeek()
       else return
     } else if (!state.view || modal.active()) return
-    else if (event.ctrlKey && event.key === 'Enter' && (!editing || chat.contains(event.target))) toggleChat()
+    else if (event.ctrlKey && event.key === 'Enter' && (!editing || event.target.closest?.('.rn-window'))) toggleChat()
+    else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === keys.journal && event.target.closest?.('.rn-log')) journal.toggle()
     else if (editing || (event.target !== document && event.target !== document.body && !screen.contains(event.target))) return
     else if (event.ctrlKey && event.code === 'KeyS' && state.view.role === 'gm') perform('saveGame')
     else if (event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -1285,6 +1321,7 @@ export function mountRunner(root, api) {
       window.removeEventListener('keyup', releaseStep, true)
       document.removeEventListener('pointerdown', stopSteps, true)
       description.hide()
+      journal.destroy()
       windows.destroy()
       board.destroy()
       document.removeEventListener('keydown', keyboard)

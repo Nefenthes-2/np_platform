@@ -1,7 +1,7 @@
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
 import { predictedPath, sameTravel } from './actions.js'
 import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWindow,
-  sight, tileInfo, legendOf, createOverview, insideArea } from './camera.js'
+  sight, tileInfo, legendOf, boardPieces, createOverview, insideArea } from './camera.js'
 
 const key = (x, y) => x + ',' + y
 const moved = (a, b) => !!a && !!b && (a.x !== b.x || a.y !== b.y)
@@ -19,7 +19,7 @@ export function createBoard(stage, controls) {
   stage.append(scroller)
   const mini = createOverview(stage, point => { manual = true; move(point) })
   const cells = new Map(), axes = new Map()
-  let status, selected, pieces, marks, session, width, height, size, legend, map
+  let status, selected, pieces, stacks, marks, session, width, height, size, legend, map
   let highlighted = new Set(), previewFrame, prediction
   let cursor = { x: 0, y: 0 }, range = '', tick, free = false, focusPiece
   let manual = false, custom = false, area, reference, generation = 0, glide
@@ -218,6 +218,10 @@ export function createBoard(stage, controls) {
     const position = view.entities[id]?.position
     const prior = before?.entities[id]?.position
     const switching = changed || id !== selected
+    // Only follow keyboard focus that was on this figure before it moved.
+    // A separate aim cursor, a floating panel and chat keep their own focus.
+    const refocus = !switching && moved(prior, position) &&
+      cells.get(key(prior.x, prior.y))?.button === document.activeElement
     let elapsed = 0
     if (prediction) {
       const { cmd, steps, animation } = prediction
@@ -287,9 +291,7 @@ export function createBoard(stage, controls) {
     marks = new Map((map.marks ?? [])
       .filter(m => (view.role === 'gm' || m.shared === true) && sight(map, m.x, m.y) === 2)
       .map(m => [key(m.x, m.y), m]))
-    pieces = new Map(Object.values(view.entities)
-      .filter(e => e.position && sight(map, e.position.x, e.position.y) === 2)
-      .map(e => [key(e.position.x, e.position.y), e]))
+    ;({ pieces, stacks } = boardPieces(view, id))
     if (changed || resized) {
       focusPiece = position ?? { x: Math.floor(width / 2), y: Math.floor(height / 2) }
       cursor = focusPiece
@@ -298,6 +300,7 @@ export function createBoard(stage, controls) {
     generation++
     mini.render(map, legend, pieces, id, view.turns.current)
     layout()
+    if (refocus) cells.get(key(position.x, position.y))?.button.focus({ preventScroll: true })
     // Следим только за перемещением выбранной управляемой фигуры. Это
     // учитывает и телепорты по любому правилу, независимо от окна действия.
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -514,7 +517,7 @@ export function createBoard(stage, controls) {
   function paint(cell, entity) {
     const { button: tile, target: old } = cell
     const { x, y } = old
-    const target = cell.target = tileInfo(map, legend, x, y, entity)
+    const target = cell.target = tileInfo(map, legend, x, y, entity, stacks.get(key(x, y)))
     const { cost, surface, light } = target
     const mark = marks.get(key(x, y))
     if (mark) {
@@ -527,12 +530,17 @@ export function createBoard(stage, controls) {
     tile.classList.toggle('rn-draggable', !!entity && !!controls.dragKind(entity, false))
     tile.classList.toggle('rn-mine', !!entity?.controlled && status.view.role === 'player')
     if (cost === old.cost && light === old.light && old.label === target.label &&
+        old.stack?.length === target.stack?.length &&
         mark?.shared === old.mark?.shared && mark?.text === old.mark?.text &&
         old.surface?.kind === surface?.kind && old.surface?.color === surface?.color &&
         old.entity?.id === entity?.id && old.entity?.hidden === entity?.hidden &&
         old.entity?.portrait === entity?.portrait && old.entity?.icon === entity?.icon) return
     cell.label = '(' + x + ', ' + y + ') · ' + target.label
     tile.replaceChildren()
+    if (target.stack) {
+      tile.dataset.stackSize = target.stack.length
+      tile.append(span('rn-stack-size', icon('group', 13), target.stack.length))
+    } else delete tile.dataset.stackSize
     tile.classList.remove('rn-wall', 'rn-water', 'rn-piece', 'rn-moving', 'rn-blocked')
     if (mark) {
       tile.dataset.mark = mark.shared ? 'shared' : 'private'
@@ -668,7 +676,7 @@ export function createBoard(stage, controls) {
     cancelPiece: () => { if (drag?.actor) cancelDrag() },
     panning: () => !!drag?.started && !drag.actor,
     at: (x, y) => map && x >= 0 && x < width && y >= 0 && y < height
-      ? tileInfo(map, legend, x, y, pieces.get(key(x, y))) : null,
+      ? tileInfo(map, legend, x, y, pieces.get(key(x, y)), stacks.get(key(x, y))) : null,
     focusCursor: () => board.querySelector('.rn-cell[tabindex="0"]')?.focus({ preventScroll: true }),
     inspected: () => hover?.target,
     visible: () => Array.from(cells.values(), item => item.target),

@@ -20,7 +20,7 @@ export async function checkGuestPanel({ win, run, wait, click, shot, game, other
     await wait('(await window.np.status()).view.revision === ' + result.view.revision)
   }
   const assign = (actor, player = me) => play({ kind: 'assign', actor, player })
-  const key = code => run('document.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,cancelable:true,code:"' + code + '",key:"' + code + '"}))')
+  const key = code => run('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,cancelable:true,code:"' + code + '",key:"' + code + '"}))')
   const size = async (w, h) => {
     win.setContentSize(w, h)
     await wait('Math.abs(innerWidth-' + w + ')<=1 && Math.abs(innerHeight-' + h + ')<=1')
@@ -64,6 +64,12 @@ export async function checkGuestPanel({ win, run, wait, click, shot, game, other
   await run('document.querySelector(".rn-chat input").value="Черновик"')
   await gm.sendChat('Проверка канала')
   await wait('document.querySelector(".rn-chat-list").innerText.includes("Проверка канала")')
+  await shot('guest-chat')
+  const layout = await run(`['.rn-chat','.rn-side','.rn-actions','.rn-picker-panel','[data-runner=confirm]'].map(q => {
+    const el = document.querySelector(q), {top, bottom, width} = el.getBoundingClientRect()
+    return { top, bottom, width, scroll: el.scrollTop }
+  })`)
+  assert.ok(layout[0].top >= layout.at(-1).bottom, JSON.stringify(layout))
   assert.ok(await run('[...document.querySelectorAll("[data-cell]")].every(e=>{ const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) })'))
   await key('Escape')
   await checkChoice()

@@ -120,7 +120,11 @@ test('Видимая гонка за клетку и блокировка сер
       const current = t.check(route('ira', 3, 2))
       assert.equal(current.ok, true)
       assert.notDeepEqual(current.path, plan.path)
-    } else denied(t, 'a', t.request(move('ira', x, 2, kind)), 'OCCUPIED')
+    } else {
+      const fresh = move('ira', x, 2, kind)
+      assert.equal(t.check(fresh).ok, true)
+      assert.deepEqual(t.send(fresh, 'a').map.stacks, [{ x, y: 2, ids: ['lev', 'ira'] }])
+    }
   }
 })
 
@@ -341,9 +345,10 @@ test('Прямой маршрут проходит через видимого �
       ok: true, path: straight, costs: [{ id: 'ira', field: 'силы', amount: 2 }], revision: 2,
     })
     assert.deepEqual(t.save(), before)
-    for (const body of [ira, route('ira', 2, 2)]) denied(t, 'a', t.request(body), 'OCCUPIED')
+    for (const body of [ira, route('ira', 2, 2)]) assert.equal(t.check(body).ok, true)
     const cells = t.check({ kind: 'cells', actor: 'ira', action: 'Идти', cells: [ira.args] })
-    assert.deepEqual(cells.cells, [])
+    assert.deepEqual(cells.cells, [{ ...ira.args, costs: [{ id: 'ira', field: 'силы', amount: 1 }] }])
+    assert.deepEqual(t.save(), before)
     const view = t.send(bridge, 'a')
     assert.deepEqual(view.entities.ira.position, straight[1])
     assert.deepEqual(view.entities.lev.position, straight[0])
@@ -356,6 +361,16 @@ test('Прямой маршрут проходит через видимого �
     t.reopen()
     assert.deepEqual(t.view('gm').entities.ira.position, straight[1])
   }
+})
+
+test('Остановиться на видимой фигуре вне отряда нельзя, даже если можно пройти мимо неё', () => {
+  const t = start(encounter())
+  t.send({ kind: 'remove', actor: 'lev' })
+  for (const body of [ira, route('ira', 2, 2)]) denied(t, 'a', t.request(body), 'OCCUPIED')
+  assert.deepEqual(t.check({ kind: 'cells', actor: 'ira', action: 'Идти', cells: [ira.args] }).cells, [])
+  assert.deepEqual(t.check(bridge).path, straight)
+  t.send(bridge, 'a')
+  assert.deepEqual(t.view().entities.lev.position, straight[0])
 })
 
 test('Остановка при входе в зону с фигурой и появление третьей фигуры никогда не оставляют совместную позицию', () => {
@@ -402,6 +417,7 @@ test('У блокировки, проверки автора и боевого �
     const control = input(t.view(), cmd.action)
     assert.equal(control.movement, true)
     assert.equal(control.passThrough, rule === 'author' ? true : undefined)
+    assert.equal(control.stackable, rule === 'author' ? true : undefined)
     const check = t.check(cmd)
     assert.equal(check.ok, true)
     assert.equal(check.path.length, 4)

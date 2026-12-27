@@ -71,7 +71,12 @@
     border-color: #74908650;
     cursor: help;
   }
-  & .np-sheet-result { padding: 10px 16px; background: var(--bg); color: var(--accent); overflow-wrap: anywhere }
+  & .np-sheet-result {
+    flex: 0 0 auto; padding: 10px 16px; margin: 0; border-top: var(--edge);
+    max-height: min(22dvh, 156px); overflow: auto; overflow-wrap: anywhere;
+    background: var(--bg); color: var(--ink); line-height: 1.4;
+  }
+  & .np-sheet-result strong { color: var(--gold); margin-inline-end: 10px }
   & .np-sheet-result.np-warn { color: var(--danger) }
 }
 @media (max-width: 520px) {

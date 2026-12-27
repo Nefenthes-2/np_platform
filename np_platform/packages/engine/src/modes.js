@@ -161,7 +161,8 @@ export function afterAction(build, world, state, action, gm) {
   if (index >= 0 && allowed(build, world, state, after[index].to)) return index
 }
 
-export function changeMode(build, world, state, target, selection, gm, { zone = false, replay = false, scores, after } = {}) {
+export function changeMode(build, world, state, target, selection, gm,
+  { zone = false, replay = false, scores, after, beforeOrder } = {}) {
   const id = modeId(target)
   const from = build.modes.get(state.mode)
   const linked = after === undefined ? from.to.includes(id) : from.after[after]?.to === id
@@ -171,6 +172,7 @@ export function changeMode(build, world, state, target, selection, gm, { zone = 
   const mode = build.modes.get(id)
   requireThat(mode && id !== state.mode, 'MODE', 'Выберите другой режим')
   const members = membersOf(state, mode, selection)
+  if (mode.flow === 'turns' || mode.blockPieces) beforeOrder?.()
   const order = beginOrder(world, mode, members, replay, scores)
   state.turns = order.turns
   state.mode = id

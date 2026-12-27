@@ -101,9 +101,8 @@ body > dialog button[value="agree"] { background: #735027; }
   #runner .rn-right { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 25px }
   #runner .rn-right .rn-side { grid-row: 1; display: flex; flex-direction: column; overflow: auto }
   #runner .rn-right .rn-side > :is(.rn-sheet,.rn-actions) { flex-shrink: 0; overflow: visible }
-  #runner .rn-right .rn-side:has(.rn-picker) .rn-sheet, #runner .rn-right .rn-log { display: none }
-  #runner .rn-right.rn-chatting .rn-side { display: none }
-  #runner .rn-right :is(.rn-footer,.rn-chat) { grid-column: 1 }
+  #runner .rn-right .rn-side:has(.rn-picker) .rn-sheet { display: none }
+  #runner .rn-right .rn-footer { grid-column: 1 }
   #runner .rn-party { padding-block: 4px }
   #runner .rn-party .rn-hero { padding: 3px 6px }
   #runner .rn-party .rn-hero .rn-portrait { height: 42px; width: 36px }

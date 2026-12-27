@@ -251,6 +251,23 @@
     }
   }
   & .rn-small .rn-cell .rn-tag { display: none }
+  & .rn-stack-size {
+    position: absolute; z-index: 3; left: 2px; top: 2px; display: flex; align-items: center; gap: 3px;
+    background: #102928; border: 1px solid var(--gold); border-radius: 4px; padding: 1px 4px;
+    font: bold 13px/1.1 var(--sans); color: var(--ink); box-shadow: 0 1px 4px #000b;
+  }
+  & .rn-small .rn-stack-size {
+    font-size: clamp(11px, calc(var(--rn-unit) * .27), 15px); left: 0; top: 0;
+    min-width: 1.4em; justify-content: center; padding: 1px 3px;
+    background: var(--gold); color: #0b1c1c; border-color: #122828;
+  }
+  & .rn-small .rn-stack-size svg { display: none }
+  & .rn-cell[data-stack-size].rn-allowed::after { top: auto; bottom: 9% }
+  & .rn-dialog.rn-stack { width: min(390px, 98%) }
+  & .rn-stack-list { display: grid; gap: 7px }
+  & button.rn-stack-choice { text-align: left; gap: 12px; justify-content: flex-start }
+  & .rn-stack-choice .rn-identity { overflow-wrap: anywhere }
+  & .rn-stack-choice .rn-portrait { width: 42px; height: 42px }
   & .rn-small .rn-cell .rn-portrait { margin: 0; width: 76%; height: 76%; border-width: 1px }
   & .rn-tiny .rn-cell > svg { width: 17px }
   & .rn-tiny .rn-water > svg { display: none }
@@ -277,11 +294,11 @@
   /* Правая полоса и отряд */
   & .rn-right {
     grid-area: right; display: grid; min-height: 0; min-width: 0;
-    grid-template-rows: minmax(0, 1fr) clamp(135px, 24vh, 270px) 36px;
+    grid-template-rows: minmax(0, 1fr) 36px;
     border-left: var(--edge);
     background: linear-gradient(90deg, #102223, var(--panel) 4%, var(--panel));
   }
-  & .rn-side { padding: 14px 16px; overflow: auto; min-height: 0; overscroll-behavior: contain }
+  & .rn-side { margin-bottom: var(--feed-space, 0); padding: 14px 16px; overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable }
   & .rn-sheet, & .rn-actions, & .rn-picker, & .rn-form, & .rn-lobby {
     display: flex; flex-direction: column; gap: 8px; min-width: 0;
   }
@@ -326,11 +343,6 @@
   & .rn-targets { display: flex; flex-wrap: wrap; gap: 5px; max-height: 134px; overflow: auto }
   & .rn-target-option.rn-allowed { color: var(--accent); border-color: var(--accent) }
   & .rn-target-option.rn-target { color: var(--gold); border-color: var(--gold); background: #493a26 }
-  & .rn-log {
-    display: flex; flex-direction: column; min-height: 0;
-    border-top: var(--edge); background: #0d1e1e;
-    & .rn-line { padding: 4px 12px; border-bottom: var(--rule) }
-  }
   & .rn-entries, & .rn-chat-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 14px; user-select: text }
   & .rn-log-row, & .rn-message { padding: 6px 0; font-size: 14px; border-bottom: var(--rule); overflow-wrap: anywhere }
   & .rn-log-title { display: flex; align-items: baseline; gap: 10px }
@@ -370,7 +382,7 @@
     & meter { margin: 1px 0 2px }
   }
   & .rn-end { flex: none; min-height: 42px; padding-inline: 16px; flex-direction: row-reverse }
-  & .rn-chat, & .rn-peek, & .rn-dialog, & .rn-welcome-card, & .rn-toast {
+  & .rn-window, & .rn-peek, & .rn-dialog, & .rn-welcome-card, & .rn-toast {
     border: 1px solid #a68b56;
     background: linear-gradient(155deg, #203a38fc, #102120fc);
     box-shadow: inset 0 0 0 2px #122321, inset 0 0 0 3px #b4a06635, 0 8px 28px #0009;
@@ -378,9 +390,45 @@
   }
   & .rn-peek { position: absolute; z-index: 5; bottom: 2px; padding: 12px; width: 276px; max-height: 90%; overflow: auto; overscroll-behavior: contain }
   & .rn-peek .rn-stat { margin-top: 6px }
-  & .rn-right.rn-chatting { grid-template-rows: minmax(0, 1fr) clamp(148px, 32vh, 330px) 32px }
-  & .rn-chat { display: flex; flex-direction: column; min-height: 0; gap: 5px; padding: 6px 10px; box-shadow: none; border: 0; border-top: var(--edge); border-radius: 0 }
-  & .rn-chat-list { padding: 6px 10px; background: #0c1b1bcc }
+  /* Окна не блокируют карту и друг друга. Отступ над ними оставляет меню доступным. */
+  & .rn-floats { position: absolute; inset: 44px 0 0; z-index: 8; pointer-events: none }
+  & .rn-window {
+    position: absolute; display: flex; flex-direction: column; min-height: 0;
+    pointer-events: auto; overflow: hidden; overscroll-behavior: contain;
+    background: linear-gradient(155deg, #1d3635, #0d1e1e 76%);
+    &:focus-within { border-color: var(--gold) }
+  }
+  & .rn-window-bar {
+    display: flex; align-items: center; flex: none; gap: 2px; min-height: 36px;
+    padding: 2px 5px 2px 10px; border-bottom: var(--edge);
+    background: linear-gradient(#2c4642, #172f2e);
+    & button { min-height: 28px; padding: 3px 5px; flex: none }
+  }
+  & .rn-window-handle {
+    display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px;
+    flex: 1; cursor: grab; touch-action: none;
+    & h3 { font-size: 17px; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+    &::after {
+      content: ''; margin-right: 6px; flex: 1; min-width: 0; height: 5px;
+      border-block: 1px solid #e8c99440;
+    }
+  }
+  & .rn-moving-window .rn-window-handle { cursor: grabbing }
+  & .rn-window-grip {
+    position: absolute; bottom: 0; right: 0; width: 18px; height: 18px;
+    touch-action: none; cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 53%, var(--line) 54% 60%, transparent 61% 71%, var(--gold) 72% 78%, transparent 79%);
+  }
+  & .rn-window-grip:hover { background-color: #dfcf9e1a }
+  & .rn-window .rn-entries, & .rn-window .rn-chat-list { overscroll-behavior: contain; padding: 4px 13px 10px }
+  & .rn-log-row .rn-log-title > :last-child { min-width: 0; overflow-wrap: anywhere }
+  & .rn-log .rn-travel-history { padding-left: 12px; border-left: 2px solid var(--line) }
+  & .rn-log .rn-travel-run .rn-log-title button { text-align: left; min-height: 25px; padding: 1px; white-space: normal }
+  & .rn-chat { container-type: inline-size }
+  & .rn-chat form { padding: 7px 15px 8px 8px; flex: none; border-top: var(--rule) }
+  & .rn-chat form input { flex: 1 }
+  & .rn-chat-list { background: #0c1b1bcc }
+  & .rn-chat-list:empty::after { content: 'Здесь появятся сообщения.'; display: block; padding-block: 8px; color: var(--muted) }
   & .rn-message strong { color: var(--gold) }
   & .rn-chat .rn-primary { flex: none }
   & .rn-chat .rn-reply { min-height: 26px; padding: 2px 6px; font-size: 13px }
@@ -388,23 +436,27 @@
   & .rn-chat-private { border-top-color: var(--gold) }
   & .rn-chat-private input { border-color: var(--gold); background: #232117 }
   & .rn-chat-private .rn-reply { color: var(--gold); border-color: var(--gold); background: #4a391c }
-  & .rn-chat { container-type: inline-size }
-  & .rn-chat-head { gap: 5px }
-  & .rn-chat-head h3 { white-space: nowrap }
-  & .rn-chat-head .rn-reply { flex: none }
-  @container (max-width: 236px) {
-    & .rn-chat-head > svg, & .rn-chat-head .rn-reply > svg { display: none }
+  @container (max-width: 296px) {
+    & .rn-chat-head .rn-reply > svg { display: none }
+    & .rn-chat-head .rn-window-handle { gap: 5px }
     & .rn-chat-head h3 { font-size: 16px }
-    & .rn-chat-head .rn-reply { padding-inline: 5px }
   }
-  @container (max-width: 172px) {
-    & .rn-chat-head:has(.rn-reply:not([hidden])) h3 { display: none }
+  & .rn-offer-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px; gap: 3px }
+  & .rn-offer-row .rn-info { padding: 2px }
+  & .rn-info svg { color: var(--muted) }
+  & .rn-info:hover svg { color: var(--gold) }
+  & .rn-description .rn-window-handle > svg { display: none }
+  & .rn-description h3 { display: flex; align-items: center; gap: 7px }
+  & .rn-description h3 span { min-width: 0; text-overflow: ellipsis; overflow: hidden }
+  & .rn-description-content {
+    overflow: auto; padding: 10px 14px 14px; user-select: text; overflow-wrap: anywhere; overscroll-behavior: contain;
+    & p { margin-top: 6px; white-space: pre-wrap; line-height: 1.45 }
+    & kbd { margin-left: auto; font: 13px var(--sans); color: var(--gold); border: var(--edge); padding: 1px 6px; border-radius: 3px }
   }
-  & .rn-chat-head .rn-push { padding-inline: 3px }
-  @media (max-height: 680px) {
-    & .rn-chat { gap: 3px; padding-block: 4px }
-    & .rn-chat-list { padding: 2px 6px }
-    & .rn-message { line-height: 1.26; padding-block: 3px }
+  & .rn-description-who { display: flex; align-items: baseline; gap: 4px; color: var(--gold); font-weight: 600 }
+  & .rn-description-target {
+    display: flex; align-items: center; gap: 6px; margin-top: 9px; padding-top: 7px;
+    border-top: var(--rule); font-size: 13px; color: var(--muted);
   }
 
   /* Вход, формы и окна */
@@ -429,7 +481,7 @@
     padding: 17px 21px 22px; user-select: text;
     & > * + * { margin-top: 12px }
   }
-  & .rn-dialog.rn-journal, & .rn-dialog.rn-catalog { width: min(680px, 98%) }
+  & .rn-dialog.rn-catalog { width: min(680px, 98%) }
   & .rn-objects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
   & .rn-label { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 5px; overflow-wrap: anywhere; color: var(--muted) }
   & .rn-form { gap: 12px }
@@ -481,7 +533,7 @@
   .np-runner .rn-side:not(:has(.rn-action,.rn-picker)) .rn-details { grid-template-columns: 1fr }
   .np-runner .rn-side:has(.rn-picker) .rn-sheet > button { display: none }
   .np-runner .rn-side:has(.rn-picker) .rn-sheet .rn-note { display: none }
-  .np-runner .rn-right { grid-template-rows: minmax(0, 1fr) clamp(118px, 20vh, 146px) 32px }
+  .np-runner .rn-right { grid-template-rows: minmax(0, 1fr) 32px }
   .np-runner .rn-picker { gap: 6px; padding-top: 6px }
   .np-runner .rn-side { padding-top: 9px }
   .np-runner .rn-sheet, .np-runner .rn-actions { gap: 5px }
@@ -498,8 +550,6 @@
   .np-runner .rn-side:has(.rn-picker) .rn-picker { padding-top: 4px; margin-top: 4px; gap: 4px }
   .np-runner .rn-picker .rn-target-option { font-size: 13px; padding-inline: 7px }
   .np-runner .rn-side:has(.rn-picker) .rn-preview { padding: 5px }
-  .np-runner .rn-right.rn-chatting { grid-template-rows: minmax(0, 1fr) 150px 32px }
-  .np-runner .rn-right.rn-chatting .rn-side:has(.rn-action) .rn-details { max-height: 30px }
   .np-runner .rn-lobby [data-runner=pool] { min-height: 24px; padding-block: 0; font-size: 13px }
   .np-runner.rn-web .rn-cell .rn-tag { max-width: 98%; padding-inline: 2px }
   .np-runner.rn-web .rn-room:has(.rn-invitation) {
@@ -575,12 +625,14 @@
     & .rn-captionbar { padding-inline: 8px; gap: 5px }
     & .rn-quick { padding-block: 5px; gap: 6px }
     & .rn-quick .rn-shortcut { min-height: 59px; padding-block: 5px; gap: 4px }
-    & .rn-right, & .rn-right.rn-chatting {
-      grid-template-columns: minmax(0, 1fr) clamp(185px, 33vw, 260px);
+    & .rn-right {
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0,1fr) 25px; border-top: var(--edge);
     }
+    & .rn-feed-default { display: none }
+    & .rn-floats { top: 42px }
     & .rn-side {
-      grid-row: 1 / 3; grid-column: 1; display: grid; padding: 0;
+      grid-row: 1; grid-column: 1; display: grid; padding: 0; margin-bottom: 0;
       grid-template-columns: minmax(0, 1fr) minmax(168px, 1fr); grid-template-rows: minmax(0,1fr);
       border-right: var(--edge); min-width: 0;
     }
@@ -604,11 +656,7 @@
       max-height: none; grid-template-columns: 1fr; overflow: visible;
     }
     & .rn-side .rn-detail { font-size: 13px; padding-block: 2px; gap: 4px }
-    & .rn-log, & .rn-chat { grid-row: 1; grid-column: 2; min-width: 0 }
-    & .rn-log .rn-line { padding: 3px 7px; gap: 5px }
-    & .rn-log .rn-line h3 { font-size: 16px }
-    & .rn-log .rn-entries { padding: 3px 8px }
-    & .rn-footer { grid-row: 2; grid-column: 2; gap: 5px; padding-inline: 6px }
+    & .rn-footer { grid-row: 2; grid-column: 1; gap: 5px; padding-inline: 6px }
     & .rn-party { padding-block: 3px }
     & .rn-hero .rn-hero-title { font-size: 15px; line-height: 1.1; margin: 0 }
     & .rn-hero .rn-statline { line-height: 1.12 }
@@ -623,10 +671,7 @@
     & .rn-menu .rn-caption { display: none }
     & .rn-menu button { flex: 0 0 32px; padding-inline: 3px }
     & .rn-right { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 26px }
-    & .rn-right.rn-chatting { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 26px }
     & .rn-right .rn-side { grid-row: 1; grid-template-columns: minmax(0,1fr) minmax(0,1.08fr) }
-    & .rn-right .rn-log, & .rn-chatting .rn-side { display: none }
-    & .rn-right .rn-chat { grid-column: 1 }
     & .rn-right .rn-footer { grid-column: 1 }
     & .rn-dialog { max-width: 100%; width: 100% }
     & .rn-overlay { padding: 8px }
@@ -752,6 +797,7 @@
   & .rn-grid .rn-pin svg { color: inherit; width: 100%; height: auto }
   & .rn-grid .rn-cell[data-mark=shared] .rn-pin { border-radius: 50%; color: #a7efce; background: #0c3025 }
   & .rn-grid .rn-cell[data-mark] .rn-veil { right: auto; left: 1px; top: 1px }
+  & .rn-grid .rn-cell[data-mark][data-stack-size] .rn-veil { top: auto; bottom: 1px }
   & .rn-game.rn-marking .rn-captionbar { background: #183728; color: var(--accent) }
   & .rn-game.rn-marking .rn-grid .rn-cell { cursor: crosshair }
   & .rn-game:is(.rn-placing,:has(.rn-picker)) .rn-grid .rn-pin { pointer-events: none }

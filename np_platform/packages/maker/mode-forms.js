@@ -334,7 +334,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     available: movementNames(source, inspection), current: def.movement, name: actionName,
     empty: 'Маршруты отключены.', help: 'Отмечайте только действия перемещения с выбором клетки.' })
   const obstacles = toggle('Фигуры преграждают путь', def.blockPieces === true)
-  const passage = stack(obstacles.node, hint('По умолчанию можно пройти через видимую фигуру. Остановиться можно только на свободной клетке. Ограничения самого действия сохраняются.'))
+  const passage = stack(obstacles.node, hint('Без флажка можно пройти сквозь видимую фигуру или остановиться вместе с другим участником, если рядом хватит места для боя. С флажком фигуры блокируют путь. Правила действия сохраняются.'))
   const destinations = modeIds(scene).filter(key => key === canonical(key) && (fresh || key !== previous))
   const exits = choices({ key: 'to', title: 'Куда игроки могут перейти', available: destinations,
     current: def.to === undefined ? undefined : list(def.to).map(canonical),

@@ -82,26 +82,27 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
           : { ok: true, costs: prepared.costs }
       }
       const observed = recipient(build, live, user)
-      const needsResult = build.conditionalPieces || (build.hasAfter &&
+      const needsResult = live.index?.stacks || build.conditionalPieces || (build.hasAfter &&
         build.modes.get(live.state.mode).after.some(rule => rule.action === cmd.action))
       if (cmd.kind === 'cells') {
         const { cells: targets, ...single } = cmd
         const batch = {}
-        const test = needsResult
-          ? (prepared, args) => rehearse(user, { ...single, kind: 'action', args }, prepared, batch)
-          : undefined
+        const test = (prepared, args) => {
+          if (needsResult || prepared.landing)
+            rehearse(user, { ...single, kind: 'action', args }, prepared, batch)
+        }
         return cells(build, observed, user, cmd, test)
       }
       if (cmd.kind === 'route') {
         const prepared = route(build, observed, user, cmd)
         // Шаг в зону может начать ход и вызвать эффекты. Проверяем их
         // на той же пробной ветви, не читая историю партии.
-        if (prepared.zone !== undefined || build.conditionalPieces) rehearse(user, cmd, prepared)
+        if (prepared.zone !== undefined || build.conditionalPieces || prepared.landing) rehearse(user, cmd, prepared)
         return { ok: true, path: prepared.path, costs: prepared.costs, revision: live.state.revision }
       }
       requireThat(cmd.kind === 'action')
       const prepared = preview(build, observed, user, cmd)
-      if (needsResult) rehearse(user, cmd, prepared)
+      if (needsResult || prepared.landing) rehearse(user, cmd, prepared)
       return { ok: true, costs: prepared.costs }
     } catch (error) {
       return failure(user, error)

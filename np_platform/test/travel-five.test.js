@@ -184,6 +184,7 @@ test('Пять путников · зона (33, 2) запускает перв�
   send(user, walk('p1', 33, 2))
   const gm = session.view('gm')
   assert.equal(gm.mode.id, 'Fight')
+  assert.notEqual(session.view(user).entities.p1.actions.find(item => item.name === 'Walk').input.stackable, true)
   assert.deepEqual(gm.turns.order, ids)
   assert.deepEqual(gm.entities.p1.fields, { x: 33, y: 2, steps: 31, energy: 969, signals: 0 })
   reject(other, earlier, 'STALE')

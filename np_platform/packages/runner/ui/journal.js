@@ -11,16 +11,24 @@ export function floatingJournal(windows, { status, sidebar, menu }) {
   const opened = new Map()
   const expand = button('Все', '', toggle, 'rn-flat rn-expand', 'Полный журнал')
   const frame = windows.create(panel, { name: 'journal', glyph: 'book', label: 'Журнал партии',
-    caption, tools: [expand], close: () => close(true), defaults, onLayout: reserve, min: { w: 226, h: 116 } })
+    caption, tools: [expand], close: () => close(true), defaults, onLayout: reserve, min: { w: 226, h: 92 } })
   panel.insertBefore(entries, panel.lastElementChild)
   let full, previous, profile
   const trigger = () => menu.querySelector('[data-runner="journal"]')
+  const side = sidebar.querySelector('.rn-side')
+  const watch = new ResizeObserver(() => {
+    if (!full && panel.classList.contains('rn-feed-default')) frame.layout()
+  })
+  for (const section of side.children) watch.observe(section)
 
   function defaults(area, mode) {
     if (mode === 'short' && area.width > 820) {
       const w = sidebar.clientWidth - 12
-      const h = Math.min(232, Math.max(130, Math.round(area.height * .22)))
-      return { w, h, x: area.width - w - 6, y: area.height - sidebar.lastElementChild.offsetHeight - h - 6 }
+      const bottom = sidebar.lastElementChild.getBoundingClientRect().top
+      const last = side.querySelector('.rn-actions:not([hidden]), .rn-picker-panel:not([hidden])')
+      const room = last ? bottom - last.getBoundingClientRect().bottom - side.scrollTop - 20 : 232
+      const h = Math.max(92, Math.floor(Math.min(232, area.height * .23, room)))
+      return { w, h, x: area.width - w - 6, y: bottom - area.top - h - 6 }
     }
     const w = Math.min(510, area.width - 12), h = Math.min(500, area.height * .68)
     return { x: area.width - w - 12, y: 8, w, h }
@@ -66,11 +74,13 @@ export function floatingJournal(windows, { status, sidebar, menu }) {
     sync()
     if (restore) trigger()?.focus({ preventScroll: true })
   }
-  function toggle() {
+  function toggle(event) {
     if (!full || panel.hidden) {
       previous = !!panel.getClientRects().length
       show(true)
       frame.handle.focus({ preventScroll: true })
+    } else if (!previous && event?.currentTarget !== expand) {
+      close(false)
     } else {
       try { localStorage.removeItem(profile) } catch { /* Optional. */ }
       show(false)
@@ -88,7 +98,7 @@ export function floatingJournal(windows, { status, sidebar, menu }) {
     show(false)
   }
   return {
-    toggle, reset, render, sync,
+    toggle, reset, render, sync, destroy: () => watch.disconnect(),
     escape() {
       if (panel.hidden) return false
       if (full && previous) toggle()

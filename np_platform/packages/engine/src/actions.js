@@ -1,5 +1,7 @@
 import { requireThat, counter, token, record, routeStepLimit } from './protocol.js'
 import { afterStep, indexMap, place } from './map.js'
+import { checkLanding, disperse } from './stacks.js'
+import { beginTrail, recordStep } from './fog.js'
 import { moveClock } from './timers.js'
 import { boardFor, boardKey, sameBoardForStep } from './atlas.js'
 import { markCell } from './marks.js'
@@ -13,7 +15,8 @@ function revoke(state, actor) {
   state.pending = state.pending.filter(id => id !== actor)
 }
 
-export function transition(build, world, state, user, cmd, { motion, replay = false, scores, flags } = {}) {
+export function transition(build, world, state, user, cmd,
+  { motion, replay = false, scores, flags, beforeOrder } = {}) {
   const { turns } = state
   const { actor, player, hidden, mode, kind } = cmd
   const gm = user === GM
@@ -35,19 +38,19 @@ export function transition(build, world, state, user, cmd, { motion, replay = fa
         const after = afterAction(build, flags ?? world, state, cmd.action, gm)
         if (after === undefined) return {}
         const { to } = build.modes.get(state.mode).after[after]
-        return { ...changeMode(build, world, state, to, undefined, gm, { after, replay, scores }), after }
+        return { ...changeMode(build, world, state, to, undefined, gm, { after, replay, scores, beforeOrder }), after }
       }
       requireThat(piece && (!movement || movement.includes(cmd.action)), 'STATE', 'Действие не является перемещением')
       const index = enteredZone(build, control, gm, cmd, motion)
       if (index === undefined) return {}
       const zone = build.scene.zones[index]
-      return changeMode(build, world, state, zone.mode, zone.participants, gm, { zone: true, replay, scores })
+      return changeMode(build, world, state, zone.mode, zone.participants, gm, { zone: true, replay, scores, beforeOrder })
     }
     case 'endTurn':
     case 'skip':
       return advance(turns)
     case 'mode':
-      return changeMode(build, world, state, mode, cmd.participants, gm, { replay, scores })
+      return changeMode(build, world, state, mode, cmd.participants, gm, { replay, scores, beforeOrder })
     case 'pause':
       requireThat(typeof cmd.paused === 'boolean' && cmd.paused !== state.paused)
       state.paused = cmd.paused
@@ -199,22 +202,42 @@ function enteredZone(build, state, gm, cmd, motion) {
 export function execute(build, live, user, cmd, prepared) {
   const { state, world, index } = live
   const { kind, actor, action, args = {} } = cmd
-  let receipts, summary, motion, scores, after
+  const receipts = []
+  let summary, motion, scores, after, plan
+  // Общая точка для команды ведущего, перехода игрока, зоны и after.
+  // Загружая снимок, transition сверяет очередь без повторных записей.
+  function beforeOrder() {
+    if (!live.index?.stacks) return
+    const area = build.atlas ? boardFor(build, boardKey(build, world)) : build
+    const map = area.scene.map
+    if (!motion && kind === 'action') live.index = indexMap(world, map, live.index.stacks)
+    if (kind === 'action' && prepared.landing) {
+      // Как на последнем шаге route, герой уже побывал в зоне.
+      // В память попадёт и этот обзор, и новая позиция после расстановки.
+      prepared.trail = beginTrail(live.fog)
+      recordStep(prepared.trail, build, live, world, live.index)
+    }
+    if (live.index.stacks) live.index = disperse(world, map, live.index, receipts, plan)
+  }
   const refs = actor ? [actor] : []
   if (kind === 'action' || kind === 'route') {
     const { offer } = prepared
-    receipts = [...prepared.receipts]
+    receipts.push(...prepared.receipts)
     if (kind === 'action') receipts.push(world.run(actor, action, args))
     if (offer.input?.movement) {
       sameBoardForStep(build, world)
       const { x, y } = build.scene.map
       const end = { x: world.get(actor, x), y: world.get(actor, y) }
       motion = { from: index.positions.get(actor), path: prepared.path ?? [end] }
+      if (kind === 'route') live.index = prepared.index
+      else if (prepared.landing || index.stacks)
+        live.index = afterStep(world, build.scene.map, prepared.index, [receipts.at(-1)], prepared.landing)
+      if (prepared.landing) plan = checkLanding(live.index, prepared.landing)
       const previous = motion.path.at(-2) ?? motion.from
       const zone = zoneAt(build, state, user === GM, previous, end, world)
       if (zone !== undefined) motion.zone = zone
     }
-    const effects = transition(build, world, state, user, cmd, { motion })
+    const effects = transition(build, world, state, user, cmd, { motion, beforeOrder })
     scores = effects.scores
     after = effects.after
     if (effects.start) {
@@ -222,8 +245,8 @@ export function execute(build, live, user, cmd, prepared) {
       // недопустимое появление на занятой клетке в самом действии.
       if (kind === 'action' && build.conditionalPieces) {
         const area = build.atlas ? boardFor(build, boardKey(build, world)) : build
-        if (area !== build) indexMap(world, area.scene.map)
-        else afterStep(world, build.scene.map, index, receipts)
+        if (area !== build) indexMap(world, area.scene.map, live.index?.stacks)
+        else afterStep(world, build.scene.map, live.index, receipts)
       }
       receipts.push(...administer(build, live, cmd, effects))
     }
@@ -233,10 +256,12 @@ export function execute(build, live, user, cmd, prepared) {
     if (build.ui?.actions?.[action]?.visibility !== 'gm') summary = { kind, actor, action }
   } else {
     if (user === GM && actor !== undefined) requireThat(Object.hasOwn(build.script.entities, actor))
-    const effects = transition(build, world, state, user, cmd)
+    const effects = transition(build, world, state, user, cmd, { beforeOrder })
     if (kind === 'mark') cmd = markCell(build, state, cmd, index)
     scores = effects.scores
-    receipts = administer(build, live, cmd, effects)
+    if (kind === 'remove' && index?.stacks?.some(group => group.ids.includes(actor)))
+      live.index = disperse(world, build.scene.map, index, receipts, undefined, actor)
+    receipts.push(...administer(build, live, cmd, effects))
     if (kind === 'endTurn') summary = { kind, actor }
   }
   const revision = ++state.revision
@@ -253,6 +278,7 @@ export function execute(build, live, user, cmd, prepared) {
   const entry = { revision, kind, text, user, command: structuredClone(cmd), receipts, refs }
   if (build.board) entry.board = build.board.id
   if (motion) entry.motion = motion
+  if (prepared?.landing) entry.stackedOn = prepared.landing.others.at(-1)
   if (after !== undefined) entry.after = after
   if (scores) entry.initiative = scores
   if (summary && !refs.some(id => state.hidden.includes(id))) entry.public = { revision, text, ...summary }

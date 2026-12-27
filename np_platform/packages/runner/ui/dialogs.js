@@ -549,6 +549,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const turns = mode.flow === 'turns'
       const parts = [note(turns ? 'Начнётся первый раунд. Очерёдность определят правила игры.'
         : 'Персонажи смогут действовать без очереди. Положение фигур на карте сохранится.')]
+      if (turns && view.map?.stacks?.length) parts.push(note(
+        'В общих клетках первый пришедший останется на месте. Остальные займут ближайшие свободные клетки без платы за шаг.'))
       const confirm = button('Перейти · ' + mode.label, 'check', () => send(cmd), 'rn-primary')
       confirm.dataset.runner = 'confirmMode'
       if (gm && turns) {
@@ -848,6 +850,33 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     refresh()
   }
 
+  function stack({ x, y, stack }, selected, targeting) {
+    const { view } = status()
+    const options = box('rn-stack-list')
+    const ids = stack.map(e => e.id)
+    for (const e of [...stack].reverse()) {
+      const b = button('', '', () => {
+        close()
+        choose(e.id, false)
+      }, 'rn-stack-choice')
+      b.dataset.stackActor = e.id
+      const mine = view.role === 'player' && e.controlled
+      b.setAttribute('aria-label', e.label + (mine ? ' · ваш персонаж' : ''))
+      b.append(portrait(status(), e), box('rn-identity', head(e.label), span('rn-type', e.type)),
+        span('rn-push rn-good', mine && 'Вы'))
+      if (e.id === selected) b.append(icon('check'))
+      options.append(b)
+    }
+    show('stack', (targeting ? 'Выберите цель' : 'Выберите фигуру') + ' · (' + x + ', ' + y + ')', options)
+    live = () => {
+      const next = status().view
+      const group = next?.map?.stacks?.find(cell => cell.x === x && cell.y === y)
+      if (next?.map?.board?.id !== view.map.board?.id || !group || group.ids.length !== ids.length ||
+          group.ids.some((id, i) => ids[i] !== id || next.entities[id]?.controlled !== stack[i].controlled)) close()
+    }
+    options.querySelector('button').focus({ preventScroll: true })
+  }
+
   function referee() {
     const { view } = status()
     if (view?.role !== 'gm') return
@@ -1068,7 +1097,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
       view.turns.mode === 'turns' && note('В пошаговом режиме двигается участник, чей ход сейчас идёт. Для передачи хода нажмите «Завершить ход»' + (bindings().endTurn ? ' или клавишу ' + keyLabel(bindings().endTurn) : '') + '.'),
       note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
-      note('Журнал собирает перемещения в одну строку «Путь». Откройте «Все» и нажмите на строку, чтобы увидеть подробности каждой команды.'),
+      view.map && note('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.'),
+      note('Перетащите чат и журнал за заголовки. Потяните угол для изменения размера. Двойной щелчок по заголовку вернёт исходный вид. В журнале нажмите «Все» и раскройте строку «Путь» для подробностей.'),
+      note('Наведите на действие, чтобы прочитать описание. Нажмите значок информации или правую кнопку мыши, чтобы оставить описание открытым.'),
       view.map?.fog && note('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.'),
       view.map && (player ? note('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.')
         : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. Можно сразу нажать правой кнопкой на клетку. Отметку видите только вы, пока не разрешите показ игрокам.')),
@@ -1093,5 +1124,5 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
+  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
 }

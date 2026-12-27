@@ -34,7 +34,10 @@ export function offers(build, state, world, user, id) {
       input = { kind: 'cell', x: binding.x, y: binding.y }
       if (isMovement(build, mode, id, name, via)) {
         input.movement = true
-        if (mode.flow === 'free' && !mode.blockPieces) input.passThrough = true
+        if (mode.flow === 'free' && !mode.blockPieces) {
+          input.passThrough = true
+          if (state.roster.includes(id)) input.stackable = true
+        }
       }
     }
     if (binding?.kind === 'entity') input = { kind: 'entity', param: binding.param }
@@ -133,6 +136,10 @@ export function projectView(build, live, sessionId, user) {
   }
   if (view.map) {
     if (build.board) view.map.board = build.board
+    for (const { x, y, ids } of index.stacks ?? []) {
+      const seen = ids.filter(id => entities[id]?.position)
+      if (seen.length >= 2) (view.map.stacks ??= []).push({ x, y, ids: seen })
+    }
     const marks = mapMarks(build, state, gm)
     if (marks.length) view.map.marks = marks
   }

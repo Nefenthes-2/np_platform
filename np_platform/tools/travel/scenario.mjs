@@ -32,6 +32,8 @@ export async function runTravel([gm, ...guests], report) {
     for (const [i,v] of views.entries()) {
       assert.equal(v.digest, host.projections[i], guests[i].role + ' stale projection after ' + stage)
       assert.deepEqual(v.pieces, visible(host.pieces, actors[i]))
+      const groups = host.stacks.map(({ x, y, ids }) => ({ x, y, ids: ids.filter(id => id in v.pieces) }))
+      assert.deepEqual(v.stacks, groups.filter(group => group.ids.length > 1))
     }
     checkpoints.push({ stage, revision, mode: host.mode, turn: host.turn, pieces: host.pieces, matchingViews: 5 })
     return host
@@ -189,6 +191,27 @@ export async function runTravel([gm, ...guests], report) {
   const home = await sync('simultaneous crossings')
   for (const [i, id] of actors.entries()) assert.equal(home.pieces[id][2], i === loser ? 110 + paid : i === winner ? 112 : 110)
 
+  // A fresh choice of a visible companion is different from the earlier race.
+  // Gather on p3. Only p1 leaves to trigger the encounter, beyond the others' sight.
+  const formation = report.blocked ? {} : { p2: [2,5], p4: [3,6], p5: [2,7] }
+  if (!report.blocked) {
+    const ids = ['p3']
+    for (const i of [1,3,4,0]) {
+      const cmd = lateral(i,2,6,'route')
+      const check = await guests[i].rpc('check', { cmd })
+      assert.ok(check.ok, check.code)
+      assert.equal(check.path.length, Math.abs(4-2*i))
+      acceptedOnce(cmd, await guests[i].rpc('dispatch', { cmd }))
+      ids.push(actors[i])
+      const group = await sync('joining p3: ' + actors[i])
+      assert.deepEqual(group.stacks, [{ x:2, y:6, ids }])
+    }
+    const leave = lateral(0,2,2,'route')
+    acceptedOnce(leave, await guests[0].rpc('dispatch', { cmd: leave }))
+    const remaining = await sync('one traveller leaves')
+    assert.deepEqual(remaining.stacks, [{ x:2, y:6, ids:ids.slice(0,-1) }])
+    report.gathering = { ids, remaining: remaining.stacks, formation }
+  }
   for (let target = 7; target <= 32; target += 5) {
     const route = lateral(0,target,2,'route')
     acceptedOnce(route, await guests[0].rpc('dispatch', { cmd: route }))
@@ -197,7 +220,7 @@ export async function runTravel([gm, ...guests], report) {
   const edge = await sync('last free cell')
   assert.equal(edge.mode,'Travel')
   assert.equal(edge.pieces.p1[0],32)
-  const old = actors.map((_,i) => lateral(i,i ? 3 : 33))
+  const old = actors.map((_,i) => lateral(i,i ? 3 : 33, i && !report.blocked ? 6 : undefined))
   assert.ok((await checkAll(old)).every(r => r.ok))
   acceptedOnce(old[0], await guests[0].rpc('dispatch', { cmd: old[0] }))
   const tooLate = await Promise.all(guests.slice(1).map((g,i) => g.rpc('dispatch', { cmd: old[i+1] })))
@@ -205,15 +228,20 @@ export async function runTravel([gm, ...guests], report) {
   const battle = await sync('Fight stops pending movement')
   assert.equal(battle.mode,'Fight')
   assert.equal(battle.turn,'p1')
-  for (const actor of actors.slice(1)) assert.deepEqual(battle.pieces[actor],edge.pieces[actor])
-  denied(await guests[1].rpc('dispatch', { cmd: lateral(1,3) }), 'TURN')
+  assert.deepEqual(battle.stacks, [])
+  for (const actor of actors.slice(1)) {
+    const before = edge.pieces[actor]
+    assert.deepEqual(battle.pieces[actor], [...(formation[actor] ?? before.slice(0,2)), ...before.slice(2)])
+  }
+  const p2Step = () => lateral(1,3,report.blocked ? 4 : 5)
+  denied(await guests[1].rpc('dispatch', { cmd: p2Step() }), 'TURN')
   const step = lateral(0,34)
   acceptedOnce(step, await guests[0].rpc('dispatch', { cmd: step }))
   denied(await guests[0].rpc('dispatch', { cmd: { ...step, args: { x: 35, y: 2 }, requestId: 'old-fight' } }), 'STALE')
   const end = { actor: 'p1', kind: 'endTurn', requestId: 'end-fight', revision }
   acceptedOnce(end, await guests[0].rpc('dispatch', { cmd: end }))
   assert.equal((await sync('second turn')).turn, 'p2')
-  const second = lateral(1,3)
+  const second = p2Step()
   acceptedOnce(second, await guests[1].rpc('dispatch', { cmd: second }))
   const finish = await sync('second actor moves')
 
@@ -242,6 +270,9 @@ export async function runTravel([gm, ...guests], report) {
       row[2] += paidSteps ?? distance
       row[3] -= paidSteps ?? distance
     }
+    if (cmd.requestId === old[0].requestId) {
+      for (const [id, point] of Object.entries(formation)) expected[id].splice(0, 2, ...point)
+    }
     assert.equal(authority.frames[i].revision, committed)
     assert.deepEqual(authority.frames[i].pieces, expected)
     for (const [j,client] of clients.entries()) {
@@ -252,7 +283,7 @@ export async function runTravel([gm, ...guests], report) {
   for (const client of clients) assert.equal(client.frames.length, authority.frames.length)
   assert.deepEqual(expected, finish.pieces)
   report.summary = {
-    parallel: report.parallel, race: report.race, deliberateRefusals: denials, duplicateConfirmations: duplicates,
+    parallel: report.parallel, race: report.race, gathering: report.gathering, deliberateRefusals: denials, duplicateConfirmations: duplicates,
     committed: receiptById.size, revision, paidSteps: Object.values(expected).reduce((s,r) => s+r[2],0),
     playerFramesChecked: clients.length * authority.frames.length,
     completeViewsChecked: clients.length * checkpoints.length, saveBytes: authority.saveBytes, savedAndRestored: true,

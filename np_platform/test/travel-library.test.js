@@ -16,7 +16,7 @@ const command = (game, data) => {
 const walk = (actor,x,y) => ({ kind: 'route', action: 'Идти', actor, args: { x,y } })
 
 for (const key of ['crossing','expedition']) {
-  test(key + ' · в путешествии можно пройти через товарища, сохранив стоимость и занятость конечной клетки', async () => {
+  test(key + ' · в путешествии можно пройти через товарища или намеренно встать на его клетку', async () => {
     const source = await example(key)
     const game = createSession(buildProject(source))
     const [x,y] = key === 'crossing' ? [2,2] : [12,48]
@@ -29,7 +29,9 @@ for (const key of ['crossing','expedition']) {
       assert.ok(assign.ok)
     }
     const before = game.save()
-    assert.equal(game.dispatch('guest', command(game,walk('ira',x,y))).ok,false)
+    const join = game.check('guest', command(game,walk('ira',x,y)))
+    assert.ok(join.ok, join.message)
+    assert.deepEqual(join.path, [{ x, y }])
     const target = key === 'crossing' ? { x:3, y:2 } : { x:12, y:49 }
     const request = command(game,walk('ira',target.x,target.y))
     const check = game.check('guest',request)
@@ -44,6 +46,10 @@ for (const key of ['crossing','expedition']) {
       assert.equal(answer.view.entities.ira.fields.шаги,2)
       assert.equal(check.costs[0].amount,2)
     }
+    const together = game.dispatch('guest', command(game,walk('ira',x,y)))
+    assert.ok(together.ok, together.message)
+    assert.deepEqual(together.view.map.stacks, [{ x,y,ids:['lev','ira'] }])
+    assert.deepEqual(together.view.entities.ira.position, together.view.entities.lev.position)
   })
 }
 

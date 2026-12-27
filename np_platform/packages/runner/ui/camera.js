@@ -133,15 +133,37 @@ export function legendOf(map) {
   return legend
 }
 
-export function tileInfo(map, legend, x, y, entity) {
+// A cell draws a single face. The selected character must still be the one
+// dragged when another player steps onto the same square.
+export function boardPieces(view, selected) {
+  const { map, entities } = view
+  const pieces = new Map(), stacks = new Map()
+  for (const entity of Object.values(entities)) {
+    const p = entity.position
+    if (p && sight(map, p.x, p.y) === 2) pieces.set(p.x + ',' + p.y, entity)
+  }
+  for (const { x, y, ids } of map.stacks ?? []) {
+    const cell = x + ',' + y
+    if (!pieces.has(cell)) continue
+    const group = ids.map(id => entities[id]).filter(e => e?.position?.x === x && e.position.y === y)
+    if (group.length < 2) continue
+    stacks.set(cell, group)
+    pieces.set(cell, group.find(e => e.id === selected) ?? group.at(-1))
+  }
+  return { pieces, stacks }
+}
+
+export function tileInfo(map, legend, x, y, entity, group) {
   const light = sight(map, x, y)
   if (!light) return { x, y, light, cost: null, label: 'Неизведанная клетка' }
   const cost = map.tiles[y][x]
   const surface = legend.get(map.landscape?.rows[y]?.[x])
   const figure = light === 2 ? entity : undefined
-  const label = [figure?.label, surface?.label, cost ? (surface ? '×' + cost : 'Местность ×' + cost) : 'Непроходимо',
+  const stack = figure && group
+  const people = stack ? stack.map(e => e.label).join(', ') + ' · Выбрать фигуру' : figure?.label
+  const label = [people, surface?.label, cost ? (surface ? '×' + cost : 'Местность ×' + cost) : 'Непроходимо',
     light === 1 && 'Вне поля зрения'].filter(Boolean).join(' · ')
-  return { x, y, light, cost, surface, entity: figure, label }
+  return { x, y, light, cost, surface, entity: figure, label, ...(stack && { stack }) }
 }
 
 const fallback = cost => cost === 0 ? '#171e21' : cost === 1 ? '#426050' : '#2c6571'

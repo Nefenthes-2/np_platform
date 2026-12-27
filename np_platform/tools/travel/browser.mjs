@@ -14,6 +14,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const { values } = parseArgs({ options: {
   web: { type: 'string' }, shots: { type: 'string' },
   practice: { type: 'boolean' }, party: { type: 'boolean' }, fight: { type: 'boolean' }, lobby: { type: 'boolean' },
+  grouping: { type: 'boolean' },
 } })
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const moduleAt = path => import(values.web ? pathToFileURL(resolve(values.web, path)) : new URL('../../' + path, import.meta.url))
@@ -100,18 +101,27 @@ async function practice() {
     await shot(p,'start',[actor('p1'),cell(2,2),cell(2,4)])
     const v1 = await key('ArrowDown')
     assert.deepEqual(v1.entities.p1.position,{ x:2, y:3 })
-    await shot(p,'through',[cell(2,3),cell(2,4),cell(2,5)])
+    await shot(p,'through',[cell(2,3),cell(2,4)])
     const v2 = await key('ArrowDown')
-    assert.deepEqual(v2.entities.p1.position,{ x:2, y:5 })
+    assert.deepEqual(v2.entities.p1.position,{ x:2, y:4 })
     assert.deepEqual(v2.entities.p2.position,{ x:2, y:4 })
-    assert.equal(v2.entities.p1.fields.steps,3)
-    assert.equal(v2.entities.p1.fields.energy,997)
+    assert.equal(v2.entities.p1.fields.steps,2)
+    assert.equal(v2.entities.p1.fields.energy,998)
+    assert.deepEqual(v2.map.stacks,[{ x:2, y:4, ids:['p2','p1'] }])
+    await visible(p,cell(2,4)+':focus')
+    assert.equal(await p.locator(cell(2,4)+' .rn-stack-size').innerText(),'2')
     await shot(p,'select',[cell(2,4),cell(3,4),actor('p2')])
     await p.locator(cell(2,4)).click()
+    await visible(p,'.rn-stack-list')
+    assert.deepEqual(await p.locator('[data-stack-actor]').evaluateAll(list => list.map(b => b.dataset.stackActor)),['p1','p2'])
+    await shot(p,'stack',['[data-stack-actor="p2"]'])
+    await p.locator('[data-stack-actor="p2"]').click()
     await visible(p,actor('p2') + '.rn-mark')
     const v3 = await key('ArrowRight')
     assert.deepEqual(v3.entities.p2.position,{ x:3, y:4 })
-    assert.equal(v3.entities.p1.fields.steps,3)
+    assert.equal(v3.entities.p1.fields.steps,2)
+    assert.equal(v3.map.stacks,undefined)
+    assert.equal(await p.locator('[data-stack-size]').count(),0)
     await shot(p,'pick',[actor('p2'),cell(3,4),cell(6,4)])
     const confirm = tool('confirm') + ':enabled'
     await drag(p,cell(3,4),cell(6,4))
@@ -140,7 +150,53 @@ async function practice() {
     await shot(p,'history',[toggle,'.rn-travel-history .rn-log-row'])
     await p.keyboard.press('Escape')
     await rendered(p,v4.revision)
-    console.log('Practice: five heroes, arrow through a teammate, click selection, drag/cancel/confirm and four journal records OK')
+    console.log('Practice: five heroes, shared square, pick lower hero, drag/cancel/confirm and four journal records OK')
+  } finally { await p.context().close(); await server.close() }
+}
+
+async function grouping() {
+  const server = await serveRunner({ port:0 })
+  const p = await openPage()
+  try {
+    await p.goto(server.url)
+    await p.locator('[data-story="travel-five"]').click()
+    await p.locator('[data-operation="practice"]').click()
+    await p.locator(actor('p1')).click()
+    const confirm = tool('confirm') + ':enabled'
+    await shot(p, 'group-start', [cell(2,2),cell(2,4)])
+    await drag(p, cell(2,2), cell(2,4))
+    await visible(p, confirm)
+    assert.match(await p.locator('.rn-preview').innerText(), /Вместе/)
+    await shot(p, 'group-drag', [cell(2,4),confirm])
+    const first = await issue(p, () => p.locator(confirm).click())
+    assert.deepEqual(first.map.stacks, [{ x:2, y:4, ids:['p2','p1'] }])
+    await shot(p, 'group-next', [actor('p3'),cell(2,6),cell(2,4)])
+    await p.locator(actor('p3')).click()
+    await issue(p, () => p.keyboard.press('ArrowUp'))
+    const before = await issue(p, () => p.keyboard.press('ArrowUp'))
+    assert.deepEqual(before.map.stacks, [{ x:2, y:4, ids:['p2','p1','p3'] }])
+    await visible(p,cell(2,4)+':focus')
+    assert.equal(await p.locator(cell(2,4)+' .rn-stack-size').innerText(), '3')
+    await shot(p, 'group-three', [cell(2,4),tool('mode')])
+    await p.locator(tool('mode')).first().click()
+    await shot(p, 'group-mode', ['[data-mode-id="Fight"]'])
+    await p.locator('[data-mode-id="Fight"]').click()
+    await visible(p, tool('confirmMode'))
+    assert.match(await p.locator('.rn-dialog').innerText(), /без платы/)
+    await shot(p, 'group-confirm', [tool('confirmMode')])
+    const next = await issue(p, () => p.locator(tool('confirmMode')).click())
+    assert.equal(next.revision, before.revision + 1)
+    assert.equal(next.mode.id, 'Fight')
+    assert.equal(next.map.stacks, undefined)
+    assert.equal(next.turns.current, 'p1')
+    for (const [id,x,y] of [['p1',2,3],['p2',2,4],['p3',3,4]]) {
+      assert.deepEqual(next.entities[id].position, {x,y})
+      for (const name of ['steps','energy']) assert.equal(next.entities[id].fields[name], before.entities[id].fields[name])
+      await visible(p, cell(x,y)+'.rn-piece')
+    }
+    assert.equal(await p.locator('.rn-stack-size').count(),0)
+    await shot(p, 'group-fight', [cell(2,4),cell(2,3),cell(3,4),tool('endTurn')])
+    console.log('Three travellers by drag and keys, confirmed combat formation without extra steps or costs OK')
   } finally { await p.context().close(); await server.close() }
 }
 
@@ -377,10 +433,11 @@ async function lobby() {
 }
 
 try {
-  const all = !values.party && !values.practice && !values.fight && !values.lobby
+  const all = !values.party && !values.practice && !values.fight && !values.lobby && !values.grouping
   if (all || values.lobby) await lobby()
   if (all || values.party) await party()
   if (all || values.practice) await practice()
+  if (all || values.grouping) await grouping()
   if (all || values.fight) await fight()
   assert.deepEqual(errors,[])
 } finally { await browser.close() }

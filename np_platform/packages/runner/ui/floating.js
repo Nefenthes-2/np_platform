@@ -88,7 +88,7 @@ export function floatingWindows(body) {
     node.addEventListener('focusin', raise)
 
     function layout(rect = preferred) {
-      if (node.hidden || !layer.clientWidth || !layer.clientHeight) return
+      if (node.hidden || !layer.clientWidth || !layer.clientHeight || (gesture?.frame === frame && !rect)) return
       const area = layer.getBoundingClientRect()
       current = fitWindow(area, rect ?? defaults(area, variant), min)
       const { x, y, w, h } = current
@@ -145,7 +145,12 @@ export function floatingWindows(body) {
       target.addEventListener('pointerup', event => {
         if (gesture?.frame !== frame || gesture.pointerId !== event.pointerId) return
         move(event)
-        if (gesture.moved) commit()
+        if (gesture.moved) {
+          commit()
+          // После перетаскивания мышью стрелки снова управляют картой.
+          // Фокус через Tab по-прежнему позволяет двигать окно клавишами.
+          handle.blur()
+        }
         cancel()
       })
       target.addEventListener('lostpointercapture', event => {

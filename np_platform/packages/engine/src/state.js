@@ -21,6 +21,7 @@ import { saveMemory } from './exploration.js'
 import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
 import { validateParameters } from './parameters.js'
+import { replayStacks } from './stacks.js'
 
 export function snapshot(live) {
   const { state, world, fog, index } = live
@@ -111,6 +112,7 @@ function validateState(build, world, state, schema) {
       requireThat(entry.receipts.length > 0, 'STATE', 'Отсутствует результат действия')
       flags.advance(entry.receipts[0])
     }
+    const from = active.modes.get(expected.mode)
     const { scores, after } = transition(active, world, expected, entry.user, entry.command,
       { motion: entry.motion, replay: true, scores: entry.initiative, flags })
     requireThat(after === entry.after, 'STATE', 'Неверное правило перехода после действия')
@@ -149,6 +151,7 @@ function validateState(build, world, state, schema) {
     requireThat(!entry.public || !entry.refs.some(id => expected.hidden.includes(id)),
       'STATE', 'Закрытая запись отмечена как общедоступная')
     active = replayBoard(active, entry)
+    replayStacks(active, expected, entry, from)
     if (flags && entry.public) requireThat(!entry.refs.some(id => absent(active.scene.map, flags, id)),
       'STATE', 'Запись об исчезнувшей фигуре')
   }
@@ -156,6 +159,7 @@ function validateState(build, world, state, schema) {
     'STATE', 'Текущая карта не совпадает с миром или журналом')
   requireThat(isDeepStrictEqual(expected.rulings, state.rulings), 'STATE', 'Записи на листах расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.marks, state.marks), 'STATE', 'Отметки расходятся с журналом')
+  requireThat(isDeepStrictEqual(expected.stacks, state.stacks), 'STATE', 'Группы расходятся с журналом')
   requireThat(expected.paused === state.paused && expected.modeAccess === state.modeAccess &&
     expected.mode === state.mode && isDeepStrictEqual(expected.roster, state.roster) &&
     isDeepStrictEqual(expected.turns, turns) && isDeepStrictEqual(expected.assignments, assignments) &&
@@ -204,7 +208,8 @@ export function open(build, saved, seed, limits) {
   if (restored) state.pending = Object.keys(state.assignments)
   if (!build.movement) configureMovement(build, world, schema)
   const active = boardFor(build, state.board)
-  const index = indexMap(world, active.scene.map)
+  const index = indexMap(world, active.scene.map, state.stacks)
+  requireThat(isDeepStrictEqual(state.stacks, index?.stacks), 'STATE', 'Группы расходятся с позициями на карте')
   validateMarks(active, state, index)
   if (!restored && !build.atlas) validateZones(build.scene, index)
   const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
@@ -238,7 +243,9 @@ export function finish(build, live, before, trail) {
   }
   if (!before && live.build === build)
     live.index = afterStep(live.world, build.scene.map, live.index, entry.receipts)
-  else if (live.world !== before?.world) live.index = indexMap(live.world, live.build.scene.map)
+  else if (live.world !== before?.world) live.index = indexMap(live.world, live.build.scene.map, live.index?.stacks)
+  if (live.index?.stacks) live.state.stacks = live.index.stacks
+  else delete live.state.stacks
   if (live.index !== before?.index) validateMarks(live.build, live.state, live.index)
   if (build.atlas) validateSize(live.build, live.index)
   if (!before) return

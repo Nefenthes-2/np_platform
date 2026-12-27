@@ -63,6 +63,12 @@ test('В проекте фигуры начинают на разных клет
   const loaded = resume(imported, game)
   assert.deepEqual(stacks(loaded.view('gm')), [{ x: 4, y: 2, ids: ['p2', 'p3', 'p1'] }])
 
+  // Даже при верной контрольной сумме перестановка фигур противоречит журналу прибытия.
+  const shuffled = game.save()
+  shuffled.stacks[0].ids.reverse()
+  const state = decodeSave(encodeSave(edition, shuffled), imported)
+  assert.throws(() => createSession(imported, { state }), { code: 'STATE' })
+
   const blocked = structuredClone(source)
   blocked.campaign.scene.modes.Travel.blockPieces = true
   const save = encodeSave(edition, game.save())
@@ -86,6 +92,7 @@ test('Три игрока собираются по очереди. После �
   const original = live.send('gm', fight)
   const restored = loaded.send('gm', fight)
   assert.deepEqual(stacks(restored), [])
+  assert.equal(Object.hasOwn(loaded.save(), 'stacks'), false)
   assert.deepEqual(restored.turns.order, edition.scene.participants)
   const cells = new Set()
   for (const id of edition.scene.participants) {
@@ -108,6 +115,54 @@ test('Три игрока собираются по очереди. После �
   }
 })
 
+test('После выхода и возвращения Лев оказывается сверху, при загрузке Нина остаётся внизу', () => {
+  const edition = buildProject(source)
+  const game = open(edition)
+  meet(game)
+  const left = game.send(player('p2'), walk('p2', 5, 2, 'action'))
+  assert.deepEqual(stacks(left), [{ x: 4, y: 2, ids: ['p3', 'p1'] }])
+  game.send(player('p2'), walk('p2', 4, 2, 'action'))
+  const loaded = resume(edition, game)
+  const before = loaded.view('gm')
+  assert.deepEqual(stacks(before), [{ x: 4, y: 2, ids: ['p3', 'p1', 'p2'] }])
+  const battle = loaded.send('gm', fight)
+  assert.deepEqual(battle.entities.p3.fields, before.entities.p3.fields)
+})
+
+test('Один игрок собирает своих героев. После загрузки вход Иры в зону разводит их без повторных затрат', () => {
+  const edition = buildProject(source)
+  const live = open(edition)
+  const team = player('p2')
+  live.give('p3', team)
+  for (const y of [5, 4]) live.send(team, walk('p3', 2, y, 'action'))
+  const group = [{ x: 2, y: 4, ids: ['p2', 'p3'] }]
+  assert.deepEqual(stacks(live.view(team)), group)
+  for (const x of [8, 14, 20, 26, 32]) live.send(player('p1'), walk('p1', x, 2))
+  const loaded = resume(edition, live)
+  loaded.give('p1')
+  loaded.give('p2', team)
+  loaded.give('p3', team)
+  assert.deepEqual(stacks(loaded.view(team)), group)
+  assert.deepEqual(stacks(loaded.view(player('p1'))), [])
+
+  const step = loaded.request(player('p1'), walk('p1', 33, 2, 'action'))
+  const before = loaded.save()
+  const preview = loaded.check(player('p1'), step)
+  assert.equal(preview.ok, true, preview.message)
+  assert.deepEqual(loaded.save(), before)
+  const entered = loaded.dispatch(player('p1'), step)
+  assert.equal(entered.ok, true, entered.message)
+  assert.equal(entered.view.mode.id, 'Fight')
+  assert.equal(entered.view.revision, before.revision + 1)
+  assert.equal(entered.view.entities.p3, undefined)
+  const battle = resume(edition, loaded).view('gm')
+  assert.deepEqual(stacks(battle), [])
+  assert.deepEqual(battle.entities.p2.fields, { x: 2, y: 4, steps: 0, energy: 1000, signals: 0 })
+  const { x, y, ...counters } = battle.entities.p3.fields
+  assert.equal(Math.max(Math.abs(x - 2), Math.abs(y - 4)), 1)
+  assert.deepEqual(counters, { steps: 2, energy: 998, signals: 0 })
+})
+
 test('Туман и скрытие действуют и на состав общей клетки после подтверждения прав', () => {
   const edition = buildProject(source)
   const live = open(edition)
@@ -123,6 +178,20 @@ test('Туман и скрытие действуют и на состав об�
   assert.equal(close.entities.p3, undefined)
   assert.deepEqual(stacks(close), [{ x: 4, y: 2, ids: ['p2', 'p1'] }])
   assert.deepEqual(stacks(loaded.view(player('p5'))), [])
+  // После шага к группе Борис видит только Льва и Иру. Отказ не должен выдать Нину.
+  loaded.give('p4')
+  const guest = player('p4')
+  assert.deepEqual(stacks(loaded.view(guest)), [])
+  loaded.send(guest, walk('p4', 2, 7, 'action'))
+  assert.deepEqual(stacks(loaded.view(guest)), stacks(close))
+  const join = loaded.request(guest, walk('p4', 4, 2))
+  const before = loaded.save()
+  for (const result of [loaded.check(guest, join), loaded.dispatch(guest, join)]) {
+    assert.equal(result.ok, false)
+    assert.equal(result.code, 'RULE')
+    assert.doesNotMatch(result.message, /p3|Нина/)
+  }
+  assert.deepEqual(loaded.save(), before)
   loaded.send('gm', { kind: 'hide', actor: 'p2', hidden: true })
   assert.deepEqual(stacks(loaded.view(player('p1'))), [])
   assert.deepEqual(stacks(loaded.view('gm'))[0].ids, ['p2', 'p3', 'p1'])
@@ -131,6 +200,8 @@ test('Туман и скрытие действуют и на состав об�
 test('Узкий проход после загрузки позволяет пересечь занятую клетку, если ещё одному герою негде встать в бою', () => {
   const copy = structuredClone(source)
   const { entities, scene } = copy.campaign
+  // Для сообщения о нехватке соседей игрок должен видеть обе стены целиком.
+  delete scene.map.fog
   for (const y of [3, 5]) scene.map.terrain[y].fill(0, 5, 8)
   for (const [id, x] of [['p1', 8], ['p2', 6], ['p3', 5], ['p4', 4]]) {
     entities[id].fields = { x, y: 4 }
@@ -144,8 +215,8 @@ test('Узкий проход после загрузки позволяет п�
   loaded.give('p4')
   const before = loaded.save()
   const toGroup = loaded.request(user, walk('p4', 6, 4))
-  assert.equal(loaded.check(user, toGroup).ok, false)
-  assert.equal(loaded.dispatch(user, toGroup).ok, false)
+  assert.equal(loaded.check(user, toGroup).code, 'OCCUPIED')
+  assert.equal(loaded.dispatch(user, toGroup).code, 'OCCUPIED')
   assert.deepEqual(loaded.save(), before)
   const crossing = loaded.send(user, walk('p4', 8, 4))
   assert.deepEqual(crossing.entities.p4.fields, { x: 8, y: 4, steps: 4, energy: 996, signals: 0 })
@@ -153,7 +224,7 @@ test('Узкий проход после загрузки позволяет п�
   const battle = loaded.send('gm', fight)
   const positions = ['p1', 'p2', 'p3'].map(id => battle.entities[id].fields)
   assert.ok(positions.every(p => p.y === 4))
-  assert.deepEqual(positions.map(p => p.x).sort(), [5, 6, 7])
+  assert.deepEqual(positions.map(p => p.x).sort((a, b) => a - b), [5, 6, 7])
   assert.equal(battle.entities.p2.fields.x, 6)
 })
 

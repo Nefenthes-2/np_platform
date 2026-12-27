@@ -20,7 +20,7 @@ export function actionDescriptions(windows, blocked) {
     caption, tools: [pin], close: () => hide(true), min: { w: 226, h: 116 }, defaults: near,
     onDrag: () => keep(false) })
   panel.insertBefore(content, panel.lastElementChild)
-  let anchor, pinned, timer, pending, shown
+  let anchor, pinned, timer, pending, shown, returningFocus
   const offers = new Map()
 
   function near(area) {
@@ -47,7 +47,10 @@ export function actionDescriptions(windows, blocked) {
     const source = anchor
     pinned = shown = anchor = null
     frame.hide()
-    if (focus && source?.isConnected && !source.disabled) source.focus({ preventScroll: true })
+    if (focus && source?.isConnected && !source.disabled) {
+      returningFocus = true
+      try { source.focus({ preventScroll: true }) } finally { returningFocus = false }
+    }
   }
   function keep(focus = true) {
     stop()
@@ -104,7 +107,7 @@ export function actionDescriptions(windows, blocked) {
       b.setAttribute('aria-description', [offer.actor.label, offer.names, offer.source, offer.action.hint, offer.reason].filter(Boolean).join(' · '))
       b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') preview(230) })
       b.addEventListener('pointerleave', defer)
-      b.addEventListener('focus', () => { if (b.matches(':focus-visible') && anchor !== b) preview(100) })
+      b.addEventListener('focus', () => { if (!returningFocus && b.matches(':focus-visible') && anchor !== b) preview(100) })
       b.addEventListener('blur', defer)
       b.addEventListener('contextmenu', event => {
         event.preventDefault()
@@ -128,7 +131,8 @@ export function actionDescriptions(windows, blocked) {
     refresh() {
       if (panel.hidden) return
       const next = offers.get(shown)
-      if (!next || blocked()) return hide()
+      if (!next) return hide()
+      if (blocked() && !pinned) return hide()
       const index = anchor?.classList.contains('rn-info') ? 2 : anchor?.classList.contains('rn-shortcut') ? 0 : 1
       anchor = next.buttons[index]
       if (!pinned && !anchor.matches(':hover,:focus-visible') && !panel.matches(':hover')) return hide()

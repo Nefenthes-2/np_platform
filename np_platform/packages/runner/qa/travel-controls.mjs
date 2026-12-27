@@ -265,6 +265,11 @@ async function steering({ page, key, see, click, dispatch, gmSend, me, commands,
   await key('w')
   await see('.rn-picker')
   await click(cell(2, 2))
+  // С выбранным шагом это цель движения. Отмена возвращает обычный выбор героя.
+  await see(confirm)
+  await see('.rn-sheet[data-actor-id=p3]')
+  await key('Escape')
+  await click(cell(2, 2))
   await see('.rn-sheet[data-actor-id=p1]')
   assert.equal(await page.locator('.rn-picker').count(), 0)
   await click(cell(2, 6))
@@ -290,7 +295,7 @@ async function steering({ page, key, see, click, dispatch, gmSend, me, commands,
   await key('t')
   await key('Escape')
   await key('j')
-  await see('.rn-dialog')
+  await see('.rn-journal .rn-window-handle:focus')
   await key('t')
   await key('Escape')
   assert.equal(commands.length, 1)
@@ -308,21 +313,73 @@ async function steering({ page, key, see, click, dispatch, gmSend, me, commands,
   console.log('Два своих героя, осмотр чужого и возврат. T только в бою, без повтора, чата и диалога')
 }
 
-async function through({ page, key, hold, rival, status, faceAt, commands }) {
-  await rival(walk(2, 3))
+async function through({ page, key, hold, gmSend, status, faceAt, commands }) {
+  // Видимая фигура вне состава допускает проход, но не общую остановку.
+  await gmSend({ kind:'place', actor:'p2', x:4, y:4 })
+  await gmSend({ kind:'place', actor:'p3', x:2, y:3 })
   const step = await hold('dispatch', () => key('ArrowDown'))
   assert.equal(step.cmd.kind, 'route')
   assert.deepEqual(step.cmd.args, { x: 2, y: 4 })
   await faceAt(2, 2, 2, 4)
   assert.ok((await step.resume()).ok)
   assert.equal(commands.length, 1)
-  const { p1, p2 } = status().entities
+  const { p1, p3 } = status().entities
   assert.deepEqual(p1.position, { x: 2, y: 4 })
   assert.equal(p1.fields.steps, 2)
   assert.equal(p1.fields.energy, 998)
-  assert.deepEqual(p2.position, { x: 2, y: 3 })
+  assert.deepEqual(p3.position, { x: 2, y: 3 })
   assert.equal(await page.locator('.rn-picker').count(), 0)
   console.log('Проход по стрелке · один маршрут, две оплаченные клетки, финиш за видимой фигурой')
+}
+
+async function shared({ key, rival, dispatch, status, commands, see, click, page }) {
+  await rival(walk(2, 3))
+  const first = await dispatch(() => key('ArrowDown'))
+  assert.equal(first.kind,'action')
+  assert.deepEqual(first.args,{ x:2, y:3 })
+  assert.deepEqual(status().map.stacks,[{ x:2, y:3, ids:['p2','p1'] }])
+  await click(cell(2,3))
+  await see('[data-stack-actor=p2]')
+  await click('[data-stack-actor=p2]')
+  await see('.rn-sheet[data-actor-id=p2]')
+  await key('ArrowRight')
+  assert.equal(commands.length,1)
+  await key('Home')
+  await see('.rn-sheet[data-actor-id=p1]')
+  await click(cell(2,3))
+  await see('[data-stack-actor=p2]')
+  await rival(walk(3,3))
+  await page.locator('.rn-stack-list').waitFor({ state:'detached' })
+  assert.equal(await page.locator('.rn-stack-size').count(),0)
+  await rival(walk(2,3))
+  await see(cell(2,3)+'.rn-mine[data-stack-size="2"]')
+  assert.deepEqual(status().map.stacks[0].ids,['p1','p2'])
+  const mine = await dispatch(() => key('ArrowLeft'))
+  assert.equal(mine.actor,'p1')
+  assert.deepEqual(status().entities.p1.position,{ x:1, y:3 })
+  assert.deepEqual(status().entities.p2.position,{ x:2, y:3 })
+  assert.equal(status().entities.p1.fields.steps,2)
+  assert.equal(commands.length,2)
+  console.log('Общая клетка двух гостей · осмотр без управления, выход во время выбора и шаг нижней фигурой')
+}
+
+async function corridor({ key, gmSend, rival, dispatch, status, commands, checks, see }) {
+  await gmSend({ kind:'place', actor:'p1', x:2, y:1 })
+  await rival(walk(2, 3))
+  for (const actor of ['p3', 'p4']) {
+    await gmSend({ kind:'place', actor, x:2, y:4 })
+    await gmSend({ ...walk(2,3), actor })
+  }
+  await gmSend({ kind:'place', actor:'p1', x:2, y:2 })
+  await see(cell(2,3) + ' .rn-stack-size')
+  const step = await dispatch(() => key('ArrowDown'))
+  assert.deepEqual(checks.map(c => [c.kind, c.args]), [['action',{x:2,y:3}], ['route',{x:2,y:4}]])
+  assert.equal(commands.length, 1)
+  assert.deepEqual(step, checks[1])
+  assert.deepEqual(status().map.stacks,[{ x:2, y:3, ids:['p2','p3','p4'] }])
+  assert.equal(status().entities.p1.fields.steps, 2)
+  assert.equal(status().entities.p1.fields.energy, 998)
+  console.log('Узкий проход · четвёртому негде разойтись, оплачены две клетки за одну команду')
 }
 
 async function blocked({ page, key, see, rival, gmSend, status, commands, checks }) {
@@ -349,8 +406,9 @@ async function blocked({ page, key, see, rival, gmSend, status, commands, checks
   console.log('Запрет прохода · три шага при удержании, остановка до фигуры без запроса на занятую клетку')
 }
 
-async function detour({ page, key, rival, status, commands, checks }) {
-  await rival(walk(2, 3))
+async function detour({ page, key, gmSend, status, commands, checks }) {
+  await gmSend({ kind:'place', actor:'p2', x:4, y:4 })
+  await gmSend({ kind:'place', actor:'p3', x:2, y:3 })
   const revision = status().revision
   await key('ArrowDown')
   await page.locator('.rn-toast').filter({ hasText: 'обхода' }).waitFor()
@@ -522,7 +580,7 @@ async function explicit({ page, key, click, see, gmSend, dispatch, status, comma
   console.log('Бой · при двух способах ходьбы срабатывает только выбранный')
 }
 
-const cases = { race, repeat, steering, clickStep, hidden, corridor: through, through, blocked, detour,
+const cases = { race, repeat, steering, clickStep, hidden, shared, corridor, through, blocked, detour,
   strict, disconnect, battle, explicit }
 try {
   const selected = process.argv.slice(2)
@@ -538,8 +596,12 @@ try {
     }
     if (name === 'clickStep') delete project.rules.types.Walker.actions.Walk.cost
     if (name === 'corridor') {
-      project.campaign.scene.map.terrain[3][1] = 0
-      project.campaign.scene.map.terrain[3][3] = 0
+      delete project.campaign.scene.map.fog
+      for (const y of [2,3,4]) for (const x of [1,3]) project.campaign.scene.map.terrain[y][x] = 0
+    }
+    if (name === 'through' || name === 'detour') {
+      const { scene } = project.campaign
+      scene.participants = scene.practice = scene.participants.filter(id => id !== 'p3')
     }
     if (name === 'blocked') project.campaign.scene.modes.Travel.blockPieces = true
     if (name === 'detour') project.campaign.scene.map.terrain[3][2] = 9
