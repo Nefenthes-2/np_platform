@@ -5,8 +5,10 @@ import { sheetTabs } from './ui/sheets.js'
 import { tableClock } from './ui/clock.js'
 import { actionKey, directions, higherCost, keyLabel, ownerOf, profileKey, profileName, readKeys, writeKeys, stepRepeater } from './ui/bindings.js'
 import { actionPicker, costText, directionPath, refusal, samePath, sameTravel, travelAction } from './ui/actions.js'
-import { travelLog } from './ui/travel-log.js'
-import { dialogs, endpointText, journalRow } from './ui/dialogs.js'
+import { dialogs, endpointText } from './ui/dialogs.js'
+import { floatingWindows } from './ui/floating.js'
+import { floatingJournal } from './ui/journal.js'
+import { actionDescriptions } from './ui/descriptions.js'
 
 // Вмешательство разрешает только те действия, которые хост предложил
 // выбранной сущности. Передать ход всё равно может лишь текущий участник.
@@ -56,13 +58,12 @@ export function mountRunner(root, api) {
   const sheet = box('rn-sheet')
   const actions = box('rn-actions')
   const pickerPanel = box('rn-picker-panel')
-  const log = box('rn-log')
   const footer = box('rn-footer')
   const layer = box('rn-overlay')
   const toast = box('rn-toast')
   toast.setAttribute('role', 'status')
   const center = box('rn-center', toolbar, stage, caption, peek)
-  const sidebar = el('aside', 'rn-right', side, log, chat, footer)
+  const sidebar = el('aside', 'rn-right', side, footer)
   toolbar.setAttribute('aria-live', 'polite')
   const game = box('rn-game', top, quick, center, sidebar, party)
   const body = box('rn-body', welcome, game)
@@ -70,6 +71,9 @@ export function mountRunner(root, api) {
   screen.append(body, layer, toast)
   root.replaceChildren(screen)
   layer.hidden = chat.hidden = peek.hidden = pickerPanel.hidden = toast.hidden = true
+  const windows = floatingWindows(body)
+  const journal = floatingJournal(windows, { status: () => state, sidebar, menu: top })
+  const description = actionDescriptions(windows, () => !state.view || modal.active() || panelOpen() || gesture || windows.moving())
   const board = createBoard(stage, { pick, inspect, hint: target => !repainting && picker.hint(target),
     area: () => !repainting && picker.area(), dragKind, beginDrag, preview, drop, cancel, mapControls,
     placing: () => placing, canMark, mark: openMark })
@@ -78,7 +82,7 @@ export function mountRunner(root, api) {
       !chat.contains(document.activeElement) && state.view?.turns.mode === 'free' &&
       acting()?.id === id && canAct(state.view, acting()) })
   const modal = dialogs({ layer, body, status: () => state, api, update, report, dispatch, choose,
-    acting, quickActions, bindings: () => keys, saveBindings, chat: () => { if (chat.hidden) toggleChat(); draft.focus() } })
+    acting, quickActions, bindings: () => keys, saveBindings, chat: () => { if (chat.hidden) toggleChat(); chatWindow.raise(); draft.focus() } })
   const timer = tableClock({ screen, dispatch, report,
     blocked: () => busy || picker.active() || !!modal.active() || panelOpen() })
   const history = box('rn-chat-list')
@@ -121,8 +125,16 @@ export function mountRunner(root, api) {
   changeRecipient(false, true)
   peek.addEventListener('pointerenter', () => clearTimeout(peekTimer))
   peek.addEventListener('pointerleave', hidePeek)
-  chat.append(box('rn-line rn-chat-head', icon('chat'), chatTitle, replyGM,
-    button('', 'close', toggleChat, 'rn-flat rn-push', 'Закрыть чат')), history, form)
+  chat.append(history, form)
+  const chatWindow = windows.create(chat, {
+    name: 'chat', glyph: 'chat', caption: chatTitle, label: 'Чат', tools: [replyGM], close: toggleChat,
+    min: { w: 256, h: 153 },
+    defaults: area => {
+      const w = Math.min(365, area.width - 12), h = Math.min(306, area.height * .45)
+      const boardEdge = stage.getBoundingClientRect().left - area.left
+      return { w, h, x: Math.max(6, boardEdge + 8), y: Math.max(6, area.height - h - party.offsetHeight - 44) }
+    },
+  })
   form.addEventListener('submit', async event => {
     event.preventDefault()
     if (!draft.value.trim() || send.disabled) return
@@ -250,12 +262,14 @@ export function mountRunner(root, api) {
         tool('save', 'Сохранить', 'save', () => perform('saveGame'), '', 'Сохранить (Ctrl + S)'),
         tool('load', 'Загрузить', 'load', () => perform('loadGame'))] : []),
       tool('objects', 'Объекты', 'chest', modal.objects, '', withKey('Все объекты', 'objects')),
-      tool('journal', 'Журнал', 'book', modal.journal, '', withKey('Журнал партии', 'journal')),
+      tool('journal', 'Журнал', 'book', journal.toggle, '', withKey('Журнал партии', 'journal')),
       ...(gm ? [tool('tools', 'Ведущий', 'crown', modal.tools)] : []),
       tool('chat', unread ? 'Чат · ' + unread : 'Чат', 'chat', toggleChat, 'rn-push', 'Чат (Ctrl + Enter)'),
       tool('room', title, 'group', modal.room, state.connection === 'local' ? '' : 'rn-network'),
       tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey('Настроить клавиши', 'bindings')),
       tool('help', '', 'help', modal.help, 'rn-flat', 'Справка (F1)'))
+    journal.sync()
+    top.querySelector('[data-runner="chat"]').setAttribute('aria-expanded', String(!chat.hidden))
     if (focus) top.querySelector('[data-runner="' + focus + '"]')?.focus({ preventScroll: true })
   }
 
@@ -431,10 +445,8 @@ export function mountRunner(root, api) {
     refreshHints()
   }
 
-  // В узком окне чат занимает место листа и подтверждения. При выборе
-  // цели возвращаем эту панель, сохраняя текст ещё не отправленного сообщения.
   function showControls() {
-    if (!chat.hidden && !side.getClientRects().length) toggleChat()
+    description.dismiss()
   }
 
   function start(action, { keyboard = false, dragging = false } = {}) {
@@ -608,11 +620,13 @@ export function mountRunner(root, api) {
     const same = sheet.dataset.actorId === selected
     const detailsScroll = same ? sheet.querySelector('.rn-details')?.scrollTop : 0
     const quickScroll = quick.scrollTop, quickLeft = quick.scrollLeft
+    description.begin()
     sheet.dataset.actorId = selected
     sheet.replaceChildren()
     quick.replaceChildren()
     actions.replaceChildren()
     if (!e) {
+      description.hide()
       sheet.append(note(view.role === 'player' && view.map?.fog
         ? 'Карта откроется после назначения персонажа ведущим.' : 'Нет доступных объектов.'))
       if (view.role === 'player') actions.append(tool('openRoom', 'Открыть комнату', 'group', modal.room))
@@ -677,9 +691,7 @@ export function mountRunner(root, api) {
       const direct = keys[actionKey(view, actor, action)], slot = keys['slot' + (i + 1)]
       const code = direct || slot
       const names = [direct, slot].filter(Boolean).map(key => keyLabel(key)).join(' или ')
-      const text = action.label + (names ? ' (' + names + ')' : '') + (source ? ' · ' + source : '') +
-        (block ? ' · ' + block : ' · ' + actor.label) + (action.hint ? ' · ' + action.hint : '')
-      const shortcut = button('', '', () => start(action), 'rn-shortcut', text)
+      const shortcut = button('', '', () => start(action), 'rn-shortcut')
       shortcut.dataset.action = action.name
       shortcut.setAttribute('aria-pressed', String(action.name === selectedAction?.name))
       shortcut.disabled = !!block
@@ -688,13 +700,15 @@ export function mountRunner(root, api) {
       shortcut.append(icon(glyph, 26), caption)
       if (code) shortcut.append(el('kbd', '', keyLabel(code, true)))
       quick.append(shortcut)
-      const b = button(action.label, glyph, () => start(action), 'rn-action', text)
+      const b = button(action.label, glyph, () => start(action), 'rn-action', null)
       b.disabled = !!block
       b.dataset.offer = action.name
       if (source) b.append(span('rn-via rn-push', source))
       else if (code) b.append(el('kbd', 'rn-push', keyLabel(code, true)))
-      actions.append(b)
+      const info = description.bind({ actor, action, glyph, names, source, reason: block }, shortcut, b)
+      actions.append(box('rn-offer-row', b, info))
     }
+    description.refresh()
     if (!offers.length && !block && !tabs) {
       const text = view.role === 'player' && !e.controlled ? 'Объект доступен для просмотра.' : 'У объекта нет действий.'
       actions.append(note(text))
@@ -800,19 +814,6 @@ export function mountRunner(root, api) {
     peek.replaceChildren()
   }
 
-  function renderLog() {
-    const { view } = state
-    const old = log.querySelector('.rn-entries')
-    const paused = old && old.scrollHeight - old.clientHeight - old.scrollTop > 24
-    const offset = old?.scrollTop ?? 0
-    const entries = box('rn-entries')
-    for (const entry of travelLog(view.journal).slice(-35)) entries.append(journalRow(entry, view, false, state.members))
-    if (!view.journal.length) entries.append(note('Здесь появятся события партии.'))
-    log.replaceChildren(box('rn-line', icon('book', 17), head('Журнал'),
-      button('Все', '', modal.journal, 'rn-push rn-flat', 'Полный журнал')), entries)
-    entries.scrollTop = paused ? offset : entries.scrollHeight
-  }
-
   function renderFooter() {
     const { view } = state
     const role = view.role === 'gm' ? 'Ведущий' : state.members.find(m => m.id === state.me)?.name ?? 'Игрок'
@@ -835,19 +836,16 @@ export function mountRunner(root, api) {
 
   function toggleChat() {
     const restoreFocus = chat.contains(document.activeElement)
-    chat.hidden = !chat.hidden
-    log.hidden = !chat.hidden
-    sidebar.classList.toggle('rn-chatting', !chat.hidden)
-    if (!chat.hidden) {
+    if (chat.hidden) {
       unread = 0
-      draft.focus()
+      chatWindow.show()
+      draft.focus({ preventScroll: true })
       history.scrollTop = history.scrollHeight
-    } else {
-      const entries = log.querySelector('.rn-entries')
-      if (entries) entries.scrollTop = entries.scrollHeight
-    }
+    } else chatWindow.hide()
     renderMenu()
-    if (chat.hidden && restoreFocus) top.querySelector('[data-runner="chat"]')?.focus({ preventScroll: true })
+    const trigger = top.querySelector('[data-runner="chat"]')
+    trigger?.setAttribute('aria-expanded', String(!chat.hidden))
+    if (chat.hidden && restoreFocus) trigger?.focus({ preventScroll: true })
   }
 
   function renderChat() {
@@ -925,9 +923,10 @@ export function mountRunner(root, api) {
       game.classList.remove('rn-placing')
       modal.close()
       hidePeek()
-      chat.hidden = toast.hidden = true
-      log.hidden = false
-      sidebar.classList.remove('rn-chatting')
+      chatWindow.hide()
+      description.hide()
+      journal.reset()
+      toast.hidden = true
       toast.replaceChildren()
       menuKey = null
       changeRecipient(false, true)
@@ -950,7 +949,7 @@ export function mountRunner(root, api) {
       mapLabel.textContent = mapLabel.title = mapSize.textContent = ''
       mapSize.removeAttribute('title')
       delete mapSize.dataset.board
-      for (const section of [top, toolbar, sheet, actions, log, quick, party, footer, history])
+      for (const section of [top, toolbar, sheet, actions, quick, party, footer, history])
         section.replaceChildren()
       board.render({ view: { entities: {}, sessionId: '', map: null } }, null)
       landing()
@@ -958,6 +957,8 @@ export function mountRunner(root, api) {
     }
     welcome.replaceChildren()
     const profile = profileName(state), key = profileKey(view.role, profile)
+    const profileChanged = windows.profile(key)
+    if (profileChanged || replacement || connection) journal.reset(key)
     if (!profiles.has(key)) profiles.set(key, readKeys(view.role, undefined, profile))
     if (keys !== profiles.get(key)) {
       menuKey = null
@@ -1019,7 +1020,7 @@ export function mountRunner(root, api) {
       else if (!replacement && player && !own && acting(previous) && !Object.values(view.entities).some(e => e.assigned))
         report('Управление изменилось. Откройте комнату.')
       else if (!replacement && modeChanged) report('Режим · ' + (view.mode?.label ?? turnText(view)))
-      renderLog()
+      journal.render()
     } else if (roster) {
       renderParty()
       if (!picker.active()) renderSheet()
@@ -1044,7 +1045,7 @@ export function mountRunner(root, api) {
   }
 
   function inputCaptured(node) {
-    return !!node?.closest?.('input,textarea,select,[contenteditable],[role=menu],.rn-chat,.rn-overlay,dialog[open]')
+    return !!node?.closest?.('input,textarea,select,[contenteditable],[role=menu],.rn-window,.rn-overlay,dialog[open]')
   }
 
   function canStep(actorId, setup, aiming = false) {
@@ -1177,12 +1178,16 @@ export function mountRunner(root, api) {
     }
     const editing = inputCaptured(event.target)
     if (event.key === 'Escape') {
-      if (gesture) cancel()
+      if (windows.moving()) windows.cancelDrag()
+      else if (gesture) cancel()
       else if (board.panning()) board.cancelDrag()
       else if (modal.active()) modal.close()
       else if (marking) setMarking(false)
-      else if (!chat.hidden) toggleChat()
+      else if (chat.contains(event.target) && !chat.hidden) toggleChat()
+      else if (description.visible()) description.hide(true)
       else if (picker.active()) cancel()
+      else if (journal.escape()) { /* Closed the detailed log. */ }
+      else if (!chat.hidden) toggleChat()
       else if (placing) setPlacement(false)
       else if (peekId) hidePeek()
       else return
@@ -1219,7 +1224,7 @@ export function mountRunner(root, api) {
       const { view } = state
       const actor = acting()
       if (id === 'bindings') modal.keys()
-      else if (id === 'journal') modal.journal()
+      else if (id === 'journal') journal.toggle()
       else if (id === 'dice') modal.dice()
       else if (id === 'objects') modal.objects()
       else if (id === 'center') returnToActor()
@@ -1279,6 +1284,8 @@ export function mountRunner(root, api) {
       window.removeEventListener('blur', suspendInput)
       window.removeEventListener('keyup', releaseStep, true)
       document.removeEventListener('pointerdown', stopSteps, true)
+      description.hide()
+      windows.destroy()
       board.destroy()
       document.removeEventListener('keydown', keyboard)
       document.removeEventListener('focusin', focusChanged)

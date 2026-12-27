@@ -19,9 +19,9 @@ export function absent(map, world, id) {
   return map?.presence && Object.hasOwn(map.presence, id) && world.get(id, map.presence[id]) !== true
 }
 
-export function indexMap(world, map) {
+export function indexMap(world, map, stacks) {
   if (map == null) return null
-  return withPositions(world, map, terrainIndex(world, map))
+  return withPositions(world, map, terrainIndex(world, map), stacks)
 }
 
 // Вне активной доски нужна только матрица. Общая фигура может сейчас
@@ -48,20 +48,33 @@ export function validateZones(scene, index) {
   }
 }
 
-// Только на промежуточном шаге маршрута на одной клетке могут оказаться
-// две заранее известные фигуры. Новая фигура из реакции сюда не допускается.
-function sharedStep(positions, transit, id, x, y) {
-  if (!transit || x !== transit.x || y !== transit.y) return false
-  const { actor, other } = transit
-  if (id !== actor && id !== other) return false
-  const pair = positions.get(id === actor ? other : actor)
-  return pair?.x === x && pair.y === y
+export const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]
+
+// Сохранить можно только прежнюю группу на той же клетке за вычетом
+// ушедших. Добавить фигуру разрешает ровно один проверенный шаг. Порядок
+// map.pieces не определяет, кто внизу, а реакции не дают новых разрешений.
+function sharedCells(occupied, width, previous, arrival) {
+  const stacks = []
+  for (const [key, pieces] of occupied) {
+    if (pieces.length === 1) continue
+    const x = key % width, y = Math.floor(key / width)
+    const allowed = arrival && x === arrival.x && y === arrival.y
+      ? [...arrival.others, arrival.actor]
+      : previous?.find(cell => cell.x === x && cell.y === y)?.ids
+    const present = new Set(pieces)
+    const ids = allowed?.filter(id => present.has(id))
+    requireThat(ids?.length === pieces.length && new Set(ids).size === pieces.length,
+      'MAP', 'Недопустимое совмещение фигур')
+    occupied.set(key, ids)
+    stacks.push({ x, y, ids })
+  }
+  if (stacks.length) return stacks.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
-function withPositions(world, map, { tiles, width, minCost }, transit) {
+function withPositions(world, map, { tiles, width, minCost }, previous, arrival) {
   const { x, y, pieces } = map
   const positions = new Map()
-  const occupied = new Set()
+  const occupied = new Map()
   const missing = map.presence && new Set()
   for (const id of pieces) {
     const px = world.get(id, x), py = world.get(id, y)
@@ -71,20 +84,22 @@ function withPositions(world, map, { tiles, width, minCost }, transit) {
       missing.add(id)
       continue
     }
-    requireThat(tiles[py][px] > 0 && (!occupied.has(py * width + px) || sharedStep(positions, transit, id, px, py)),
-      'MAP', 'Недопустимая позиция объекта на карте')
-    occupied.add(py * width + px)
+    requireThat(tiles[py][px] > 0, 'MAP', 'Недопустимая позиция объекта на карте')
+    const key = py * width + px
+    if (occupied.has(key)) occupied.get(key).push(id)
+    else occupied.set(key, [id])
     positions.set(id, { x: px, y: py })
   }
-  return { tiles, positions, occupied, width, minCost, missing }
+  const stacks = occupied.size < positions.size ? sharedCells(occupied, width, previous, arrival) : undefined
+  return { tiles, positions, occupied, width, minCost, missing, stacks }
 }
 
 // Для пробных шагов и целей перечитываем только изменившиеся слои.
 // Отчёты NP Script включают и изменения вычисляемых полей.
 // Перед публикацией по-прежнему проверяем всю карту с нуля.
-export function afterStep(world, map, index, receipts, transit) {
+export function afterStep(world, map, index, receipts, arrival) {
   if (!map) return null
-  const rebuild = () => withPositions(world, map, terrainIndex(world, map), transit)
+  const rebuild = () => withPositions(world, map, terrainIndex(world, map), index.stacks, arrival)
   let moved = false
   for (const receipt of receipts) {
     if (!Array.isArray(receipt?.changes)) return rebuild()
@@ -94,7 +109,7 @@ export function afterStep(world, map, index, receipts, transit) {
           (index.positions.has(id) || index.missing?.has(id)))) moved = true
     }
   }
-  return moved ? withPositions(world, map, index, transit) : index
+  return moved ? withPositions(world, map, index, index.stacks, arrival) : index
 }
 
 export function freeCell(index, x, y) {

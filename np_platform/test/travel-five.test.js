@@ -105,6 +105,11 @@ test('Пять путников · три шага и два маршрута с
   assert.equal(session.check(owner('p2'), second).ok, true)
   accept(owner('p1'), first)
   reject(owner('p2'), second, 'OCCUPIED')
+  // Лев видел свободную клетку. Только новый выбор после появления Иры разрешает встать вместе.
+  const next = request(owner('p2'), walk('p2', 3, 3))
+  const joined = accept(owner('p2'), next)
+  assert.deepEqual(joined.map.stacks, [{ x: 3, y: 3, ids: ['p1', 'p2'] }])
+  assert.deepEqual(joined.entities.p2.fields, { x: 3, y: 3, steps: 3, energy: 997, signals: 0 })
 })
 
 test('Пять путников · диагональ через Льва и обход за дополнительный шаг при blockPieces', () => {
@@ -117,13 +122,17 @@ test('Пять путников · диагональ через Льва и о�
     send(owner('p2'), walk('p2', 4, 4, 'route'))
     const action = session.view(user).entities.p1.actions.find(item => item.name === 'Walk')
     assert.equal(action.input.passThrough === true, steps === 4)
-    reject(user, request(user, walk('p1', 4, 4, 'route')), 'OCCUPIED')
+    assert.equal(action.input.stackable === true, steps === 4)
+    const toLev = request(user, walk('p1', 4, 4, 'route'))
+    if (steps === 5) reject(user, toLev, 'OCCUPIED')
+    else assert.equal(session.check(user, toLev).ok, true)
     const command = request(user, walk('p1', 6, 6, 'route'))
     const preview = session.check(user, command)
     assert.equal(preview.ok, true, preview.message)
     assert.equal(preview.path.length, steps)
     assert.equal(preview.path.some(cell => cell.x === 4 && cell.y === 4), steps === 4)
     const result = accept(user, command)
+    assert.deepEqual(result.map.stacks ?? [], [])
     assert.deepEqual(result.entities.p1.fields, { x: 6, y: 6, steps, energy: 1000 - steps, signals: 0 })
     assert.deepEqual(result.entities.p2.fields, { x: 4, y: 4, steps: 2, energy: 998, signals: 0 })
   }

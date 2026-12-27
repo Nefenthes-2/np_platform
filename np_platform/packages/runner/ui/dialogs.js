@@ -2,7 +2,7 @@ import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
 import { bindingPanel, keyLabel } from './bindings.js'
-import { travelLog, travelTitle } from './travel-log.js'
+import { travelTitle } from './travel-log.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
 
 // A grant transfer can change the same field several times in one action.
@@ -848,30 +848,6 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     refresh()
   }
 
-  function journal() {
-    const opened = new Map()
-    let { view } = status()
-    const rows = () => {
-      const { members } = status()
-      return view.journal.length
-        ? travelLog(view.journal).reverse().map(e => journalRow(e, view, true, members, opened))
-        : [note('Записей пока нет.')]
-    }
-    show('journal', 'Журнал партии', ...rows())
-    live = () => {
-      const next = status().view
-      if (!next || next.sessionId !== view.sessionId) return close()
-      if (next.revision === view.revision) return
-      view = next
-      const body = layer.querySelector('.rn-dialog-body')
-      const focus = document.activeElement?.dataset?.travelStart
-      const delta = body.scrollTop && body.scrollHeight - body.scrollTop
-      body.replaceChildren(...rows())
-      if (delta) body.scrollTop = body.scrollHeight - delta
-      if (focus) body.querySelector('[data-travel-start="' + focus + '"]')?.focus({ preventScroll: true })
-    }
-  }
-
   function referee() {
     const { view } = status()
     if (view?.role !== 'gm') return
@@ -1117,5 +1093,5 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, journal, sheet, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
+  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, mark, keys, help, showJoin, active: () => active, refresh: () => live?.() }
 }

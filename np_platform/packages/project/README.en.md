@@ -138,7 +138,8 @@ The built-in modes are `Travel` for free play and `Fight` for turn order. Legacy
 - `actions` limits the names available in this mode. Omit it to allow all actions or set it to `[]` to allow none. NP Project checks the declared NP Script schema, including inherited actions and temporary grants from items and statuses.
 - `movement` lists actions for routes. Each needs a `cell` input bound to two distinct numeric parameters and must appear in `actions` when that list is present. A spell can target a cell without being a move. Omit `movement` to recognize a simple pair of coordinate assignments or use `[]` to disable routes.
 - In free play (`flow: "free"`), routes may pass through visible pieces by default. Set `"blockPieces": true` in `campaign.scene.modes.Travel` or any custom free mode to make pieces block the route. Only `true` and `false` are valid. Omitting the key has the same effect as `false` and keeps it out of the build. In turn-based play (`flow: "turns"`), pieces always block the route and the flag is rejected even when set to `false`.
-- A move must end on a free cell. This also applies to a single step and to a route cut short by a mode change in a zone. Intermediate cells keep their normal costs, events and NP Script restrictions. Hidden pieces stay hidden.
+- With free passage enabled, visible members of the party (`roster`) may stop together, including two heroes controlled by the same player. Select a cell already occupied by a visible party member. The arriving piece goes on top. If two players chose the same empty cell, the later request receives `OCCUPIED` and the player can choose again. Hidden pieces and objects outside the party cannot be joined. Normal costs, events and NP Script restrictions apply to each step.
+- When combat starts, the bottom piece stays put. The first eight arrivals above it need space in the eight adjacent cells. If walls leave too little room, a route can still pass through the group to a free destination. For additional party members the engine searches the nearest reachable cells in successive rings without moving anyone through walls. See the [five travellers example in Russian](../../docs/TRAVEL-FIVE.md).
 - `turnStart` inherits the scene event. In free play `stepStart` specifies a separate event before each step. An explicit `null` disables the event. Without that field, Travel can recognize a simple unconditional resource refill from the scene's turn-start handler. See the [Engine contract](../engine/MODES.md).
 - The GM can select another mode and choose its participants. Players can manually select destinations listed in the current mode's `to` array. The default array is empty. Duplicate destinations, aliases for the same destination and transitions to the current mode are rejected.
 
@@ -361,6 +362,10 @@ An empty or omitted list leaves `view.parameters` absent. Older projects keep th
 ## Compatibility and recovery
 
 An unmodified campaign retains its mode spelling and build ID. Validation leaves absent `modes` and `zones` out of the document. Keep the matching export for each edition.
+
+Every piece present at the start still needs its own cell in the `.npprj`. A `.npsave` keeps shared positions and the bottom-to-top order of the pieces. After combat starts, a save preserves the positions the party has spread out to. Earlier saves without stacks open with their matching build.
+
+Render groups from `view.map.stacks` only. Each `{ x, y, ids }` entry lists at least two pieces visible to that viewer, in bottom-to-top order. The property may be absent when no group is visible. A move with `input.stackable` can potentially join a group. The host checks the actual cell. NP Engine supplies both properties at runtime. Neither belongs in the project.
 
 NP Engine snapshot version 1 stores the active `mode`, `roster`, turn queue, `paused` and `modeAccess`. The GM's private `motion` journal entries preserve the starting cell, path and the index of any zone that triggered a transition. Older snapshots without the two control flags resume unpaused with rule-based mode switching enabled.
 

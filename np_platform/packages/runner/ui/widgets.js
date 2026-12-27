@@ -16,6 +16,8 @@ const projectSigns = new Set([
 ])
 
 const drawings = {
+  pin: 'M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7ZM12 15v7',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M11 11h1v5m-1 0h3m-2-9v.5',
   sword: 'M8 13 17 4l5-2-2 5-9 9M6 11l7 7M8 16l-4 4m-2 0 2 2M12 12l6-6',
   shield: 'M12 2c3 2 6 3 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5c3 0 6-1 9-3Zm0 4v12m-5-8h10',
   bow: 'M3 3q8-2 15 3t3 15L3 3ZM3 21 21 3m-6 0h6v6M4 16v4h4',
