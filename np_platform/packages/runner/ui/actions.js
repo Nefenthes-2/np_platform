@@ -203,7 +203,9 @@ function targetGroup(name, type, view, change, declared) {
   }
 
   update(view)
-  return { name, row, read, toggle, update, hint, get available() { return options.size > 0 } }
+  return { name, row, read, toggle, update, hint,
+    readable: () => [...values].map(id => view.entities[id]?.label).filter(Boolean).join(', '),
+    get available() { return options.size > 0 } }
 }
 
 // Подсказки относятся к текущей версии мира. Уже выбранный свободный шаг
@@ -219,7 +221,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     board.refresh()
   }
 
-  function begin(view, entity, action, { focusInput = true } = {}) {
+  function begin(view, entity, action, { focusInput = true, prefill } = {}) {
     clear()
     panel.hidden = false
     const input = action.input
@@ -246,7 +248,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         form.append(group.row)
         continue
       }
-      const control = editor(view, type)
+      const control = editor(view, type, prefill && Object.hasOwn(prefill, name) ? prefill[name] : undefined)
       const row = label(name + ' · ' + type, control.field)
       fields.push({ ...control, row, name, type })
       form.append(row)
@@ -344,6 +346,10 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       info.classList.toggle('rn-negative', result?.ok === false || (!chosen && !!none))
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
+      active.summary = {
+        label: confirm.querySelector('.rn-caption').textContent, ready: !confirm.disabled,
+        text: [action.label, mapGroup && mapGroup.readable(), prefix + text].filter(Boolean).join(' · ')
+      }
       inspect()
       // Только непосредственный свободный шаг по явному клику. Маршрут,
       // цена или открытый диалог требуют нового подтверждения.
@@ -655,6 +661,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     begin, clear,
     active: () => !!current,
     chosen: () => current?.chosen(),
+    summary: () => current?.summary,
     stopAuto: () => current?.stopAuto(),
     choosingGroup: () => !!current?.mapGroup,
     groupPrompt: () => current?.mapGroup?.available ? 'Выберите цели' : 'Нет видимых целей',

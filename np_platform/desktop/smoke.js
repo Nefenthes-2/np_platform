@@ -19,7 +19,6 @@ export function testDialogs(dir) {
     destination: async (_title, _name, ext) => join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
       join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent'].includes(ext)) || 'npprj')),
-    confirm: async () => true,
   }
 }
 
@@ -61,20 +60,72 @@ function ui(win, dir, issues) {
     await click('#runner [data-runner="confirm"]')
     await until(`(await window.np.status()).view.revision === ${rev + 1}`, action)
   }
-  return { js, until, click, shot, invoke, perform }
+  async function answer(message, choice = 'agree', snapshot) {
+    await until('document.querySelector("#replace[open]")', message)
+    assert.equal(await js('document.querySelector("#replace-title").textContent'), message)
+    assert.equal(await js('document.activeElement.value'), 'cancel')
+    assert.equal(await js('document.querySelectorAll(".np-question[open]").length'), 1)
+    if (snapshot) await shot(snapshot)
+    await click('#replace [value="' + choice + '"]')
+    await until('!document.querySelector("#replace[open]")')
+  }
+  return { js, until, click, shot, invoke, perform, answer, tryClosing: () => win.close() }
+}
+
+async function practiceResponse(test) {
+  const { click, until, invoke, shot, js } = test
+  await click('[data-story="outpost"]')
+  await click('[data-operation="practice"]')
+  await until('document.querySelector(\'#runner [data-action="Залп"]\')')
+  await js('document.querySelector(\'#runner [data-cell="5,2"]\').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))')
+  await click('#runner [data-context-action="Залп"]')
+  await click('#runner [data-cell="4,4"]')
+  await until('document.querySelector(".rn-aim-label").textContent.includes("Разведчик, Метатель")')
+  assert.equal((await invoke('status')).view.entities.ira.fields.силы, 3)
+  await click('#runner [data-runner="confirmTarget"]')
+  await until('!document.querySelector("#runner .rn-picker")')
+  assert.equal((await invoke('status')).view.entities.ira.fields.силы, 1)
+  await click('#runner [data-runner=endTurn]')
+  await until('document.querySelector("#runner [data-action=Заслон]")')
+  await pause(450)
+  await click('#runner [data-runner=endTurn]')
+  await until('document.querySelector("#runner [data-phase=waiting] .rn-wait-count")')
+  const waiting = await invoke('status')
+  assert.equal(waiting.view.turns.current, 'opposition')
+  assert.equal(await js('!!document.querySelector("#runner [data-runner=endTurn]")'), false)
+  await shot('enemy-turn')
+  await until('document.querySelector("#runner [data-phase=mine] .rn-turn-event")')
+  const result = await invoke('status')
+  assert.equal(result.view.turns.current, 'ira')
+  assert.equal(result.view.revision, waiting.view.revision + 1)
+  assert.equal(result.practiceReports.at(-1).events.length, 2)
+  await click('#runner .rn-cue-actions button')
+  await until('document.querySelector("#runner .rn-page-journal .rn-answered.rn-foreign")')
+  assert.equal(await js('document.querySelectorAll(".rn-answered .rn-turn-event").length'), 2)
+  await shot('enemy-result')
+  await click('[data-tab="library"]')
+  console.log('NP smoke · OK · aim, group, four-second opposing turn, summary and journal')
 }
 
 async function sharedTile(test) {
   const { click, until, invoke, shot, perform, js } = test
+  const first = (await invoke('status')).view
   await click('[data-story="travel-five"]')
   await click('[data-operation="practice"]')
+  await test.answer('Завершить тренировку?', 'close', 'question-practice')
+  await until('!document.querySelector("[data-operation=practice]").hasAttribute("aria-busy")')
+  assert.deepEqual((await invoke('status')).view, first)
+  await click('[data-operation="practice"]')
+  await test.answer('Завершить тренировку?')
   await click('#runner [data-actor="p1"]')
   const before = (await invoke('status')).view
   assert.equal(before.role, 'player')
+  await click('#runner [data-tab="actions"]')
   await click('#runner [data-describe="Walk"]')
   await until('document.querySelector("#runner .rn-description.rn-pinned:not([hidden])")')
   assert.equal(await js('document.querySelector("#runner [data-action=Walk]").hasAttribute("title")'), false)
   await click('#runner [data-window-close=description]')
+  await click('#runner [data-tab="sheet"]')
   await perform('Walk','[data-cell="2,4"]')
   await click('#runner [data-stack-size="2"]')
   await click('#runner [data-stack-actor=p2]')
@@ -84,6 +135,7 @@ async function sharedTile(test) {
   await until('[".rn-chat",".rn-journal"].every(q=>document.querySelector(q+".rn-window:not([hidden])"))')
   await shot('shared-cell')
   await click('#runner .rn-journal .rn-expand')
+  await click('#runner [data-window-close=journal]')
   await click('#runner [data-window-close=chat]')
   const travel = (await invoke('status')).view
   assert.deepEqual(travel.map.stacks, [{ x:2, y:4, ids:['p2','p1'] }])
@@ -110,6 +162,7 @@ async function playerCrossing(test) {
   const { click, until, invoke, shot, perform, js } = test
   await click('[data-story="crossing"]')
   await click('[data-operation="practice"]')
+  await test.answer('Завершить тренировку?')
   await until('(await window.np.status()).practice && document.querySelector("#runner [data-mode=Travel]")', 'Тренировка за игрока')
   const guest = await invoke('status')
   assert.equal(guest.view.role, 'player')
@@ -213,7 +266,9 @@ async function restore(test, folder, dir) {
 
 async function network(test) {
   const { until, invoke, js, click } = test
-  await invoke('example', 'lighthouse', 'play')
+  const opening = invoke('example', 'lighthouse', 'play')
+  await test.answer('Сменить партию?')
+  await opening
   const password = randomBytes(20).toString('hex')
   const status = await invoke('host', { host: loopback, port: 0, password, name: 'Мастер' })
   const child = launch('--smoke-peer=' + status.endpoint.port, { NP_SMOKE_PASSWORD: password })
@@ -308,10 +363,22 @@ async function editor(test) {
   await shot('maker-formula')
   await click('#maker dialog[open] button[type="submit"]')
   await until('!document.querySelector("#draft-dot").hidden && !document.querySelector("#maker dialog[open]")')
+  // The actual close event must leave both the project and the table intact.
+  test.tryClosing()
+  await until('document.querySelector("#replace[open]")')
+  test.tryClosing()
+  await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,ctrlKey:true,key:"s",code:"KeyS"}))')
+  await test.answer('Выйти из приложения?', 'cancel', 'question-exit')
+  assert.equal(await js('document.querySelector("#draft-dot").hidden'), false)
   // В партии уже сделали шаг, а в Maker черновик с другим лимитом.
   await click('[data-tab="library"]')
+  await click('[data-operation="blank"]')
+  await test.answer('Открыть другой проект?', 'cancel', 'question-project')
+  await until('!document.querySelector("[data-operation=blank]").hasAttribute("aria-busy")')
+  assert.equal(await js('document.querySelector("#draft-dot").hidden'), false)
   await click('[data-story="lighthouse"]')
   await click('[data-operation="play"]')
+  await test.answer('Завершить тренировку?')
   await until('!document.querySelector("#runner").hidden && (await window.np.status()).view.entities.ira?.fields.лимит === 4')
   await perform('Шаг', '[data-cell="1,1"]')
   const baseline = (await invoke('status')).view
@@ -345,6 +412,7 @@ async function editor(test) {
   assert.deepEqual((await invoke('status')).view.entities, baseline.entities)
   await click('[data-tab="maker"]')
   await click('[data-maker="preview"]')
+  await test.answer('Сменить партию?', 'agree', 'question-replace')
   await until('!document.querySelector("#runner").hidden && (await window.np.status()).view.entities.ira.fields.силы === 5')
   await perform('Шаг', '[data-cell="1,1"]')
   await click('[data-tab="maker"]')
@@ -359,6 +427,10 @@ async function editor(test) {
   await click('[data-maker="export"]')
   await until('document.querySelector("#maker").innerText.includes(".npprj")')
   const standalone = await invoke('open')
+  const copy = invoke('saveDraft', standalone, true)
+  await test.answer('Заменить project.json?', 'cancel', 'question-file')
+  assert.equal(await copy, null)
+  console.log('NP smoke · OK · styled training, exit, draft, table and file confirmations')
   assert.equal(standalone.campaign.ui.entities.ira.portrait, 'ira')
   assert.equal(await invoke('exportEntity', standalone, 'ira'), true)
   const template = await invoke('pickEntity')
@@ -406,6 +478,7 @@ async function localSound(test, win, dir) {
 async function play(test, win, dir) {
   const { js, until, click, invoke, shot, perform } = test
   await click('[data-operation="local"]')
+  await test.answer('Сменить партию?')
   await until('!document.querySelector("#runner").hidden && document.querySelectorAll("#runner [data-cell]").length === 15')
   const start = await invoke('status')
   assert.equal(start.view.turns.current, 'ira')
@@ -439,6 +512,7 @@ async function play(test, win, dir) {
   await click('[data-tab="library"]')
   await click('[data-story="barfight"]')
   await click('[data-operation="play"]')
+  await test.answer('Сменить партию?')
   await until('document.querySelectorAll("#runner [data-cell]").length === 50')
   await until('!document.querySelector("#runner").hidden && document.querySelector("#context").innerText === "Barfight"')
   await shot('barfight')
@@ -459,6 +533,7 @@ async function play(test, win, dir) {
   await click('[data-tab="library"]')
   await click('[data-story="workshop"]')
   await click('[data-operation="play"]')
+  await test.answer('Сменить партию?')
   await until('(await window.np.status()).view.turns.mode === "free"')
   await until('!document.querySelector("#runner").hidden && document.querySelector("#runner").innerText.includes("Пропуск")')
   assert.equal(await js('document.querySelectorAll("#runner [data-cell]").length'), 0)
@@ -467,7 +542,7 @@ async function play(test, win, dir) {
   assert.equal((await invoke('status')).view.entities.а.fields.энергия, 2)
 }
 
-export async function run(win, dir, issues) {
+export async function run(win, dir, issues, startupError) {
   console.log('NP smoke · ' + dir)
   win.setContentSize(1440, 900)
   const test = ui(win, dir, issues)
@@ -483,10 +558,20 @@ export async function run(win, dir, issues) {
   } else if (resume) {
     await restore(test, resume.split('=')[1], dir)
   } else {
+    const message = 'Проверьте расположение файлов приложения. <b>проверка</b> # 1 & 2'
+    const notice = await startupError(message)
+    try {
+      const check = ui(notice, dir, issues)
+      await check.until('document.querySelector("#reason").textContent === ' + JSON.stringify(message))
+      assert.equal(await check.js('typeof window.np'), 'undefined')
+      assert.equal(await check.js('!!document.querySelector("#reason b")'), false)
+      await check.shot('question-startup')
+    } finally { notice.destroy() }
     await test.shot('library')
     win.setContentSize(1024, 680)
     await lesson(test)
     win.setContentSize(1440, 900)
+    await practiceResponse(test)
     await sharedTile(test)
     await playerCrossing(test)
     await test.click('[data-story="lighthouse"]')

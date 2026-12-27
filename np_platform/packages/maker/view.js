@@ -531,7 +531,7 @@ export function mountMaker(root, api) {
     hint('Удерживайте левую кнопку мыши для рисования. Выберите фигуру справа или внизу, затем укажите свободную клетку.')))
   }
   function keydown(event) {
-    if (destroyed || root.closest('[hidden]') || root.querySelector('dialog[open]') ||
+    if (destroyed || root.closest('[hidden]') || document.querySelector('dialog[open]') ||
       event.defaultPrevented || event.isComposing || event.repeat) return
     const editing = event.target.closest?.('input,textarea,select,[contenteditable]')
     if (ctx.board?.busy) {

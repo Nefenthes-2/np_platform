@@ -59,7 +59,7 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','catalog.js','game.js','edition.js','signal-demo.js','practice.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['examples.js','catalog.js','game.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)

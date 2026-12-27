@@ -149,10 +149,12 @@ async function shift() {
     assert.equal(badge.fields.заряды, stance ? 1 : 2)
     assert.equal(badge.fields.владелец, 'lev')
     if (stance) {
+      await tool('journal')
+      await page.locator('.rn-journal .rn-expand').click()
       const short = page.locator('.rn-log .rn-log-row').filter({ hasText: 'Передать' }).last()
       await short.locator('.rn-change').filter({ hasText: /Лев · Защита\s+4 → 10/ }).waitFor()
       assert.match(await short.innerText(), /Ира · Защита\s+10 → 4/)
-      await tool('journal')
+      await page.locator('.rn-log .rn-expand').click()
       const record = page.locator('.rn-journal .rn-log-row').filter({ hasText: 'Передать' }).first()
       assert.match(await record.innerText(), /Лев · Защита\s+4 → 7[\s\S]*Лев · Защита\s+7 → 10/)
       await page.keyboard.press('Escape')

@@ -142,11 +142,15 @@ export async function checkWebPanel({ win, run, wait, click, shot }) {
     const [top, bottom, scroll, end, height, overflow] = bounds
     assert.ok(top >= 0 && bottom <= height + 1 && scroll > 0 && end <= bottom && end >= top && overflow <= 1, JSON.stringify(bounds))
     await click('.rn-dialog-title button')
+    await click('.rn-side [data-tab=actions]')
     await shot('web-table-' + w)
     assert.ok(await run('[...document.querySelectorAll(".rn-tag")].every(e=>e.scrollWidth<=e.clientWidth+1)'))
     assert.ok(await run('[...document.querySelectorAll(".rn-hero,.rn-end,.rn-shortcut,.rn-action")].every(e=>{const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight+1 && r.height>0})'))
     assert.ok(await run('$(".rn-end").getBoundingClientRect().right<=innerWidth && $(".rn-strip").scrollHeight<=$(".rn-strip").clientHeight+1'))
-    assert.ok(await run('$(".rn-actions").getBoundingClientRect().bottom <= $(".rn-log").getBoundingClientRect().top + 1'))
+    assert.ok(await run('$(".rn-actions").getBoundingClientRect().bottom <= $(".rn-footer").getBoundingClientRect().top + 1'))
+    await click('.rn-side [data-tab=journal]')
+    assert.ok(await run('$(".rn-log").clientHeight >= $(".rn-side").clientHeight - 46 && !$(".rn-actions").getClientRects().length'))
+    await click('.rn-side [data-tab=sheet]')
   }
 
   await run('loadPanel(null,true)')

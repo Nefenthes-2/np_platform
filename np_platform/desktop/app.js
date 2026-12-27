@@ -1,9 +1,11 @@
 import { mountSound } from './sound.js'
+import { mountQuestion } from './question.js'
 import { mountLibrary } from './library.js'
 import { mountMaker } from '../packages/maker/view.js'
 import { mountRunner } from '../packages/runner/view.js'
 
 const bridge = window.np
+bridge.onQuestion(mountQuestion())
 const $ = selector => document.querySelector(selector)
 const selected = mountLibrary($('#library'))
 

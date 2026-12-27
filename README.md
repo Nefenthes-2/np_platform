@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**Local preview 0.5.1-preview.1.** Build this branch to try [movable windows, shared tiles and combat formation](np_platform/docs/TRAVEL.en.md). The downloads below are the published 0.5.0 release.
+**Local preview 0.5.1-preview.2.** Choose **Заслон → За игрока** to try [target actions and the four-second enemy turn](np_platform/docs/OUTPOST.md). See [tabs and floating windows](np_platform/docs/TRAVEL.en.md) for table controls. The downloads below are the published 0.5.0 release.
 
 **NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
 

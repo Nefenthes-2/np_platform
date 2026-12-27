@@ -34,10 +34,15 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     const turn = ++generation
     const active = practice?.table ?? table
     const before = active.status()
-    const next = await openPractice(buildProject(source), {
-      seed: options.seed ?? randomBytes(4).readUInt32LE(),
-      change: onChange ?? (() => {}), leave: close,
-    })
+    const resume = practice?.holdOpponent()
+    let next
+    try {
+      next = await openPractice(buildProject(source), {
+        opponent: options.opponent,
+        seed: options.seed ?? randomBytes(4).readUInt32LE(),
+        change: onChange ?? (() => {}), leave: close,
+      })
+    } finally { resume?.() }
     const after = active.status()
     if (turn !== generation || before.connection !== after.connection ||
         before.view?.sessionId !== after.view?.sessionId || before.view?.revision !== after.view?.revision) {

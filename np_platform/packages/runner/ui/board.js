@@ -189,13 +189,20 @@ export function createBoard(stage, controls) {
       event.stopPropagation()
     }
   }, true)
-  scroller.addEventListener('contextmenu', event => {
-    if (!map) return
-    const id = event.target.closest('.rn-cell')?.dataset.cell
-    const target = cells.get(id)?.target
-    if (!target || (!target.mark && status.view.role !== 'gm')) return
+  function context(event) {
+    const node = event.target.closest('.rn-cell, .rn-object')
+    if (!node) return
+    const target = cells.get(map ? node.dataset.cell : node.dataset.objectId)?.target
+    if (!target) return
     event.preventDefault()
-    if (!drag && !space && controls.canMark()) controls.mark(target)
+    if (drag || space) return
+    const mark = target.x != null && (status.view.role === 'gm' || target.mark)
+    if (mark && (!target.entity || event.shiftKey) && controls.canMark()) controls.mark(target)
+    else if (target.entity || (target.cost != null && target.light === 2)) controls.context(target, node, event)
+  }
+  scroller.addEventListener('contextmenu', context)
+  scroller.addEventListener('keydown', event => {
+    if (!event.repeat && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) context(event)
   })
   scroller.addEventListener('dragstart', event => { if (!free) event.preventDefault() })
   window.addEventListener('pointermove', pointerMove)
@@ -269,6 +276,7 @@ export function createBoard(stage, controls) {
         let cell = cells.get(entity.id)
         if (!cell) {
           const card = button('', '', () => controls.pick(cell.target), 'rn-object', entity.label)
+          card.dataset.objectId = entity.id
           cell = { button: card, label: entity.label }
           cells.set(entity.id, cell)
           board.append(card)

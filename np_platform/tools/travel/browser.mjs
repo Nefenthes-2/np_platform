@@ -138,9 +138,10 @@ async function practice() {
     assert.equal(v4.entities.p2.fields.steps,4)
     await shot(p,'arrived',[cell(6,4),tool('journal')])
     for (const e of v4.journal) assert.equal(e.travel,true)
+    await p.locator(tool('journal')).first().click()
+    await visible(p,'.rn-journal .rn-travel-run')
     assert.equal(await p.locator('.rn-entries .rn-travel-run').count(),1)
     assert.equal(await p.locator('.rn-entries .rn-log-row').count(),1)
-    await p.locator(tool('journal')).first().click()
     const toggle = '.rn-journal [data-travel-start]'
     await visible(p,toggle)
     assert.equal(await p.locator(toggle).getAttribute('aria-expanded'),'false')

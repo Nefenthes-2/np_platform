@@ -29,7 +29,7 @@ export function floatingWindows(body) {
   const observer = new ResizeObserver(resize)
   observer.observe(layer)
 
-  function create(node, { name, glyph, caption, label, tools = [], close, defaults,
+  function create(node, { name, glyph, caption, label, tools = [], close, defaults, switchDock,
     min = { w: 246, h: 128 }, onLayout, onDrag }) {
     const handle = box('rn-window-handle', icon(glyph, 17), caption)
     handle.tabIndex = 0
@@ -37,9 +37,11 @@ export function floatingWindows(body) {
     handle.setAttribute('aria-label', label + '. Стрелки перемещают окно, Shift со стрелками меняет размер. Двойной щелчок возвращает на место.')
     const reset = button('', 'fit', restore, 'rn-flat', 'Вернуть исходное положение и размер')
     reset.dataset.windowReset = name
+    const dock = switchDock && button('', 'dock', () => switchDock(!attached), 'rn-flat', 'В правую панель')
+    if (dock) dock.dataset.windowDock = name
     const dismiss = button('', 'close', close, 'rn-flat', 'Закрыть · ' + label)
     dismiss.dataset.windowClose = name
-    const bar = box('rn-window-bar rn-' + name + '-head', handle, ...tools, reset, dismiss)
+    const bar = box('rn-window-bar rn-' + name + '-head', handle, ...tools, reset, dock, dismiss)
     const grip = box('rn-window-grip')
     grip.setAttribute('aria-hidden', 'true')
     node.prepend(bar)
@@ -51,10 +53,31 @@ export function floatingWindows(body) {
     node.dataset.window = name
     node.hidden = true
     layer.append(node)
-    let variant, preferred, current
+    let variant, preferred, current, attached
+    const handleHelp = handle.getAttribute('aria-label')
     const key = () => 'np.runner.window.v1.' + name + '.' + variant + '.' + profile
     const frame = {
       node, handle, layout, raise,
+      get docked() { return !!attached },
+      attach(slot) {
+        if (!dock || attached === slot) return
+        cancel()
+        attached = slot
+        const fixed = !!attached
+        node.classList.toggle('rn-docked', fixed)
+        node.setAttribute('role', fixed ? 'region' : 'dialog')
+        if (fixed) node.removeAttribute('aria-modal')
+        else node.setAttribute('aria-modal', 'false')
+        reset.hidden = grip.hidden = fixed
+        handle.tabIndex = fixed ? -1 : 0
+        handle.setAttribute('aria-label', fixed ? label : handleHelp)
+        dock.replaceChildren(icon(fixed ? 'detach' : 'dock'))
+        dock.title = fixed ? 'Вынести в отдельное окно' : 'В правую панель'
+        dock.setAttribute('aria-label', dock.title)
+        ;(slot ?? layer).append(node)
+        if (fixed) for (const prop of ['left', 'top', 'width', 'height', 'z-index']) node.style.removeProperty(prop)
+        else node.style.zIndex = frames.indexOf(frame) + 1
+      },
       show(mode = 'open') {
         if (variant !== mode) {
           cancel()
@@ -72,23 +95,24 @@ export function floatingWindows(body) {
       },
       clear() {
         frame.hide()
+        frame.attach()
         variant = preferred = current = null
       },
     }
     frames.push(frame)
 
     function raise() {
-      if (frames.at(-1) === frame) return
+      if (attached || frames.at(-1) === frame) return
       frames.splice(frames.indexOf(frame), 1)
       frames.push(frame)
-      frames.forEach((f, index) => { f.node.style.zIndex = index + 1 })
+      frames.forEach((f, index) => { if (!f.docked) f.node.style.zIndex = index + 1 })
     }
     node.style.zIndex = frames.length
     node.addEventListener('pointerdown', raise, true)
     node.addEventListener('focusin', raise)
 
     function layout(rect = preferred) {
-      if (node.hidden || !layer.clientWidth || !layer.clientHeight || (gesture?.frame === frame && !rect)) return
+      if (attached || node.hidden || !layer.clientWidth || !layer.clientHeight || (gesture?.frame === frame && !rect)) return
       const area = layer.getBoundingClientRect()
       current = fitWindow(area, rect ?? defaults(area, variant), min)
       const { x, y, w, h } = current
@@ -103,6 +127,7 @@ export function floatingWindows(body) {
       } catch { /* Retain the position in this session. */ }
     }
     function restore() {
+      if (attached) return switchDock(false)
       cancel()
       current = undefined
       commit()
@@ -117,7 +142,7 @@ export function floatingWindows(body) {
       layout()
     }
     function begin(event) {
-      if (event.button !== 0 || !event.isPrimary || gesture || !current) return
+      if (attached || event.button !== 0 || !event.isPrimary || gesture || !current) return
       const target = event.currentTarget
       event.preventDefault()
       handle.focus({ preventScroll: true })
@@ -159,7 +184,7 @@ export function floatingWindows(body) {
     }
     handle.addEventListener('dblclick', restore)
     handle.addEventListener('keydown', event => {
-      if (!current || gesture || event.ctrlKey || event.altKey || event.metaKey) return
+      if (attached || !current || gesture || event.ctrlKey || event.altKey || event.metaKey) return
       const delta = { ArrowRight: [16, 0], ArrowDown: [0, 16], ArrowLeft: [-16, 0], ArrowUp: [0, -16] }[event.key]
       if (!delta) return
       event.preventDefault()

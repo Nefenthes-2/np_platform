@@ -1,0 +1,184 @@
+import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
+import { canShare, costText } from './actions.js'
+
+const matches = (entity, type) => {
+  const name = type?.replace(/\?$/, '')
+  return !!entity && !!name && (entity.type === name || entity.ancestors?.includes(name))
+}
+
+// Only offer a shortcut if the complete command can be checked without
+// inventing parameter values. The full form remains available on the side.
+export function contextOffers(view, actor, target) {
+  const who = target?.entity
+  if (!actor || !target || (who && !Object.hasOwn(view.entities, who.id))) return []
+  return actor.actions.flatMap(action => {
+    if (action.panelOnly) return []
+    const { input, params } = action
+    let args, pick = false, group = false
+    const keys = Object.keys(params)
+    if (input?.kind === 'cell') {
+      if (!view.map || target.x == null || target.y == null || target.cost == null || keys.length !== 2) return []
+      if (input.movement && (!target.cost || (who && !canShare(view, actor.id, action, target)))) return []
+      args = { [input.x]: target.x, [input.y]: target.y }
+      pick = true
+    } else if (input?.kind === 'entity') {
+      if (keys.length !== 1 || !matches(who, params[input.param])) return []
+      args = { [input.param]: who.id }
+      pick = true
+    } else if (!input && who && keys.length === 1) {
+      const field = keys[0], type = params[field]
+      const element = /^Set<([^<>?]+)>\??$/u.exec(type)?.[1]
+      group = !!element && action.groupParams?.includes(field) === true
+      if (!matches(who, group ? element : type)) return []
+      args = { [field]: group ? [who.id] : who.id }
+      pick = group
+    } else if (!input && who?.id === actor.id && !keys.length) {
+      args = {}
+    } else return []
+    return [{ action, args, pick, group }]
+  })
+}
+
+export async function inspectOffer(api, view, actor, offer, valid) {
+  const { action, args } = offer
+  const command = { sessionId: view.sessionId, revision: view.revision, requestId: crypto.randomUUID(),
+    kind: 'action', actor: actor.id, action: action.name, args }
+  let answer = await api.check(command)
+  if (valid() && action.input?.movement && !answer.ok &&
+      ['WHEN', 'RULE', 'COST', 'CELL'].includes(answer.code)) {
+    answer = await api.check({ ...command, kind: 'route', requestId: crypto.randomUUID() })
+  }
+  return answer
+}
+
+// No dispatch from the menu. Choosing one of these proposals opens the usual
+// preview with the clicked target already selected and rechecks the proposal.
+export function targetMenu(screen, api) {
+  let active
+  function close(restore = false) {
+    const old = active
+    if (!old) return
+    active = null
+    old.events.abort()
+    old.menu.remove()
+    if (restore && old.anchor.isConnected) old.anchor.focus({ preventScroll: true })
+  }
+
+  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing }) {
+    close()
+    const menu = box('rn-target-menu')
+    menu.setAttribute('role', 'menu')
+    menu.tabIndex = -1
+    const events = new AbortController()
+    const current = active = { menu, events, anchor }
+    const valid = () => active === current
+    const rect = anchor.getBoundingClientRect()
+    const click = event.clientX || event.clientY
+    const x = click ? event.clientX : rect.right
+    const y = click ? event.clientY : rect.top
+    screen.append(menu)
+
+    function locate() {
+      const bounds = screen.getBoundingClientRect()
+      const left = x + 7 + menu.offsetWidth > bounds.right - 6 ? x - menu.offsetWidth - 7 : x + 7
+      menu.style.left = Math.max(6, Math.min(left - bounds.left, bounds.width - menu.offsetWidth - 6)) + 'px'
+      menu.style.top = Math.max(6, Math.min(y - bounds.top - 10, bounds.height - menu.offsetHeight - 6)) + 'px'
+    }
+    const run = fn => () => {
+      if (!valid()) return
+      close()
+      fn()
+    }
+    const item = (label, glyph, fn) => {
+      const b = button(label, glyph, run(fn), 'rn-context-item', '')
+      b.setAttribute('role', 'menuitem')
+      b.tabIndex = -1
+      return b
+    }
+    const title = text => {
+      menu.setAttribute('aria-label', text)
+      menu.replaceChildren(box('rn-line', head(text), button('', 'close', () => close(true), 'rn-flat rn-push', 'Закрыть меню')))
+      menu.focus({ preventScroll: true })
+    }
+    function options(entity) {
+      const selected = { ...target, entity }
+      title(entity?.label ?? 'Клетка ' + target.x + ', ' + target.y)
+      const toggle = existing && entity && existing.matches(entity)
+      const offers = blocked ? [] : contextOffers(view, actor, selected)
+        .filter(o => !toggle || o.action.name !== existing.name)
+      if (blocked) menu.append(note(blocked))
+      else if (offers.length) menu.append(box('rn-context-by', 'Действует · ', span('', actor.label)))
+      if (toggle) {
+        menu.append(item(existing.label(entity), 'check', () => existing.use(entity)))
+      }
+      const tasks = offers.map(offer => {
+        const { action, group } = offer
+        const b = item(action.label, actionIcon(action, actor.actions.indexOf(action)), () => use(offer, selected))
+        b.dataset.contextAction = action.name
+        b.disabled = true
+        const cost = span('rn-context-cost', 'Проверка…')
+        b.append(cost)
+        menu.append(b)
+        return async () => {
+          try {
+            const answer = await inspectOffer(api, view, actor, offer, valid)
+            if (!valid()) return
+            b.disabled = !answer.ok
+            const text = answer.costs?.length ? costText(view, answer.costs) : ''
+            const tag = group ? 'Группа' : answer.path ? 'Шагов ' + answer.path.length : ''
+            cost.textContent = answer.ok ? [tag, text].filter(Boolean).join(' · ') || 'Доступно' : 'Недоступно'
+          } catch {
+            if (valid()) cost.textContent = 'Нет ответа'
+          }
+          if (valid()) locate()
+        }
+      })
+      if (!blocked && !tasks.length && !toggle) menu.append(note('Для этой цели нет быстрых действий.'))
+      const footer = box('rn-context-footer')
+      if (entity) footer.append(item('Открыть лист', 'list', () => choose(entity)))
+      if (mark) footer.append(item('Метка', 'eye', mark))
+      if (footer.childElementCount) menu.append(footer)
+      locate()
+      async function worker() {
+        while (valid() && tasks.length) await tasks.shift()()
+      }
+      for (let n = 0; n < 3; n++) void worker()
+    }
+
+    if (target.stack?.length > 1) {
+      title('Выберите фигуру')
+      for (const entity of target.stack.slice().reverse()) {
+        const b = button(entity.label, 'group', () => options(entity), 'rn-context-item', '')
+        b.setAttribute('role', 'menuitem')
+        b.tabIndex = -1
+        b.dataset.contextEntity = entity.id
+        menu.append(b)
+      }
+      locate()
+    } else options(target.entity)
+
+    const outside = e => { if (!menu.contains(e.target)) close() }
+    const listen = (on, type, fn) => on.addEventListener(type, fn, { capture: true, signal: events.signal })
+    listen(document, 'pointerdown', outside)
+    listen(document, 'focusin', outside)
+    listen(screen, 'scroll', e => { if (e.target.closest?.('.rn-scroll')) close() })
+    listen(window, 'resize', () => close())
+    window.addEventListener('blur', () => close(), { signal: events.signal })
+    menu.addEventListener('contextmenu', e => e.preventDefault())
+    menu.addEventListener('keydown', e => {
+      e.stopPropagation()
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault()
+        return close(true)
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      const rows = [...menu.querySelectorAll('[role=menuitem]:enabled')]
+      const i = rows.indexOf(document.activeElement)
+      const index = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
+        : e.key === 'ArrowDown' ? i + 1 : i < 0 ? rows.length - 1 : i - 1
+      rows[(index + rows.length) % rows.length]?.focus()
+    })
+  }
+  return { show, close }
+}

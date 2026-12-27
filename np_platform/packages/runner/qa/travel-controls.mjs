@@ -267,7 +267,8 @@ async function steering({ page, key, see, click, dispatch, gmSend, me, commands,
   await click(cell(2, 2))
   // С выбранным шагом это цель движения. Отмена возвращает обычный выбор героя.
   await see(confirm)
-  await see('.rn-sheet[data-actor-id=p3]')
+  await see('.rn-side [data-tab=actions][aria-selected=true]')
+  assert.equal(await page.locator('.rn-sheet').getAttribute('data-actor-id'), 'p3')
   await key('Escape')
   await click(cell(2, 2))
   await see('.rn-sheet[data-actor-id=p1]')

@@ -13,6 +13,15 @@ const api = Object.fromEntries(commands.map(name => [name, async (...args) => {
   return result.value
 }]))
 api.modified = value => ipcRenderer.send('np:modified', !!value)
+api.onQuestion = listener => {
+  const handler = async (_event, id, question) => {
+    let accepted = false
+    try { accepted = await listener(question) === true }
+    finally { ipcRenderer.send('np:answer', id, accepted) }
+  }
+  ipcRenderer.on('np:question', handler)
+  return () => ipcRenderer.off('np:question', handler)
+}
 api.onStatus = listener => {
   const handler = (_event, status) => listener(status)
   ipcRenderer.on('np:status', handler)

@@ -9,9 +9,9 @@ import { library } from '../desktop/catalog.js'
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/style.css',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
-  '/desktop/panels.css', '/desktop/sound.js', '/desktop/sound-set.js',
+  '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
-  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'travel-log.js', 'widgets.js']
+  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),
   ...library.map(story => '/examples/art/' + story.cover),
 ])

@@ -65,6 +65,56 @@ button, a { -webkit-tap-highlight-color: transparent; }
   z-index: 9999; overflow-wrap: anywhere; }
 #np-note button { border: 0; background: none; font-size: 22px; }
 
+/* Confirmation surfaces are identical in Desktop and Web Runner. */
+.np-question {
+  position: fixed; inset: 0; margin: auto;
+  width: min(474px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px);
+  overflow: auto; overflow-wrap: anywhere; color: var(--np-ink);
+  padding: 0; border: 1px solid #aa8950; border-radius: 4px;
+  background: linear-gradient(130deg,#1b3333,#102423 80%);
+  box-shadow: inset 0 1px #65827555,0 12px 64px #010709b5,0 0 0 3px #0b1819;
+}
+.np-question::backdrop { background: #041010b5 }
+.np-question-section {
+  display: flex; align-items: center; gap: 9px;
+  padding: 10px 49px 10px 20px; min-height: 46px; border-bottom: 1px solid var(--np-line);
+  background: linear-gradient(#263f3c,#192e2d); color: var(--np-gold);
+  font: 600 14px/1.3 var(--np-sans); letter-spacing: .025em;
+}
+.np-question-section::before {
+  content: ''; background: url('./mark.svg') center/contain no-repeat; width: 25px; height: 25px; flex: none;
+}
+.np-question h2 { font: 26px/1.16 var(--np-serif); margin: 20px 22px 10px; color: #f5e4bd }
+.np-question p { line-height: 1.5; font-size: 15px; color: #d6dfd0; white-space: pre-line; margin: 0 22px 22px }
+.np-question .dialog-actions {
+  display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+  padding: 13px 20px 16px; border-top: 1px solid #70634388; background: #0c1c1c60;
+}
+.np-question button {
+  padding: 8px 18px; min-height: 38px; min-width: 105px; background: linear-gradient(#2c4846,#1a3030);
+  border: 1px solid #7f7456; border-radius: 3px; box-shadow: 0 2px 3px #060f0faa,inset 0 1px #ffffff12;
+}
+.np-question [value=agree] { color: #fff1d2; border-color: #b28b4d; background: linear-gradient(#71532e,#47311c) }
+.np-question [value=close] {
+  position: absolute; top: 4px; right: 6px; min-width: 38px; padding: 0;
+  font: 24px/1 var(--np-sans); background: transparent; color: var(--np-gold); border-color: transparent; box-shadow: none;
+}
+.np-question button:hover { color: #ffedc9; filter: brightness(1.19); border-color: var(--np-gold) }
+.np-question button:active { box-shadow: inset 0 1px 5px #0a1111aa }
+.np-question.np-unavailable {
+  display: grid; grid-template-rows: auto auto minmax(0,1fr) auto;
+  width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0;
+}
+.np-unavailable .np-question-section { -webkit-app-region: drag }
+.np-unavailable [value=close] { -webkit-app-region: no-drag }
+.np-unavailable p { overflow: auto; margin-bottom: 12px }
+@media (max-width: 460px), (max-height: 420px) {
+  .np-question h2 { font-size: 22px; margin: 12px 14px 8px }
+  .np-question p { font-size: 14px; margin: 0 14px 14px }
+  .np-question .dialog-actions { padding: 12px 14px; gap: 8px }
+  .np-question .dialog-actions button { min-width: 0; padding: 8px 12px; flex: auto }
+}
+
 #np-sound { border: 0; align-self: stretch; padding: 5px 8px; min-height: 34px }
 #np-sound[data-quiet=true] .np-speaker, #np-sound[data-quiet=false] .np-quiet { display:none }
 #np-sound[data-quiet=false] { color: var(--np-accent) }

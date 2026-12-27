@@ -7,6 +7,7 @@ import { formatLambda } from '../script.js'
 import { readJSON } from '../packages/project/index.js'
 import { gameController } from './game.js'
 import { desktopDialogs, portrait } from './files.js'
+import { confirmExit, exitState, questionBridge } from './question-bridge.js'
 import { documentActions } from './documents.js'
 import { diagnostic, inspect, parse } from './inspect.js'
 import { tryAction } from './try-action.js'
@@ -25,6 +26,27 @@ if (process.platform === 'win32') app.setAppUserModelId('NP.Platform.Desktop')
 protocol.registerSchemesAsPrivileged([{
   scheme: 'np', privileges: { standard: true, secure: true, supportFetchAPI: true },
 }])
+
+// A local error surface must work without the renderer bridge or np: protocol.
+async function startupError(message) {
+  const win = new BrowserWindow({
+    width: 500, height: 262, minWidth: 340, minHeight: 234, useContentSize: true,
+    title: 'NP', show: false, frame: false, backgroundColor: '#0d1b1c',
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  win.removeMenu()
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', event => event.preventDefault())
+  try {
+    await win.loadFile(join(base, 'unavailable.html'), {
+      hash: new URLSearchParams({ message: String(message || '').slice(0, 4096) }).toString(),
+    })
+    return win
+  } catch (error) {
+    win.destroy()
+    throw error
+  }
+}
 
 async function start() {
   await app.whenReady()
@@ -49,12 +71,20 @@ async function start() {
     if (!web.isDestroyed() && !web.isLoading()) web.send('np:status', status)
   } })
   let modified = false
-  let closing = false
+  let closing = false, deciding = false
   const qa = testing ? await import('./smoke.js') : null
-  const dialogs = qa ? qa.testDialogs(testPath) : desktopDialogs(win)
+  const questions = questionBridge((id, question) => {
+    if (web.isDestroyed() || web.isLoadingMainFrame() || web.isCrashed()) throw Error('Окно закрыто.')
+    web.send('np:question', id, question)
+  })
+  web.on('destroyed', questions.cancel)
+  web.on('render-process-gone', questions.cancel)
+  web.on('did-start-loading', questions.cancel)
+  const dialogs = { ...(qa ? qa.testDialogs(testPath) : desktopDialogs(win)), confirm: questions.confirm }
   const commands = new Map(Object.entries({
     ...documentActions(dialogs, game, portrait), inspect, parse, readJSON, format: formatLambda, tryAction,
-    discard: () => dialogs.confirm('Открыть другой проект?', 'Несохранённые изменения в NP Maker будут потеряны.', 'Открыть'),
+    discard: () => dialogs.confirm('Открыть другой проект?', 'Несохранённые изменения в NP Maker будут потеряны.',
+      'Открыть', { section: 'NP Maker' }),
   }))
   for (const name of ['status', 'dispatch', 'check', 'host', 'join', 'reconnect', 'sendChat', 'leave'])
     commands.set(name, (...args) => game.table[name](...args))
@@ -69,20 +99,21 @@ async function start() {
     }
   })
   ipcMain.on('np:modified', (event, flag) => { if (authorized(event)) modified = !!flag })
+  ipcMain.on('np:answer', (event, id, accepted) => {
+    if (authorized(event)) questions.answer(id, accepted)
+  })
   win.on('close', event => {
-    if (testing || closing) return
-    const reasons = []
-    if (modified) reasons.push('В редакторе есть несохранённые изменения.')
-    if (game.dirty) reasons.push('В партии есть несохранённые действия.')
-    if (game.table.status().connection === 'host') reasons.push('Комната ведущего будет закрыта.')
-    if (reasons.length && dialog.showMessageBoxSync(win, {
-      type: 'question', buttons: ['Вернуться', 'Выйти'], defaultId: 0, cancelId: 0,
-      title: 'NP', message: 'Выйти из приложения?', detail: reasons.join('\n'),
-    }) !== 1) {
-      event.preventDefault()
-      return
-    }
-    closing = true
+    if (closing || web.isDestroyed() || web.isCrashed()) return
+    const read = () => exitState(game, modified)
+    if (!questions.active && !deciding && !read().detail) return
+    event.preventDefault()
+    if (deciding || questions.active) return
+    deciding = true
+    confirmExit(read, questions.confirm).then(accepted => {
+      if (!accepted || win.isDestroyed()) return
+      closing = true
+      win.close()
+    }).catch(error => console.error(error)).finally(() => { deciding = false })
   })
   win.on('closed', () => game.close())
   if (qa) {
@@ -92,9 +123,10 @@ async function start() {
     })
     await win.loadURL(home)
     console.log('NP smoke · renderer ' + web.getOSProcessId() + ' · ' + new Date().toISOString())
-    await qa.run(win, testPath, issues)
+    await qa.run(win, testPath, issues, startupError)
     // Let the renderer and the private room close via the normal application lifecycle.
     console.log('NP smoke · closing renderer ' + web.getOSProcessId() + ' · ' + new Date().toISOString())
+    closing = true
     win.close()
   } else {
     await win.loadURL(home)
@@ -103,9 +135,20 @@ async function start() {
 }
 
 app.on('window-all-closed', () => app.quit())
-start().catch(error => {
+start().catch(async error => {
   console.error(error)
   if (testing) writeFileSync(join(testPath, 'result.json'), JSON.stringify({ ok: false, error: String(error.stack || error) }))
-  if (!testing) dialog.showErrorBox('Не удалось запустить NP', error.message)
+  if (!testing) {
+    try {
+      const notice = await startupError(error.message)
+      notice.once('closed', () => app.exit(1))
+      notice.show()
+      return
+    } catch (startupFailure) {
+      // Only a missing package or an unusable Chromium renderer can reach this.
+      console.error(startupFailure)
+      dialog.showErrorBox('Не удалось запустить NP', error.message)
+    }
+  }
   app.exit(1)
 })

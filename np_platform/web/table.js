@@ -1,6 +1,7 @@
 // A browser tab owns its Runner, exactly like a desktop window.
 // An invited tab enters through the regular player service, never through the GM's session.
 import { gameController } from '../desktop/game.js'
+import { trainExample } from '../desktop/training.js'
 import { example, sampleFor } from '../desktop/examples.js'
 import { decodeProject, encodeProject } from '../packages/project/index.js'
 
@@ -100,7 +101,7 @@ export function browserTable({ joinPort, canJoin }) {
       if (typeof arg !== 'string') throw Error('Неизвестная кампания.')
       const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))
       expect(before)
-      return method === 'practice' ? game.train(doc) : game.play(doc, { sample: sampleFor(arg) })
+      return method === 'practice' ? trainExample(game, arg, doc) : game.play(doc, { sample: sampleFor(arg) })
     }
     if (['npprj', 'json', 'npscript'].includes(method))
       return game.play(decodeProject(arg, 'project.' + method))

@@ -25,6 +25,10 @@ The first arrival stays. The next eight use adjacent legal tiles. Further arriva
 
 ## Arrange the table
 
+The four tabs on the right show one full-height panel at a time. Use the arrow next to the close button in **Чат** or **Журнал** to detach the panel. Use it again to dock it. A draft or pending selection survives a tab switch.
+
+Right-click a visible piece or press **Shift+F10** on a focused cell. Choose a piece first if several share a tile. Confirm below the board after checking the price and targets. Actions requiring more parameters remain available in **Действия**. A GM can use **Shift** and right-click to place a mark on a piece.
+
 Open **Чат** with **Ctrl+Enter** and **Журнал** from the toolbar. Drag either title bar and resize from the bottom right corner. Double-click the title bar to reset it. With the title focused, arrow keys move the window and **Shift + arrows** resize it. The short and full logs remember their positions separately. **J** toggles the detailed journal. Choose **Путь** to expand a run of movement commands.
 
 In **Заслон**, end Ira's turn, then hover over Lev's **Таран**. Right-click or use the information button to keep the description open. Dragging its title also pins it. Close it with **Esc** or the close button.

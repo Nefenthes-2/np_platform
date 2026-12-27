@@ -25,10 +25,11 @@ function actionSummary(entry, view) {
     .sort((a, b) => Number(b.repeated) - Number(a.repeated)).slice(0, 3)
 }
 
-function travelRow(group, view, full, members, opened) {
+function travelRow(group, view, full, members, opened, turns) {
   const text = travelTitle(group, view)
+  const phrase = () => turns?.phrase(view, text) ?? span('', text)
   const rev = span('rn-rev', group.revision)
-  if (!full) return box('rn-log-row rn-travel-run', box('rn-log-title', rev, span('', text)))
+  if (!full) return box('rn-log-row rn-travel-run', box('rn-log-title', rev, phrase()))
   const first = group.entries[0].revision
   const list = box('rn-travel-history')
   const toggle = button('', '', () => {
@@ -45,45 +46,47 @@ function travelRow(group, view, full, members, opened) {
   const row = box('rn-log-row rn-travel-run', box('rn-log-title', rev, toggle), list)
   function render() {
     const n = opened.get(first) ?? 0
-    toggle.textContent = (n ? '▾ ' : '▸ ') + text
+    toggle.replaceChildren(n ? '▾ ' : '▸ ', phrase())
     toggle.setAttribute('aria-expanded', String(n > 0))
     toggle.title = n ? 'Свернуть перемещения' : 'Показать перемещения'
     list.hidden = !n
     list.replaceChildren()
     if (!n) return
     const items = group.entries.slice(-n).reverse()
-    for (const e of items) list.append(journalRow(e, view, true, members))
+    for (const e of items) list.append(journalRow(e, view, true, members, opened, turns))
     if (n < group.entries.length) list.append(more)
   }
   render()
   return row
 }
 
-export function journalRow(entry, view, full = false, members = [], opened = new Map()) {
-  if (entry.kind === 'travelGroup') return travelRow(entry, view, full, members, opened)
+export function journalRow(entry, view, full = false, members = [], opened = new Map(), turns) {
+  if (entry.kind === 'travelGroup') return travelRow(entry, view, full, members, opened, turns)
+  const name = id => turns?.name(view, id) ?? view.entities[id]?.label ?? ''
   let text = entry.text
   const player = entry.command?.player
   if (entry.kind === 'assign' && player) {
     const name = members.find(m => m.id === player)?.name ?? (player.startsWith('local:') ? player.slice(6) : 'прежний игрок')
     text = (view.entities[entry.command.actor]?.label ?? entry.command.actor) + ' — управляет ' + name
   }
-  const title = box('rn-log-title', span('rn-rev', entry.revision), span('', text))
+  const title = box('rn-log-title', span('rn-rev', entry.revision),
+    turns?.phrase(view, text, entry.actor ?? entry.command?.actor) ?? span('', text))
   const row = box('rn-log-row', title)
   // В журнале игрока могут быть только отфильтрованные изменения Engine.
   for (const { id, field, before, after } of entry.changes ?? []) {
     const e = view.entities[id], info = e?.fieldInfo?.[field]
     if (!info || !Number.isFinite(before) || !Number.isFinite(after)) continue
-    row.append(box('rn-change', e.label + ' · ' + info.label + '  ' + before + ' → ' + after))
+    row.append(box('rn-change', name(id), ' · ' + info.label + '  ' + before + ' → ' + after))
   }
   for (const receipt of entry.receipts ?? []) {
-    for (const text of receipt.log ?? []) row.append(box('rn-result', String(text)))
+    for (const text of receipt.log ?? []) row.append(box('rn-result', turns?.phrase(view, String(text)) ?? String(text)))
     if (full) {
       for (const change of receipt.changes ?? []) {
         const entity = view.entities[change.id]
-        const name = entity?.fieldInfo?.[change.field]?.label ?? change.field
-        if (!name) continue
-        row.append(box('rn-change', (entity?.label ?? '') + ' · ' + name + '  ' +
-          readable(view, change.before ?? change.from) + ' → ' + readable(view, change.after ?? change.to)))
+        const label = entity?.fieldInfo?.[change.field]?.label ?? change.field
+        if (!label) continue
+        const values = readable(view, change.before ?? change.from) + ' → ' + readable(view, change.after ?? change.to)
+        row.append(box('rn-change', name(change.id), ' · ' + label + '  ', turns?.phrase(view, values) ?? values))
       }
       for (const roll of receipt.rolls ?? []) row.append(box('rn-change', (roll.notation ?? 'Бросок') + ' · ' + roll.total))
     }
@@ -92,9 +95,10 @@ export function journalRow(entry, view, full = false, members = [], opened = new
     for (const { id, field, before, after } of actionSummary(entry, view)) {
       const entity = view.entities[id]
       const key = entity?.fieldInfo?.[field]?.label ?? field
-      row.append(box('rn-change', (entity?.label ?? id) + ' · ' + key + '  ' + before + ' → ' + after))
+      row.append(box('rn-change', name(id), ' · ' + key + '  ' + before + ' → ' + after))
     }
   }
+  turns?.highlight(row, entry, view, full)
   return row
 }
 
@@ -1092,17 +1096,18 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const { view } = status()
     const player = view.role === 'player'
     show('help', 'Как играть', ...(view.description ? [head(view.name), note(view.description)] : []),
-      note('Выберите персонажа внизу и действие слева или справа. Укажите цель на карте, в списке или по портрету внизу. Проверьте затраты и подтвердите действие.'),
+      note('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для действий с дополнительными параметрами откройте «Действия» или используйте кнопки слева.'),
       note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
       note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
       view.turns.mode === 'turns' && note('В пошаговом режиме двигается участник, чей ход сейчас идёт. Для передачи хода нажмите «Завершить ход»' + (bindings().endTurn ? ' или клавишу ' + keyLabel(bindings().endTurn) : '') + '.'),
       note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
       view.map && note('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.'),
-      note('Перетащите чат и журнал за заголовки. Потяните угол для изменения размера. Двойной щелчок по заголовку вернёт исходный вид. В журнале нажмите «Все» и раскройте строку «Путь» для подробностей.'),
+      player && view.turns.mode === 'turns' && note('В чужой ход смотрите на имя над картой. Цветная полоса и надпись «Чужой ход» в журнале выделяют ответ другого участника.'),
+      note('Вкладки «Лист», «Действия», «Журнал» и «Чат» занимают всю панель. У чата и журнала кнопка рядом с крестиком выносит вкладку в окно и возвращает её на место. Перетащите окно за заголовок, измените размер за угол. В журнале раскройте «Путь» для подробностей.'),
       note('Наведите на действие, чтобы прочитать описание. Нажмите значок информации или правую кнопку мыши, чтобы оставить описание открытым.'),
       view.map?.fog && note('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.'),
       view.map && (player ? note('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.')
-        : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. Можно сразу нажать правой кнопкой на клетку. Отметку видите только вы, пока не разрешите показ игрокам.')),
+        : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. На пустой клетке работает правая кнопка мыши. На фигуре удерживайте Shift при щелчке правой кнопкой. Отметку видите только вы, пока не разрешите показ игрокам.')),
       !player && note('На паузе выберите любую фигуру для действий вне очереди. Проверки и затраты сохраняются. Завершение хода всегда относится к текущему участнику.'),
       !player && note('В полном листе нажмите «Добавить запись». Выдайте предмет, опишите состояние или оставьте подсказку. Владелец и остальные игроки увидят только то, что вы откроете.'),
       !player && view.parameters?.length > 0 && note('Откройте «Ведущий» → «Параметры партии». Для каждого значения есть своя кнопка «Применить».'),

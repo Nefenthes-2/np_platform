@@ -1,4 +1,5 @@
 import { basename, dirname, join } from 'node:path'
+import { trainExample } from './training.js'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
@@ -37,10 +38,13 @@ export function documentActions(dialogs, game, portrait) {
     const before = game.table.status()
     const online = !['local', 'offline'].includes(before.connection)
     if (!online && !game.dirty) return true
-    const answer = await dialogs.confirm('Сменить партию?', [
-      online ? 'Текущее соединение будет закрыто.' : '',
-      game.dirty ? 'Несохранённые действия будут потеряны. Отмените переход, чтобы сохранить партию в NP Runner.' : '',
-    ].filter(Boolean).join(' '), 'Продолжить')
+    const answer = before.practice
+      ? await dialogs.confirm('Завершить тренировку?', 'Прогресс этой тренировки не сохраняется. Открыть другую партию?', 'Продолжить')
+      : await dialogs.confirm('Сменить партию?', [
+        before.connection === 'host' ? 'Комната закроется. Игроки отключатся.' :
+          online ? 'Текущее соединение будет закрыто.' : '',
+        game.dirty ? 'Несохранённые действия будут потеряны. Чтобы сохранить партию, нажмите «Отмена» и вернитесь к столу.' : '',
+      ].filter(Boolean).join(' '), 'Продолжить')
     if (!answer) return false
     const now = game.table.status()
     if (now.connection !== before.connection || now.view?.sessionId !== before.view?.sessionId ||
@@ -57,7 +61,7 @@ export function documentActions(dialogs, game, portrait) {
         return source
       }
       const source = await example(key, portrait)
-      if (action === 'practice') return await canReplace() ? game.train(source) : null
+      if (action === 'practice') return await canReplace() ? trainExample(game, key, source) : null
       if (action === 'play') return await canReplace() ? game.play(source, { sample: sampleFor(key) }) : null
       if (action !== 'edit') throw Error('Неизвестный режим открытия.')
       document = null
@@ -88,7 +92,9 @@ export function documentActions(dialogs, game, portrait) {
           if (error.code !== 'ENOENT') throw error
           return false
         })
-        if (exists && !await dialogs.confirm('В папке уже есть project.json', path, 'Заменить')) return null
+        if (exists && !await dialogs.confirm('Заменить project.json?',
+          'В выбранной папке уже есть проект. При сохранении его содержимое изменится.\n\n' + path,
+          'Заменить', { section: 'NP Maker' })) return null
       }
       await writeProject(folder, source)
       document = { id: source.id, folder, saved: stamp(source) }

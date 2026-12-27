@@ -11,7 +11,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const covers = new Set(library.map(({ cover }) => '/examples/art/' + cover))
 const screens = [
   /^\/packages\/engine\/vision\.js$/,
-  /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
+  /^\/desktop\/(?:index\.html|app\.js|question\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
 ]

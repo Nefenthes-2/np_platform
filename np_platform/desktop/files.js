@@ -33,11 +33,5 @@ export function desktopDialogs(win) {
       if (result.canceled) return null
       return result.filePath.toLowerCase().endsWith('.' + ext) ? result.filePath : result.filePath + '.' + ext
     },
-    async confirm(message, detail, action) {
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question', buttons: ['Отмена', action], defaultId: 0, cancelId: 0, message, detail,
-      })
-      return response === 1
-    },
   }
 }

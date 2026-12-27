@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readJSON, readProject, writeProject } from '../packages/project/index.js'
 import { gameController } from '../desktop/game.js'
+import { questionBridge, exitState, confirmExit } from '../desktop/question-bridge.js'
 import { documentActions } from '../desktop/documents.js'
 import { example } from '../desktop/examples.js'
 import { home, page } from '../desktop/protocol.js'
@@ -139,6 +140,77 @@ test('Отмена загрузки и отказ от смены партии �
   assert.equal(game.dirty, true)
 })
 
+test('Окна NP принимают ответ только на один текущий вопрос и отменяют запрос при закрытии страницы', async () => {
+  const shown = []
+  const modal = questionBridge((id, question) => shown.push({ id, question }))
+  const open = modal.confirm('Открыть?', 'Это текст', 'Открыть', { section: 'NP Maker' })
+  assert.equal(await modal.confirm('Ещё?'), false)
+  assert.equal(shown.length, 1)
+  assert.equal(shown[0].question.section, 'NP Maker')
+  modal.answer('other', true)
+  assert.ok(modal.active)
+  modal.answer(shown[0].id, true)
+  assert.equal(await open, true)
+  const replace = modal.confirm('Заменить?')
+  modal.answer(shown[0].id, true)
+  assert.ok(modal.active)
+  modal.answer(shown[1].id, 'true')
+  assert.equal(await replace, false)
+  const late = modal.confirm('Сохранить?')
+  modal.cancel()
+  modal.answer(shown[2].id, true)
+  assert.equal(await late, false)
+  assert.equal(modal.active, false)
+  assert.equal(await questionBridge(() => { throw Error('Закрыто') }).confirm('Выйти?'), false)
+})
+
+test('При выходе ведущего новый ход требует нового решения. Отмена сохраняет комнату и черновик', async t => {
+  const game = gameController()
+  t.after(() => game.close())
+  const read = () => exitState(game, true)
+  assert.ok(await confirmExit(() => exitState(game, false), () => assert.fail('Пустой стол')))
+  game.play(await example('lighthouse'))
+  await game.table.host({ name: 'Ведущий', password: 'testing-exit', host: '127.0.0.1', port: 0 })
+  const shown = []
+  const allowed = await confirmExit(read, async (message, detail, action, { cancel }) => {
+    assert.equal(message, 'Выйти из приложения?')
+    assert.equal(action, 'Выйти')
+    assert.equal(cancel, 'Вернуться')
+    shown.push(detail)
+    if (shown.length === 1) {
+      assert.equal(game.table.dispatch(step(1)).ok, true)
+      return true
+    }
+    return false
+  })
+  assert.equal(allowed, false)
+  assert.equal(shown.length, 2)
+  assert.match(shown[0], /редакторе.*\nКомната/)
+  assert.match(shown[1], /стол изменился/)
+  assert.match(shown[1], /несохранённые действия/)
+  assert.equal(game.table.status().connection, 'host')
+  assert.equal(game.table.status().view.entities.ira.position.x, 1)
+  assert.ok(await confirmExit(read, async () => true))
+})
+
+test('Отказ заменить project.json оставляет проект и его резервную копию без изменений', async t => {
+  const dir = await scratch(t)
+  const original = await example('workshop')
+  const second = { ...original, name: 'Вторая версия' }
+  await writeProject(dir, original)
+  await writeProject(dir, second)
+  const asked = []
+  const files = documentActions({
+    directory: () => dir, confirm: (...args) => { asked.push(args); return false },
+  })
+  assert.equal(await files.saveDraft(original, true), null)
+  assert.equal(asked.length, 1)
+  assert.ok(asked[0][1].includes(join(dir, 'project.json')))
+  assert.equal(asked[0][3].section, 'NP Maker')
+  assert.deepEqual(await readProject(dir), second)
+  assert.deepEqual(await readProject(join(dir, 'project.json.bak')), original)
+})
+
 test('Вставка двух одноимённых полей не теряет первое объявление при разборе JSON', () => {
   const text = '{"types":{"Hero":{"fields":{"HP":2,"\\u0048P":3}}}}'
   assert.throws(() => readJSON(text), e => e.code === 'DUPLICATE' && e.path === '$.types.Hero.fields.HP')
@@ -150,8 +222,8 @@ test('Окно получает представления и обложки, а
   const start = await get(home)
   assert.equal(start.status, 200)
   assert.match(start.headers.get('Content-Security-Policy'), /connect-src 'none'/)
-  for (const path of ['app.js', '../packages/maker/view.js', '../packages/engine/vision.js', '../packages/runner/ui/clock.js', '../packages/runner/ui/chart.svg', '../examples/art/lighthouse.png'])
+  for (const path of ['app.js', 'question.js', '../packages/maker/view.js', '../packages/engine/vision.js', '../packages/runner/ui/clock.js', '../packages/runner/ui/chart.svg', '../examples/art/lighthouse.png'])
     assert.equal((await get(path)).status, 200, path)
-  for (const path of ['main.js', 'preload.cjs', '../packages/engine/index.js', '../packages/runner/index.js', '../examples/lighthouse.json', '../packages/project/index.js'])
+  for (const path of ['main.js', 'preload.cjs', 'question-bridge.js', 'unavailable.html', '../packages/engine/index.js', '../packages/runner/index.js', '../examples/lighthouse.json', '../packages/project/index.js'])
     assert.equal((await get(path)).status, 404, path)
 })

@@ -1,10 +1,12 @@
 import { mountSound } from '/desktop/sound.js'
+import { mountQuestion } from '/desktop/question.js'
 import { mountLibrary } from '/desktop/library.js'
 import { mountRunner } from '/packages/runner/view.js'
 import { connect } from './bridge.js'
 
 const $ = selector => document.querySelector(selector)
 const selected = mountLibrary($('#library'))
+const ask = mountQuestion()
 const sound = mountSound($('.np-context'))
 const notes = {
   'travel-five': [
@@ -30,8 +32,8 @@ const notes = {
     'Вернитесь через дверь у левого края склада. Передайте посылку мастеру на западе двора (2, 3).',
   ],
   outpost: [
-    'В тренировке вы командуете двумя героями. За Иру выберите «Залп», отметьте Разведчика и Метателя, подтвердите действие.',
-    'Завершите ход. За Льва используйте «Заслон» и «Таран» по Метателю. После передачи хода противник ответит сам.',
+    'За Иру нажмите правой кнопкой на Разведчика, выберите «Залп», добавьте Метателя и подтвердите действие под картой.',
+    'Завершите ход Иры. За Льва используйте «Заслон» и «Таран» по Метателю. Снова завершите ход. В тренировке через 4 секунды появится итог ответа. Его можно перечитать в журнале.',
     'Следите за количеством зарядов защиты и за резервистом. Поднять товарища можно один раз за схватку.',
   ],
   crossing: [
@@ -112,20 +114,12 @@ function change(next) {
 
 function confirmReplacement() {
   if (status.connection === 'offline' || (status.connection === 'local' && !status.view?.revision)) return true
-  const dialog = $('#replace')
   const hosting = status.connection === 'host'
-  $('#replace-title').textContent = status.practice ? 'Завершить тренировку?' : 'Сменить партию?'
-  $('#replace p').textContent = status.practice ? 'Тренировочная партия завершится. Её прогресс не сохраняется.' :
-    (hosting ? 'Комната закроется, игроки отключатся. ' : '') +
-    'Прогресс на этом столе будет заменён. Если он нужен, сначала сохраните партию.'
-  return ask(dialog)
-}
-
-function ask(dialog) {
-  dialog.returnValue = 'cancel'
-  return new Promise(resolve => {
-    dialog.onclose = () => resolve(dialog.returnValue === 'agree')
-    dialog.showModal()
+  return ask({
+    message: status.practice ? 'Завершить тренировку?' : 'Сменить партию?',
+    detail: status.practice ? 'Прогресс этой тренировки не сохраняется. Открыть другую партию?' :
+      (hosting ? 'Комната закроется. Игроки отключатся. ' : '') +
+      'Прогресс на этом столе будет заменён. Если он нужен, сначала сохраните партию.',
   })
 }
 
@@ -149,9 +143,8 @@ function library() {
 async function leaveRoom() {
   if (!['client', 'disconnected'].includes(status.connection) || status.practice) return
   const before = status.me
-  $('#replace-title').textContent = 'Выйти из комнаты?'
-  $('#replace p').textContent = 'Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.'
-  if (!await ask($('#replace')) || status.me !== before) return
+  if (!await ask({ message: 'Выйти из комнаты?', action: 'Выйти',
+    detail: 'Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.' }) || status.me !== before) return
   await bridge.api.leave()
   library()
 }

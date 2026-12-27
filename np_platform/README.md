@@ -4,7 +4,9 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.5.1-preview.1 · Windows x64** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.5.1-preview.2 · Windows x64** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+
+[Try the opposing turn](docs/OUTPOST.md) · In **Заслон → За игрока**, end Ira’s turn, then Lev’s. The opposing team takes four seconds to respond. Review the result on the board or in the **Журнал** tab. Right-click a piece to check actions and confirm below the map.
 
 [Five players on one board](docs/TRAVEL.en.md) · Floating chat and journal, action descriptions, shared tiles, combat formation and Docker checks.
 
@@ -102,7 +104,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.5.1-preview.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.5.1-preview.1` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.5.1-preview.2-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.5.1-preview.2` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 

@@ -8,23 +8,21 @@
 #library .np-shelf-tools small { display: block; color: var(--np-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-note { padding: 14px 10px 0; border-top: 1px solid #615a4170; display: flex; align-items: center; gap: 12px; color: #a7bcad; }
 .local-note svg { color: #c4a767; }
-body > dialog {
+body > dialog:where(#guide, #transport) {
   background: linear-gradient(140deg, #203735 10%, #102221 95%); padding: 28px 34px 32px;
   max-width: min(94vw,540px); color: var(--np-ink); line-height: 1.55; font-size: 15px;
   border: 1px solid var(--np-gold); outline: solid 1px var(--np-line); outline-offset: -6px;
   box-shadow: 0 28px 110px #000b; overflow-wrap: anywhere;
 }
-body > dialog::backdrop { background: #041010ba; }
-body > dialog h2 { font: 28px/1.18 var(--np-serif); color: #efdaac; margin: 8px 0 18px; }
+body > dialog:where(#guide, #transport)::backdrop { background: #041010ba; }
+body > dialog:where(#guide, #transport) h2 { font: 28px/1.18 var(--np-serif); color: #efdaac; margin: 8px 0 18px; }
 body > dialog .edition { font: 12px var(--np-sans); color: var(--np-gold); letter-spacing: .15em; text-transform: uppercase; }
 body > dialog ol { padding-left: 24px; }
 body > dialog li { padding-left: 4px; margin: 10px 0; }
 body > dialog li::marker { color: var(--np-gold); }
-body > dialog p { color: #bed0bf; }
-body > dialog button { padding: 8px 18px; color: #fff1d2; background: #263d39; border: 1px solid #a68b56; border-radius: 2px; }
-body > dialog button:hover { color: #fff6cf; background: #3a544a; }
-body > dialog button[value="agree"] { background: #735027; }
-.dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
+body > dialog:where(#guide, #transport) p { color: #bed0bf; }
+body > dialog:where(#guide, #transport) button { padding: 8px 18px; color: #fff1d2; background: #263d39; border: 1px solid #a68b56; border-radius: 2px; }
+body > dialog:where(#guide, #transport) button:hover { color: #fff6cf; background: #3a544a; }
 #np-note { z-index: 9999; }
 @media (max-height: 660px) {
   body { grid-template-rows: 44px minmax(0,1fr); }
@@ -89,7 +87,10 @@ body > dialog button[value="agree"] { background: #735027; }
   body > dialog.np-sound-dialog { padding-inline: 14px }
 }
 @media (max-width: 545px) and (max-height: 635px) {
-  #runner .rn-game { grid-template-rows: 42px minmax(186px,1fr) 48px 145px var(--dock) }
+  #runner .rn-game { --dock: 72px; grid-template-rows: 40px minmax(176px,1fr) 46px 176px var(--dock) }
+  #runner .rn-party .rn-hero { padding-block: 3px }
+  #runner .rn-party .rn-hero .rn-portrait { height: 46px }
+  #runner .rn-hero .rn-statline { font-size: 11px }
 }
 @media (min-width: 546px) and (max-width: 820px) and (max-height: 540px) {
   #runner { --dock: 70px; --rail: 64px }
@@ -99,9 +100,6 @@ body > dialog button[value="agree"] { background: #735027; }
     grid-template-areas: "menu menu menu" "quick center right" "party party right";
   }
   #runner .rn-right { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 25px }
-  #runner .rn-right .rn-side { grid-row: 1; display: flex; flex-direction: column; overflow: auto }
-  #runner .rn-right .rn-side > :is(.rn-sheet,.rn-actions) { flex-shrink: 0; overflow: visible }
-  #runner .rn-right .rn-side:has(.rn-picker) .rn-sheet { display: none }
   #runner .rn-right .rn-footer { grid-column: 1 }
   #runner .rn-party { padding-block: 4px }
   #runner .rn-party .rn-hero { padding: 3px 6px }
