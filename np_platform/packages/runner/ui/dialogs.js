@@ -1,7 +1,9 @@
 import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
-import { bindingPanel, keyLabel } from './bindings.js'
+import { showExcursion } from './excursion.js'
+import { bindingPanel, hexKeyHint, keyLabel } from './bindings.js'
+import { isHex } from '../../engine/grid.js'
 import { labelModes } from './cell-labels.js'
 import { travelTitle } from './travel-log.js'
 import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
@@ -604,6 +606,14 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       !free && turns.current && button('Пропустить ход', 'next', () => send({ kind: 'skip' }))),
       formRow('Добавить время · сейчас ' + time, amount, 'Добавить', () => ({ kind: 'time', amount: amount.valueAsNumber })),
       button('Назначить персонажей', 'group', room)]
+    if (status().view.role === 'gm') {
+      const activeTrip = !!status().excursion
+      const trip = button(activeTrip ? 'Подсказки и возврат к кампании' : 'Вне плана · создать локацию', 'map', () => {
+        live = showExcursion({ show, dispatch, status, back: tools })
+      }, activeTrip ? 'rn-primary' : '')
+      trip.dataset.runner = 'excursion'
+      parts.splice(activeTrip ? 0 : 2, 0, trip)
+    }
     if (status().view.role === 'gm' && status().view.parameters?.length) {
       const parameters = button('Параметры партии', 'edit', () => {
         live = showParameters({ show, close, status, dispatch, back: tools })
@@ -611,7 +621,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       parameters.dataset.runner = 'parameters'
       parts.push(parameters)
     }
-    if (api.editionInfo) {
+    if (api.editionInfo && !status().excursion) {
       const rules = button('Правила партии', 'book', () =>
         rulesDialog({ api, show, report, update, back: tools, status }))
       rules.dataset.runner = 'editions'
@@ -1088,7 +1098,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     show('key-settings', role === 'gm' ? 'Клавиши ведущего' : 'Клавиши игрока',
       bindingPanel(status(), bindings(), actor, actions, apply))
     live = () => {
-      if (status().view.role !== role || acting()?.id !== actor?.id ||
+      if (status().view.role !== role || isHex(view.map) !== isHex(status().view.map) || acting()?.id !== actor?.id ||
         JSON.stringify(quickActions(acting()).map(a => [a.name, a.label])) !== list) close()
     }
   }
@@ -1120,6 +1130,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   function cellLabels(current, apply) {
     const entries = Object.values(status().view.map?.landscape?.legend ?? {})
     const choices = labelModes.map(([id, title, detail]) => {
+      if (id === 'auto' && status().view.map?.background) detail = 'Поверх иллюстрации остаются подписи автора. При отдалении текст исчезает.'
       if (id === 'terrain' && !entries.length) detail = 'У известных клеток пока нет названий местности.'
       if (id === 'badge' && !entries.some(e => e.badge)) detail = 'На известной части карты пока нет авторских подписей.'
       const option = button('', '', () => { close(); apply(id) })
@@ -1143,10 +1154,17 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       note('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для дополнительных параметров откройте «Действия» или используйте панель быстрых действий.'),
       note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
       note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
+      isHex(view.map) && note('У гекса шесть соседей. Шаги вверх и вниз сохраняют номер столбца. Для второго соседа в ряду используйте диагонали или щёлкните по нему.'),
+      isHex(view.map) && note(hexKeyHint(bindings())
+        ? 'Диагонали · ' + hexKeyHint(bindings()) + '. Их можно изменить в разделе «Диагонали гексов».'
+        : 'Откройте «Настроить клавиши» и назначьте свободные клавиши в разделе «Диагонали гексов».'),
       view.turns.mode === 'turns' && note('В пошаговом режиме действует участник, чей ход сейчас идёт.' + (bindings().endTurn ? ' Клавиша ' + keyLabel(bindings().endTurn) + ' передаёт ход следующему персонажу.' : '')),
       view.turns.team && note('«Передать ход» отдаёт очередь следующему персонажу своей команды. «Завершить ход команды» передаёт ход другой стороне. Пропустить остальных можно только с правом управления всеми оставшимися героями или от лица ведущего.'),
       note('Нажмите «Окна» в верхнем меню, чтобы переместить панели, поменять их местами или вернуть стандартный вид. Раскладка сохраняется на этом устройстве отдельно для каждого имени и роли.'),
-      view.map && note('Кнопка «Aa» под картой меняет подписи клеток. По умолчанию видны пометки автора или цена местности, если она отличается от единицы. При отдалении надписи исчезают. Полные сведения доступны при наведении.'),
+      view.map && note('Кнопка «Aa» под картой меняет подписи клеток. ' +
+        (view.map.background ? 'На иллюстрации по умолчанию видны только пометки автора.' :
+          'По умолчанию видны пометки автора или цена местности, если она отличается от единицы.') +
+        ' При отдалении надписи исчезают. Полные сведения доступны при наведении.'),
       view.map && note('Карандаш под картой включает общее рисование. Ведите мышью от руки или удерживайте Shift для прямой линии. Цвет назначается каждому игроку отдельно, его можно сменить. Средняя кнопка двигает карту, Esc возвращает управление героями. Рисунки видны только на разведанной территории и остаются до закрытия партии.'),
       note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
       view.map && note('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.'),

@@ -36,6 +36,56 @@ function patrol() {
   return source
 }
 
+test('Событие после шага доступно только в свободном режиме и переносится независимо от начала шага', async t => {
+  const dir = await folder(t)
+  const file = join(dir, 'Патруль.npprj')
+  const source = patrol()
+  const { Курьер } = source.rules.types
+  Курьер.fields = { готова: { type: 'Boolean', calc: 'self.силы == self.лимит' } }
+  Курьер.actions.Идти.cost = { силы: 1 }
+  Курьер.triggers.Отдых = { event: 'после_шага', do: ['self.силы = self.лимит'] }
+  const { Travel, Дозор } = source.campaign.scene.modes
+  Дозор.enterWhen = { id: 'вика', field: 'готова' }
+  const old = buildProject(source)
+  assert.ok(!Object.hasOwn(old.scene.modes.Travel, 'stepEnd'))
+  Travel.stepEnd = 'после_шага'
+  await writeProject(dir, source)
+  await exportProject(file, await readProject(dir))
+  const build = buildProject(await importProject(file))
+  assert.notEqual(build.id, old.id)
+  assert.deepEqual(build.scene.modes.Travel, Travel)
+  assert.equal(build.scene.modes.Travel.stepStart, 'перед_шагом')
+  // На пост можно заступить лишь с полным запасом сил. Шаг стоит одну единицу.
+  function toPost(edition) {
+    const game = createSession(edition)
+    const { sessionId, revision } = game.view('gm')
+    const result = game.dispatch('gm', {
+      sessionId, revision, requestId: 1, kind: 'action', actor: 'вика', action: 'Идти', args: { кX: 0, кY: 1 },
+    })
+    assert.ok(result.ok, result.message)
+    return [result.view.mode.id, result.view.entities.вика.fields.силы]
+  }
+  assert.deepEqual(toPost(build), ['Дозор', 4])
+  Travel.stepEnd = null
+  const noRest = buildProject(source)
+  assert.equal(noRest.scene.modes.Travel.stepEnd, null)
+  assert.deepEqual(toPost(noRest), ['Travel', 3])
+  assert.equal(build.scene.modes.Travel.stepEnd, 'после_шага')
+  for (const invalid of ['', false, 'self.силы', 'после шага', { event: 'после_шага' }]) {
+    Travel.stepEnd = invalid
+    assert.throws(() => buildProject(source), { path: 'campaign.scene.modes.Travel.stepEnd' })
+  }
+  await writeProject(dir, source)
+  assert.deepEqual(await readProject(dir), source)
+  await assert.rejects(exportProject(file, source), { path: 'campaign.scene.modes.Travel.stepEnd' })
+  assert.deepEqual(buildProject(await importProject(file)), build)
+  delete Travel.stepEnd
+  for (const invalid of [null, 'после_шага']) {
+    Дозор.stepEnd = invalid
+    assert.throws(() => buildProject(source), { code: 'MODE', path: 'campaign.scene.modes.Дозор.stepEnd' })
+  }
+})
+
 test('Старое сохранение загружается на ходу Льва, гость ждёт подтверждения ведущего', async () => {
   // Файл создан до поддержки modes и zones. Повторный экспорт новым кодом
   // здесь скрыл бы несовместимость ранее записанных меток.

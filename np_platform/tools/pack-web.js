@@ -6,7 +6,7 @@ import { library } from '../desktop/catalog.js'
 import { example } from '../desktop/examples.js'
 import { encodeProject, readProject } from '../packages/project/index.js'
 import { signalEdition } from '../desktop/signal-demo.js'
-import { exportPrevious } from './travel/previous.mjs'
+import { exportPrevious, exportTabletop } from './travel/previous.mjs'
 import { checkWebModules } from './web-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -51,6 +51,8 @@ for (const part of ['engine', 'project', 'runner']) {
 }
 await sources('packages/runner/ui')
 await copy('packages/engine/vision.js')
+await copy('packages/engine/grid.js')
+await copy('packages/engine/wilderness.js')
 await sources('../npscript_core_engine/src', 'core')
 await writeFile(join(dir, 'script.js'), "export * from './core/index.js'\n")
 await writeFile(join(dir, 'package.json'), JSON.stringify({
@@ -59,8 +61,9 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','catalog.js','game.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['examples.js','catalog.js','game.js','excursion.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
+  'examples/art/tidegate-court.jpg',
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
@@ -69,7 +72,11 @@ const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString
 const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))
 await exportPrevious(dir, road)
 await exportPrevious(dir, await example('crossing', portrait, new URL('../web/portraits/', import.meta.url)))
+for (const { key } of library)
+  await exportTabletop(dir, key, await example(key, portrait, new URL('../web/portraits/', import.meta.url)))
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
+const gate = await example('tidegate', portrait, new URL('../web/portraits/', import.meta.url))
+await writeFile(join(dir, 'tidegate.npprj'), encodeProject(gate), { flag: 'wx' })
 for (const name of ['guard', 'guard-shift', 'travel-five', 'relay']) {
   const source = await readProject(join(root, 'examples', name + '.json'))
   await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
@@ -102,9 +109,11 @@ try {
   }
   await request('start', {})
   for (const { key, portraits } of library) {
-    const count = new Set(Object.values(portraits)).size
     const state = await request('example', key)
-    if (state.view?.role !== 'gm' || Object.keys(state.portraits).length !== count)
+    const keys = new Set(Object.values(portraits))
+    if (state.view?.map?.background) keys.add(state.view.map.background)
+    if (state.view?.role !== 'gm' || Object.keys(state.portraits).length !== keys.size ||
+        [...keys].some(id => !state.portraits[id]))
       throw Error('Cannot start ' + key)
   }
 } finally { await service.close() }

@@ -9,12 +9,13 @@ import { boardPatch, otherBoards } from './atlas.js'
 import { atlasDialog, boardPicker } from './atlas-forms.js'
 import { zoneInspector } from './zones.js'
 import { chart } from './chart.js'
+import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
 import { numberLayer } from './numbers.js'
 import { brushPanel, cellDescription, fogDialog, presenceDialog, sightPicker } from './map-forms.js'
 import { typeDialog } from './rule-forms.js'
 import {
-  active, badge, box, button, confirmEdit, dialog, el, empty, heading, hint, icon, input, labeled,
+  active, badge, box, button, chooseImage, confirmEdit, dialog, el, empty, heading, hint, icon, input, labeled,
   mini, pair, portrait, row, select, spacer, span, stack, title, toggle,
 } from './ui.js'
 
@@ -31,12 +32,14 @@ export const tools = [
   ['numbers', 'Числа', 'Рисовать значения числового поля правил отдельно от цены'],
 ]
 
-export function mapDialog(ctx) {
+export function mapDialog(ctx, error) {
   const { source, inspection } = ctx
   const world = ctx.world || ctx
   const home = world.source.campaign.scene
   const boardKey = ctx.world ? ctx.state.boardKey : null
   const map = source.campaign.scene?.map
+  const shape = shapeControl(source, map)
+  const background = chooseImage(ctx, map?.background, true)
   const before = terrainOf(source, inspection)
   const width = input(before[0]?.length || 8, '', 'number')
   const height = input(before.length || 5, '', 'number')
@@ -94,10 +97,13 @@ export function mapDialog(ctx) {
         modal.close()
       }), 'mk-danger')
   const modal = dialog(ctx, map ? 'Параметры карты' : 'Новая карта',
-    stack(pair(labeled('Ширина', width), labeled('Высота', height)), pair(labeled('Поле X', x), labeled('Поле Y', y)),
+    stack(error?.message && box('mk-alert', error.message),
+      pair(labeled('Ширина', width), labeled('Высота', height)), shape.node,
+      map && button('Карты мира', 'link', () => { modal.close(); atlasDialog(world) }),
+      background.node, hint('Подложка растягивается на всю карту. При тумане её видит только ведущий. Игроки видят сетку и доступные клетки без подложки.'),
+      pair(labeled('Поле X', x), labeled('Поле Y', y)),
       labeled('Источник цен', choose), retain.node, note,
-      hint('Координаты начинаются с нуля. Цена 0 означает стену.' + (home?.atlas ? ' Поля X и Y общие для всех карт.' : '')),
-      map && button('Карты мира', 'link', () => { modal.close(); atlasDialog(world) })),
+      hint('Координаты начинаются с нуля. Цена 0 означает стену.' + (home?.atlas ? ' Поля X и Y общие для всех карт.' : ''))),
     () => {
       const ref = refs[Number(choose.value)]
       const useTarget = ref && !retain.value && Number(choose.value) !== found
@@ -105,6 +111,8 @@ export function mapDialog(ctx) {
         if (useTarget) s.campaign.scene.map = { ...s.campaign.scene.map, terrain: ref }
         configureMap(s, inspection, { width: Number(width.value), height: Number(height.value),
           x: x.value.trim(), y: y.value.trim(), ref })
+        shape.write(s, s.campaign.scene.map)
+        background.write(s, s.campaign.scene.map, 'background')
       }, { ...boardPatch(ctx.state, boardKey), page: 'map', tool: 'select', camera: {}, mapFocus: null, cursor: null })
     }, { ok: map ? 'Применить' : 'Создать карту', extra: clear })
 }
@@ -223,11 +231,13 @@ export function mapPage(ctx) {
     active(button('Туман', 'fog', () => fogDialog(ctx), '', 'Зрение и туман'), !!map.fog),
     button('Сетка', 'grid', () => mapDialog(ctx)))
   const tip = layer ? layer.ready ? 'Числа · Alt берёт образец' : layer.reason :
+    map.background && !state.visionId && state.tool === 'select' ? '8 · рельеф. Колесо меняет масштаб' :
+    map.background && !state.visionId && state.tool === 'land' ? '1 · обзор подложки. Esc отменяет мазок' :
     brushFor(map, state) ? 'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок' :
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
   help.title = tip
-  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), help, spacer(), status))
+  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), board.notice, help, spacer(), status))
   let nav
   if (tiles.length * tiles[0].length > 480) {
     board.toggleMini = () => {

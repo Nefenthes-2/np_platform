@@ -30,7 +30,12 @@ export function inspect(source) {
     result.playable = build.scene.participants.length > 0
   } catch (error) {
     result.errors.push(diagnostic(error))
-    try { result.schema = describeProject(source.rules) } catch { /* первая ошибка уже содержит путь */ }
+    try {
+      // Grid policy belongs to the project. Broken campaign references must
+      // not prevent the rules editor from describing an otherwise valid schema.
+      const { grid, ...scriptRules } = source.rules
+      result.schema = describeProject(scriptRules)
+    } catch { /* первая ошибка уже содержит путь */ }
   }
   return result
 }

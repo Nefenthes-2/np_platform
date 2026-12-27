@@ -3,6 +3,8 @@ import {
   inCampaign, list, names, own, record, same, sceneBoards, set, updateList, valuesOf, writeAction,
 } from './model.js'
 import { layerErrors, resizeLandscape } from './landscape.js'
+import { mapSettingsErrors } from './grid-settings.js'
+import { gridKind } from '../engine/grid.js'
 
 export function terrainOf(source, inspection, map = source.campaign.scene?.map) {
   const ref = map?.terrain
@@ -70,7 +72,7 @@ export function mapErrors(source, inspection) {
     message: 'Укажите прямоугольную сетку цен или проверьте ссылку на её источник.' }]
   const all = catalogue(source)
   const { cells, pieces, reserve } = positions(source, inspection, all)
-  const errors = layerErrors(map, tiles)
+  const errors = [...mapSettingsErrors(source, map), ...layerErrors(map, tiles)]
   if (own(map, 'presence') && !record(map.presence))
     errors.push({ code: 'MAP', path: path + '.presence', message: 'Условия появления должны быть словарём фигур и полей.' })
   for (const [id, field] of entries(map.presence)) {
@@ -232,6 +234,28 @@ function priceByBoard(source, inspection, type) {
   return '(' + expressions.join(' : ') + ' : 0)'
 }
 
+// Only generate this when the author creates a step. Changing the board policy
+// must never rewrite an existing NP Script action.
+function stepRange(source, type, x, y) {
+  const scene = source.campaign.scene
+  const boards = sceneBoards(scene)
+  const hex = boards.filter(([, b]) => gridKind(source.rules.grid, b?.map) === 'hex')
+  const dx = 'abs(self.' + x + ' - x)', dy = 'abs(self.' + y + ' - y)'
+  const square = dx + ' + ' + dy + ' == 1'
+  if (!hex.length) return square
+
+  // An even row reaches x and x - 1 in the next row. An odd row reaches
+  // x and x + 1. NP Script predicates use the board's original coordinates.
+  const offset = '(self.' + y + ' == 2 * floor(self.' + y + ' / 2) ? -1 : 1)'
+  const adjacent = '(self.' + y + ' == y && ' + dx + ' == 1 || ' + dy +
+    ' == 1 && (self.' + x + ' == x || x == self.' + x + ' + ' + offset + '))'
+  if (hex.length === boards.length) return adjacent
+  const { id, field } = scene.atlas
+  const selector = bindWorldObject(source, type, id, 'мир') + '.' + identifier(field)
+  const matches = hex.map(([key]) => selector + ' == ' + JSON.stringify(key ?? scene.id)).join(' || ')
+  return '(' + matches + ' ? ' + adjacent + ' : ' + square + ')'
+}
+
 // A cell binding selects the destination. NP Engine checks occupancy. NP Script
 // checks adjacency and reads the cost from the very same array as the brush.
 export function stepRecipe(source, inspection, type, name, resource) {
@@ -242,7 +266,7 @@ export function stepRecipe(source, inspection, type, name, resource) {
   const x = identifier(map.x), y = identifier(map.y)
   const step = {
     params: { x: 'Number', y: 'Number' },
-    when: 'abs(self.' + x + ' - x) + abs(self.' + y + ' - y) == 1',
+    when: stepRange(source, type, x, y),
     do: ['self.' + x + ' = x', 'self.' + y + ' = y'],
   }
   if (resource) {

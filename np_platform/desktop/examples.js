@@ -23,6 +23,18 @@ export async function example(key, makePortrait, portraitRoot = location('art/')
   const story = library.find(row => row.key === key)
   if (!story) throw new Error('В библиотеке нет такого примера.')
   const data = JSON.parse(await readFile(location(story.file), 'utf8'))
+  if (key === 'tidegate') {
+    // Keep the editable rules readable in Git. Like the portraits, the two
+    // illustrations travel inside the exported project, with no external URL.
+    const scene = data.campaign.scene
+    for (const [map, id, name, mime] of [
+      [scene.map, 'riverArt', 'tidegate-river.png', 'image/png'],
+      [scene.atlas.boards.court.map, 'courtArt', 'tidegate-court.jpg', 'image/jpeg'],
+    ]) {
+      data.assets[id] = { name, mime, data: (await readFile(location('art/' + name))).toString('base64') }
+      map.background = id
+    }
+  }
   if (story.file.endsWith('.json'))
     return illustrated(data, makePortrait, story.portraits, portraitRoot)
   const doc = fromScript(data)
@@ -35,10 +47,13 @@ export async function example(key, makePortrait, portraitRoot = location('art/')
     }
     return doc
   }
-  doc.description = 'Человек, гоблин и бармен. Сблизьтесь и атакуйте. У каждого по четыре очка действия за ход.'
+  doc.version = '0.1.1'
+  doc.description = 'Человек, гоблин и бармен. Сблизьтесь и атакуйте. В бою у каждого четыре очка действия за ход. В путешествии доступен только шаг, очки сразу вернутся.'
   const pieces = data.entities.pub.relations.fighters
   doc.campaign.scene = {
     id: 'pub', mode: 'turns', participants: pieces, hidden: [], turnStart: 'turn_start',
+    modes: { Travel: { flow: 'free', actions: ['Move.Walk'], movement: ['Move.Walk'],
+      stepStart: 'turn_start', stepEnd: 'turn_start' } },
     map: { x: 'x', y: 'y', terrain: { id: 'pub', field: 'tiles' }, pieces },
   }
   doc.campaign.ui = {
@@ -47,9 +62,9 @@ export async function example(key, makePortrait, portraitRoot = location('art/')
       bartender: { label: 'Бармен' }, pub: { label: 'Таверна' },
     },
     actions: {
-      'Move.Walk': { label: 'Шаг', input: { kind: 'cell', x: 'x', y: 'y' } },
-      'Attack.Punch': { label: 'Удар', input: { kind: 'entity', param: 'target' } },
-      'Attack.Bite': { label: 'Укус', input: { kind: 'entity', param: 'target' } },
+      'Move.Walk': { label: 'Шаг', input: { kind: 'cell', x: 'x', y: 'y' }, icon: 'route', hint: 'Цена зависит от настила. В путешествии очки вернутся после шага, в бою — в начале следующего хода.' },
+      'Attack.Punch': { label: 'Удар', input: { kind: 'entity', param: 'target' }, icon: 'sword', hint: 'Выберите соседа на ногах.' },
+      'Attack.Bite': { label: 'Укус', input: { kind: 'entity', param: 'target' }, icon: 'fire', hint: 'Сблизьтесь с целью до одной клетки.' },
     },
     fields: {
       Animate: {

@@ -108,6 +108,7 @@ test('Лимит, границы и журнал защищают заметки
   assert.deepEqual(t.view('gm').map.marks, original.map.marks)
   const plain = expedition()
   plain.campaign.scene.map = null
+  delete plain.campaign.scene.modes.Travel.movement
   delete plain.campaign.ui.actions.Шаг
   delete plain.campaign.ui.actions.Сигнал
   assert.equal(table(plain).deny(mark(0, 0, 'нет')).code, 'MARK')

@@ -1,6 +1,7 @@
 // Author-facing terrain. Prices, appearance and sight are independent layers.
 // Coordinates and paint operations always refer to the unmasked source map.
 import { check, copy, entries, get, identifier, names, own, record, set } from './model.js'
+import { cellAt, cellCenter, hexDistance, isHex, neighbors } from '../engine/grid.js'
 
 const codes = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 export const materials = [
@@ -185,9 +186,32 @@ export function rectangle(points, from, to, width, height) {
   }
 }
 
+export function hexDisk(points, center, width, height, radius) {
+  for (let y = Math.max(0, center.y - radius); y <= Math.min(height - 1, center.y + radius); y++) {
+    for (let x = Math.max(0, center.x - radius); x <= Math.min(width - 1, center.x + radius); x++) {
+      if (hexDistance(center, { x, y }) <= radius) points.set(y * width + x, { x, y })
+    }
+  }
+}
+
 // Include all cells along fast strokes. Browser pointer events need not be consecutive.
-export function line(points, from, to, width, height, size = 1) {
+export function line(points, from, to, width, height, size = 1, map) {
   const dx = to.x - from.x, dy = to.y - from.y, r = Math.floor(size / 2)
+  if (isHex(map)) {
+    const a = cellCenter(map, from), b = cellCenter(map, to)
+    const distance = Math.max(1, hexDistance(from, to))
+    for (let i = 0; i <= distance; i++) {
+      // Symmetric weights keep the same tie-break at a shared edge when
+      // drawing the same segment backwards.
+      const p = cellAt(map, { x: (a.x * (distance - i) + b.x * i) / distance,
+        y: (a.y * (distance - i) + b.y * i) / distance })
+      // When both endpoints are on a staggered edge, an exact tie between
+      // two intervening cells must use the cell inside this board.
+      p.x = Math.min(width - 1, Math.max(0, p.x))
+      hexDisk(points, p, width, height, r)
+    }
+    return
+  }
   const distance = Math.max(1, Math.abs(dx), Math.abs(dy))
   for (let i = 0; i <= distance; i++) {
     const x = Math.round(from.x + dx * i / distance), y = Math.round(from.y + dy * i / distance)
@@ -213,6 +237,12 @@ export function flood(map, tiles, from, tool) {
     const x = key % width, y = Math.floor(key / width)
     if (value(x, y) !== original) continue
     points.set(key, { x, y })
+    if (isHex(map)) {
+      for (const p of neighbors(map, { x, y })) {
+        if (p.x >= 0 && p.x < width && p.y >= 0 && p.y < height) queue.push(p.y * width + p.x)
+      }
+      continue
+    }
     if (x > 0) queue.push(key - 1)
     if (x < width - 1) queue.push(key + 1)
     if (y > 0) queue.push(key - width)

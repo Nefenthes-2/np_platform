@@ -2,11 +2,11 @@
   "format": 1,
   "id": "crossing",
   "name": "Мост в тумане",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Зажгите фонарь за мостом. В пути можно устроить привал и зарядить пращу. Проведите Иру на (4, 2). На мосту начнётся бой. Бросайте камни в щит гоблина с расстояния до четырёх клеток. В конце хода передайте очередь Льву. Когда щит упадёт, вернитесь в путешествие и зажгите фонарь с соседней клетки.",
   "rules": {
     "name": "Переправа",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "functions": {
       "расстояние": {
         "params": { "кто": "Фигура", "x": "Number", "y": "Number" },
@@ -40,7 +40,8 @@
           "урон": { "default": 2, "min": 2, "max": 4 }
         },
         "triggers": {
-          "Восстановить": { "event": "turn_start", "do": ["self.силы = self.запас"] }
+          "Восстановить": { "event": "turn_start", "do": ["self.силы = self.запас"] },
+          "Передышка": { "event": "дорога", "do": ["self.силы = self.запас"] }
         },
         "actions": {
           "Идти": {
@@ -110,9 +111,22 @@
     "scene": {
       "id": "bridge", "mode": "Travel", "participants": ["ira", "lev"], "hidden": [],
       "turnStart": "turn_start",
-      "map": { "x": "x", "y": "y", "terrain": { "id": "shore", "field": "настил" }, "pieces": ["ira","lev","goblin","panel"] },
+      "map": {
+        "x": "x", "y": "y", "terrain": { "id": "shore", "field": "настил" }, "pieces": ["ira","lev","goblin","panel"],
+        "landscape": {
+          "legend": {
+            "g": { "label": "Берег", "kind": "grass" },
+            "w": { "label": "Вода", "kind": "water", "opaque": false },
+            "m": { "label": "Топь", "kind": "marsh" },
+            "d": { "label": "Дорога", "kind": "road" },
+            "z": { "label": "Вход на мост", "kind": "bridge", "badge": "Мост" },
+            "b": { "label": "Настил моста", "kind": "bridge" }
+          },
+          "rows": ["gggwwwwgggg", "ggmgwwggwgg", "ddddzbbbddd", "ddddzbbbddd", "gwggwwgmgwg", "gggwwwwgggg"]
+        }
+      },
       "modes": {
-        "Travel": { "flow": "free", "label": "Путешествие", "actions": ["Идти","Зажечь"], "movement": ["Идти"], "stepStart": null, "to": ["Camp","Fight"] },
+        "Travel": { "flow": "free", "label": "Путешествие", "actions": ["Идти","Зажечь"], "movement": ["Идти"], "stepStart": null, "stepEnd": "дорога", "to": ["Camp","Fight"] },
         "Fight": {
           "flow": "turns", "label": "Бой", "actions": ["Манёвр","Бросок"], "movement": ["Манёвр"], "to": ["Travel"],
           "enterWhen": { "id": "goblin", "field": "отступил", "equals": false },
@@ -138,8 +152,8 @@
         "Берег": { "настил": { "visibility": "gm" }, "фигуры": { "visibility": "gm" }, "страж": { "visibility": "gm" }, "фонарь": { "visibility": "gm" } }
       },
       "actions": {
-        "Идти": { "label": "Идти", "input": { "kind":"cell", "x":"x", "y":"y" } },
-        "Манёвр": { "label": "Манёвр", "input": { "kind":"cell", "x":"x", "y":"y" } },
+        "Идти": { "label": "Идти", "icon": "route", "hint": "Можно идти даже с нулём сил. Шаг восстанавливает весь запас. Пока у гоблина есть щит, у метки «Мост» начнётся бой.", "input": { "kind":"cell", "x":"x", "y":"y" } },
+        "Манёвр": { "label": "Манёвр", "icon": "route", "hint": "В бою шаг стоит 1 силу, в топи — 2. Силы вернутся в начале вашего хода.", "input": { "kind":"cell", "x":"x", "y":"y" } },
         "Зарядить": { "label": "Зарядить пращу" },
         "Бросок": { "label": "Бросок камня", "input": { "kind":"entity", "param":"цель" } },
         "Зажечь": { "label": "Зажечь фонарь", "input": { "kind":"entity", "param":"цель" } }

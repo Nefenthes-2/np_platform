@@ -1,10 +1,11 @@
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, readable, resources, span } from './ui/widgets.js'
 import { createBoard } from './ui/board.js'
-import { boardLeader } from './ui/camera.js'
+import { boardLeader, distance } from './ui/camera.js'
+import { isHex } from '../engine/grid.js'
 import { labelModes, readLabelMode, writeLabelMode } from './ui/cell-labels.js'
 import { sheetTabs } from './ui/sheets.js'
 import { tableClock } from './ui/clock.js'
-import { actionKey, directions, higherCost, keyLabel, ownerOf, profileKey, profileName, readKeys, writeKeys, stepRepeater } from './ui/bindings.js'
+import { actionKey, directions, hexKeyHint, higherCost, keyLabel, ownerOf, profileKey, profileName, readKeys, writeKeys, stepRepeater } from './ui/bindings.js'
 import { actionPicker, canShare, costText, directionPath, occupants, refusal, samePath, sameTravel, travelAction } from './ui/actions.js'
 import { dialogs, endpointText } from './ui/dialogs.js'
 import { floatingWindows } from './ui/floating.js'
@@ -322,7 +323,7 @@ export function mountRunner(root, api) {
     const gm = state.view.role === 'gm'
     const requests = state.requests?.length ?? 0
     const title = requests ? 'Запросы · ' + requests : state.connection === 'local' ? 'Комната' : 'В сети · ' + state.members.filter(m => m.online).length
-    const key = [gm, title, unread, state.connection].join('/')
+    const key = [gm, title, unread, state.connection, !!state.excursion].join('/')
     if (menuKey === key) return
     menuKey = key
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
@@ -333,7 +334,9 @@ export function mountRunner(root, api) {
         tool('load', 'Загрузить', 'load', () => perform('loadGame'))] : []),
       tool('objects', 'Объекты', 'chest', modal.objects, '', withKey('Все объекты', 'objects')),
       tool('journal', 'Журнал', 'book', journal.toggle, '', withKey('Журнал партии', 'journal')),
-      ...(gm ? [tool('tools', 'Ведущий', 'crown', modal.tools)] : []),
+      ...(gm ? [state.excursion
+        ? tool('tools', 'Вылазка', 'compass', modal.tools, 'rn-primary', 'Ведущий · подсказки и возврат к кампании')
+        : tool('tools', 'Ведущий', 'crown', modal.tools)] : []),
       tool('chat', unread ? 'Чат · ' + unread : 'Чат', 'chat', toggleChat, 'rn-push', 'Чат (Ctrl + Enter)'),
       tool('room', title, 'group', modal.room, state.connection === 'local' ? '' : 'rn-network'),
       arrange.button,
@@ -527,6 +530,11 @@ export function mountRunner(root, api) {
       : Object.values(view.entities).some(e => e.assigned) ? 'Персонаж назначен, но сейчас вне состава.' : 'Ведущий ещё не назначил вам персонажа.'
     else if (view.role === 'player' && waiting(view, acting())) text = waiting(view, acting()) + '. Можно осмотреть карту и листы.'
     else if (inspecting(view, acting())) text = 'Осмотр. Для движения выберите своего персонажа или нажмите «К персонажу».'
+    else if (isHex(view.map) && dragAction(acting())) {
+      const diagonals = hexKeyHint(keys)
+      text = 'Шаг · стрелки' + (diagonals ? '  ' + diagonals : '') +
+        (view.turns.mode === 'turns' ? '  ·  Enter подтвердить' : '  ·  Маршрут перетаскиванием')
+    }
     else if (view.turns.mode === 'turns' && dragAction(view.entities[selected]))
       text = 'Выберите шаг стрелкой или перетащите фишку. Enter подтверждает, Esc отменяет.'
     else if (dragAction(acting()) && acting().id === selected) {
@@ -760,7 +768,7 @@ export function mountRunner(root, api) {
     if (moves.length === 1) {
       const auto = entity.id === selected && canAct(state.view, entity) && state.view.turns.mode === 'free' &&
         target.light === 2 && entity.position &&
-        Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) === 1
+        distance(state.view.map, entity.position, target) === 1
       start(moves[0])
       picker.pick(target, false, auto)
     } else if (entity?.actions.some(a => a.input?.kind === 'cell')) report('Сначала выберите действие.')
@@ -1312,7 +1320,7 @@ export function mountRunner(root, api) {
     const vector = directions[direction]
     const first = !setup && dragAction(state.view.entities[id])
     if (battle) {
-      const { target, message } = directionPath(state.view.entities[id].position, vector, board.at, false)
+      const { target, message } = directionPath(state.view.entities[id].position, vector, board.at, false, undefined, state.view.map)
       if (!target) report(message)
       else {
         if (!picker.active()) start(first)
@@ -1330,7 +1338,7 @@ export function mountRunner(root, api) {
           (!setup && JSON.stringify(dragAction(actor)) !== JSON.stringify(first))) return false
       const travel = !setup && travelAction(view, id, first.name)
       const share = target => canShare(view, id, travel, target)
-      const scan = through => directionPath(actor.position, vector, board.at, travel?.input?.passThrough, through ? null : share)
+      const scan = through => directionPath(actor.position, vector, board.at, travel?.input?.passThrough, through ? null : share, view.map)
       let { target, path, message } = scan(false)
       if (!target) return report(message)
       let { x, y } = target
@@ -1389,14 +1397,24 @@ export function mountRunner(root, api) {
           return report('Путь изменился или требует обхода. Выберите маршрут на карте.', true)
         const costs = answer.costs ?? []
         if (higherCost(previousCosts, costs))
-          return report('Дальше дороже · ' + costText(view, costs) + '. Для шага нажмите направление ещё раз.')
+          return report('Дальше дороже · ' + costText(view, costs, true) + '. Для шага нажмите направление ещё раз.')
         previousCosts = costs
         result = await dispatch(cmd, answer.path)
       }
       if (!current() || !result?.ok || result.duplicate || !valid()) return false
       const after = state.view.entities[id].position
       if (previousCosts?.length) {
-        mapLabel.textContent = mapLabel.title = actor.label + ' · (' + after.x + ', ' + after.y + ') · ' + costText(view, previousCosts)
+        // Шаг уже состоялся. В правилах с пополнением цена пути и
+        // оставшийся запас могут отличаться. Берём только видимые итоги.
+        const balances = previousCosts.flatMap(({ id: payer, field }) => {
+          const entity = state.view.entities[payer]
+          const value = entity?.fields?.[field]
+          if (!Number.isFinite(value)) return []
+          const label = entity.fieldInfo?.[field]?.label ?? field
+          return [(payer === id ? '' : entity.label + ' · ') + label + ' ' + value]
+        })
+        const summary = balances.length ? 'После шага · ' + balances.join(' · ') : costText(view, previousCosts, true)
+        mapLabel.textContent = mapLabel.title = actor.label + ' · (' + after.x + ', ' + after.y + ') · ' + summary
       }
       expected = { x, y }
       const concurrent = travel && state.view.revision > view.revision
@@ -1444,7 +1462,7 @@ export function mountRunner(root, api) {
     if (event.defaultPrevented || !screen.getClientRects().length || event.altKey || event.isComposing) return
     if (event.repeat) {
       if (event.key === 'Enter' && screen.contains(event.target) && event.target.closest?.('button')) event.preventDefault()
-      if (keys && !inputCaptured(event.target) && !modal.active() && Object.hasOwn(directions, ownerOf(keys, event.code))) event.preventDefault()
+      if (keys && !inputCaptured(event.target) && !modal.active() && Object.hasOwn(directions, ownerOf(keys, event.code, state.view?.map))) event.preventDefault()
       return
     }
     const editing = inputCaptured(event.target)
@@ -1477,7 +1495,7 @@ export function mountRunner(root, api) {
     }
     else if (ink.active()) return
     else if ((marking || picker.active()) && state.view.map && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
-      const direction = ownerOf(keys, event.code || event.key)
+      const direction = ownerOf(keys, event.code || event.key, state.view.map)
       if (!Object.hasOwn(directions, direction) || !walkKey(event.code, direction)) board.step(event.key)
     }
     else if (event.key === 'Enter' && picker.active() && pickerPanel.getClientRects().length &&
@@ -1485,7 +1503,7 @@ export function mountRunner(root, api) {
     else {
       if (gesture || board.panning()) return
       const code = event.code || (/^[1-9]$/.test(event.key) ? 'Digit' + event.key : event.key)
-      const id = ownerOf(keys, code)
+      const id = ownerOf(keys, code, state.view.map)
       if (id && Object.hasOwn(directions, id) && walkKey(code, id)) {
         event.preventDefault()
         return

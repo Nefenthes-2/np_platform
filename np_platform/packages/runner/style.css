@@ -1,5 +1,6 @@
 @import './ui/layout.css';
 @import './ui/ink.css';
+@import './ui/excursion.css';
 
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);
@@ -391,6 +392,10 @@
   & .rn-via { font-size: 13px; color: var(--muted); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   & .rn-preview { padding: 7px; border: var(--rule); background: #091c1cc4; overflow-wrap: anywhere }
   & .rn-picker > .rn-primary { position: sticky; bottom: 0; z-index: 1 }
+  & .rn-picker .rn-move-hint {
+    margin: 0; color: var(--muted); font-size: 13px; line-height: 1.32;
+    overflow-wrap: anywhere; white-space: pre-line;
+  }
   & .rn-target-group .rn-note { margin: 0 0 5px }
   & .rn-target-group .rn-line { flex-wrap: wrap }
   & .rn-target-group [data-clear-group] { font-size: 12px; padding: 2px 6px; min-height: 24px }
@@ -675,6 +680,29 @@
     & .rn-floats { top: 42px }
     & .rn-side .rn-picker { padding: 0; margin: 0; border: 0; gap: 5px }
     & .rn-side .rn-picker .rn-targets { max-height: none }
+    /* На узком столе эта вкладка находится под картой. Не тратим её
+       высоту на отдельную строку кнопки и сохраняем подсказку автора. */
+    & .rn-side-page:has(.rn-simple-path) { padding-block: 2px }
+    & .rn-side .rn-picker-panel:has(> .rn-simple-path) { padding-block: 0 }
+    & .rn-side .rn-picker.rn-simple-path {
+      display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto;
+      margin-top: 0; padding-top: 0; gap: 2px 6px;
+      & > .rn-line { min-width: 0 }
+      & > .rn-line h3 { margin: 0; min-width: 0; overflow-wrap: anywhere }
+      & > .rn-primary {
+        grid-column: 2; grid-row: 1; position: static; min-height: 27px;
+        margin-right: 22px; padding-block: 2px;
+      }
+      & > .rn-preview, & > .rn-move-hint { grid-column: 1 / -1 }
+      & > .rn-move-hint { line-height: 1.22 }
+    }
+    @container (min-width: 530px) {
+      & .rn-side .rn-picker.rn-simple-path {
+        grid-template-columns: minmax(0,1fr) minmax(0,2fr) auto;
+        & > .rn-preview { grid-column: 2; grid-row: 1 }
+        & > .rn-primary { grid-column: 3 }
+      }
+    }
     & .rn-side .rn-picker .rn-target-option { padding-inline: 5px }
     & .rn-side .rn-picker .rn-line { gap: 5px }
     & .rn-side .rn-profile { gap: 7px; margin: 0 }
@@ -824,6 +852,84 @@
   }
   & .rn-grid .rn-cell:is(.rn-allowed,.rn-drop-ok) {
     box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 30px #65e9c665;
+  }
+
+  /* Рельеф на иллюстрации уже нарисован. Поверх него остаются границы,
+     лёгкая штриховка преград, выбранные подписи и текущие действия. */
+  & .rn-grid:is([data-grid=hex],.rn-has-background) { background: #091417 }
+  & .rn-grid > .rn-map-background {
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
+    pointer-events: none; user-select: none; object-fit: fill;
+  }
+  & .rn-grid.rn-has-background:not(.rn-raster) button.rn-cell:not(.rn-unknown) {
+    background: #06181907; border-color: #07181b88 transparent transparent #07181b88;
+    box-shadow: none;
+    &:is(.rn-wall,.rn-blocked) {
+      background: repeating-linear-gradient(135deg,#0a101946 0 1.5px,transparent 1.5px 11px),#0c18232e;
+    }
+    &.rn-memory { background-color: #071621bc }
+    &:is(.rn-allowed,.rn-drop-ok) { box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 22px #65e9c665 }
+    &.rn-mark { box-shadow: inset 0 0 0 3px var(--gold) }
+    &.rn-drop-no { box-shadow: inset 0 0 0 3px var(--danger) }
+  }
+  & .rn-grid[data-grid=hex] {
+    & .rn-row { height: var(--rn-cell-height) }
+    & button.rn-cell {
+      height: var(--rn-cell-height); clip-path: var(--rn-hex);
+      border: none; outline: none; box-shadow: none;
+      --rim: #09171dbf; --gap: 1px;
+      & .rn-portrait { width: 64%; height: auto; aspect-ratio: 1; margin-bottom: 6% }
+      & .rn-price {
+        max-width: 80%; bottom: 21%; right: 50%; transform: translateX(50%);
+        text-align: center;
+      }
+      & .rn-tag { max-width: 74%; bottom: 14%; padding-inline: 3px }
+      & .rn-pin { right: 5%; top: 23% }
+      & .rn-stack-size { left: 5%; top: 22% }
+      & .rn-veil { right: 5%; top: 23% }
+      &[data-mark] .rn-veil { left: 5%; top: 23% }
+      &[data-mark][data-stack-size] .rn-veil { top: auto; bottom: 22% }
+      &.rn-area::before { clip-path: var(--rn-hex) }
+      &:is(.rn-allowed,.rn-drop-ok) { --rim: #87e4c4; --gap: min(8%, 3px) }
+      &.rn-mark { --rim: var(--gold); --gap: min(7%, 3px) }
+      &:is(:hover:enabled,:focus-visible,.rn-target) { --rim: #ffda87; --gap: min(9%, 4px) }
+      &.rn-drop-no { --rim: var(--danger); --gap: min(9%, 4px) }
+      /* Внутренний контур оставляет центр и точку маршрута видимыми. */
+      &::after {
+        content: ''; pointer-events: none; position: absolute; inset: 0; display: block;
+        width: auto; height: auto; aspect-ratio: auto; transform: none; box-shadow: none;
+        background: var(--rim);
+        --opposite: calc(100% - var(--gap));
+        --upper: calc(25% + var(--gap) / 2);
+        --lower: calc(75% - var(--gap) / 2);
+        clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%,50% 0,
+          50% var(--gap),var(--gap) var(--upper),var(--gap) var(--lower),50% var(--opposite),
+          var(--opposite) var(--lower),var(--opposite) var(--upper),50% var(--gap));
+      }
+    }
+    &.rn-has-background:not(.rn-raster) button.rn-cell:not(.rn-allowed,.rn-mark,.rn-drop-ok,.rn-drop-no,:hover,:focus-visible,.rn-target) {
+      /* Смежные половины одного ребра контрастируют на светлой и тёмной кладке. */
+      --rim: linear-gradient(150deg,#ffefbc96 50%,#061419c2 50%);
+      --gap: .9px;
+    }
+    &.rn-small button.rn-cell .rn-portrait { width: 72%; margin: 0 }
+    &.rn-raster button.rn-cell:not(:hover,:focus-visible,.rn-allowed,.rn-target,.rn-drop-ok,.rn-drop-no,.rn-mark)::after {
+      display: none;
+    }
+    /* Только движущийся портрет может выйти за ребро. При этом область
+       попадания исходной кнопки остаётся ровно тем же шестиугольником. */
+    & button.rn-cell:is(.rn-moving,[data-predicted]) {
+      clip-path: none; pointer-events: none;
+      background: transparent !important; box-shadow: none !important;
+      &::before {
+        content: ''; position: absolute; inset: 0; z-index: -1;
+        clip-path: var(--rn-hex); pointer-events: auto;
+        width: auto; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none;
+        background: var(--rn-hex-base, var(--rn-land,#364d44));
+      }
+    }
+    &.rn-raster { --rn-hex-base: transparent }
+    &.rn-has-background:not(.rn-raster) { --rn-hex-base: #06181918 }
   }
   & .rn-mark-editor { display: grid; gap: 10px }
   & .rn-dialog.rn-map-note { width: min(440px, 100%) }
@@ -978,6 +1084,7 @@
       gap: 7px; min-height: 36px; white-space: normal; overflow-wrap: anywhere;
       & .rn-caption { min-width: 0 }
       & .rn-context-cost { color: var(--accent); margin-left: auto; max-width: 44%; text-align: right; font-size: 12px }
+      & .rn-context-cost.rn-path-price { max-width: 60%; font-size: 13px; text-wrap: balance }
       &:disabled { opacity: 1; background: #112220; color: #a4b0a7; border-color: #3b4e45; box-shadow: none }
       &:disabled .rn-context-cost, &:disabled svg { color: #a4b0a7 }
     }

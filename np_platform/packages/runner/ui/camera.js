@@ -1,3 +1,5 @@
+import { cellAt, cellBox, cellCenter, gridSize, hexDistance, hexHeight, isHex, rowStep } from '../../engine/grid.js'
+
 // Геометрия стола в пикселях CSS. Ни одна из этих функций не читает данные игры.
 export const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
 
@@ -25,74 +27,117 @@ export function boardLeader(view, preferred) {
     (view.role === 'gm' ? onMap[0]?.id : undefined)
 }
 
-export function scaleLimits(width, height, area) {
+// Индексы остаются целыми. Все вычисления камеры используют плоскость
+// доски в единицах ширины клетки, включая половину сдвига нечётного ряда.
+export function scaleLimits(width, height, area, map) {
+  const shape = gridSize(map, width, height)
+  const hex = isHex(map)
   const availableX = Math.max(1, area.width - 2 * margin.x - 6)
   const availableY = Math.max(1, area.height - 2 * margin.y - 6)
-  const fit = Math.floor(Math.min(availableX / width, availableY / height))
-  const min = Math.max(24, Math.ceil(Math.sqrt(area.width * area.height / 1500)))
-  const initial = fit >= min ? Math.min(fit, 190) : Math.max(min, Math.min(52, Math.floor(area.height / 6)))
-  return { min, initial, max: Math.max(min, Math.min(262, area.height - 4, area.width - 4)), fits: fit >= min }
+  const fit = Math.floor(Math.min(availableX / shape.width, availableY / shape.height))
+  const min = Math.max(24, Math.ceil(Math.sqrt(area.width * area.height / (1500 * (hex ? rowStep : 1)))))
+  const maxHeight = hex ? Math.floor((area.height - 14) / hexHeight) : area.height - 4
+  const max = Math.max(min, Math.min(262, maxHeight, area.width - (hex ? 14 : 4)))
+  const initial = Math.min(max, fit >= min ? Math.min(fit, 190) : Math.max(min, Math.min(52, Math.floor(area.height / 6))))
+  return { min, initial, max, fits: fit >= min }
 }
 
 // Поля вокруг короткой карты симметричны благодаря margin:auto у рамки.
-export function gridOffset(area, width, height, size) {
+export function gridOffset(area, width, height, size, map) {
+  const extent = gridSize(map, width, height, size)
   return {
-    x: Math.max(margin.x, (area.width - size * width) / 2),
-    y: Math.max(margin.y, (area.height - size * height) / 2),
+    x: Math.max(margin.x, (area.width - extent.width) / 2),
+    y: Math.max(margin.y, (area.height - extent.height) / 2),
   }
 }
 
-export function viewport(area, width, height, size) {
-  const offset = gridOffset(area, width, height, size)
+export function viewport(area, width, height, size, map) {
+  const extent = gridSize(map, width, height)
+  const offset = gridOffset(area, width, height, size, map)
   const x = area.left - offset.x, y = area.top - offset.y
   return {
-    left: clamp(x / size, 0, width),
-    top: clamp(y / size, 0, height),
-    right: clamp((x + area.width) / size, 0, width),
-    bottom: clamp((y + area.height) / size, 0, height),
+    left: clamp(x / size, 0, extent.width),
+    top: clamp(y / size, 0, extent.height),
+    right: clamp((x + area.width) / size, 0, extent.width),
+    bottom: clamp((y + area.height) / size, 0, extent.height),
   }
 }
 
-// Непрерывная точка (x + .5, y + .5) — центр клетки. При смене масштаба
+// Непрерывная точка задаётся в проекции cellCenter. При смене масштаба
 // и размера окна сохраняем одну и ту же точку под заданным пикселем.
-export function scrollFor(area, width, height, size, point, pixel) {
-  const offset = gridOffset(area, width, height, size)
+export function scrollFor(area, width, height, size, point, pixel, map) {
+  const extent = gridSize(map, width, height, size)
+  const offset = gridOffset(area, width, height, size, map)
   const x = pixel?.x ?? area.width / 2, y = pixel?.y ?? area.height / 2
   return {
-    left: clamp(Math.round(offset.x + point.x * size - x), 0, Math.max(0, width * size + margin.x * 2 - area.width)),
-    top: clamp(Math.round(offset.y + point.y * size - y), 0, Math.max(0, height * size + margin.y * 2 - area.height)),
+    left: clamp(Math.round(offset.x + point.x * size - x), 0, Math.max(0, extent.width + margin.x * 2 - area.width)),
+    top: clamp(Math.round(offset.y + point.y * size - y), 0, Math.max(0, extent.height + margin.y * 2 - area.height)),
   }
 }
 
 // Пока перед фигурой остаётся 22% окна, фон неподвижен. На въезде
 // в полосу возвращаем запас с местом ещё как минимум для одного шага.
 // Считаем от края клетки, чтобы в крупном масштабе не обрезать портрет.
-export function followScroll(area, width, height, size, from, to, manual = false) {
-  const offset = gridOffset(area, width, height, size)
-  function axis(start, length, origin, cells, border, before, after) {
+export function followScroll(area, width, height, size, from, to, manual = false, map) {
+  const extent = gridSize(map, width, height)
+  const offset = gridOffset(area, width, height, size, map)
+  const a = cellBox(map, from), b = cellBox(map, to)
+  function axis(start, length, origin, cells, border, before, after, span) {
     const limit = cells * size + 2 * border - length
     if (limit <= 0 || before === after) return start
     const direction = Math.sign(after - before)
-    const gap = n => direction > 0 ? start + length - origin - (n+1)*size : origin + n*size - start
+    const gap = n => direction > 0 ? start + length - origin - (n + span) * size : origin + n*size - start
     const available = gap(after)
     const trigger = length * .22
     // При ручном обзоре фигура уже могла находиться у края.
     if (available >= trigger || (manual && gap(before) < trigger)) return start
-    const reserve = Math.min((length - size) / 2, Math.max(length * .375, trigger + size + 1))
+    const reserve = Math.min((length - span * size) / 2, Math.max(length * .375, trigger + span * size + 1))
     if (available >= reserve) return start
     return clamp(Math.round(start + direction * (reserve - available)), 0, limit)
   }
   return {
-    left: axis(area.left, area.width, offset.x, width, margin.x, from.x, to.x),
-    top: axis(area.top, area.height, offset.y, height, margin.y, from.y, to.y),
+    left: axis(area.left, area.width, offset.x, extent.width, margin.x, a.x, b.x, b.width),
+    top: axis(area.top, area.height, offset.y, extent.height, margin.y, a.y, b.y, b.height),
   }
 }
 
-export function cellWindow(rect, width, height, pad = 2) {
+export function cellWindow(rect, width, height, pad = 2, map) {
+  if (isHex(map)) return {
+    x0: Math.max(0, Math.floor(rect.left - .5) - pad), x1: Math.min(width, Math.ceil(rect.right) + pad),
+    y0: Math.max(0, Math.floor((rect.top - hexHeight / 4) / rowStep) - pad),
+    y1: Math.min(height, Math.ceil(rect.bottom / rowStep) + pad),
+  }
   return {
     x0: Math.max(0, Math.floor(rect.left) - pad), x1: Math.min(width, Math.ceil(rect.right) + pad),
     y0: Math.max(0, Math.floor(rect.top) - pad), y1: Math.min(height, Math.ceil(rect.bottom) + pad),
   }
+}
+
+export function containsCell(map, rect, cell) {
+  const { x, y, width, height } = cellBox(map, cell)
+  return x >= rect.left && y >= rect.top && x + width <= rect.right && y + height <= rect.bottom
+}
+
+// cellAt не ограничивает координаты. В выемках между соседними гексами
+// клик не должен выбирать ближайшую фигуру на краю.
+export function pointedCell(map, point, size = 1) {
+  const { x, y } = cellAt(map, point, size)
+  if (x >= 0 && y >= 0 && x < map.tiles[0].length && y < map.tiles.length) return { x, y }
+}
+
+export function distance(map, a, b) {
+  return isHex(map) ? hexDistance(a, b) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+}
+
+export function hexPath(ctx, x, y, width, height) {
+  ctx.beginPath()
+  ctx.moveTo(x + width / 2, y)
+  ctx.lineTo(x + width, y + height / 4)
+  ctx.lineTo(x + width, y + height * .75)
+  ctx.lineTo(x + width / 2, y + height)
+  ctx.lineTo(x, y + height * .75)
+  ctx.lineTo(x, y + height / 4)
+  ctx.closePath()
 }
 
 const colors = {
@@ -112,10 +157,15 @@ export function actionArea(input) {
   return { shape, radius, label: names[shape] + ', радиус ' + radius }
 }
 
-export function insideArea(area, center, target) {
+export function insideArea(area, center, target, map) {
   if (!area || center?.light !== 2 || target?.light !== 2) return false
-  const dx = Math.abs(center.x - target.x), dy = Math.abs(center.y - target.y)
   const { shape, radius } = area
+  if (isHex(map)) {
+    if (shape === 'circle') return hexDistance(center, target) <= radius
+    center = cellCenter(map, center)
+    target = cellCenter(map, target)
+  }
+  const dx = Math.abs(center.x - target.x), dy = Math.abs(center.y - target.y)
   if (shape === 'diamond') return dx + dy <= radius
   if (shape === 'circle') return dx * dx + dy * dy <= radius * radius
   return shape === 'square' && Math.max(dx, dy) <= radius
@@ -221,30 +271,63 @@ export function createOverview(stage, move) {
 
   function render(map, legend, pieces, selected, current) {
     const w = map.tiles[0].length, h = map.tiles.length
-    const signature = JSON.stringify([...legend])
-    if (w !== width || h !== height || signature !== palette) {
-      width = w
-      height = h
+    const extent = gridSize(map, w, h)
+    const hex = isHex(map)
+    const signature = JSON.stringify([hex, ...legend])
+    if (extent.width !== width || extent.height !== height || signature !== palette) {
+      width = extent.width
+      height = extent.height
       palette = signature
-      scale = Math.max(1, Math.min(4, Math.floor(768 / Math.max(w, h))))
-      terrain.width = canvas.width = w * scale
-      terrain.height = canvas.height = h * scale
+      scale = Math.max(1, Math.min(4, Math.floor(768 / Math.max(width, height))))
+      terrain.width = canvas.width = Math.ceil(width * scale)
+      terrain.height = canvas.height = Math.ceil(height * scale)
       rows = []
     }
     const base = terrain.getContext('2d'), ink = canvas.getContext('2d')
     if (!base || !ink || base.isContextLost?.() || ink.isContextLost?.()) return clear()
+    const sx = terrain.width / width, sy = terrain.height / height
+    let first = h, last = -1
     for (let y = 0; y < h; y++) {
       const row = map.landscape?.rows[y] ?? ''
       const key = row + '/' + (map.fog?.rows[y] ?? '') + '/' + map.tiles[y].join(',')
       if (rows[y] === key) continue
       rows[y] = key
+      if (hex) {
+        first = Math.min(first, y)
+        last = y
+      } else drawRow(y)
+    }
+
+    // Вершины соседних рядов перекрываются в проекции. Стираем всю
+    // изменённую полосу до перерисовки, включая края под новым туманом.
+    if (first <= last) {
+      const start = Math.floor(first * rowStep * sy)
+      const end = Math.ceil((last * rowStep + hexHeight) * sy)
+      base.save()
+      base.beginPath()
+      base.rect(0, start, terrain.width, end - start)
+      base.clip()
+      base.fillStyle = '#091215'
+      base.fillRect(0, start, terrain.width, end - start)
+      for (let y = Math.max(0, first - 1); y <= Math.min(h - 1, last + 1); y++) drawRow(y)
+      base.restore()
+    }
+
+    function drawRow(y) {
+      const row = map.landscape?.rows[y] ?? ''
       for (let x = 0; x < w; x++) {
         const light = sight(map, x, y)
+        if (!light && hex) continue
         base.fillStyle = light ? (legend.get(row[x])?.color ?? fallback(map.tiles[y][x])) : '#091215'
-        base.fillRect(x * scale, y * scale, scale, scale)
+        if (hex) {
+          const box = cellBox(map, { x, y })
+          hexPath(base, box.x * sx, box.y * sy, sx, box.height * sy)
+          base.fill()
+        } else base.fillRect(x * scale, y * scale, scale, scale)
         if (light === 1) {
           base.fillStyle = '#09121599'
-          base.fillRect(x * scale, y * scale, scale, scale)
+          if (hex) base.fill()
+          else base.fillRect(x * scale, y * scale, scale, scale)
         }
       }
     }
@@ -255,7 +338,8 @@ export function createOverview(stage, move) {
       if (sight(map, x, y) !== 2) continue
       const marked = piece.id === selected
       ink.beginPath()
-      ink.arc((x + .5) * scale, (y + .5) * scale, radius * (marked ? 1.4 : 1), 0, Math.PI * 2)
+      const center = cellCenter(map, piece.position)
+      ink.arc(center.x * sx, center.y * sy, radius * (marked ? 1.4 : 1), 0, Math.PI * 2)
       ink.strokeStyle = '#111c1b'
       ink.lineWidth = Math.max(1, radius / 2)
       ink.stroke()

@@ -43,9 +43,11 @@ export function configureModes(build) {
       (base ? raw.flow === base.flow : ['free', 'turns'].includes(raw.flow)),
     'MODE', 'Проверьте ID и порядок ходов режима')
     const { label = base?.label ?? id, flow, participants: members = scene.participants,
-      turnStart = scene.turnStart, stepStart, actions, movement, to = [], enterWhen, exitWhen } = raw
+      turnStart = scene.turnStart, stepStart, stepEnd, actions, movement, to = [], enterWhen, exitWhen } = raw
     validateEvent(turnStart)
     validateEvent(stepStart)
+    requireThat(stepEnd === undefined || flow === 'free', 'MODE', 'Событие после шага доступно только в свободном режиме')
+    validateEvent(stepEnd)
     requireThat(token(label) && participants(members) && list(to) &&
       (actions === undefined || list(actions)) &&
       (movement === undefined || list(movement, name => token(name) && (!actions || actions.includes(name)) &&
@@ -68,7 +70,8 @@ export function configureModes(build) {
       (initiative.descending === undefined || typeof initiative.descending === 'boolean')),
     'MODE', 'Укажите числовое поле инициативы для пошагового режима')
     const teams = teamIndex(raw.teams, flow, roster, members)
-    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, actions, movement, initiative, blockPieces, teams,
+    modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, stepEnd, actions, movement,
+      initiative, blockPieces, teams,
       to: to.map(modeId), enterWhen, exitWhen, after: after.map(rule => ({ ...rule, to: modeId(rule.to) })) })
   }
   for (const mode of modes.values()) {
@@ -173,8 +176,7 @@ export function allowed(build, world, state, id) {
   return matches(world, from.exitWhen) && matches(world, build.modes.get(id).enterWhen)
 }
 
-export function afterAction(build, world, state, action, gm) {
-  if (state.paused || (!gm && !state.modeAccess)) return
+export function afterAction(build, world, state, action) {
   const { after } = build.modes.get(state.mode)
   const index = after.findIndex(rule => rule.action === action && matches(world, rule.when))
   // Закрытый вход у первой подходящей строки не даёт перейти по следующей.

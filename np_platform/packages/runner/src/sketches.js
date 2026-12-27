@@ -1,7 +1,49 @@
 // Этот модуль используется и на хосте, и при рисовании в браузере.
+import { cellAt, hexHeight, isHex, rowStep } from '../../engine/grid.js'
 const shapes = ['line', 'arrow', 'inward']
 const ownLimit = 32, boardLimit = 128, requestLimit = 128
 const viaCount = via => Array.isArray(via) && via.length >= 1 && via.length <= 126
+
+// Coordinates in the ink protocol are measured in cell widths on both axes.
+// Intersect the segment with the horizontal band of each candidate row.
+// Only the spanned columns need inspecting, even for long diagonal strokes.
+const epsilon = 1e-9
+function knownHexStroke(tiles, a, b, map) {
+  for (const p of [a, b]) {
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) return false
+    const { x, y } = cellAt(map, p)
+    if (tiles[y]?.[x] == null) return false
+  }
+  if (b.y < a.y) [a, b] = [b, a]
+  const dx = b.x - a.x, dy = b.y - a.y
+  const first = Math.ceil((a.y - hexHeight - epsilon) / rowStep)
+  const last = Math.floor((b.y + epsilon) / rowStep)
+  for (let y = first; y <= last; y++) {
+    const top = y * rowStep, offset = (y & 1) / 2
+    const u = dy ? Math.min(1, Math.max(0, (top - a.y) / dy)) : 0
+    const v = dy ? Math.max(0, Math.min(1, (top + hexHeight - a.y) / dy)) : 1
+    const x0 = a.x + dx * u - offset, x1 = a.x + dx * v - offset
+    const left = Math.ceil(Math.min(x0, x1) - 1 - epsilon)
+    const right = Math.floor(Math.max(x0, x1) + epsilon)
+    for (let x = left; x <= right; x++) {
+      if (tiles[y]?.[x] != null) continue
+      // Separating axes of the two sloping edges and the segment normal.
+      // Horizontal overlap with this column was checked above. A single
+      // touched hidden corner is enough to withhold the stroke.
+      const rx = a.x - x - offset - .5, ry = a.y - top - hexHeight / 2
+      const extent = Math.max(Math.abs(dx) * hexHeight / 2, dy / 2 + Math.abs(dx) * hexHeight / 4)
+      if (Math.abs(dx * ry - dy * rx) > extent + epsilon) continue
+      if (apart(rx + Math.sqrt(3) * ry, dx + Math.sqrt(3) * dy) ||
+          apart(rx - Math.sqrt(3) * ry, dx - Math.sqrt(3) * dy)) continue
+      return false
+    }
+  }
+  return true
+}
+
+function apart(start, delta) {
+  return Math.min(start, start + delta) > 1 + epsilon || Math.max(start, start + delta) < -1 - epsilon
+}
 
 function inside(tiles, point) {
   return Number.isFinite(point?.x) && Number.isFinite(point?.y) &&
@@ -11,8 +53,10 @@ function inside(tiles, point) {
 // Идём от границы до границы, без выборки с фиксированным шагом.
 // В углу проверяем обе боковые клетки. На ребре нужны обе полосы.
 // Ноль (стена) и запомненная цена известны, null и пропуск — нет.
-export function knownStroke(tiles, from, to) {
-  if (!Array.isArray(tiles) || !Array.isArray(tiles[0]) || !inside(tiles, from) || !inside(tiles, to)) return false
+export function knownStroke(tiles, from, to, map) {
+  if (!Array.isArray(tiles) || !Array.isArray(tiles[0])) return false
+  if (isHex(map)) return knownHexStroke(tiles, from, to, map)
+  if (!inside(tiles, from) || !inside(tiles, to)) return false
   let x = Math.floor(from.x), y = Math.floor(from.y)
   const endX = Math.floor(to.x), endY = Math.floor(to.y)
   const dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y)
@@ -41,19 +85,19 @@ const crosses = (a, b, c) => Number.isInteger(b) && ((a < b && b < c) || (a > b 
 
 // Проверяем именно траекторию. Между концами кривой может быть туман,
 // даже если все отрезки в обход него полностью разведаны, и наоборот.
-export function knownLine(tiles, line) {
+export function knownLine(tiles, line, map) {
   if (!line) return false
-  if (!Object.hasOwn(line, 'via')) return knownStroke(tiles, line.from, line.to)
+  if (!Object.hasOwn(line, 'via')) return knownStroke(tiles, line.from, line.to, map)
   const { via } = line
   if (!viaCount(via)) return false
   let prev, from = line.from
   for (let i = 0; i <= via.length; i++) {
     const to = i < via.length ? via[i] : line.to
-    if (!knownStroke(tiles, from, to)) return false
+    if (!knownStroke(tiles, from, to, map)) return false
     // В узле сетки оба отрезка включают правую нижнюю клетку. При
     // пересечении обеих границ нужны все четыре, как у прямой без via.
     const { x, y } = from
-    if (prev && crosses(prev.x, x, to.x) && crosses(prev.y, y, to.y) &&
+    if (!isHex(map) && prev && crosses(prev.x, x, to.x) && crosses(prev.y, y, to.y) &&
         (tiles[y - 1]?.[x - 1] == null || tiles[y - 1]?.[x] == null || tiles[y]?.[x - 1] == null)) return false
     if (x !== to.x || y !== to.y) prev = from
     from = to
@@ -108,7 +152,7 @@ function validLine(line, keys = lineKeys) {
 export function receivedSketches(view, sketches) {
   if (!view.map || !Array.isArray(sketches) || sketches.length > boardLimit) return []
   return sketches.filter(s => validLine(s, strokeKeys) && token(s.id) && token(s.owner) &&
-    knownLine(view.map.tiles, s))
+    knownLine(view.map.tiles, s, view.map))
 }
 
 function validCommand(cmd) {
@@ -142,7 +186,7 @@ export function createSketches(newId) {
   }
 
   function visible(view) {
-    return lines(view).filter(line => knownLine(view.map.tiles, line))
+    return lines(view).filter(line => knownLine(view.map.tiles, line, view.map))
   }
 
   function dispatch(owner, view, cmd) {
@@ -166,7 +210,7 @@ export function createSketches(newId) {
     let next
     if (op === 'add') {
       const { shape, color, from, to, via } = line
-      if (!knownLine(view.map.tiles, line)) return fail('INVALID', 'Весь штрих должен быть на разведанной карте.')
+      if (!knownLine(view.map.tiles, line, view.map)) return fail('INVALID', 'Весь штрих должен быть на разведанной карте.')
       if (list.filter(s => s.owner === owner).length >= ownLimit)
         return fail('LIMIT', 'На карте уже 32 ваших штриха. Удалите лишние.')
       if (list.length >= boardLimit) return fail('LIMIT', 'На карте уже 128 штрихов. Удалите лишние.')

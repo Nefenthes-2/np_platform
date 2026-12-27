@@ -7,6 +7,8 @@ import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
 import { mapDialog, mapPage, partyStrip, tools } from './map.js'
 import { fogDialog, presenceDialog, repairDialog } from './map-forms.js'
 import { commonRules, rulesPage } from './rules.js'
+import { checkPolicy } from './grid-settings.js'
+import { gridRules } from './grid-forms.js'
 import { actionDialog, advancedType, fieldDialog, presentationDialog } from './rule-forms.js'
 import { appearanceDialog, entitiesPage, entityDialog } from './entities.js'
 import { campaignPage, packJSON, projectDialog, sceneDialog } from './campaign.js'
@@ -96,7 +98,10 @@ function validateShape(source) {
 
 function validateRules(rules) {
   check(record(rules) && record(rules.types), 'Нужен объект NP Script с разделом types.')
-  check(names(rules).every(key => ['name', 'version', 'priorities', 'structs', 'enums', 'functions', 'types', 'entities'].includes(key)),
+  checkPolicy(rules)
+  // The grid policy is NP Project metadata, not an NP Script definition.
+  const { grid, ...script } = rules
+  check(names(script).every(key => ['name', 'version', 'priorities', 'structs', 'enums', 'functions', 'types', 'entities'].includes(key)),
     'Проверьте разделы NP Script. Вставьте только правила.')
 }
 
@@ -173,10 +178,18 @@ function jump(ctx, error) {
     if (record(list(local.source.campaign.scene?.zones)[index])) return zoneDialog(local, index, error)
     return ctx.sourceJSON()
   }
+  if (path === 'rules.grid') {
+    ctx.go({ page: 'rules' })
+    return gridRules(ctx, error)
+  }
   const map = /^(?:campaign\.)?scene\.map(?:\.pieces\[(\d+)\])?/.exec(path)
   if (map) {
     Object.assign(ctx.state, boardPatch(ctx.state, boardKey))
     const local = boardContext(ctx)
+    if (/\.map\.(?:grid|background)$/.test(path)) {
+      ctx.go({ page: 'map' })
+      return mapDialog(local, error)
+    }
     if (path.includes('.map.presence')) {
       const id = error.id || matchKey(path.split('.map.presence.')[1] || '', names(local.source.campaign.scene?.map?.presence))
       if (!id) return ctx.sourceJSON()
@@ -371,6 +384,8 @@ export function mountMaker(root, api) {
       ctx.checking = false
       const extra = [...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
         ...modeErrors(snapshot, result), ...timerErrors(snapshot, result), ...parameterErrors(snapshot, result)]
+      try { checkPolicy(snapshot.rules) }
+      catch (e) { extra.unshift({ code: 'MAP', path: 'rules.grid', message: e.message }) }
       ctx.errors = [...extra]
       for (const error of result.errors) {
         const local = extra.find(item => item.path === error.path ||
@@ -499,8 +514,11 @@ export function mountMaker(root, api) {
   function rulesJSON() {
     jsonDialog(ctx, 'NP Script · правила', ctx.source.rules, value => {
       validateRules(value)
-      edit('Изменены правила', s => { s.rules = value }, { page: 'rules', field: null })
-    }, 'Редактируйте правила или выберите файл .npscript. Заменится только слой правил. Проверьте связи с остальными слоями.', true)
+      edit('Изменены правила', s => {
+        if (!own(value, 'grid') && own(s.rules, 'grid')) value.grid = s.rules.grid
+        s.rules = value
+      }, { page: 'rules', field: null })
+    }, 'Редактируйте правила или выберите файл .npscript. Если в нём нет настройки сеток, сохранится текущая настройка проекта. Проверьте связи с остальными слоями.', true)
   }
   function sourceJSON() {
     jsonDialog(ctx, 'NP Project · исходник', ctx.source, next => {
@@ -517,7 +535,7 @@ export function mountMaker(root, api) {
       ['Ctrl + S', 'Сохранить черновик'], ['Ctrl + Shift + S', 'Сохранить копию'],
       ['Ctrl + Z / Y', 'Отменить или повторить изменение'], ['Ctrl + E', 'Экспорт'],
       ['F5 / F7', 'Пробная партия или проверка'], ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
-      ['Правила', 'В «Общих правилах» находятся функции, списки выбора, структуры и приоритеты. У каждого типа есть свои поля, действия и статусы.'],
+      ['Правила', 'В «Общих правилах» находятся сетки карт, функции, списки выбора, структуры и приоритеты. У каждого типа есть свои поля, действия и статусы.'],
       ['Проверить действие', 'Кубик у действия запускает одну пробу на копии. В форме можно проверить изменения до сохранения.'],
       ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
       ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],

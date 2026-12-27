@@ -8,6 +8,8 @@ import {
 } from './landscape.js'
 import { place, placeable, positions, presenceFields, rectangular, setPresence, terrainOf } from './board.js'
 import { checkOtherPositions } from './atlas.js'
+import { resolvedMap } from './grid-settings.js'
+import { isHex } from '../engine/grid.js'
 import { prepareNumbers } from './numbers.js'
 import { obstacleDialog } from './obstacle-forms.js'
 import {
@@ -430,7 +432,11 @@ export function brushPanel(ctx, tiles, layer, openMap) {
   if ((land || sight) && problem) return stack(heading('Ландшафт'),
     button(problem.message, 'alert', () => repairDialog(ctx, problem.message), 'mk-error'), resetButton(ctx))
   const method = select([['brush', 'Кисть'], ['rect', 'Прямоугольник'], ['fill', 'Заливка']], state.method)
-  const size = select([1, 3, 5, 9, 15].map(n => [n, n + ' × ' + n]), state.brushSize)
+  const hex = isHex(resolvedMap(ctx.source))
+  const size = select([1, 3, 5, 9, 15].map(n => {
+    const r = Math.floor(n / 2)
+    return [n, !hex ? n + ' × ' + n : !r ? '1 клетка' : 'Радиус ' + r + ' · ' + (1 + 3 * r * (r + 1))]
+  }), state.brushSize)
   const sizeLabel = labeled('Размер кисти', size)
   const guidance = hint('')
   method.onchange = () => {
@@ -438,6 +444,8 @@ export function brushPanel(ctx, tiles, layer, openMap) {
     sizeLabel.hidden = state.method !== 'brush'
     guidance.textContent = state.method === 'fill' ? 'Заливка меняет соседние по стороне клетки с тем же ' +
       (land ? 'покрытием.' : sight ? 'обзором.' : layer ? 'числом.' : 'значением цены.') :
+      (hex && state.method === 'rect' ? 'Прямоугольник включает все ряды и столбцы между двумя клетками. ' :
+        hex ? 'Радиус в шагах, рядом указано число клеток. ' : '') +
       'Левая кнопка рисует. Пробел с мышью сдвигает карту. Esc отменяет мазок.'
   }
   method.onchange()

@@ -7,6 +7,21 @@ import { Engine } from '../../../script.js'
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const project = name => read('../../../examples/' + name + '.json')
+// В сохранённой версии «Маяка» ещё нет явного Travel, события дороги,
+// значков и подсказок. Проверяем прежний ID без замены снимка.
+function originalLighthouse() {
+  const source = project('lighthouse')
+  source.version = '1.0.0'
+  source.rules.version = '1.0.0'
+  delete source.rules.types.Техник.triggers.Дорога
+  delete source.campaign.scene.modes
+  for (const meta of Object.values(source.campaign.ui.actions)) {
+    delete meta.icon
+    delete meta.hint
+  }
+  return source
+}
+
 const walk = (x, y, kind = 'action', actor = 'ira', action = 'Шаг') => ({ kind, actor, action, args: { x, y } })
 const route = (x, y, actor = 'ira', action = 'Идти') => walk(x, y, 'route', actor, action)
 const assign = (actor, player) => ({ kind: 'assign', actor, player })
@@ -35,9 +50,12 @@ function denied(session, body, who, code) {
 
 test('Старое сохранение free загружается с прежним запасом и продолжает путешествие', () => {
   const saved = read('./fixtures/legacy-free.json')
-  const build = buildProject(project('lighthouse'))
+  const build = buildProject(originalLighthouse())
+  assert.equal(build.id, saved.buildId)
+  assert.equal(Object.hasOwn(build, 'grid'), false)
   const session = createSession(build, { state: saved })
   const before = session.view('gm')
+  assert.equal(Object.hasOwn(before.map, 'grid'), false)
   assert.equal(before.mode.id, 'Travel')
   assert.equal(before.entities.ira.fields.силы, 1)
   assert.deepEqual(before.pending, ['ira'])
@@ -60,6 +78,8 @@ test('Старое сохранение free загружается с преж�
 
 test('Обычный шаг восстанавливает только ресурс движения без тика или урона начала хода', () => {
   const source = project('lighthouse')
+  // Проверяем встроенную подготовку шага в прежнем неявном Travel.
+  delete source.campaign.scene.modes
   source.campaign.scene.mode = 'Travel'
   const type = source.rules.types.Техник
   type.fields.счётчик = 0
@@ -227,7 +247,7 @@ test('Пауза, состав и доступ к смене режима пер
 })
 
 test('Пачки подсказок проверяют версию, ход, права и границы, не раскрывают закрытый ресурс', () => {
-  const source = project('lighthouse')
+  const source = originalLighthouse()
   source.campaign.ui.fields.Техник.силы.visibility = 'gm'
   const game = createSession(buildProject(source))
   send(game, assign('ira', 'p'))

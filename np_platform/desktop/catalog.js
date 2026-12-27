@@ -7,6 +7,12 @@ export const library = [
     file: 'expedition.json', cover: 'expedition.svg', portraits: { ira: 'ira', lev: 'lev', ranger: 'bartender', sentinel: 'goblin', tower: 'panel' },
   },
   {
+    key: 'tidegate', title: 'Ворота прилива', rules: 'Караул', kind: 'Квадраты и гексы',
+    description: 'Проведите караван через заставу. Перейдите мост, войдите во двор и снимите печать стража. Вернитесь к восточным воротам.',
+    party: '2 дозорных', map: 'Переправа и двор в 4K', time: 'Путь → бой → путь',
+    file: 'tidegate.json', cover: 'tidegate-river.png', portraits: { ira: 'ira', lev: 'lev', watch: 'panel' },
+  },
+  {
     key: 'arena', title: 'Арена', rules: 'Поединок', kind: 'Тактический бой',
     description: 'Проверьте оружие и выберите цель. В тренировке Лев отвечает по правилам. Ведущий может передать соперника второму игроку.',
     party: '2 бойца', map: '15 × 15 клеток', time: 'По ходам',

@@ -224,6 +224,7 @@ async function playLighthouse(player, invite) {
     const view = await complete()
     const {x,y} = view.entities.ira.position
     assert.equal([x,y].join(','),pos)
+    assert.equal(view.entities.ira.fields.силы, 4, 'В Travel каждый шаг возвращает силы Ире')
     result.steps.push({pos,remaining:view.entities.ira.fields.силы})
   }
   await click(cell('1,0'))

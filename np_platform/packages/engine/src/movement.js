@@ -1,5 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { requireThat } from './protocol.js'
+import { isHex } from '../grid.js'
+import { sameBoardForStep } from './atlas.js'
+import { afterStep } from './map.js'
 
 // Узнаём только присваивания из двух параметров действия двум координатам.
 // Проверяем дерево NP Script, чтобы имена, пробелы и запись в Maker не влияли.
@@ -76,4 +79,34 @@ export function stepPreparation(build, state, actor, offer) {
     }
     if (changes.length) return world.update(changes)
   }
+}
+
+export const routeUnavailable = 'Маршрут недоступен. Проверьте путь и запас ресурсов.'
+
+// Одиночная команда, прогноз и каждый участок маршрута используют одну
+// последовательность. Событие получает уже оплаченную клетку. Оно не
+// может исправить сорванный шаг или перенаправить фигуру мимо зоны.
+export function runStep(build, world, prepared, actor, args, transit, routed = false) {
+  const { offer, stepEnd } = prepared
+  const { map } = build.scene
+  const { input, name } = offer
+  let { index } = prepared
+  const receipts = [world.run(actor, name, args)]
+  sameBoardForStep(build, world)
+  const strict = routed || isHex(map) || stepEnd
+  function verifyPosition() {
+    const position = index.positions.get(actor)
+    requireThat(position && position.x === args[input.x] && position.y === args[input.y],
+      routed ? 'ROUTE' : 'MAP', routed ? routeUnavailable : 'Правила изменили конечную клетку шага')
+  }
+  if (strict || transit || index.stacks) index = afterStep(world, map, index, receipts, transit)
+  if (strict) verifyPosition()
+  if (stepEnd) {
+    const end = world.emit(actor, stepEnd)
+    sameBoardForStep(build, world)
+    index = afterStep(world, map, index, [end])
+    verifyPosition()
+    receipts.push(end)
+  }
+  return { index, receipts }
 }

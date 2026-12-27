@@ -208,6 +208,10 @@ async function narrowCamera(ctx, url, reduced) {
   await seen(page,'body[data-ready=true]')
   await click(page,'[data-story=expedition]')
   await click(page,'[data-operation=practice]')
+  // На 390 px кнопка запуска оказывается над будущим портретом. Если
+  // оставить там мышь, всплывающий лист закроет обе клетки перетаскивания.
+  await page.mouse.move(2, 2)
+  await absent(page, '.rn-peek')
   const initial = await atHero(12)
   const count = commands.length
   await drag(page,number(12),number(14))

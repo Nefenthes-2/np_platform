@@ -232,6 +232,8 @@ test('Заслон · резерв выбирает свободный вход,
     assert.equal(game.fields('post').готовы, 1)
     assert.equal(game.fields('reserve').положение, 'В бою')
     assert.deepEqual(current.entities.reserve.position, { x: entrance, y: 3 })
+    const { rows, legend } = game.view('ira').map.landscape
+    assert.equal(legend[rows[3][entrance]].badge, 'Р' + (entrance - 5))
     assert.equal(linesOf(current.journal.at(-1)).filter(line => line.includes('Подкрепление')).length, 1)
     assert.equal(game.fields('ira').монеты, 0)
     game.run([next, answer])

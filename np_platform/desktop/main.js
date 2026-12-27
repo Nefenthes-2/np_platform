@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { formatLambda } from '../script.js'
 import { readJSON } from '../packages/project/index.js'
 import { gameController } from './game.js'
+import { pictureStream } from '../packages/runner/src/pictures.js'
 import { desktopDialogs, portrait } from './files.js'
 import { confirmExit, exitState, questionBridge } from './question-bridge.js'
 import { documentActions } from './documents.js'
@@ -67,8 +68,10 @@ async function start() {
   const web = win.webContents
   web.setWindowOpenHandler(() => ({ action: 'deny' }))
   web.on('will-navigate', event => event.preventDefault())
+  const pictures = pictureStream()
+  web.on('did-start-loading', pictures.reset)
   const game = gameController({ onChange(status) {
-    if (!web.isDestroyed() && !web.isLoading()) web.send('np:status', status)
+    if (!web.isDestroyed() && !web.isLoading()) web.send('np:status', pictures.frame(status))
   } })
   let modified = false
   let closing = false, deciding = false

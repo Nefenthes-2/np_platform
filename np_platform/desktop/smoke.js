@@ -9,6 +9,7 @@ import { silentWave } from './smoke-audio.js'
 import { unpackSound } from './sound-set.js'
 import { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { setTimeout as pause } from 'node:timers/promises'
 
 const loopback = '127.0.0.1'
@@ -18,6 +19,8 @@ export function testDialogs(dir) {
     directory: async () => join(dir, 'Черновик'),
     destination: async (_title, _name, ext) => join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
+      _title === 'Подложка карты' && process.argv.includes('--smoke-frontier') ?
+        fileURLToPath(new URL('../examples/art/tidegate-court.jpg', import.meta.url)) :
       join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent'].includes(ext)) || 'npprj')),
   }
 }
@@ -77,7 +80,12 @@ async function practiceResponse(test) {
   await click('[data-story="outpost"]')
   await click('[data-operation="practice"]')
   await until('document.querySelector(\'#runner [data-action="Залп"]\')')
-  await js('document.querySelector(\'#runner [data-cell="5,2"]\').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))')
+  await js(`(() => {
+    const cell = document.querySelector('#runner [data-cell="5,2"]')
+    const r = cell.getBoundingClientRect()
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2,
+      clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }))
+  })()`)
   await click('#runner [data-context-action="Залп"]')
   await click('#runner [data-cell="4,4"]')
   await until('document.querySelector(".rn-aim-label").textContent.includes("Разведчик, Метатель")')
@@ -151,7 +159,7 @@ async function sharedTile(test) {
   assert.deepEqual(battle.entities.p2.position,{ x:2, y:4 })
   assert.deepEqual(battle.entities.p1.position,{ x:2, y:3 })
   assert.equal(battle.entities.p1.fields.steps, 2)
-  assert.equal(battle.entities.p1.fields.energy, 998)
+  assert.equal(battle.entities.p1.fields.energy, 1000)
   await click('[data-tab="library"]')
   console.log('NP smoke · OK · floating panels and shared tile to Fight')
 }
@@ -673,6 +681,10 @@ export async function run(win, dir, issues, startupError) {
     await client(test, Number(peer.split('=')[1]))
   } else if (resume) {
     await restore(test, resume.split('=')[1], dir)
+  } else if (process.argv.includes('--smoke-frontier')) {
+    win.setContentSize(1366, 768)
+    const { makeFrontier } = await import('./smoke-frontier.js')
+    await makeFrontier(test, guidePoints(test, dir))
   } else if (process.argv.includes('--smoke-labels')) {
     win.setContentSize(1366, 768)
     await makeMapBadge(test, dir)

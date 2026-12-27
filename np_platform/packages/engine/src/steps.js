@@ -2,7 +2,8 @@ import { NPScriptError } from '../../../script.js'
 import { Refusal, counter, record, requireThat } from './protocol.js'
 import { GM, checkControl, fieldAllowed, offers, visible } from './view.js'
 import { argumentIds } from './actions.js'
-import { freeCell, afterStep, directions } from './map.js'
+import { freeCell, afterStep, directionsFor } from './map.js'
+import { isHex, hexDistance } from '../grid.js'
 import { visiblyFull } from './stacks.js'
 import { stepPreparation } from './movement.js'
 import { targetKnown } from './fog.js'
@@ -102,7 +103,8 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
     }
   }
   const start = stepPreparation(build, live.state, actor, offer)
-  if (!start) return { offer, world: live.world, index: live.index, receipts: [] }
+  const stepEnd = offer.input?.movement && build.modes.get(live.state.mode).stepEnd
+  if (!start) return { offer, world: live.world, index: live.index, receipts: [], stepEnd }
   // Продолжение маршрута уже работает на отдельной ветви. Следующая
   // клетка не требует ещё одной копии мира с теми же правилами.
   const world = isolated ? live.world : live.world.fork()
@@ -113,7 +115,7 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   const from = live.index.positions.get(actor), to = index.positions.get(actor)
   requireThat(after.input?.movement && from && to && from.x === to.x && from.y === to.y &&
     after.via?.source === offer.via?.source && after.via?.status === offer.via?.status, 'RULE', refusal)
-  return { offer: after, world, index, receipts: receipt ? [receipt] : [] }
+  return { offer: after, world, index, receipts: receipt ? [receipt] : [], stepEnd }
 }
 
 export function accepts(build, state, user, prepared, actor, args, { charges, transit } = {}) {
@@ -150,6 +152,12 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
 
 function target(build, live, user, prepared, actor, args, charges, known) {
   const { input } = prepared.offer
+  if (input?.movement && isHex(prepared.index)) {
+    const from = prepared.index.positions.get(actor)
+    const x = args[input.x], y = args[input.y]
+    requireThat(from && counter(x) && counter(y) && hexDistance(from, { x, y }) === 1,
+      user === GM ? 'CELL' : 'RULE', user === GM ? 'Выберите соседний гекс' : refusal)
+  }
   const landing = input?.movement &&
     landingAt(build, live, user, prepared, actor, args[input.x], args[input.y], known)
   const costs = accepts(build, live.state, user, prepared, actor, args, { charges, transit: landing })
@@ -170,14 +178,15 @@ export function cells(build, live, user, cmd, test) {
   'CELLS', 'Укажите до 128 клеток с целыми координатами')
   const prepared = prepare(build, live, user, cmd)
   const origin = prepared.index.positions.get(cmd.actor)
-  const requested = cmd.cells ?? directions.map(([dx, dy]) => ({ x: origin.x + dx, y: origin.y + dy }))
+  const requested = cmd.cells ?? directionsFor(prepared.index, origin.y)
+    .map(([dx, dy]) => ({ x: origin.x + dx, y: origin.y + dy }))
   const seen = new Set(), result = []
   let known
   for (const { x, y } of requested) {
     // Пачкой нельзя сканировать занятость ранее исследованных клеток.
     // Движение по памяти проверяется для одной выбранной цели или пути.
     if (live.state.sight && live.state.sight.rows[y]?.[x] !== '2') continue
-    if (x >= prepared.index.width || y >= prepared.index.tiles.length) continue
+    if (x < 0 || y < 0 || x >= prepared.index.width || y >= prepared.index.tiles.length) continue
     const key = y * prepared.index.width + x
     if (seen.has(key)) continue
     seen.add(key)

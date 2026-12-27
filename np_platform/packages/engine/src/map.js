@@ -1,4 +1,22 @@
 import { requireThat, counter, record, token } from './protocol.js'
+import { gridKind, isHex, neighbors } from '../grid.js'
+
+// Работаем только с локальной копией сцены. В старые карты и снимки
+// поле grid не добавляем, политику правил в NP Script не передаём.
+export function configureMaps(scene, { grid = 'square', assets }) {
+  requireThat(['square', 'hex', 'both'].includes(grid), 'MAP', 'Неизвестный тип сетки в правилах')
+  for (const board of [scene, ...Object.values(scene.atlas?.boards ?? {})]) {
+    const map = board?.map
+    if (!map) continue
+    requireThat(record(map) && (map.grid === undefined || ['square', 'hex'].includes(map.grid)),
+      'MAP', 'Укажите квадратную или шестиугольную сетку карты')
+    const kind = gridKind(grid, map)
+    requireThat(grid === 'both' || grid === kind, 'MAP', 'Правила не поддерживают сетку карты')
+    if (kind === 'hex') map.grid = kind
+    if (map.background !== undefined) requireThat(token(map.background) && record(assets) &&
+      Object.hasOwn(assets, map.background), 'MAP', 'Проверьте ссылку на фон карты')
+  }
+}
 
 export function configurePresence(build, schema) {
   const areas = build.atlas?.areas.values() ?? [build]
@@ -50,6 +68,15 @@ export function validateZones(scene, index) {
 
 export const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]
 
+// Для A* достаточно двух наборов смещений. Порядок старых восьми
+// направлений сохраняем для равных по стоимости квадратных маршрутов.
+const hexDirections = [0, 1].map(y => neighbors({ grid: 'hex' }, { x: 0, y })
+  .map(cell => [cell.x, cell.y - y]))
+
+export function directionsFor(map, y) {
+  return isHex(map) ? hexDirections[y & 1] : directions
+}
+
 // Сохранить можно только прежнюю группу на той же клетке за вычетом
 // ушедших. Добавить фигуру разрешает ровно один проверенный шаг. Порядок
 // map.pieces не определяет, кто внизу, а реакции не дают новых разрешений.
@@ -91,7 +118,7 @@ function withPositions(world, map, { tiles, width, minCost }, previous, arrival)
     positions.set(id, { x: px, y: py })
   }
   const stacks = occupied.size < positions.size ? sharedCells(occupied, width, previous, arrival) : undefined
-  return { tiles, positions, occupied, width, minCost, missing, stacks }
+  return { tiles, positions, occupied, width, minCost, missing, stacks, grid: map.grid }
 }
 
 // Для пробных шагов и целей перечитываем только изменившиеся слои.

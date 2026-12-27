@@ -1,5 +1,6 @@
 import { catalogue, get, list, names, own, record, sceneBoards } from './model.js'
 import { positions, terrainOf } from './board.js'
+import { shapeControl } from './grid-forms.js'
 import { createPassage, passageName, passageOptions } from './passages.js'
 import {
   addBoard, boardPatch, labelBoard, maxBoards, removeBoard, selectors, serviceNames, setSelector,
@@ -89,12 +90,14 @@ export function newBoardDialog(ctx) {
   const method = select([['blank', 'Чистая сетка'], ['copy', 'Копия · ' + boardName(source, from, original)]])
   const width = input(tiles[0]?.length || 8, '', 'number'), height = input(tiles.length || 5, '', 'number')
   const size = pair(labeled('Ширина', width), labeled('Высота', height))
+  const shape = shapeControl(source)
   const pieces = select([['none', 'Без фигур'], ['party', 'Только участники'], ['all', 'Все фигуры']],
     list(original?.map?.pieces).some(id => list(scene.participants).includes(id)) ? 'party' : 'none')
   const include = toggle('Копировать зоны перехода', false)
   const note = hint('')
   method.onchange = () => {
     const clone = method.value === 'copy'
+    shape.reset(clone ? original?.map : undefined)
     size.hidden = clone
     for (const control of [width, height]) {
       control.disabled = clone
@@ -107,14 +110,17 @@ export function newBoardDialog(ctx) {
   }
   method.onchange()
   dialog(ctx, 'Добавить карту', stack(pair(labeled('Название карты', label), labeled('ID карты', key)),
-    pair(labeled('Основа', method), labeled('Фигуры с текущей карты', pieces)), size, include.node, note,
+    pair(labeled('Основа', method), labeled('Фигуры с текущей карты', pieces)), size, shape.node, include.node, note,
     hint('У общей фигуры одни координаты на всех картах. Сменить их при переходе можно в действии NP Script.'),
     useSelector && stack(heading('Переход между картами'), useSelector.node)),
   () => {
     const id = key.value.trim()
     const opts = { key: id, label: label.value.trim(), from, width: Number(width.value), height: Number(height.value),
       clone: method.value === 'copy', pieces: pieces.value, zones: include.value, ...(useSelector && useSelector.options()) }
-    ctx.edit('Добавлена карта · ' + id, s => addBoard(s, inspection, opts),
+    ctx.edit('Добавлена карта · ' + id, s => {
+      addBoard(s, inspection, opts)
+      shape.write(s, s.campaign.scene.atlas.boards[id].map)
+    },
       { ...boardPatch(state, id, true), page: 'map' })
   }, { focus: label, ok: 'Создать карту' })
 }

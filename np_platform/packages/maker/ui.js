@@ -335,18 +335,20 @@ export function jsonDialog(ctx, caption, value, apply, note, allowFile = false) 
   return modal
 }
 
-export function chooseImage(ctx, key) {
+export function chooseImage(ctx, key, background = false) {
   const assets = ctx.source.assets
-  const selectImage = select([['', 'Без изображения'], ...Object.entries(assets ?? {}).map(
+  const selectImage = select([['', background ? 'Без подложки' : 'Без изображения'], ...Object.entries(assets ?? {}).map(
     ([id, asset]) => [id, asset?.name || id])], key || '')
-  const preview = box('', picture(get(assets, key)))
+  if (background) selectImage.dataset.maker = 'map-background'
+  const preview = box(background ? 'mk-backdrop' : '', picture(get(assets, key)))
   const error = box('mk-alert')
   let pending
-  selectImage.onchange = () => preview.replaceChildren(picture(get(assets, selectImage.value) || pending?.file))
+  selectImage.onchange = () => preview.replaceChildren(picture(
+    selectImage.value === pending?.id ? pending.file : get(assets, selectImage.value)))
   const add = button('Выбрать файл', 'image', async () => {
     add.disabled = true
     try {
-      const file = await ctx.api.pickImage()
+      const file = await (background ? ctx.api.pickImage('background') : ctx.api.pickImage())
       if (!file) return
       check(/^image\/(?:png|jpeg|webp|gif)$/.test(file.mime), 'Поддерживаются PNG, JPEG, WebP и GIF.')
       if (pending) selectImage.remove(selectImage.length - 1)
@@ -360,7 +362,7 @@ export function chooseImage(ctx, key) {
     finally { add.disabled = false }
   })
   return {
-    node: stack(row(preview, labeled('Изображение', selectImage), add), error),
+    node: stack(row(preview, labeled(background ? 'Подложка карты' : 'Изображение', selectImage), add), error),
     write(source, meta, field) {
       const id = selectImage.value
       if (id && id === pending?.id) (source.assets ??= {})[id] = pending.file

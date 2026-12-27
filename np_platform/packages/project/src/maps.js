@@ -18,8 +18,14 @@ function checkPresence(map, path, { entities, world, types, participants }) {
 
 function checkMap(map, path, context, home) {
   const { entities, world, types } = context
-  record(map, path, ['x', 'y', 'pieces', 'terrain', 'landscape', 'fog', 'presence'])
+  record(map, path, ['x', 'y', 'pieces', 'terrain', 'landscape', 'fog', 'presence', 'grid', 'background'])
   const { x, y, pieces, terrain, landscape, fog } = map
+  if (map.grid !== undefined) {
+    ensure(map.grid === 'square' || map.grid === 'hex', 'MAP', path + '.grid', 'выберите square или hex')
+    ensure(context.policy === 'both' || map.grid === context.policy, 'MAP', path + '.grid',
+      'для этой карты выберите ' + context.policy + ' или разрешите обе сетки в rules.grid')
+  }
+  if (map.background !== undefined) reference(context.assets, map.background, path + '.background')
   if (home) {
     for (const axis of ['x', 'y']) {
       ensure(map[axis] === home[axis], 'MAP', path + '.' + axis,
@@ -84,9 +90,9 @@ export function sceneMaps(scene) {
 
 // Стартовые позиции проверяются на каждой доске в одном исходном мире.
 // Сохраняем сетки только на время проверки зон, не меняя документ автора.
-export function checkMaps(scene, { entities, types, world }) {
+export function checkMaps(scene, { entities, types, world, assets, grid: policy = 'square' }) {
   const { map, atlas } = scene
-  const context = { entities, types, world, participants: new Set(scene.participants) }
+  const context = { entities, types, world, assets, policy, participants: new Set(scene.participants) }
   const rows = map === null ? null : checkMap(map, 'campaign.scene.map', context)
   const boards = [{ rows, zones: scene.zones, path: 'campaign.scene.zones' }]
   if (atlas === undefined) return boards

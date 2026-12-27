@@ -1,4 +1,5 @@
 import { sightGrid, visitVisible } from '../vision.js'
+import { isHex } from '../grid.js'
 import { requireThat, record, token } from './protocol.js'
 import { loadMemory, branchMemory, remember } from './exploration.js'
 
@@ -50,7 +51,7 @@ export function openFog(build, live, restored) {
 export function createFog(map, index, memory) {
   if (!map?.fog) return null
   return {
-    grid: sightGrid({ tiles: index.tiles, landscape: map.landscape }),
+    grid: sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid }),
     tiles: index.tiles, sources: new Map(), memory, cache: new Map(),
   }
 }
@@ -59,7 +60,7 @@ function gridFor(fog, map, index) {
   if (index.tiles === fog.tiles) return fog.grid
   requireThat(index.width === fog.grid.width && index.tiles.length === fog.grid.height,
     'MAP', 'Размер карты с туманом не должен меняться во время партии')
-  return sightGrid({ tiles: index.tiles, landscape: map.landscape })
+  return sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid })
 }
 
 function observeSource(build, schema, world, id, player, index, grid, previous) {
@@ -159,6 +160,7 @@ export function knowledge(fog, player, visibilityOnly = false) {
     tiles.push(row)
   }
   const result = { width, minCost, tiles, rows, visible }
+  if (isHex(fog.grid)) result.grid = 'hex'
   fog.cache?.set(key, result)
   return result
 }
@@ -171,6 +173,8 @@ export function targetKnown(sight, input, x, y) {
 
 export function mapView(index, map, sight) {
   const result = { tiles: sight?.tiles ?? index.tiles }
+  if (isHex(map)) result.grid = 'hex'
+  if (!sight && map.background !== undefined) result.background = map.background
   if (sight) result.fog = { rows: sight.rows }
   if (!map.landscape) return result
   const { rows, legend } = map.landscape

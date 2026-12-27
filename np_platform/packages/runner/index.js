@@ -4,20 +4,25 @@ import { startRoom } from './src/room.js'
 import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
+import { imageUrl } from './src/pictures.js'
 
 function pictures(assets, view) {
   const result = new Map()
-  for (const { portrait } of Object.values(view.entities)) {
+  const keys = new Set(Object.values(view.entities).map(entity => entity.portrait))
+  // Only the active board's background, when explicitly present in this
+  // recipient's projection, is eligible for the regular image transport.
+  if (view.map?.background) keys.add(view.map.background)
+  for (const portrait of keys) {
     if (!portrait || !Object.hasOwn(assets, portrait)) continue
-    const asset = assets[portrait]
-    if (/^image\/(png|jpeg|gif|webp)$/.test(asset?.mime) && typeof asset.data === 'string')
-      result.set(portrait, 'data:' + asset.mime + ';base64,' + asset.data)
+    const url = imageUrl(assets[portrait])
+    if (url) result.set(portrait, url)
   }
   return Object.fromEntries(result)
 }
 
 export function createRunnerService({ onChange = () => {} } = {}) {
   let engine, assets, room, link, lost, operation
+  let gridPolicy, excursion
   let message = ''
   let localChat = []
   let bindings = []
@@ -41,6 +46,8 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', me: engine ? 'gm' : null,
       view, portraits: view ? pictures(assets, view) : {}, message,
+      ...(view && gridPolicy && { gridPolicy }),
+      ...(view && excursion && { excursion: structuredClone(excursion) }),
       sketches: view ? structuredClone(sketches.visible(view)) : [],
       endpoint: room ? { ...room.endpoint } : null,
       addresses: engine && !room ? [...bindings] : [],
@@ -72,16 +79,19 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   function close() {
     resetNetwork()
     engine = assets = null
+    gridPolicy = excursion = undefined
     sketches.reset()
     localChat = []
     return changed()
   }
 
-  function open(session, build) {
+  function open(session, build, context = {}) {
     if (session.view('gm')?.role !== 'gm') throw Error('Для открытия партии требуется сессия ведущего.')
     resetNetwork()
     engine = session
     sketches.reset()
+    gridPolicy = build.grid
+    excursion = context.excursion
     assets = build.assets ?? {}
     bindings = addresses()
     localChat = []
@@ -90,7 +100,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
 
   // Смена редакции сохраняет подключение и чат. Старая команда не может
   // попасть в новую сессию даже при одинаковом номере ревизии.
-  function replace(session, build, commit) {
+  function replace(session, build, commit, context = {}) {
     requireGM()
     if (operation) throw Error('Дождитесь подключения к комнате.')
     room?.checkEdition()
@@ -101,9 +111,11 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     commit()
     engine = session
     sketches.reset(next.sessionId)
+    gridPolicy = build.grid
+    excursion = context.excursion
     assets = build.assets ?? {}
     if (!room) return changed()
-    room.edition(previous)
+    room.edition(previous, context.notice)
     return status()
   }
 

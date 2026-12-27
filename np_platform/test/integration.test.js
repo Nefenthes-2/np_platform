@@ -120,6 +120,11 @@ test('Предпросмотр из Maker, данные с диска и игр�
   const actions = src.campaign.ui.actions
   actions.Пройти = { ...actions.Шаг, label: 'Перейти' }
   delete actions.Шаг
+  // The Travel preset lists the command by its technical name. A manual
+  // rename in the source must update that reference as well.
+  assert.ok(inspect(src).errors.some(e => e.path?.includes('movement')))
+  src.campaign.scene.modes.Travel.movement = ['Пройти']
+  assert.deepEqual(inspect(src).errors, [])
   await exportProject(file('Версия.npprj'), src)
   const game = gameController()
   const a = game.play(await readProject(file('Версия.npprj'))).view

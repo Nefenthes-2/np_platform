@@ -5,11 +5,11 @@
 ## Try Five Travellers
 
 1. Choose **Пять путников → За игрока**. In practice one player controls all five characters. At a network table the host can divide them among five guests or give a guest several characters.
-2. Select Ira (Ира) on the map or in the party panel. Press **Down** twice. Ira moves to (2, 3), then joins Lev on (2, 4). She has 998 energy left. The **2** on the token indicates a group.
+2. Select Ira (Ира) on the map or in the party panel. Press **Down** twice. Ira moves to (2, 3), then joins Lev on (2, 4). Two steps are recorded. Energy returns to 1000 after each step. The **2** on the token indicates a group.
 3. Click the group, choose Lev (Лев) and press **Right**. He moves to (3, 4). Free movement needs no End Turn command. Inspecting another player's token gives you no control over it.
-4. Drag Lev to (6, 4). Check the cost, cancel with **Esc**, then repeat and click **Пройти маршрут**. Lev has 996 energy left. Drag the background to pan. Use the middle button or hold Space to pan from a token.
+4. Drag Lev to (6, 4). Check the cost, cancel with **Esc**, then repeat and click **Пройти маршрут**. His counter reads four steps and his energy is 1000. Drag the background to pan. Use the middle button or hold Space to pan from a token.
 5. Press **J** and expand the row labelled **Путь**. The count describes requests, so a route across several cells counts once. Each player sees only authorized details. The save retains the complete journal.
-6. Start a fresh session. As Ira hold **Right** through (33, 2). Movement stops at the start of combat with 969 energy. Press **T** to end Ira's turn. A held key cannot skip multiple turns. **K** opens bindings. Look for **Завершить ход**, select a replacement and press **Применить**. Existing custom bindings and explicit unbinding are preserved.
+6. Start a fresh session. As Ira hold **Right** through (33, 2). Movement stops at the start of combat with 31 steps and 1000 energy. A combat step costs one energy, recovered on the next turn. Press **T** to end Ira's turn. A held key cannot skip multiple turns. **K** opens bindings. Look for **Завершить ход**, select a replacement and press **Применить**. Existing custom bindings and explicit unbinding are preserved.
 
 In Bridge in the Fog, the practice player controls both Ira and Lev. A zone on the bridge starts combat. Lighthouse starts in turn order. Ownership of multiple characters does not override initiative.
 
@@ -19,7 +19,7 @@ During a turn, use an arrow key or drag the active token to preview a move. Revi
 
 1. Start a fresh practice session. Drag Ira onto Lev. Check **Вместе** and the two energy cost, then click **Пройти маршрут**. Alternatively, press **W** and choose the tile.
 2. Select Nina (Нина) in the party strip and press **Up** twice. Click the group to inspect the three visible characters. Only the assigned player can control a character during normal play.
-3. Select **Путешествие → Бой** and confirm. Lev holds (2, 4). Ira takes (2, 3) and Nina takes (3, 4). Both retain 998 energy. The host resolves formation before initiative and the first turn.
+3. Select **Путешествие → Бой** and confirm. Lev holds (2, 4). Ira takes (2, 3) and Nina takes (3, 4). Both retain 1000 energy. The host resolves formation before initiative and the first turn.
 
 The first arrival stays. The next eight use adjacent legal tiles. Further arrivals take the nearest reachable free positions. Where walls leave too little room for the first ring, the arrow key can take a verified straight route past the group. Every step costs its usual price. A hidden obstruction or a rule refusal cancels the move.
 
@@ -54,6 +54,8 @@ The host serializes requests. When two players start from one revision, it can s
 The host verifies control, source of the action and original position. It compares the actual path, costs and outcomes on the original and current branches before publishing once. When two travellers choose the same empty tile, the second request receives `OCCUPIED`. A changed intent or expired history requires a new decision. Fight, attacks and other actions keep strict revision checks. Players receive no hidden obstacle details.
 
 The client may animate a checked move before confirmation on visible terrain. Only the server determines the final position, resource cost, effects and fog. A refusal restores the confirmed position. A duplicate request in the same session cannot charge twice. The original intent revision stays on the wire. The v1 journal records the actual execution base. Loading a save starts a new session.
+
+For a 0.6.0 save, open the matching project under `campaigns/legacy/0.6.0/` (Windows) or `legacy/0.6.0/` (Web) first. The original Five Travelers keeps its energy costs. See [the compatibility notes](FRONTIER.md#saves).
 
 For saves made with the previous Bridge, Northern Road or signal flare sample, select **Своя кампания** and open the matching `crossing.npprj`, `expedition.npprj` or `expedition-signal.npprj` before loading your `.npsave`. Find the original 0.4.0-authoring.2 projects in `campaigns/legacy` on Windows and `legacy` in the Web folder. User-authored rules remain unchanged.
 

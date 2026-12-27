@@ -109,7 +109,7 @@ console.log(next.campaign.entities.vika)
 
 The author controls `version`. The project format, distribution envelope, save envelope and session snapshot each currently use version 1. Incompatible revisions require the corresponding reader and edition.
 
-- `rules` contains standard NP Script declarations, including any initial entities. Only this layer defines mechanics.
+- `rules` contains NP Script declarations, including any initial entities, and the optional project setting `grid`. Only this layer defines mechanics.
 - `packs` is an optional ordered array of content packs. Each has an `id` and `version`, plus optional `name` and `entities`.
 - `campaign.entities` supplies final instances and overrides. A later entity replaces the complete earlier definition. Any omitted fields take their defaults from the rules. References resolve against the final collection. Duplicate keys inside a file object and repeated pack IDs are rejected.
 - Stable IDs may include non-Latin characters and colons. They are never used as disk paths. `build.script.entities` holds the effective entities. `build.origins[id]` identifies the winning layer. Each `build.overrides` entry records `{id, from, to}`.
@@ -141,6 +141,7 @@ The built-in modes are `Travel` for free play and `Fight` for turn order. Legacy
 - With free passage enabled, visible members of the party (`roster`) may stop together, including two heroes controlled by the same player. Select a cell already occupied by a visible party member. The arriving piece goes on top. If two players chose the same empty cell, the later request receives `OCCUPIED` and the player can choose again. A route may cross a visible piece outside the party, but cannot end there. Hidden pieces cannot be joined. Normal costs, events and NP Script restrictions apply to each step.
 - When combat starts, the bottom piece stays put. The first eight arrivals above it need space in the eight adjacent cells. If walls leave too little room, a route can still pass through the group to a free destination. For additional party members the engine searches the nearest reachable cells in successive rings without moving anyone through walls. See the [five travellers example in Russian](../../docs/TRAVEL-FIVE.md).
 - `turnStart` inherits the scene event. In free play `stepStart` specifies a separate event before each step. An explicit `null` disables the event. Without that field, Travel can recognize a simple unconditional resource refill from the scene's turn-start handler. See the [Engine contract](../engine/MODES.md).
+- In a mode with `flow: "free"`, set `"stepEnd": "after_step"` to emit `after_step` on the moving piece after each successful step has been paid for and before checking entry into a zone. A trigger such as `self.energy = self.limit` can restore energy even on the last cell of a route. Omit `stepEnd` or use `null` to skip the event. Omit the key entirely in turn-based modes.
 - The GM can select another mode and choose its participants. Players can manually select destinations listed in the current mode's `to` array. The default array is empty. Duplicate destinations, aliases for the same destination and transitions to the current mode are rejected.
 
 An optional `exitWhen` on the current mode and `enterWhen` on the destination must both pass. Each references a Boolean field on an entity after all layer replacements. Computed and hidden fields are allowed. For example, suppose `goblin.отступил` becomes true when the guard's shield breaks. Set `Fight.enterWhen` to `{ "id": "goblin", "field": "отступил", "equals": false }` and `Fight.exitWhen` to `{ "id": "goblin", "field": "отступил" }`. The default for `equals` is `true`. Breaking the shield allows the party to leave combat and prevents the bridge from starting another fight.
@@ -230,6 +231,24 @@ Set `teams` in `campaign.scene.modes.Fight` or any other mode with `flow: "turns
 - `endTurn` passes to the next character. `endTeam` completes all remaining turns of the current team in one revision. The GM or a player controlling the current character and every remaining teammate may do this.
 
 Omitting `teams` preserves previous turn rules and build IDs. [Team validation and archive tests](spec/teams.test.js).
+
+## Grid and background
+
+Select the grids allowed by the project in `rules.grid`. Each board can specify its grid in `campaign.scene.map.grid` or `campaign.scene.atlas.boards[id].map.grid`.
+
+| `rules.grid` | Allowed `map.grid` values | Default when `map.grid` is omitted |
+|---|---|---|
+| Omitted or `square` | `square` | Squares |
+| `hex` | `hex` | Hexagons |
+| `both` | `square` or `hex` | Squares |
+
+For a hex pier and a square warehouse, set `"grid": "both"` in the rules and `"grid": "hex"` on the pier. The warehouse can use the default. Hexagons are pointy-top with odd rows shifted right by half a cell width. Row zero has no offset. Coordinates remain integer column and row indices.
+
+NP Project copies an explicit `rules.grid` to `build.grid`. This project setting stays outside `build.script` and standalone `.npscript` files. The engine resolves defaults without writing them into the source maps. Existing projects keep their build IDs.
+
+To place a floor plan under the grid, add an image to `assets` under the key `plan` and set `"background": "plan"` on that board. The `.npprj` includes the image. A 4096×2160 image fits the canvas limits. Keep it within 8 MiB per file and 24 MiB for all assets combined. The `terrain` grid determines movement costs and blocked cells.
+
+With fog enabled, only the GM sees the background. Players also see it on boards without fog. Keep secret floor plans in separate images. Reusing the same image as a public portrait or a background on an open board would reveal the plan.
 
 ## Map appearance and fog of war
 

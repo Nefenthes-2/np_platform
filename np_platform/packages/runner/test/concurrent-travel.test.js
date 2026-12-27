@@ -65,14 +65,20 @@ test('Travel over TLS: five clients keep independent views, costs, and one winne
   const { guests, gm, sync } = await room(t, 'travel-five', actors)
   assert.equal(guests[0].status().view.entities.p5, undefined)
   const submit = commands => Promise.all(commands.map((cmd, i) => guests[i].dispatch(cmd)))
-  const checks = commands => Promise.all(commands.map((cmd, i) => guests[i].check(cmd)))
+  async function checkPrices(commands) {
+    const results = await Promise.all(commands.map((cmd, i) => guests[i].check(cmd)))
+    for (const [i, result] of results.entries()) {
+      assert.ok(result.ok, result.message)
+      assert.deepEqual(result.costs, [{ id: commands[i].actor, field: 'energy', amount: 1 }])
+    }
+  }
   const moves = actors.map((id, i) => walk(id, 3, 2 * (i + 1), 5, 'lane-' + id))
-  assert.ok((await checks(moves)).every(r => r.ok))
+  await checkPrices(moves)
   const results = await submit(moves)
   assert.deepEqual(results.map(r => r.ok || r.code), actors.map(() => true))
   assert.equal(await sync(), 10)
   const race = actors.slice(0, 2).map(id => walk(id, 4, 3, 10, 'race-' + id))
-  assert.ok((await checks(race)).every(r => r.ok))
+  await checkPrices(race)
   const pair = await submit(race)
   const winner = pair.findIndex(r => r.ok)
   assert.notEqual(winner, -1)
@@ -87,7 +93,7 @@ test('Travel over TLS: five clients keep independent views, costs, and one winne
   for (const [i, id] of actors.entries()) {
     const count = i === winner ? 2 : 1
     assert.deepEqual(entities[id].position, i === winner ? race[i].args : moves[i].args)
-    assert.equal(entities[id].fields.energy, 1000 - count)
+    assert.equal(entities[id].fields.energy, 1000)
     assert.equal(entities[id].fields.steps, count)
     assert.equal(entities[id].fields.signals, 0)
   }

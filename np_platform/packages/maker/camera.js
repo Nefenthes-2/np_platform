@@ -1,16 +1,24 @@
-// Camera coordinates are in cells. A null zoom follows the size of the viewport.
+// The camera uses physical cell-width units. Row/column indices are logical
+// coordinates, so a hex map needs a different visible extent on both axes.
+import { cellAt, cellBox, cellCenter, gridSize, isHex } from '../engine/grid.js'
 export const margin = 25
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
-export function cameraFrame(width, height, cols, rows, camera = {}) {
-  const overview = Math.max(0.0001, Math.min((width - 2 * margin) / cols, (height - 2 * margin) / rows, 164))
+export function cameraFrame(width, height, cols, rows, camera = {}, map) {
+  const extent = gridSize(map, cols, rows)
+  const hex = isHex(map)
+  const cellHeight = cellBox(map, { x: 0, y: 0 }).height
+  const pitch = cellBox(map, { x: 0, y: 1 }).y
+  const overview = Math.max(0.0001, Math.min((width - 2 * margin) / extent.width, (height - 2 * margin) / extent.height, 164))
   const step = camera.zoom == null ? overview : clamp(camera.zoom, overview, 210)
-  const cx = camera.cx == null ? cols / 2 : clamp(camera.cx, 0, cols)
-  const cy = camera.cy == null ? rows / 2 : clamp(camera.cy, 0, rows)
+  const cx = camera.cx == null ? extent.width / 2 : clamp(camera.cx, 0, extent.width)
+  const cy = camera.cy == null ? extent.height / 2 : clamp(camera.cy, 0, extent.height)
   const left = width / 2 - cx * step, top = height / 2 - cy * step
-  const x0 = Math.max(0, Math.floor(-left / step)), y0 = Math.max(0, Math.floor(-top / step))
-  const x1 = Math.min(cols, Math.ceil((width - left) / step)), y1 = Math.min(rows, Math.ceil((height - top) / step))
-  return { width, height, cols, rows, overview, step, left, top, cx, cy, x0, y0, x1, y1 }
+  const x0 = Math.max(0, Math.floor(-left / step - (hex ? 0.5 : 0)))
+  const y0 = Math.max(0, Math.floor((-top / step - (cellHeight - pitch)) / pitch))
+  const x1 = Math.min(cols, Math.ceil((width - left) / step))
+  const y1 = Math.min(rows, Math.ceil((height - top) / (step * pitch)))
+  return { width, height, cols, rows, extent, cellHeight, pitch, hex, map, overview, step, left, top, cx, cy, x0, y0, x1, y1 }
 }
 
 export function zoomCamera(frame, factor, px = frame.width / 2, py = frame.height / 2) {
@@ -23,12 +31,12 @@ export function zoomCamera(frame, factor, px = frame.width / 2, py = frame.heigh
 }
 
 export function panCamera(frame, dx, dy) {
-  return { zoom: frame.step, cx: clamp(frame.cx - dx / frame.step, 0, frame.cols),
-    cy: clamp(frame.cy - dy / frame.step, 0, frame.rows) }
+  return { zoom: frame.step, cx: clamp(frame.cx - dx / frame.step, 0, frame.extent.width),
+    cy: clamp(frame.cy - dy / frame.step, 0, frame.extent.height) }
 }
 
 export function pointAt(frame, px, py) {
-  const x = Math.floor((px - frame.left) / frame.step), y = Math.floor((py - frame.top) / frame.step)
+  const { x, y } = cellAt(frame.map, { x: px - frame.left, y: py - frame.top }, frame.step)
   return x < 0 || y < 0 || x >= frame.cols || y >= frame.rows ? null : { x, y }
 }
 
@@ -38,8 +46,8 @@ export function revealCamera(frame, x, y, center = false) {
   if (center && frame.step === frame.overview && frame.step >= 38) return {}
   const step = center ? Math.max(38, frame.step) : frame.step
   const dx = Math.max(0, (frame.width / 2 - margin) / step - 0.5)
-  const dy = Math.max(0, (frame.height / 2 - margin) / step - 0.5)
-  const cx = x + 0.5, cy = y + 0.5
+  const dy = Math.max(0, (frame.height / 2 - margin) / step - frame.cellHeight / 2)
+  const { x: cx, y: cy } = cellCenter(frame.map, { x, y })
   return { zoom: step, cx: center ? cx : clamp(frame.cx, cx - dx, cx + dx),
     cy: center ? cy : clamp(frame.cy, cy - dy, cy + dy) }
 }

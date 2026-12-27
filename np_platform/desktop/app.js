@@ -52,7 +52,16 @@ function show(next) {
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
 }
 
+let received = 0
 function receive(s) {
+  const frame = ++received
+  if (s.reuseArt) {
+    if (!status.portraits || !s.view || status.view?.sessionId !== s.view.sessionId) {
+      bridge.status().then(next => { if (frame === received) receive(next) }, note)
+      return
+    }
+    s = { ...s, portraits: status.portraits }
+  }
   status = s
   if (tab === 'runner') runner.update(s)
   context()

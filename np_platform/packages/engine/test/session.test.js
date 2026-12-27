@@ -426,6 +426,7 @@ test('Переименование действия и изменение фор
   delete tech.actions.Шаг
   build.ui.actions.Идти = { ...build.ui.actions.Шаг, label: 'Перейти' }
   delete build.ui.actions.Шаг
+  build.scene.modes.Travel.movement = ['Идти']
   const preview = createSession(build)
   const ira = preview.view('gm').entities.ira
   assert.equal(ira.fields.лимит, 5)

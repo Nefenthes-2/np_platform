@@ -2,7 +2,9 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**[Local build 0.6.0](np_platform/README.md)** · Try **Два дозора → За игрока** to hand the turn to a teammate or finish the team's turn. Drag panel grips, sketch routes in your own color and use **Aa** to choose cell labels. The offline guide in the Windows and Web packages includes 107 illustrated steps. The downloads below are the published 0.5.0 release.
+**[0.7.0-preview.1](np_platform/docs/FRONTIER.md)** · In **Ворота прилива** cross the square bridge and fight in a 4096 × 2365 hex courtyard. As host, choose **Ведущий → Вне плана** to improvise a forest, ruins or a cave. The local packages include a guide with 145 marked screenshots. [Travel recovery examples](np_platform/docs/DEMO-TRAVEL.md).
+
+The [0.6.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.6.0) is tagged. The binary downloads below are from release 0.5.0.
 
 **NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
 

@@ -228,27 +228,30 @@ function afterEditor(ctx, original, conditions, actions, movement, destinations,
   } }
 }
 
-function eventEditor(source, def, turn, travel) {
-  const value = def[turn ? 'turnStart' : 'stepStart']
+function eventEditor(source, def, key, travel = false) {
+  const turn = key === 'turnStart', end = key === 'stepEnd'
+  const value = def[key]
   const fromScene = source.campaign.scene?.turnStart
   const inherited = turn ? 'Из сцены · ' + (fromScene || 'без события') :
     travel ? 'Автоматически · простое восстановление' : 'По умолчанию · без события'
   const policy = select([['auto', inherited], ['none', 'Отключить'], ['custom', 'Своё событие']],
     value === undefined ? 'auto' : value === null ? 'none' : 'custom')
-  const field = input(value || '', turn ? 'turn_start' : 'travel_step')
+  const field = input(value || '', turn ? 'turn_start' : end ? 'step_end' : 'travel_step')
+  policy.dataset.event = key
   const suggestions = new Set()
   for (const [, type] of entries(source.rules.types)) {
     for (const [, trigger] of entries(type?.triggers)) if (trigger?.event) suggestions.add(trigger.event)
   }
   const options = el('datalist', '', [...suggestions].map(name => new Option(name, name)))
-  options.id = turn ? 'mk-turn-events' : 'mk-step-events'
+  options.id = turn ? 'mk-turn-events' : end ? 'mk-step-end-events' : 'mk-step-events'
   field.setAttribute('list', options.id)
-  const custom = labeled('Имя события ' + (turn ? 'хода' : 'шага'), field)
+  const custom = labeled('Имя события ' + (turn ? 'хода' : end ? 'после шага' : 'шага'), field)
   policy.onchange = () => { custom.hidden = policy.value !== 'custom' }
   policy.onchange()
   return {
-    node: stack(pair(labeled(turn ? 'Начало хода' : 'Перед шагом', policy), custom), options,
+    node: stack(pair(labeled(turn ? 'Начало хода' : end ? 'После шага' : 'Перед шагом', policy), custom), options,
       hint(turn ? 'Событие вызывается для участника в начале его хода.' :
+        end ? 'После каждого успешного шага, до входа в зону. Например, можно восстановить силы в триггере персонажа.' :
         'Для маршрута используйте отдельное событие шага. Включайте только необходимые эффекты.')),
     read() {
       if (policy.value === 'auto') return undefined
@@ -369,8 +372,9 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     current: def.to === undefined ? undefined : list(def.to).map(canonical),
     name: key => withId(modeName(scene, key), key), empty: 'Игрок не может сменить режим вручную.',
     help: 'Разрешение действует и при входе на клетки зоны. Обратный переход настройте в целевом режиме.' })
-  const turn = eventEditor(source, def, true)
-  const step = eventEditor(source, def, false, fixed && previous === 'Travel')
+  const turn = eventEditor(source, def, 'turnStart')
+  const step = eventEditor(source, def, 'stepStart', fixed && previous === 'Travel')
+  const end = eventEditor(source, def, 'stepEnd')
   const conditions = conditionFields(source, inspection)
   const enter = conditionEditor(source, conditions, def.enterWhen, 'входа')
   const leave = conditionEditor(source, conditions, def.exitWhen, 'выхода')
@@ -380,6 +384,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
     // This lets the author repair an invalid import without using JSON.
     turn.node.hidden = flow.value !== 'turns' && !own(def, 'turnStart')
     step.node.hidden = flow.value === 'turns' && !own(def, 'stepStart')
+    end.node.hidden = flow.value === 'turns' && !own(def, 'stepEnd')
     passage.hidden = flow.value !== 'free'
     teams.sync()
     initiative.sync()
@@ -395,7 +400,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
         'Для условий перехода добавьте сущность с логическим полем. Подходит и вычисляемое значение.')),
     section('Участники и действия', roster.node, teams.node, initiative.node, pair(actions.node, movement.node), passage),
     after.node,
-    section('События NP Script', turn.node, step.node))
+    section('События NP Script', turn.node, step.node, end.node))
   const sections = body.querySelectorAll(':scope > section')
   const shortcuts = row(...[['Переходы', 'link'], ['Состав', 'people'], ['После действия', 'route'], ['События', 'spark']].map(([title, glyph], i) =>
     button(title, glyph, () => {
@@ -427,6 +432,7 @@ export function modeDialog(ctx, previous = null, error, duplicate = false) {
       set(next, 'to', to)
     if (!turn.node.hidden) set(next, 'turnStart', turn.read())
     if (!step.node.hidden) set(next, 'stepStart', step.read())
+    if (!end.node.hidden) set(next, 'stepEnd', end.read())
     ctx.edit('Режим · ' + key, s => writeMode(s, inspection, fresh ? null : previous, key, next, start.value),
       { zoneMode: null })
   }, { cls: 'mk-wide mk-mode-form', focus: label, extra: shortcuts })
@@ -519,6 +525,7 @@ export function modeInspector(ctx) {
     detail('Перемещение', own(def, 'movement') ? labels(def.movement) || 'Без маршрутов' : 'Простой шаг'),
     !turns && detail('Фигуры на пути', def.blockPieces ? 'Преграждают путь' : 'Можно пройти, если разрешают правила'),
     detail(turns ? 'В начале хода' : 'Перед шагом', event || 'Без события'),
+    !turns && own(def, 'stepEnd') && detail('После шага', def.stepEnd || 'Без события'),
     detail('Ручные переходы игроков', exits || 'Вручную только ведущий'),
     list(def.after).length > 0 && detail('После действий · ' + def.after.length,
       def.after.slice(0, 3).map(rule => labels([rule?.action]) + ' → ' + modeName(scene, rule?.to)).join(', ') +

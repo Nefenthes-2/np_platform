@@ -27,9 +27,12 @@ header{background:linear-gradient(#203735,#102423);color:var(--ink);border-botto
 .fill{flex:1}
 .top button,dialog button{background:transparent;color:inherit;border-color:#789996}
 nav{background:var(--paper);border-bottom:1px solid var(--edge);gap:0}
-.tabs{display:flex;align-items:stretch;gap:18px;flex-wrap:wrap;width:100%}
-.tabs button{padding:10px 0;border-radius:0;background:var(--paper);border:0;border-bottom:3px solid transparent;letter-spacing:.005em;color:var(--sub);min-height:45px}
-.tabs button:hover:enabled{background:none;color:var(--accent)}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px;width:100%;padding-block:8px}
+nav[hidden]{display:none}
+#toc[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+.stephead #mobile{color:var(--gold);max-width:225px}
+.tabs button{display:flex;align-items:center;text-align:left;justify-content:space-between;padding:8px;border-radius:0;background:var(--paper);border:0;border-bottom:3px solid transparent;letter-spacing:.005em;color:var(--sub);min-height:38px}
+.tabs button:hover:enabled{background:var(--highlight);color:var(--accent)}
 .tabs button[aria-current]{color:var(--gold);border-color:var(--gold)}
 .tabs small{margin-left:7px;font-size:12px;color:#9eaea3;font-variant-numeric:tabular-nums}
 .stephead{padding:15px 0;display:grid;grid-template-columns: minmax(0,1fr) auto;align-items:center;gap:12px}
@@ -77,15 +80,13 @@ body:has(dialog[open]){overflow:hidden}
 .stage.zoom{display:block}
 .stage.zoom .scene{cursor:zoom-out;width:max(1366px,142vw);margin:auto}
 dialog button:hover:enabled,header button:hover:enabled{background:#345458;color:#fff}
-.tiny,.onlyPhone{display:none}
+.onlyPhone{display:none}
 @media(min-width:1640px){li{font-size:16px}
 .sheet .note,.result{font-size:15px}
 .sheet{padding:22px}
 .tools .meta{font-size:14px}}
 @media(max-width:1280px){.grid{gap:13px;grid-template-columns:minmax(0,1fr) 309px}
 li{font-size:14px;line-height:1.44}
-.tabs{gap:18px}
-.tabs small{display:none}
 .sheet{padding:14px}
 .stephead{padding-block:11px}
 .note,.result{font-size:13px}
@@ -94,9 +95,7 @@ li{font-size:14px;line-height:1.44}
 .sheet{padding:17px}
 .sheet h1{font-size:22px}
 .top b{font-size:15px}
-.tabs{gap:8px 18px}
 .tabs button{min-height:38px;padding:7px 0;font-size:13px}
-.tabs{row-gap:0}
 .bar,.tools .meta{display:none}
 .tools{justify-content:flex-end;margin-top:6px}
 .stephead select{max-width:48vw}
@@ -107,10 +106,9 @@ ol{gap:9px}
 .tools button{font-size:13px;min-height:32px}
 .onlyPhone{display:flex;margin-top:13px;justify-content:space-between}
 .hidePhone{display:none}}
-@media(max-width:620px){.tabs{display:none}
-.tiny{display:block}
-.tiny select{width:100%;border:none;padding-inline:0;color:var(--accent)}
-nav{padding-block:3px}
+@media(max-width:620px){nav,#toc{display:none}
+.stephead .row{flex-wrap:wrap}
+.stephead #mobile{order:-1;flex:0 0 100%;max-width:none}
 .top{gap:8px}
 .brand{font-size:20px;padding-right:8px}
 .top b{font-size:13px;line-height:1.2}
@@ -129,9 +127,9 @@ nav{padding-block:3px}
 .edge p{margin:8px 0 2px;padding:8px 11px;background:#352f22;border-left:3px solid var(--gold);color:var(--ink)}
 .edge summary{width:fit-content;color:var(--gold);font-weight:600;cursor:pointer}
 </style></head>
-<body><header><div class="top wrap"><span class="brand">NP</span><b>Ходы, карта и окна</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="export" title="Скачать мои отметки и замечания в Markdown">Мои отметки</button></div></header>
-<nav aria-label="Разделы"><div class="tabs wrap" id="chapters"></div><div class="tiny wrap"><select id="mobile" aria-label="Выбрать раздел"></select></div></nav>
-<main class="wrap"><div class="stephead"><div class="row"><span id="counter" class="count"></span><span class="bar" aria-hidden="true"><i id="progress"></i></span><select id="list" aria-label="Выбрать шаг"></select></div>
+<body><header><div class="top wrap"><span class="brand">NP</span><b>Ходы, карта и окна</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="toc" aria-controls="sections" aria-expanded="false">Все разделы</button><button id="export" title="Скачать мои отметки и замечания в Markdown">Скачать отчёт</button></div></header>
+<nav id="sections" aria-label="Разделы" hidden><div class="tabs wrap" id="chapters"></div></nav>
+<main class="wrap"><div class="stephead"><div class="row"><span id="counter" class="count"></span><span class="bar" aria-hidden="true"><i id="progress"></i></span><select id="mobile" aria-label="Выбрать раздел"></select><select id="list" aria-label="Выбрать шаг"></select></div>
 <div class="pager"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></div>
 <div class="grid"><section class="left" aria-label="Снимок экрана"><button id="picture" class="scene" aria-label="Увеличить снимок"><img alt=""><svg viewBox="0 0 1366 768" aria-hidden="true"></svg></button>
 <div class="tools"><span class="meta">Стрелки ← → листают шаги. Щелчок по снимку увеличивает его.</span><button data-show>Убрать стрелки</button><button id="expand">Увеличить ↗</button></div></section>
@@ -153,20 +151,37 @@ const pad=n=>String(n).padStart(2,'0')
 function to(n){if(n<0||n>=data.length)return;location.hash=data[n].id}
 function tab(entry){const el=document.createElement('button');el.type='button';el.textContent=entry;return el}
 for(const [i,s] of data.entries())$('#list').add(new Option(pad(i+1)+' · '+s.title,String(i)))
+const sections=$('#sections'),toc=$('#toc')
+function indexVisible(open) {
+ sections.hidden=!open
+ toc.setAttribute('aria-expanded',String(open))
+ if(open) $('#chapters [aria-current]')?.focus()
+ else if(sections.contains(document.activeElement)) toc.focus()
+}
+toc.onclick=()=>indexVisible(sections.hidden)
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!sections.hidden&&!$('#zoom').open){
+  e.preventDefault()
+  indexVisible(false)
+  toc.focus()
+ }
+})
 for (const name of groups) {
  const i=data.findIndex(s=>s.section===name),btn=tab(name),small=document.createElement('small')
- btn.onclick=()=>to(i);btn.dataset.section=name;btn.append(small);$('#chapters').append(btn);$('#mobile').add(new Option(name,String(i)))
+ btn.onclick=()=>{indexVisible(false);$('#mobile').focus();to(i)}
+ btn.dataset.section=name;btn.append(small);$('#chapters').append(btn);$('#mobile').add(new Option(name,String(i)))
 }
-$('#list').onchange=e=>to(+e.target.value)
-$('#mobile').onchange=e=>to(+e.target.value)
+$('#list').onchange=$('#mobile').onchange=e=>{indexVisible(false);to(+e.target.value)}
 all('[data-next]').forEach(b=>b.onclick=()=>to(at+1))
 all('[data-prev]').forEach(b=>b.onclick=()=>to(at-1))
 function counts() {
  const done=s=>['ok','bug'].includes(marks[s.id]?.state)
  const total=data.filter(done).length,bad=data.filter(s=>marks[s.id]?.state==='bug').length
- all('[data-section]').forEach(b=>{
+ all('[data-section]').forEach((b,i)=>{
    const rows=data.filter(s=>s.section===b.dataset.section)
-   b.querySelector('small').textContent=rows.filter(done).length+'/'+rows.length
+   const result=rows.filter(done).length+'/'+rows.length
+   b.querySelector('small').textContent=result
+   $('#mobile').options[i].textContent=b.dataset.section+' · '+result
  })
  all('[data-score]').forEach(b=>b.setAttribute('aria-pressed',String(marks[data[at].id]?.state===b.dataset.score)))
  $('#storage').textContent='Отмечено '+total+' из '+data.length+' · Замечаний '+bad+' · '+(persistent?'Отметки остаются в этом браузере.':'Сохраните отчёт перед закрытием.')
@@ -192,6 +207,7 @@ function draw(el,item) {
 }
 function show() {
  let pos=data.findIndex(s=>s.id===location.hash.slice(1)); if(pos<0)pos=0
+ indexVisible(false)
  at=pos
  const item=data[at],mem=marks[item.id]||{}
  $('.edge').open=false;$('#edge-text').textContent=extra[item.id]

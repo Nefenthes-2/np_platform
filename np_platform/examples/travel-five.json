@@ -2,11 +2,11 @@
   "format": 1,
   "id": "travel-five",
   "name": "Пять путников",
-  "version": "1.0.0",
-  "description": "У каждого путника своя дорожка. Идите на восток по своему ряду. Шаг в любую из восьми соседних клеток стоит одну единицу энергии. Сигнал увеличивает отдельный счётчик. Когда кто-нибудь встанет на (33, 2), начнётся бой. Первой ходит Ира.",
+  "version": "1.0.1",
+  "description": "Идите на восток по своему ряду. Каждый шаг стоит 1 энергию, включая диагональ. В путешествии после шага запас снова полный. В (33, 2) начнётся бой. Первой ходит Ира. В бою энергия восстанавливается в начале вашего хода. Сигнал увеличивает отдельный счётчик.",
   "rules": {
     "name": "Пять путников",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "types": {
       "Walker": {
         "fields": {
@@ -15,6 +15,9 @@
           "steps": { "default": 0, "min": 0 },
           "energy": { "default": 1000, "min": 0, "max": 1000 },
           "signals": { "default": 0, "min": 0 }
+        },
+        "triggers": {
+          "Recharge": { "event": "recharge", "do": ["self.energy = 1000"] }
         },
         "actions": {
           "Walk": {
@@ -78,7 +81,8 @@
           "flow": "free",
           "actions": ["Walk", "Signal"],
           "movement": ["Walk"],
-          "stepStart": null,
+          "stepStart": "recharge",
+          "stepEnd": "recharge",
           "to": ["Fight"]
         },
         "Fight": {
@@ -86,7 +90,7 @@
           "flow": "turns",
           "actions": ["Walk", "Signal"],
           "movement": ["Walk"],
-          "turnStart": null,
+          "turnStart": "recharge",
           "to": []
         }
       },
@@ -113,6 +117,7 @@
         "Walk": {
           "label": "Шаг",
           "icon": "route",
+          "hint": "Шаг стоит 1 энергию. В путешествии запас вернётся после шага, в бою — в начале вашего следующего хода.",
           "input": { "kind": "cell", "x": "x", "y": "y" }
         },
         "Signal": { "label": "Сигнал", "icon": "flag" }

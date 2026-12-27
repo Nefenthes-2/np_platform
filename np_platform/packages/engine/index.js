@@ -6,6 +6,8 @@ import { execute } from './src/actions.js'
 import { cells, preview } from './src/steps.js'
 import { route } from './src/routes.js'
 import { configureModes } from './src/modes.js'
+import { configureMaps } from './src/map.js'
+import { isHex } from './grid.js'
 import { recipient } from './src/audience.js'
 import { rememberTravel, revalidateTravel } from './src/travel.js'
 export { lineOfSight, visibilityMask } from './vision.js'
@@ -20,10 +22,11 @@ function failure(user, error) {
 }
 
 export function createSession(source, { state, seed, maxSteps, maxEvaluations } = {}) {
-  // Портреты остаются у Runner. В сессию попадают лишь ключи из ui.
+  // Изображения остаются у Runner. В сессию попадают лишь ключи.
   const { id, name, description, scene, script, ui } = source
   const build = structuredClone({ id, name, description, scene, script, ui })
   requireThat(token(build.id) && token(build.scene?.id), 'BUILD', 'Укажите сборку и сцену')
+  configureMaps(build.scene, source)
   configureModes(build)
   const limits = { maxSteps, maxEvaluations }
   let live = open(build, state, seed, limits)
@@ -84,11 +87,13 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
       const observed = recipient(build, live, user)
       const needsResult = live.index?.stacks || build.conditionalPieces || (build.hasAfter &&
         build.modes.get(live.state.mode).after.some(rule => rule.action === cmd.action))
+      const needsStep = prepared => needsResult || prepared.landing || prepared.stepEnd ||
+        (prepared.offer.input?.movement && isHex(live.index))
       if (cmd.kind === 'cells') {
         const { cells: targets, ...single } = cmd
         const batch = {}
         const test = (prepared, args) => {
-          if (needsResult || prepared.landing)
+          if (needsStep(prepared))
             rehearse(user, { ...single, kind: 'action', args }, prepared, batch)
         }
         return cells(build, observed, user, cmd, test)
@@ -97,12 +102,13 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
         const prepared = route(build, observed, user, cmd)
         // Шаг в зону может начать ход и вызвать эффекты. Проверяем их
         // на той же пробной ветви, не читая историю партии.
-        if (prepared.zone !== undefined || build.conditionalPieces || prepared.landing) rehearse(user, cmd, prepared)
+        if (prepared.zone !== undefined || build.conditionalPieces || prepared.landing || prepared.stepEnd)
+          rehearse(user, cmd, prepared)
         return { ok: true, path: prepared.path, costs: prepared.costs, revision: live.state.revision }
       }
       requireThat(cmd.kind === 'action')
       const prepared = preview(build, observed, user, cmd)
-      if (needsResult || prepared.landing) rehearse(user, cmd, prepared)
+      if (needsStep(prepared)) rehearse(user, cmd, prepared)
       return { ok: true, costs: prepared.costs }
     } catch (error) {
       return failure(user, error)
@@ -149,8 +155,9 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     }
   }
 
-  function restore(saved) {
-    const candidate = open(build, saved, undefined, limits)
+  // При возврате из отдельной локации мир уже открыт. Смена идентификатора
+  // закрывает прежние запросы без перезагрузки и нового подтверждения прав.
+  function activate(candidate) {
     const nextId = randomUUID()
     const result = projectView(candidate.build, candidate, nextId, GM)
     live = candidate
@@ -161,5 +168,13 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     return result
   }
 
-  return { view, check, dispatch, save: () => snapshot(live), restore }
+  function restore(saved) {
+    return activate(open(build, saved, undefined, limits))
+  }
+
+  function resume() {
+    return activate(live)
+  }
+
+  return { view, check, dispatch, save: () => snapshot(live), restore, resume }
 }

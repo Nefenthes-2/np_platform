@@ -55,7 +55,7 @@ await writeFile(join(app, 'package.json'), JSON.stringify({ name, version, produ
 for (const part of ['desktop', 'packages/engine', 'packages/project', 'packages/maker', 'packages/runner']) {
   await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
 }
-await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.svg', '.md'])
+await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.jpg', '.svg', '.md'])
 await copy(join(root, '..', 'npscript_core_engine', 'src'), join(app, 'core'), ['.js', '.json'])
 await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
 await copyFile(join(root, 'docs', 'START.txt'), join(dir, 'НАЧАТЬ.txt'))

@@ -20,7 +20,10 @@ foreach ($folder in @($root, $language, $dist, $binary)) {
 foreach ($name in @('NP.exe', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
-$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj',
+$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj', 'tidegate.npprj',
+    'legacy/0.6.0/arena.npprj', 'legacy/0.6.0/barfight.npprj', 'legacy/0.6.0/crossing.npprj',
+    'legacy/0.6.0/expedition.npprj', 'legacy/0.6.0/expedition-signal.npprj', 'legacy/0.6.0/lighthouse.npprj',
+    'legacy/0.6.0/outpost.npprj', 'legacy/0.6.0/parcel.npprj', 'legacy/0.6.0/relay.npprj', 'legacy/0.6.0/travel-five.npprj',
     'legacy/crossing.npprj', 'legacy/expedition.npprj', 'legacy/expedition-signal.npprj')
 foreach ($demo in $demos) {
     if (!(Test-Path -LiteralPath (Join-Path $binary "campaigns/$demo") -PathType Leaf)) { throw "Missing $demo" }
@@ -46,6 +49,8 @@ if ($WebBuild) {
         if ($winDemo -ne $webDemo) { throw "Windows and web builds differ for $demo" }
     }
     foreach ($asset in @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
+        'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
+        'desktop/excursion.js', 'packages/engine/wilderness.js', 'packages/engine/grid.js', 'packages/runner/ui/excursion.js',
         'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
         'packages/runner/src/sketches.js', 'packages/engine/src/teams.js')) {
         $winAsset = Get-FileHash -LiteralPath (Join-Path $binary "resources/app/$asset") -Algorithm SHA256
@@ -69,7 +74,7 @@ function Add-NPArchiveTree($Index, $Path, $Name, [bool]$Source) {
             Add-NPArchiveTree $Index $child.FullName "$Name/$($child.Name)" $Source
         }
     } else {
-        if ($Source -and $item.Name -ne '.gitignore' -and $item.Extension -notin @('.js','.mjs','.cjs','.cmd','.ps1','.md','.txt','.html','.css','.json','.png','.svg','.npscript')) {
+        if ($Source -and $item.Name -ne '.gitignore' -and $item.Extension -notin @('.js','.mjs','.cjs','.cmd','.ps1','.md','.txt','.html','.css','.json','.png','.jpg','.svg','.npscript')) {
             throw "Check source file: $Name"
         }
         $Index.Add($Name, $item.FullName)

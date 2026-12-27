@@ -4,9 +4,11 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.6.0 · Windows x64** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.7.0-preview.1 · Windows x64** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
 
-**[Tabletop 0.6.0](docs/TABLETOP.md)** · In Two Patrols, hand over to a teammate or end the team's turn. Portraits start on the left and quick actions below the map. Drag a grip or select **Окна** to rearrange panels. Use the pencil for freehand arrows and lines in your player color. **Aa** changes cell labels for your profile. Authors can add a short label to a terrain in Maker.
+**[Maps and detours](docs/FRONTIER.md)** · Choose **Ворота прилива → За игрока** to cross a square bridge and fight on a 4096 × 2365 hex courtyard. To improvise, choose **За ведущего → Ведущий → Вне плана**. Travel stamina is controlled by [campaign rules](docs/DEMO-TRAVEL.md).
+
+**[Tabletop](docs/TABLETOP.md)** · In Two Patrols, hand over to a teammate or end the team's turn. Portraits start on the left and quick actions below the map. Drag a grip or select **Окна** to rearrange panels. Use the pencil for freehand arrows and lines in your player color. **Aa** changes cell labels for your profile. Authors can add a short label to a terrain in Maker.
 
 [Try the opposing turn](docs/OUTPOST.md) · In **Заслон → За игрока**, end Ira’s turn, then Lev’s. The opposing team takes four seconds to respond. Review the result on the board or in the **Журнал** tab. Right-click a piece to check actions and confirm below the map.
 
@@ -54,6 +56,7 @@ Extract the entire Windows package and run **NP.exe**. Keep the libraries and `r
 
 | Example | What it exercises |
 |---|---|
+| [The Tidegate](docs/FRONTIER.md) | Switch boards and geometry at the start of battle, then return to the bridge |
 | [Northern Road](docs/EXPEDITION.md) | Fog, exploration, gear, trade, a branching quest and separate player controls |
 | [Arena](docs/ARENA.md) | Fight a rules-driven opponent, inspect a hit or switch to two players |
 | [The Post Yard](docs/PARCEL.md) | Build a courier, switch maps, unlock a safe and return |
@@ -63,7 +66,7 @@ Extract the entire Windows package and run **NP.exe**. Keep the libraries and `r
 | [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
 | [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
 
-The Windows folder `campaigns` contains the ten library projects and three additional `.npprj` files. Use `campaigns/legacy` for Northern Road, its signal flare update, and the bridge from 0.4.0-authoring.2. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+The Windows folder `campaigns` contains the eleven library projects and three additional `.npprj` files. Use the matching project in `campaigns/legacy/0.6.0` with old 0.6.0 saves. Use `campaigns/legacy` for Northern Road, its signal flare update, and the bridge from 0.4.0-authoring.2. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
 
 ## Create and share
 
@@ -106,7 +109,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.6.0-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.6.0` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.7.0-preview.1-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.6.0` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
 
 ## Components
 
@@ -117,4 +120,4 @@ After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to
 - [NP Runner](packages/runner/README.md) handles the table, lobby and transport.
 - [Interfaces and code sample](docs/INTERFACES.md) · [Artwork and prompts](examples/art/README.md).
 
-Version 0.5.0 was tested on one computer with separate clients in Docker. Clean-machine installation and two-computer LAN and VPN acceptance remain open. No public license for the project code or artwork has been selected. Electron and Chromium notices are included in the distribution. P2P and the Nuclear Possad game are outside this release.
+This preview was tested on one computer with separate clients in Docker. Clean-machine installation and two-computer LAN and VPN acceptance remain open. No public license for the project code or artwork has been selected. Electron and Chromium notices are included in the distribution. P2P and the Nuclear Possad game are outside this release.

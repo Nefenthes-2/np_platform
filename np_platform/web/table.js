@@ -1,6 +1,7 @@
 // A browser tab owns its Runner, exactly like a desktop window.
 // An invited tab enters through the regular player service, never through the GM's session.
 import { gameController } from '../desktop/game.js'
+import { sameArt } from '../packages/runner/src/pictures.js'
 import { trainExample } from '../desktop/training.js'
 import { example, sampleFor } from '../desktop/examples.js'
 import { decodeProject, encodeProject } from '../packages/project/index.js'
@@ -11,11 +12,6 @@ const artwork = new Set(['ira.png', 'lev.png', 'panel.png', 'human.png', 'goblin
 function portrait(name, png) {
   if (!artwork.has(name)) throw Error('В примере нет такого портрета.')
   return { name, mime: 'image/png', data: png.toString('base64') }
-}
-
-function sameArt(a, b) {
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every(k => a[k] === b[k])
 }
 
 export function marker({ connection, view }) {

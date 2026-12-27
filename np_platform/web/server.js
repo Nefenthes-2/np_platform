@@ -14,6 +14,8 @@ const files = new Set([
   '/packages/runner/ui/layout.js', '/packages/runner/ui/panels.js', '/packages/runner/ui/layout.css',
   '/packages/runner/ui/ink.js', '/packages/runner/ui/ink.css', '/packages/runner/ui/brush.js',
   '/packages/runner/ui/cell-labels.js', '/packages/runner/ui/terrain.js',
+  '/packages/engine/grid.js', '/packages/engine/wilderness.js',
+  '/packages/runner/ui/excursion.js', '/packages/runner/ui/excursion.css',
   '/packages/runner/src/sketches.js',
   ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),

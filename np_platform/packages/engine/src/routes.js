@@ -1,13 +1,13 @@
 import { requireThat, counter, Refusal, routeStepLimit } from './protocol.js'
 import { GM } from './view.js'
 import { accepts, argsFor, knownPieces, landingAt, occupied, passAt, prepare } from './steps.js'
-import { afterStep, directions } from './map.js'
+import { directions, directionsFor } from './map.js'
+import { isHex, hexDistance } from '../grid.js'
 import { zoneAt } from './modes.js'
 import { beginTrail, recordStep } from './fog.js'
-import { sameBoardForStep } from './atlas.js'
+import { runStep, routeUnavailable as unavailable } from './movement.js'
 
 const maxVisited = 4096
-const unavailable = 'Маршрут недоступен. Проверьте путь и запас ресурсов.'
 
 function pathTo(plan, blocked, origin, goal, diagonal, avoid, budget, pass, visibleOnly = false) {
   const { tiles, width, minCost, rows } = plan
@@ -16,12 +16,13 @@ function pathTo(plan, blocked, origin, goal, diagonal, avoid, budget, pass, visi
   const best = new Map()
   // При равной цене на оси сохраняем направление стрелки, даже если на
   // прямой стоит напарник. Среди прочих путей предпочитаем меньше встреч.
-  const vertical = pass && origin.x === goal.x
+  const hex = isHex(plan)
+  const vertical = !hex && pass && origin.x === goal.x
   const horizontal = pass && origin.y === goal.y
   const prefer = (a, b) => a.detour - b.detour || a.meetings - b.meetings
   const compare = (a, b) => a.score - b.score || prefer(a, b) ||
     a.left - b.left || a.remaining - b.remaining || a.key - b.key
-  const neighbors = diagonal ? directions : directions.slice(0, 4)
+  const squareSteps = diagonal ? directions : directions.slice(0, 4)
   function push(x, y, cost, parent) {
     const id = key(x, y)
     const prior = best.get(id)
@@ -29,7 +30,7 @@ function pathTo(plan, blocked, origin, goal, diagonal, avoid, budget, pass, visi
     const detour = parent?.detour || ((vertical && x !== goal.x) || (horizontal && y !== goal.y) ? 1 : 0)
     const meetings = (parent?.meetings ?? 0) + (parent && pass?.has(id) ? 1 : 0)
     const dx = Math.abs(x - goal.x), dy = Math.abs(y - goal.y)
-    const left = diagonal ? Math.max(dx, dy) : dx + dy
+    const left = hex ? hexDistance({ x, y }, goal) : diagonal ? Math.max(dx, dy) : dx + dy
     const node = { x, y, key: id, cost, parent, left, meetings, detour,
       remaining: dx + dy, score: cost + minCost * left }
     if (prior?.cost === cost && prefer(prior, node) <= 0) return
@@ -70,7 +71,7 @@ function pathTo(plan, blocked, origin, goal, diagonal, avoid, budget, pass, visi
       }
       return path.reverse()
     }
-    for (const [dx, dy] of neighbors) {
+    for (const [dx, dy] of hex ? directionsFor(plan, node.y) : squareSteps) {
       const x = node.x + dx, y = node.y + dy
       const cost = tiles[y]?.[x]
       if (visibleOnly && rows[y]?.[x] !== '2') continue
@@ -163,7 +164,7 @@ export function route(build, live, user, cmd, { remember = false, charges } = {}
   }
   const pass = offer.input.passThrough ? known : null
   const blocked = pass ? new Set() : known
-  let diagonal = knownDiagonals(plan, origin, blocked)
+  let diagonal = !isHex(plan) && knownDiagonals(plan, origin, blocked)
   // Цена из формулы NP Script может отличаться от цены настила. При отказе
   // исключаем из плана дорогое ребро и проверяем обход на новой ветви.
   const avoid = new Set(), budget = { visited: 0, steps: 0 }
@@ -194,7 +195,7 @@ export function route(build, live, user, cmd, { remember = false, charges } = {}
 
 function traverse(build, live, user, cmd, first, planned, budget, { remember, charges, pass }) {
   const trail = remember ? beginTrail(live.fog) : undefined
-  const { actor, args, action } = cmd
+  const { actor, args } = cmd
   const { offer, index } = first
   const origin = index.positions.get(actor)
   const path = [], receipts = [], totals = new Map()
@@ -227,7 +228,7 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
       if (throughMemory && error instanceof Refusal && error.code !== 'LIMIT') throw new Refusal('ROUTE', unavailable)
       if (error.condition) {
         if (transit) error.blockedStep = cell
-        else if (previous.x !== cell.x && previous.y !== cell.y) error.diagonal = true
+        else if (!isHex(index) && previous.x !== cell.x && previous.y !== cell.y) error.diagonal = true
       }
       if (error.retryRoute) {
         error.atOrigin = !path.length
@@ -243,12 +244,9 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     }
     mergeCosts(totals, costs)
     if (world === live.world) world = live.world.fork()
-    const receipt = world.run(actor, action, step)
-    sameBoardForStep(build, world)
-    receipts.push(...current.receipts, receipt)
-    current.index = afterStep(world, build.scene.map, current.index, [receipt], transit)
-    const actual = current.index.positions.get(actor)
-    requireThat(actual?.x === cell.x && actual.y === cell.y, 'ROUTE', unavailable)
+    const executed = runStep(build, world, current, actor, step, transit, true)
+    receipts.push(...current.receipts, ...executed.receipts)
+    current.index = executed.index
     recordStep(trail, build, live, world, current.index)
     path.push(cell)
     zone = zoneAt(build, live.state, user === GM, previous, cell, world)
@@ -261,5 +259,5 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
   }
   // Не показываем частичную сумму как цену всего маршрута.
   return { world, offer, receipts, path, costs: throughMemory ? [] : [...totals.values()],
-    zone, trail, index: current.index, landing }
+    zone, trail, index: current.index, landing, stepEnd: first.stepEnd }
 }

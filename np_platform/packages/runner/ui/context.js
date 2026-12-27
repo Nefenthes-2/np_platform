@@ -1,5 +1,5 @@
 import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
-import { canShare, costText } from './actions.js'
+import { canShare, costText, freeMovement } from './actions.js'
 
 const matches = (entity, type) => {
   const name = type?.replace(/\?$/, '')
@@ -124,7 +124,9 @@ export function targetMenu(screen, api) {
             const answer = await inspectOffer(api, view, actor, offer, valid)
             if (!valid()) return
             b.disabled = !answer.ok
-            const text = answer.costs?.length ? costText(view, answer.costs) : ''
+            const free = freeMovement(view, action)
+            cost.classList.toggle('rn-path-price', free)
+            const text = answer.costs?.length ? costText(view, answer.costs, free) : ''
             const tag = group ? 'Группа' : answer.path ? 'Шагов ' + answer.path.length : ''
             cost.textContent = answer.ok ? [tag, text].filter(Boolean).join(' · ') || 'Доступно' : 'Недоступно'
           } catch {

@@ -3,7 +3,7 @@ import { ensure, key, record, reference, scriptName, text } from './checks.js'
 const base = new Map([['Travel', 'free'], ['Fight', 'turns']])
 const aliases = new Map([['free', 'Travel'], ['turns', 'Fight']])
 const modeKeys = [
-  'label', 'flow', 'participants', 'actions', 'movement', 'turnStart', 'stepStart', 'to', 'enterWhen', 'exitWhen',
+  'label', 'flow', 'participants', 'actions', 'movement', 'turnStart', 'stepStart', 'stepEnd', 'to', 'enterWhen', 'exitWhen',
   'initiative', 'after', 'blockPieces', 'teams',
 ]
 
@@ -221,6 +221,10 @@ export function checkModes(scene, { boards, params, actions, entities, types }) 
     condition(mode.exitWhen, path + '.exitWhen', entities, types)
     event(mode.turnStart, path + '.turnStart')
     event(mode.stepStart, path + '.stepStart')
+    if (mode.stepEnd !== undefined) {
+      ensure(mode.flow === 'free', 'MODE', path + '.stepEnd', 'событие после шага доступно только в свободном режиме')
+      event(mode.stepEnd, path + '.stepEnd')
+    }
     if (mode.to !== undefined) list(mode.to, path + '.to', (target, at) => {
       const name = modeRef(target, at, known)
       ensure(name !== id, 'MODE', at, 'нужен переход в другой режим')

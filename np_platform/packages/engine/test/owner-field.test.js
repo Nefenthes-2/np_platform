@@ -153,6 +153,7 @@ test('Нет владельца, отозвано управление, влад
 test('Вне карты личные вещи остаются личными, остальные записи по-прежнему публичны', () => {
   const source = privateKey(false)
   source.campaign.scene.map = null
+  delete source.campaign.scene.modes.Travel.movement
   delete source.campaign.ui.actions.Шаг
   delete source.campaign.ui.actions.Сигнал
   const t = start(source)

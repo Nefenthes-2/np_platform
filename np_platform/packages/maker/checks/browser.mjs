@@ -13,6 +13,7 @@ import { buildProject, exportProject, importProject, readJSON, readProject, writ
 import { createSession } from '../../engine/index.js'
 import { checkModes, checkPassage } from './modes.mjs'
 import { checkCartography } from './cartography.mjs'
+import { checkFrontier } from './frontier.mjs'
 import { checkSheets } from './sheets.mjs'
 import { checkTemplates } from './templates.mjs'
 import { checkTiming } from './timing.mjs'
@@ -51,7 +52,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 await page.route('**/*', async route => {
   const { pathname } = new URL(route.request().url())
   if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell, headers: { 'Content-Security-Policy': csp } })
-  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/vision\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
+  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
   const body = await readFile(new URL(pathname.slice(1), root))
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
 })
@@ -212,6 +213,13 @@ try {
     exported = join(scratch, 'passage.npprj')
     await checkPassage({ page, $, press, field, modal, source, tick, load, submit, exports, screenshot })
   }
+  if (run('frontier')) {
+    opened = null
+    folder = join(scratch, 'frontier')
+    exported = join(scratch, 'frontier.npprj')
+    await checkFrontier({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, library, exports })
+  }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)
   assert.deepEqual(pageErrors, [])
@@ -297,6 +305,7 @@ async function checkPreviousScenarios() {
   await submit()
   const renamed = await source()
   assert.deepEqual(renamed.campaign.ui.actions.Починить, {
+    ...library.campaign.ui.actions.Настроить,
     label: 'Починить маяк', input: { kind: 'entity', param: 'target' },
   })
   assert.deepEqual(renamed.rules.types.Ключ.grants.Починить, library.rules.types.Ключ.grants.Настроить)

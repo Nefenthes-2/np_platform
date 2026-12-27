@@ -146,6 +146,9 @@ async function room(project, exercise) {
       me: guest.me, checks, commands, cut: link?.cut })
     assert.deepEqual(errors, [])
     assert.equal(await page.locator('[data-predicted]').count(), 0)
+  } catch (error) {
+    if (errors.length) console.error('Ошибки страницы', errors)
+    throw error
   } finally {
     for (const release of pending) release('drop')
     await page.context().close()
@@ -156,6 +159,27 @@ async function room(project, exercise) {
   }
 }
 
+function travelState(view, steps) {
+  const { fields } = view.entities.p1
+  assert.equal(fields.steps, steps)
+  assert.equal(fields.energy, 1000)
+}
+
+function checkPrice(answer, steps) {
+  assert.ok(answer.ok, answer.message)
+  assert.deepEqual(answer.costs, [{ id: 'p1', field: 'energy', amount: steps }])
+  if (steps > 1) assert.equal(answer.path.length, steps)
+}
+
+async function pricedRoute(page, steps, run) {
+  const [response, result] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/api/check') && r.request().postDataJSON().kind === 'route'),
+    run(),
+  ])
+  checkPrice((await response.json()).result, steps)
+  return result
+}
+
 async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt, point, commands, checks }) {
   const before = status()
   const probe = await hold('check', () => key('ArrowRight'))
@@ -163,7 +187,7 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   assert.match(await page.locator('.rn-map-label').innerText(), /Проверяем шаг/)
   assert.equal(await page.locator('[data-predicted]').count(), 0)
   await rival(walk(3, 4))
-  const step = await hold('dispatch', () => probe.resume())
+  const step = await hold('dispatch', async () => checkPrice(await probe.resume(), 1))
   assert.deepEqual(step.cmd, probe.cmd)
   assert.equal(commands.length, 1)
   await faceAt(2, 2, 3, 2)
@@ -174,7 +198,7 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   assert.equal(await page.locator(cell(3, 2) + '.rn-piece').count(), 0)
   assert.equal((await step.resume()).ok, true)
   assert.equal(status().revision, before.revision + 3)
-  assert.equal(status().entities.p1.fields.energy, 999)
+  travelState(status(), 1)
   await see(cell(3, 2) + '.rn-mine')
   assert.equal(await page.locator('[data-predicted]').count(), 0)
 
@@ -188,7 +212,7 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   assert.equal(await page.locator(cell(3, 2) + ' .rn-portrait').evaluate(e => getComputedStyle(e).transform), 'none')
   await see('.rn-toast.rn-error')
   assert.match(await page.locator('.rn-toast').innerText(), /занята/)
-  assert.equal(status().entities.p1.fields.energy, 999)
+  travelState(status(), 1)
   await rival(walk(4, 4))
   assert.equal(commands.length, 2)
   assert.match(await page.locator('.rn-toast').innerText(), /занята/)
@@ -198,7 +222,8 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   await page.mouse.move(...await point(3, 2))
   await page.mouse.down()
   await page.mouse.move(...await point(6, 2), { steps: 8 })
-  await page.locator('.rn-preview').filter({ hasText: 'Шагов 3' }).waitFor()
+  await page.locator('.rn-preview').filter({ hasText: 'Шагов 3 · Цена пути · Энергия 3' }).waitFor()
+  assert.equal(await page.locator('.rn-move-hint').textContent(), source.campaign.ui.actions.Walk.hint)
   const routeCheck = checks.findLast(c => c.kind === 'route' && c.args.x === 6)
   await rival(walk(5, 4))
   await see('.rn-drag-ghost')
@@ -210,18 +235,19 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   assert.deepEqual(route.cmd, routeCheck)
   await faceAt(3, 2, 6, 2)
   assert.equal((await route.resume()).ok, true)
-  assert.equal(status().entities.p1.fields.energy, 996)
+  travelState(status(), 4)
   await see(cell(6, 2) + '.rn-mine')
   const chosenAt = status().revision
   await click(cell(7, 2))
   await see(confirm)
+  assert.match(await page.locator('.rn-preview').innerText(), /Цена пути · Энергия 1/)
   await rival({ kind: 'action', actor: 'p2', action: 'Signal', args: {} })
   const stale = await hold('dispatch', () => click(confirm))
   assert.equal(stale.cmd.revision, chosenAt)
   assert.equal((await stale.resume()).code, 'STALE')
   assert.match(await page.locator('.rn-toast').innerText(), /изменилось/)
   await see(cell(6, 2) + '.rn-mine')
-  assert.equal(status().entities.p1.fields.energy, 996)
+  travelState(status(), 4)
   console.log('Перетаскивание · два обновления без смены запроса, отказ после смены состояния')
 
   await page.route(new URL('/api/dispatch', page.url()).href, route => route.abort(), { times: 1 })
@@ -230,7 +256,7 @@ async function race({ page, see, click, key, status, gmSend, rival, hold, faceAt
   const count = commands.length
   await wait(450)
   assert.equal(commands.length, count)
-  assert.equal(status().entities.p1.fields.energy, 996)
+  travelState(status(), 4)
   assert.equal(await page.locator('[data-predicted]').count(), 0)
   await gmSend({ kind: 'pause', paused: true })
   await key('ArrowRight')
@@ -318,7 +344,7 @@ async function through({ page, key, hold, gmSend, status, faceAt, commands }) {
   // Видимая фигура вне состава допускает проход, но не общую остановку.
   await gmSend({ kind:'place', actor:'p2', x:4, y:4 })
   await gmSend({ kind:'place', actor:'p3', x:2, y:3 })
-  const step = await hold('dispatch', () => key('ArrowDown'))
+  const step = await pricedRoute(page, 2, () => hold('dispatch', () => key('ArrowDown')))
   assert.equal(step.cmd.kind, 'route')
   assert.deepEqual(step.cmd.args, { x: 2, y: 4 })
   await faceAt(2, 2, 2, 4)
@@ -326,8 +352,7 @@ async function through({ page, key, hold, gmSend, status, faceAt, commands }) {
   assert.equal(commands.length, 1)
   const { p1, p3 } = status().entities
   assert.deepEqual(p1.position, { x: 2, y: 4 })
-  assert.equal(p1.fields.steps, 2)
-  assert.equal(p1.fields.energy, 998)
+  travelState(status(), 2)
   assert.deepEqual(p3.position, { x: 2, y: 3 })
   assert.equal(await page.locator('.rn-picker').count(), 0)
   console.log('Проход по стрелке · один маршрут, две оплаченные клетки, финиш за видимой фигурой')
@@ -364,7 +389,7 @@ async function shared({ key, rival, dispatch, status, commands, see, click, page
   console.log('Общая клетка двух гостей · осмотр без управления, выход во время выбора и шаг нижней фигурой')
 }
 
-async function corridor({ key, gmSend, rival, dispatch, status, commands, checks, see }) {
+async function corridor({ page, key, gmSend, rival, dispatch, status, commands, checks, see }) {
   await gmSend({ kind:'place', actor:'p1', x:2, y:1 })
   await rival(walk(2, 3))
   for (const actor of ['p3', 'p4']) {
@@ -373,13 +398,12 @@ async function corridor({ key, gmSend, rival, dispatch, status, commands, checks
   }
   await gmSend({ kind:'place', actor:'p1', x:2, y:2 })
   await see(cell(2,3) + ' .rn-stack-size')
-  const step = await dispatch(() => key('ArrowDown'))
+  const step = await pricedRoute(page, 2, () => dispatch(() => key('ArrowDown')))
   assert.deepEqual(checks.map(c => [c.kind, c.args]), [['action',{x:2,y:3}], ['route',{x:2,y:4}]])
   assert.equal(commands.length, 1)
   assert.deepEqual(step, checks[1])
   assert.deepEqual(status().map.stacks,[{ x:2, y:3, ids:['p2','p3','p4'] }])
-  assert.equal(status().entities.p1.fields.steps, 2)
-  assert.equal(status().entities.p1.fields.energy, 998)
+  travelState(status(), 2)
   console.log('Узкий проход · четвёртому негде разойтись, оплачены две клетки за одну команду')
 }
 
@@ -428,8 +452,7 @@ async function clickStep({ page, click, status, rival, hold, commands }) {
   assert.deepEqual(step.cmd, probe.cmd)
   assert.equal((await step.resume()).ok, true)
   assert.equal(commands.length, 1)
-  assert.equal(status().entities.p1.fields.steps, 1)
-  assert.equal(status().entities.p1.fields.energy, 1000)
+  travelState(status(), 1)
   assert.equal(await page.locator('.rn-picker').count(), 0)
   console.log('Бесплатный щелчок · один запрос с исходной ревизией даже после движения соседа')
 }
@@ -502,7 +525,10 @@ async function disconnect({ page, see, click, key, hold, status, cut, commands }
 
 async function battle({ page, see, key, click, point, gmSend, status, hold, dispatch, me, commands, checks }) {
   await gmSend({ kind: 'assign', actor: 'p3', player: me })
+  await gmSend({ kind: 'set', actor: 'p1', field: 'energy', value: 0 })
+  assert.equal(status().entities.p1.fields.energy, 0)
   await gmSend({ kind: 'mode', mode: 'Fight', participants: ['p1', 'p2', 'p3'] })
+  assert.equal(status().entities.p1.fields.energy, 1000)
   const before = status().revision
   assert.equal(status().turns.current, 'p1')
   const drag = async (x, y, toX, toY) => {
@@ -518,6 +544,7 @@ async function battle({ page, see, key, click, point, gmSend, status, hold, disp
     await page.keyboard.down('ArrowRight')
     await see(cell(3, 2) + '.rn-target:focus')
     assert.match(await page.locator('.rn-preview').innerText(), /Энергия −1/)
+    assert.equal(await page.locator('.rn-move-hint').count(), 0)
     assert.equal(commands.length, 0)
     assert.equal(status().revision, before)
     await key('t')
@@ -530,6 +557,7 @@ async function battle({ page, see, key, click, point, gmSend, status, hold, disp
   assert.deepEqual(step.cmd.args, { x: 3, y: 2 })
   assert.ok((await step.resume()).ok)
   assert.equal(status().entities.p1.fields.energy, 999)
+  assert.equal(status().entities.p1.fields.steps, 1)
   assert.equal(status().turns.current, 'p1')
 
   await drag(3, 2, 4, 2)
@@ -547,6 +575,7 @@ async function battle({ page, see, key, click, point, gmSend, status, hold, disp
   assert.ok((await route.resume()).ok)
   assert.deepEqual(status().entities.p1.position, { x: 5, y: 2 })
   assert.equal(status().entities.p1.fields.energy, 997)
+  assert.equal(status().entities.p1.fields.steps, 3)
   assert.equal(status().turns.current, 'p1')
 
   await click(cell(2, 6))
@@ -563,7 +592,15 @@ async function battle({ page, see, key, click, point, gmSend, status, hold, disp
   await key('ArrowRight')
   assert.equal(await page.locator('.rn-picker').count(), 0)
   assert.equal(commands.length, 3)
-  console.log('Бой · шаг и путь только через подтверждение цены, Esc, без списания за другую фигуру')
+  assert.equal(status().entities.p1.fields.energy, 997)
+  await gmSend({ kind: 'endTurn', actor: 'p2' })
+  assert.equal(status().turns.current, 'p3')
+  assert.equal(status().entities.p1.fields.energy, 997)
+  await gmSend({ kind: 'endTurn', actor: 'p3' })
+  assert.equal(status().turns.current, 'p1')
+  assert.equal(status().entities.p1.fields.energy, 1000)
+  assert.equal(status().entities.p1.fields.steps, 3)
+  console.log('Бой · цена шага и пути, отмена, восстановление только в начале своего хода')
 }
 
 async function explicit({ page, key, click, see, gmSend, dispatch, status, commands }) {

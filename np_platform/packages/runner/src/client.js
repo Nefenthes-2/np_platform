@@ -76,6 +76,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           link.recovery = null
         }
         const keys = new Set(Object.values(msg.view.entities).map(e => e.portrait).filter(Boolean))
+        if (typeof msg.view.map?.background === 'string') keys.add(msg.view.map.background)
         const available = { ...link.portraits, ...msg.portraits }
         for (const [id, parts] of fragments) {
           if (!keys.has(id)) throw Error('Портрет не относится к доступным объектам.')

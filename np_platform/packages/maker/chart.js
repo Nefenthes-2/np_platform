@@ -4,6 +4,8 @@ import { paintNumbers } from './numbers.js'
 import { checkOtherPositions } from './atlas.js'
 import { brushFor, flood, line, materialAt, paintLandscape, rectangle } from './landscape.js'
 import { cameraFrame, clamp, panCamera, pointAt, revealCamera, zoomCamera } from './camera.js'
+import { resolvedMap } from './grid-settings.js'
+import { gridKind } from '../engine/grid.js'
 import { cellDescription, jumpDialog } from './map-forms.js'
 import { mapRenderer } from './map-render.js'
 import { brushZone } from './zones.js'
@@ -16,21 +18,22 @@ const motionThreshold = 6
 export function chart(ctx, tiles, placement, caption, status, removePiece, layer) {
   const { state, source, inspection } = ctx
   const { markers: cells, reserve } = placement
-  const map = source.campaign.scene.map
+  const map = resolvedMap(source)
   const cols = tiles[0].length, rows = tiles.length
   const wrap = box('mk-chart')
   wrap.setAttribute('role', 'group')
   wrap.setAttribute('aria-label', 'Карта · ' + cols + ' × ' + rows)
-  const renderer = mapRenderer(ctx, tiles, placement, wrap, layer)
+  const renderer = mapRenderer(ctx, tiles, placement, wrap, layer, map, () => schedule(true))
   const selectedBrush = () => layer && !layer.ready ? null : brushFor(map, state)
   wrap.dataset.maker = 'map-viewport'
+  wrap.dataset.grid = gridKind(source.rules.grid, map)
   wrap.classList.toggle('mk-paint', !!selectedBrush())
   let frame, hover, motion, active, animation = 0, redraw = false, disposed = false
   let space = false, refresh = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
   function updateFrame() {
-    frame = cameraFrame(wrap.clientWidth, wrap.clientHeight, cols, rows, state.camera)
+    frame = cameraFrame(wrap.clientWidth, wrap.clientHeight, cols, rows, state.camera, map)
   }
   function draw() {
     animation = 0
@@ -128,13 +131,13 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const method = brush.tool === 'zone' ? 'brush' : shift ? 'rect' : state.method
     const size = brush.tool === 'zone' ? 1 : state.brushSize
     const points = method === 'fill' ? flood(map, layer?.ready ? layer.values : tiles, point, brush.tool) : new Map()
-    if (method === 'brush') line(points, point, point, cols, rows, size)
+    if (method === 'brush') line(points, point, point, cols, rows, size, map)
     return { brush, start: point, last: point, points, method, size }
   }
   function updateStroke(stroke, point) {
     if (!point || stroke.method === 'fill' ||
         stroke.last.x === point.x && stroke.last.y === point.y) return
-    if (stroke.method === 'brush') line(stroke.points, stroke.last, point, cols, rows, stroke.size)
+    if (stroke.method === 'brush') line(stroke.points, stroke.last, point, cols, rows, stroke.size, map)
     stroke.last = point
     schedule()
   }
@@ -305,8 +308,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (!frame || motion || !mini.hasPointerCapture(event.pointerId)) return
     const rect = mini.getBoundingClientRect()
     changeCamera({ zoom: frame.step <= frame.overview + 0.01 ? Math.max(32, frame.step) : frame.step,
-      cx: clamp((event.clientX - rect.left) / rect.width * cols, 0, cols),
-      cy: clamp((event.clientY - rect.top) / rect.height * rows, 0, rows) })
+      cx: clamp((event.clientX - rect.left) / rect.width, 0, 1) * frame.extent.width,
+      cy: clamp((event.clientY - rect.top) / rect.height, 0, 1) * frame.extent.height })
     showPoint(null)
   }
   mini.onpointerdown = event => {
@@ -332,7 +335,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     document.removeEventListener('keyup', spaceUp)
     window.removeEventListener('blur', blur)
   })
-  return { wrap, mini, fit, focusCell, zoom, cancel,
+  return { wrap, mini, fit, focusCell, zoom, cancel, notice: renderer.notice,
     restoreFocus: () => active?.focus({ preventScroll: true }),
     focusPoint: () => hover ?? focus,
     jump: () => jumpDialog(ctx),

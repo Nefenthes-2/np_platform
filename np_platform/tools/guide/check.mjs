@@ -20,6 +20,22 @@ try {
  const badges = lessons.reduce((n,r) => n + r.actions.length,0)
  for(const [w,h] of [[1366,768],[1024,680],[390,844],[320,640]]){
    await p.setViewportSize({width:w,height:h})
+   const section = p.locator('#mobile')
+   assert.equal(await section.locator('option').count(), new Set(chapters.map(c=>c.section)).size)
+   await section.selectOption({index:1})
+   await p.waitForURL('**#'+chapters[1].steps[0][0])
+   if (w >= 1024) {
+     await p.locator('#toc').click()
+     const last = p.locator('#chapters button').last()
+     assert.ok(await last.isVisible())
+     assert.equal(await p.evaluate(() => document.activeElement.dataset.section),chapters[1].section)
+     await p.keyboard.press('Escape')
+     assert.equal(await p.evaluate(() => document.activeElement.id),'toc')
+     await p.locator('#toc').click()
+     await last.click()
+     await p.waitForURL('**#'+chapters.at(-1).steps[0][0])
+     assert.ok(await p.locator('#sections').isHidden())
+   }
    for(const [i,row] of lessons.entries()){
       await p.evaluate(id=>location.hash=id,row.id)
       await p.waitForFunction(t=>document.querySelector('#title').textContent===t,row.title)
@@ -28,7 +44,7 @@ try {
         await img.decode()
         const badges=[...document.querySelectorAll('#picture svg g.target')]
         return {
-          over:document.documentElement.scrollWidth>innerWidth+1,
+          over:document.documentElement.scrollWidth>innerWidth+1 || img.getBoundingClientRect().bottom > innerHeight + 1,
           empty:[...document.querySelectorAll('#actions li,#edge-text,#note,#expect')].some(e=>!e.textContent),
           size:[img.naturalWidth,img.naturalHeight],
           marks:badges.length,
@@ -37,7 +53,7 @@ try {
       })
       assert.deepEqual(state,{over:false,empty:false,size:[1366,768],marks:row.actions.length,within:true},row.id+' at '+w+' '+JSON.stringify(state))
       if (process.env.NP_SCREENSHOTS && (
-        w===1366 && ['outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu'].includes(row.id)
+        w===1366 && ['outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu','gate-d','gate-keys','trip-c','trip-point','maker-art','gate-a'].includes(row.id)
         || w===390 && row.id==='wait-simple'))
         await p.screenshot({path:join(process.env.NP_SCREENSHOTS,'guide-'+w+'-'+row.id+'.png')})
     }

@@ -2,11 +2,11 @@
   "format": 1,
   "id": "parcel",
   "name": "Почтовый двор",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Заполните бланк курьера. Вход на склад в (10, 4). Достаньте посылку из ячейки (8, 4), вернитесь и отдайте мастеру (2, 3). Используйте двери с соседних клеток.",
   "rules": {
     "name": "Курьерская смена",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "functions": {
       "цена": {
         "params": {
@@ -390,6 +390,11 @@
             "d": {
               "label": "Дорожка",
               "kind": "road"
+            },
+            "g": {
+              "label": "Перед входом на склад",
+              "kind": "road",
+              "badge": "Склад"
             }
           },
           "rows": [
@@ -397,7 +402,7 @@
             "xlttlllpppppx",
             "xlllwwlpxxxpx",
             "xlppllppppppx",
-            "xppddddddddpx",
+            "xppddddddgdpx",
             "xppplltplllpx",
             "xllltllttlllx",
             "xllwlllpptllx",
@@ -413,6 +418,7 @@
         "Travel": {
           "flow": "free",
           "stepStart": "шаг",
+            "stepEnd": "шаг",
           "movement": [
             "Идти"
           ]
@@ -451,6 +457,16 @@
                     "label": "Стеллаж",
                     "kind": "rock",
                     "opaque": true
+                  },
+                  "d": {
+                    "label": "К двери во двор",
+                    "kind": "floor",
+                    "badge": "Выход"
+                  },
+                  "b": {
+                    "label": "Проход за стеллажом",
+                    "kind": "floor",
+                    "badge": "Обход"
                   }
                 },
                 "rows": [
@@ -458,8 +474,8 @@
                   "xpppuppppx",
                   "xpuupppuux",
                   "xppppupppx",
-                  "xppppupppx",
-                  "xpuppppppx",
+                  "xpdppupppx",
+                  "xpupbppppx",
                   "xxxxxxxxxx"
                 ]
               },
@@ -541,7 +557,7 @@
         "Идти": {
           "label": "Идти",
           "icon": "route",
-          "hint": "Можно идти после заполнения бланка.",
+          "hint": "Сначала заполните бланк. Во дворе и на складе после каждого шага силы восстанавливаются до 6.",
           "input": {
             "kind": "cell",
             "x": "x",

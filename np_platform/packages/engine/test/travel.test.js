@@ -6,6 +6,7 @@ import { createSession } from '../index.js'
 import { Engine } from '../../../script.js'
 import { table } from '../qa/table.js'
 import { ship } from '../qa/atlas.js'
+import { paidEnergy } from '../qa/frontier.js'
 
 const project = (name = 'crossing') => JSON.parse(readFileSync(new URL('../../../examples/' + name + '.json', import.meta.url)))
 const assign = (actor, player) => ({ kind: 'assign', actor, player })
@@ -314,6 +315,8 @@ function road() {
 function encounter() {
   const source = road()
   source.campaign.scene.modes.Travel.stepStart = 'подготовка'
+  // В этой пробе оба шага тратят силы без восстановления в пути.
+  source.campaign.scene.modes.Travel.stepEnd = null
   const hero = source.rules.types.Путник
   Object.assign(hero.fields, { шаги: 0, встречи: 0, начало: 0 })
   hero.triggers.Отсчёт = { event: 'подготовка', do: ['self.начало += 1'] }
@@ -548,7 +551,9 @@ test('Все четыре направления через ряд фигур. �
         assert.ok(!plan.path.some(p => p.x === x && p.y === y))
         if (reason === 'block') assert.ok(!plan.path.some(p => p.x === point(2).x && p.y === point(2).y))
       }
-      assert.equal(t.send(cmd, 'a').entities.p1.fields.energy, 997)
+      const { energy, steps } = t.send(cmd, 'a').entities.p1.fields
+      assert.deepEqual({ energy, steps }, { energy: 1000, steps: 3 })
+      assert.deepEqual(paidEnergy(t.save(), 'p1'), [1, 1, 1])
       assert.deepEqual(t.save().journal.at(-1).motion.path, plan.path)
     }
   }
@@ -564,7 +569,9 @@ test('Пять игроков из одной ревизии движутся п
     const requests = players.map((id, k) => t.request(walk(x, 2 * k + 2, id, kind), id))
     for (const req of requests.reverse()) {
       const before = t.view('gm').revision
-      assert.equal(t.session.check(req.actor, req).ok, true)
+      const preview = t.session.check(req.actor, req)
+      assert.equal(preview.ok, true)
+      assert.deepEqual(preview.costs, [{ id: req.actor, field: 'energy', amount: kind === 'route' ? 5 : 1 }])
       const result = t.session.dispatch(req.actor, req)
       assert.ok(result.ok)
       assert.equal(result.view.revision, before + 1)
@@ -576,7 +583,8 @@ test('Пять игроков из одной ревизии движутся п
   const gm = t.view('gm')
   assert.equal(gm.revision, 20)
   for (const id of players) {
-    assert.equal(gm.entities[id].fields.energy, 993)
+    assert.equal(gm.entities[id].fields.energy, 1000)
+    assert.deepEqual(paidEnergy(t.save(), id), Array(7).fill(1))
     assert.equal(gm.entities[id].fields.steps, 7)
   }
 })
@@ -721,7 +729,9 @@ test('Изменение реальной цены за туманом отме�
   assert.deepEqual(t.save(), before)
   const moved = t.session.dispatch('a', current)
   assert.ok(moved.ok)
-  assert.equal(moved.view.entities.p1.fields.energy, 985)
+  assert.equal(moved.view.entities.p1.fields.energy, 1000)
+  assert.equal(moved.view.entities.p1.fields.steps, 7)
+  assert.deepEqual(paidEnergy(t.save(), 'p1'), [1, 1, 1, 1, 1, 9, 1])
   assert.equal(moved.view.map.tiles[2][4], 9)
   t.reopen()
   t.send(assign('p1', 'a'))
@@ -742,7 +752,9 @@ test('Раздробленная разведка сохраняет путь и
   assert.deepEqual(t.session.check('a', req), plan)
   const result = t.session.dispatch('a', req)
   assert.ok(result.ok)
-  assert.equal(result.view.entities.p1.fields.energy, 967)
+  assert.equal(result.view.entities.p1.fields.energy, 1000)
+  assert.equal(result.view.entities.p1.fields.steps, 33)
+  assert.deepEqual(paidEnergy(t.save(), 'p1'), Array(33).fill(1))
   t.reopen()
   t.send(assign('p1', 'a'))
   assert.deepEqual(t.view().map, result.view.map)

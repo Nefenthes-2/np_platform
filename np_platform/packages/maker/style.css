@@ -175,6 +175,8 @@
     & svg { max-width: 80%; max-height: 80% }
   }
   & .mk-cover .mk-portrait { width: 100%; aspect-ratio: 16/9; height: auto; border-radius: 3px }
+  & .mk-backdrop .mk-portrait { width: 78px; height: 50px; border-radius: 3px }
+  & .mk-backdrop .mk-portrait img { object-fit: contain }
   & .mk-log {
     border-top: var(--border); display: grid; min-height: 0; grid-template-rows: auto 1fr;
     background: #0d1d1ec9;
@@ -241,6 +243,8 @@
   & .mk-map-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   & .mk-coordinate { color: #efdfb9; text-align: right }
   & .mk-map-tip { flex-shrink: 2 }
+  & .mk-background-status { flex: none }
+  & .mk-background-status:empty, & .mk-background-status:not(:empty) + .mk-map-tip { display: none }
   & .mk-scale { width: 53px; text-align: center; white-space: nowrap; flex: none }
   & .mk-map-head > :is(button,.mk-badge) { flex-shrink: 0 }
   & .mk-chart {
@@ -354,6 +358,14 @@
   }
   & .mk-distant .mk-tile > * { display: none }
   & .mk-distant .mk-tile:not(:focus-visible) { outline: none }
+  & .mk-board.mk-hex .mk-tile {
+    height: var(--hex-height); clip-path: var(--hex-shape);
+    border: 0; outline: none; box-shadow: none;
+    & .mk-tile-name { max-width: 70%; margin-top: 2px }
+    & .mk-secret { top: 24%; left: 3% }
+    & .mk-reserve { bottom: 23%; right: 3% }
+    & .mk-piece-value { top: 13%; right: 22%; max-width: 56% }
+  }
   & .mk-choice-group { display: flex; flex-direction: column; gap: 6px }
   & .mk-sheet-tabs { border-bottom: var(--faint); padding-bottom: 10px }
   & .mk-sheet-tabs .mk-button { white-space: normal; max-width: 100% }

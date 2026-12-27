@@ -10,11 +10,11 @@ const types = new Map([
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
 const covers = new Set(library.map(({ cover }) => '/examples/art/' + cover))
 const screens = [
-  /^\/packages\/engine\/vision\.js$/,
+  /^\/packages\/engine\/(?:vision|grid|wilderness)\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|question\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/packages\/runner\/(?:ui\/(?:ink|layout)\.css|src\/sketches\.js)$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion)\.css|src\/sketches\.js)$/,
 ]
 
 export async function page(request) {

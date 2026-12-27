@@ -1,14 +1,16 @@
 import { requireThat, counter, token, record, routeStepLimit } from './protocol.js'
+import { isHex, hexDistance } from '../grid.js'
 import { afterStep, indexMap, place } from './map.js'
 import { checkLanding, disperse } from './stacks.js'
 import { beginTrail, recordStep } from './fog.js'
 import { moveClock } from './timers.js'
-import { boardFor, boardKey, sameBoardForStep, validateSize, validateTerrain } from './atlas.js'
+import { boardFor, boardKey, validateSize, validateTerrain } from './atlas.js'
 import { markCell, validateMarks } from './marks.js'
 import { adjustment, recordRuling } from './rulings.js'
 import { advance, removeParticipant, startTurn } from './turns.js'
 import { GM, checkControl } from './view.js'
 import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
+import { runStep } from './movement.js'
 
 function revoke(state, actor) {
   delete state.assignments[actor]
@@ -44,8 +46,15 @@ export function transition(build, world, state, user, cmd,
       const piece = build.scene.map?.pieces.includes(actor)
       if (motion === undefined) {
         requireThat(kind !== 'route' && !(piece && movement?.includes(cmd.action)), 'STATE', 'Отсутствует маршрут')
-        const after = afterAction(build, flags ?? world, state, cmd.action, gm)
+        // Раньше на паузе или при запрете переходов доска могла смениться
+        // сама по себе. При загрузке оставляем такой журнал как есть.
+        const locked = state.paused || (!gm && !state.modeAccess)
+        if (locked && (replay || !build.atlas || boardKey(build, world) === build.board.id)) return {}
+        const after = afterAction(build, flags ?? world, state, cmd.action)
         if (after === undefined) return {}
+        requireThat(!locked, state.paused ? 'PAUSED' : 'FORBIDDEN', state.paused
+          ? 'Снимите паузу, чтобы сменить карту вместе с режимом'
+          : 'Для этого перехода нужно разрешение ведущего на смену режима')
         const { to } = build.modes.get(state.mode).after[after]
         return { ...changeMode(build, world, state, to, undefined, gm, { after, replay, scores, beforeOrder }), after }
       }
@@ -191,8 +200,10 @@ function enteredZone(build, state, gm, cmd, motion) {
     (cmd.kind === 'route' || path.length === 1), 'STATE', 'Неверный путь в журнале')
   let previous = from, zone
   for (const cell of path) {
-    requireThat(point(cell) && zone === undefined && (cmd.kind !== 'route' ||
-      Math.max(Math.abs(previous.x - cell.x), Math.abs(previous.y - cell.y)) === 1), 'STATE', 'Разрыв пути')
+    requireThat(point(cell) && zone === undefined && (isHex(build.scene.map)
+      ? hexDistance(previous, cell) === 1
+      : cmd.kind !== 'route' || Math.max(Math.abs(previous.x - cell.x), Math.abs(previous.y - cell.y)) === 1),
+    'STATE', 'Разрыв пути')
     const candidate = zoneAt(build, state, gm, previous, cell)
     if (candidate !== undefined) {
       const target = modeId(build.scene.zones[candidate].mode)
@@ -273,15 +284,17 @@ export function execute(build, live, user, cmd, prepared) {
   if (kind === 'action' || kind === 'route') {
     const { offer } = prepared
     receipts.push(...prepared.receipts)
-    if (kind === 'action') receipts.push(world.run(actor, action, args))
+    if (kind === 'action' && !offer.input?.movement) receipts.push(world.run(actor, action, args))
     if (offer.input?.movement) {
-      sameBoardForStep(build, world)
+      if (kind === 'route') live.index = prepared.index
+      else {
+        const step = runStep(build, world, prepared, actor, args, prepared.landing)
+        receipts.push(...step.receipts)
+        live.index = step.index
+      }
       const { x, y } = build.scene.map
       const end = { x: world.get(actor, x), y: world.get(actor, y) }
       motion = { from: index.positions.get(actor), path: prepared.path ?? [end] }
-      if (kind === 'route') live.index = prepared.index
-      else if (prepared.landing || index.stacks)
-        live.index = afterStep(world, build.scene.map, prepared.index, [receipts.at(-1)], prepared.landing)
       if (prepared.landing) plan = checkLanding(live.index, prepared.landing)
       const previous = motion.path.at(-2) ?? motion.from
       const zone = zoneAt(build, state, user === GM, previous, end, world)

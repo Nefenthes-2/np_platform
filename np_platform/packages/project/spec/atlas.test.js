@@ -125,6 +125,9 @@ test('Сборка указывает конкретную доску, клет�
     [(s, a, b) => b.actions = {}, board + '.actions'],
     [(s, a, b) => b.map.x = 'колонка', board + '.map.x'],
     [(s, a, b) => b.map.y = 'строка', board + '.map.y'],
+    [(s, a, b) => b.map.grid = 'hex', board + '.map.grid'],
+    [(s, a, b) => { s.rules.grid = 'hex'; b.map.grid = 'square' }, board + '.map.grid'],
+    [(s, a, b) => b.map.background = 'нет-плана', board + '.map.background'],
     [(s, a, b) => b.map.pieces.push('кладовщик'), board + '.map.pieces[3]'],
     [(s, a, b) => b.map.terrain.id = 'нет склада', board + '.map.terrain.id'],
     [(s, a, b) => b.map.landscape.rows[2] = 'ffffXf', board + '.map.landscape.rows[2][4]'],
@@ -214,6 +217,47 @@ function assign(game) {
   move(game, 'gm', { kind: 'assign', actor: 'вика', player: 'anna' })
   return game.view('anna')
 }
+
+test('Гексы пристани и квадраты склада сохраняют свои фоны при переходе и загрузке партии', async t => {
+  const root = await folder(t)
+  const file = join(root, 'Два плана.npprj')
+  const source = harbour()
+  const { map, atlas } = source.campaign.scene
+  const hall = atlas.boards['зал.2'].map
+  source.rules.grid = 'both'
+  source.assets.причал = { ...source.assets.аватар, name: 'Фоны/Пристань.gif' }
+  source.assets.склад = { ...source.assets.аватар, name: 'Фоны/Склад.gif' }
+  Object.assign(map, { grid: 'hex', background: 'причал' })
+  Object.assign(hall, { grid: 'square', background: 'склад' })
+  delete hall.fog
+  source.campaign.entities.вика.fields.x = 5
+  const original = structuredClone(source)
+  await writeProject(root, source)
+  await exportProject(file, await readProject(root))
+  const web = decodeProject(await readFile(file), 'Два плана.npprj')
+  const desktop = await importProject(file)
+  assert.deepEqual(web, original)
+  assert.deepEqual(desktop, original)
+  const build = buildProject(desktop)
+  const game = createSession(build)
+  const outside = assign(game)
+  assert.equal(outside.map.grid, 'hex')
+  assert.ok(!Object.hasOwn(outside.map, 'background'))
+  assert.equal(game.view('gm').map.background, 'причал')
+  move(game, 'anna', { kind: 'action', actor: 'вика', action: 'Идти', args: { кX: 6, кY: 1 } })
+  const inside = play(game, 'anna', 'Войти')
+  assert.equal(inside.map.background, 'склад')
+  assert.ok(!Object.hasOwn(inside.map, 'grid'))
+
+  const copy = buildProject(web)
+  const state = decodeSave(encodeSave(build, game.save()), copy)
+  const restored = createSession(copy, { state })
+  assert.deepEqual(assign(restored).map, inside.map)
+  assert.equal(play(restored, 'anna', 'Выйти').map.grid, 'hex')
+  assert.equal(restored.view('gm').map.background, 'причал')
+  assert.deepEqual(source, original)
+  assert.deepEqual(build, copy)
+})
 
 test('Группа переходит в склад и обратно, восстанавливая собственную разведку каждой карты', async t => {
   const root = await folder(t)

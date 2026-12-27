@@ -1,16 +1,17 @@
 import { isDeepStrictEqual as same } from 'node:util'
 import { Refusal, requireThat } from './protocol.js'
-import { directions, indexMap } from './map.js'
+import { directionsFor, indexMap } from './map.js'
+import { isHex } from '../grid.js'
 import { GM } from './fields.js'
 
 // Диагональ не пересекает сплошную преграду в углу. При одинаковой
 // дальности сначала пробуем север, восток, юг и запад, затем диагонали.
-function neighbors(x, y, width, open) {
+function neighbors(index, x, y, open) {
   const keys = []
-  for (const [dx, dy] of directions) {
+  for (const [dx, dy] of directionsFor(index, y)) {
     if (!open(x + dx, y + dy)) continue
-    if (dx && dy && !open(x + dx, y) && !open(x, y + dy)) continue
-    keys.push((y + dy) * width + x + dx)
+    if (!isHex(index) && dx && dy && !open(x + dx, y) && !open(x, y + dy)) continue
+    keys.push((y + dy) * index.width + x + dx)
   }
   return keys
 }
@@ -29,7 +30,7 @@ export function visiblyFull({ index, state: { sight } }, known, { x, y, actor })
     if (ids.length) occupied.add(key)
     if (ids.length >= 2) stacks.push({ x: key % width, y: Math.floor(key / width), ids })
   }
-  return !formation({ width, occupied, stacks }, open)
+  return !formation({ width, occupied, stacks, grid: index.grid }, open)
 }
 
 // Выбор первого свободного соседа может оставить вторую группу без
@@ -59,7 +60,7 @@ function reserve(taken, slot) {
   return false
 }
 
-// После восьми соседей расширяем фронт по достижимым клеткам. Занятые
+// После первого кольца расширяем фронт по достижимым клеткам. Занятые
 // до начала расстановки позиции и стены не дают перейти в другую область.
 function* beyond(center, adjacent, width) {
   const queue = adjacent(center)
@@ -75,22 +76,24 @@ function* beyond(center, adjacent, width) {
   }
 }
 
-function formation({ tiles, width, occupied, stacks }, open = (x, y) => tiles[y]?.[x] > 0) {
-  const adjacent = ({ x, y }) => neighbors(x, y, width, open).filter(key => !occupied.has(key))
+function formation(index, open = (x, y) => index.tiles[y]?.[x] > 0) {
+  const { width, occupied, stacks } = index
+  const outer = 1 + directionsFor(index, 0).length
+  const adjacent = ({ x, y }) => neighbors(index, x, y, open).filter(key => !occupied.has(key))
   const taken = new Map()
   const slots = []
   for (const group of stacks) {
     const choices = adjacent(group)
-    for (const id of group.ids.slice(1, 9)) {
+    for (const id of group.ids.slice(1, outer)) {
       const slot = { id, choices }
       if (!reserve(taken, slot)) return
       slots.push(slot)
     }
   }
   for (const group of stacks) {
-    if (group.ids.length <= 9) continue
+    if (group.ids.length <= outer) continue
     const cells = beyond(group, adjacent, width)
-    for (const id of group.ids.slice(9)) {
+    for (const id of group.ids.slice(outer)) {
       let key
       do key = cells.next().value
       while (taken.has(key))

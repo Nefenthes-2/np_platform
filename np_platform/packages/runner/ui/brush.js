@@ -7,7 +7,9 @@ const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
 
 export function boardPoint(x, y, width, height) {
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return
-  return { x: Math.min(width - .001, round(x)), y: Math.min(height - .001, round(y)) }
+  // Высота проекции odd-r дробная. Сохраняем тысячные и внутри неё.
+  return { x: Math.min((Math.ceil(width * 1000) - 1) / 1000, round(x)),
+    y: Math.min((Math.ceil(height * 1000) - 1) / 1000, round(y)) }
 }
 
 // Iterative Ramer–Douglas–Peucker also handles loops where the first and
@@ -77,10 +79,20 @@ export function strokePoints(trace, to, unit, freehand) {
   return smooth.filter((p, i) => !i || dist(p, smooth[i - 1]) > 0)
 }
 
+// Match the table's minimum length at exactly 120 thousandths, including
+// a stroke that turns back on itself. Preserve higher precision coordinates.
+function thousandths(value) {
+  const scaled = value * 1000, integer = Math.round(scaled)
+  return integer / 1000 === value ? integer : scaled
+}
+
 export function arcLength(points) {
   let d = 0
-  for (let i = 1; i < points.length; i++) d += dist(points[i - 1], points[i])
-  return d
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i]
+    d += Math.hypot(thousandths(b.x) - thousandths(a.x), thousandths(b.y) - thousandths(a.y))
+  }
+  return d / 1000
 }
 
 // Cut both ends by distance along the curve. An arrow rotates with the

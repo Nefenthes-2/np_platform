@@ -6,6 +6,7 @@ import { createSession, transferState } from '../index.js'
 import { table } from '../qa/table.js'
 import { ship } from '../qa/atlas.js'
 import { guests } from '../qa/guests.js'
+import { paidEnergy } from '../qa/frontier.js'
 
 const walk = (actor, x, y, kind = 'action') => ({ kind, actor, action: 'Walk', args: { x, y } })
 const route = (actor, x, y) => walk(actor, x, y, 'route')
@@ -165,7 +166,9 @@ test('В узком проходе можно пересечь полную гр
     const before = t.save().stacks
     const view = t.send(through, 'a')
     assert.deepEqual(view.map.stacks, before)
-    assert.equal(view.entities.p4.fields.energy, 995)
+    assert.equal(view.entities.p4.fields.energy, 1000)
+    assert.equal(view.entities.p4.fields.steps, 5)
+    assert.deepEqual(paidEnergy(t.save(), 'p4'), [1, 1, 1, 1, 1])
     const result = t.send(fight)
     assert.deepEqual(['p1', 'p2', 'p3'].map(id => result.entities[id].position.x).sort(), [7, 8, 9])
   }
@@ -206,7 +209,9 @@ test('Две группы делят одного соседа. Чтобы не 
   assert.deepEqual(view.turns.order, ['p5'])
   assert.deepEqual(['p1', 'p2', 'p3', 'p4'].map(id => view.entities[id].position),
     [8, 7, 10, 9].map(x => ({ x, y: 8 })))
-  assert.equal(t.save().journal.at(-1).receipts.length, 1)
+  const { receipts } = t.save().journal.at(-1)
+  assert.deepEqual(receipts.map(r => r.events[0].name), ['change', 'recharge'])
+  assert.equal(receipts[1].events[0].id, 'p5')
   t.reopen()
 })
 
@@ -217,7 +222,7 @@ function initiative() {
   Object.assign(modes.Fight, {
     participants: ['p1', 'p2'], initiative: { field: 'y', descending: false }, turnStart: 'старт',
   })
-  source.rules.types.Walker.triggers = { Ход: { event: 'старт', do: ['self.signals += self.y'] } }
+  source.rules.types.Walker.triggers.Ход = { event: 'старт', do: ['self.signals += self.y'] }
   return source
 }
 
@@ -236,7 +241,8 @@ test('Ведущий, игрок и переход после действия �
     assert.equal(battle.revision, before.revision + 1)
     assert.deepEqual(battle.entities.p1.position, { x: 10, y: 8 })
     assert.equal(battle.entities.p1.fields.signals, entry === 'after' ? 1 : 0)
-    assert.deepEqual(battle.entities.p2.fields, { x: 10, y: 7, steps: 1, energy: 999, signals: 7 })
+    assert.deepEqual(battle.entities.p2.fields, { x: 10, y: 7, steps: 1, energy: 1000, signals: 7 })
+    assert.deepEqual(paidEnergy(t.save(), 'p2'), [1])
     const last = t.save().journal.at(-1)
     assert.deepEqual(last.initiative, [8, 7])
     assert.equal(last.after, entry === 'after' ? 0 : undefined)
@@ -274,11 +280,12 @@ test('Конечная клетка зоны с товарищем. Шаг и м
     assert.deepEqual(view.entities.p1.position, { x: 2, y: 3 })
     assert.equal(view.map.fog.rows[5][2], '1')
     assert.equal(view.entities.p1.fields.steps, 1)
-    assert.equal(view.entities.p1.fields.energy, 999)
+    assert.equal(view.entities.p1.fields.energy, 1000)
     assert.equal(view.journal.at(-1).travel, undefined)
     assert.equal(view.revision, before.revision + 1)
     const saved = t.save(), last = saved.journal.at(-1)
-    assert.equal(last.receipts.length, 2)
+    assert.deepEqual(paidEnergy(saved, 'p1'), [1])
+    assert.deepEqual(last.receipts.map(r => r.events[0].name), ['recharge', 'change', 'recharge', 'change', 'recharge'])
     assert.equal(last.receipts.flatMap(r => r.rolls).length, 1)
     assert.deepEqual(last.motion, { from: { x: 2, y: 3 }, path: [step.args], zone: 0 })
     if (world) {
@@ -491,7 +498,9 @@ test('Три героя в коридоре. Четвёртый занимает
   const view = t.send(across, 'a')
   assert.deepEqual(view.map.stacks, group)
   assert.deepEqual(view.entities.p4.position, across.args)
-  assert.equal(view.entities.p4.fields.energy, 996)
+  assert.equal(view.entities.p4.fields.energy, 1000)
+  assert.equal(view.entities.p4.fields.steps, 4)
+  assert.deepEqual(paidEnergy(t.save(), 'p4'), [1, 1, 1, 1])
   assert.equal(t.save().journal.at(-1).stackedOn, undefined)
   blocked()
   t.reopen()
@@ -505,6 +514,8 @@ test('Три героя в коридоре. Четвёртый занимает
   assert.deepEqual(battle.entities.p2.position, { x: 9, y: 8 })
   assert.deepEqual(battle.entities.p3.position, { x: 7, y: 8 })
   assert.deepEqual(battle.entities.p4.position, { x: 10, y: 8 })
-  assert.equal(battle.entities.p4.fields.energy, 995)
+  assert.equal(battle.entities.p4.fields.energy, 1000)
+  assert.equal(battle.entities.p4.fields.steps, 5)
+  assert.deepEqual(paidEnergy(t.save(), 'p4'), [1, 1, 1, 1, 1])
   t.reopen()
 })

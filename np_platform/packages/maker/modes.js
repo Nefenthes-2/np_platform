@@ -113,7 +113,9 @@ function checkMode(scene, id, def, allowed, actions, movement, conditions) {
   }
   if (own(def, 'label')) check(typeof def.label === 'string' && def.label.trim() && def.label.length <= 256 &&
     !def.label.includes('\0'), 'Длина названия режима должна быть от 1 до 256 символов.')
-  for (const name of ['stepStart', 'turnStart']) {
+  if (own(def, 'stepEnd')) check(def.flow === 'free',
+    'Событие после шага доступно только в свободном режиме. В разделе «События» выберите для «После шага» вариант «По умолчанию».')
+  for (const name of ['stepStart', 'turnStart', 'stepEnd']) {
     if (def[name] != null) {
       check(typeof def[name] === 'string' && def[name].length <= 256, 'Проверьте имя события NP Script.')
       identifier(def[name])

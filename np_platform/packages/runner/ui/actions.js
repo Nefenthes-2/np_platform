@@ -1,5 +1,6 @@
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
-import { actionArea, sight } from './camera.js'
+import { actionArea, distance, sight } from './camera.js'
+import { isHex } from '../../engine/grid.js'
 
 const cellKey = ({ x, y }) => x + ',' + y
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -19,6 +20,7 @@ export function sameTravel(before, after, id, name) {
   const action = travelAction(before, id, name)
   if (!action || !after || before.sessionId !== after.sessionId || before.role !== after.role ||
       before.scene !== after.scene || before.map.board?.id !== after.map?.board?.id ||
+      isHex(before.map) !== isHex(after.map) ||
       before.mode.id !== after.mode?.id || after.revision < before.revision) return false
   const next = travelAction(after, id, name)
   const a = before.entities[id].position, b = after.entities[id]?.position
@@ -37,12 +39,15 @@ export function canShare(view, id, action, target) {
 
 // Сначала пытаемся остановиться на видимом участнике. Если места нет,
 // отдельный запрос может проверить старый прямой путь до свободной клетки.
-export function directionPath(origin, [dx, dy], at, passThrough, share) {
-  if (Math.abs(dx) + Math.abs(dy) !== 1) return { message: 'Выберите направление.' }
+export function directionPath(origin, [dx, dy], at, passThrough, share, map) {
+  // У стрелок вверх/вниз сохраняется столбец. Диагонали идут по прямой
+  // через оба смещения odd-r, включая проход через занятую клетку.
+  const diagonal = isHex(map) && Math.abs(dx) === 1 && Math.abs(dy) === 1
+  if (!diagonal && Math.abs(dx) + Math.abs(dy) !== 1) return { message: 'Выберите направление.' }
   const path = []
   let { x, y } = origin
   do {
-    x += dx
+    x += diagonal ? (y & 1) + (dx < 0 ? -1 : 0) : dx
     y += dy
     const target = at(x, y)
     if (!target) return { message: 'Край карты. Выберите другое направление.' }
@@ -80,7 +85,7 @@ export function predictedPath(view, cmd, path) {
     const share = group && cmd.revision === view.revision && i === steps.length - 1 &&
       canShare(view, cmd.actor, action, { entity: group[0], stack: group })
     if (!Number.isInteger(step.x) || !Number.isInteger(step.y) ||
-        Math.max(Math.abs(step.x - last.x), Math.abs(step.y - last.y)) !== 1 ||
+        distance(view.map, last, step) !== 1 ||
         sight(view.map, step.x, step.y) !== 2 || !(view.map.tiles[step.y][step.x] > 0) ||
         (!through && group && !share)) return
     last = step
@@ -88,11 +93,20 @@ export function predictedPath(view, cmd, path) {
   return steps
 }
 
-export function costText(view, costs) {
-  return costs?.map(({ id, field, amount }) => {
-    const entity = view.entities[id]
-    return (entity?.fieldInfo?.[field]?.label ?? field) + ' −' + amount
-  }).join(' · ') || 'Без видимых затрат'
+// Цена проверки суммирует траты до возможных пополнений. По ней
+// нельзя вывести остаток на листе или наличие в правилах восстановления.
+export function freeMovement(view, action) {
+  return action?.input?.kind === 'cell' && action.input.movement === true &&
+    (view.mode?.flow ?? view.turns?.mode) === 'free'
+}
+
+export function costText(view, costs, travel = false) {
+  if (!costs?.length) return 'Без видимых затрат'
+  const text = costs.map(({ id, field, amount }) => {
+    const name = view.entities[id]?.fieldInfo?.[field]?.label ?? field
+    return name + (travel ? ' ' : ' −') + amount
+  }).join(' · ')
+  return travel ? 'Цена пути · ' + text : text
 }
 
 export function refusal(answer, movement, group) {
@@ -271,6 +285,12 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     if (reference) form.append(list)
     if (area) form.append(note('Область · ' + area.label + '. Цели определяют правила.'))
     form.append(info, confirm)
+    if (freeMovement(view, action) && action.hint) {
+      if (!fields.length && !groups.length) form.classList.add('rn-simple-path')
+      const hint = el('p', 'rn-move-hint', action.hint)
+      confirm.setAttribute('aria-description', action.hint)
+      form.append(hint)
+    }
     panel.append(form)
     let generation = 0, choice, args, checking = false, submitted = false, dragging = false
     let frame, timer, dragTimer, routeTimer, requestId, immediate, intent, path = new Set()
@@ -374,7 +394,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const path = ok && kind === 'route' ? answer.path : undefined
       const end = path?.at(-1)
       const stop = end && key !== cellKey(end) ? 'Остановка в (' + end.x + ', ' + end.y + ') · ' : ''
-      const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') + costText(view, costs) : refusal(answer, movement, mapGroup)
+      const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') +
+        costText(view, costs, freeMovement(view, action)) : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
       return { ok, text, path, kind, free }
     }
@@ -402,8 +423,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const run = async () => {
         if (intent !== pending) return
         let kind = 'action', answer
-        const far = Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1
-        if (!hint?.directMiss && target.light === 2 && (!far || pending.revision === view.revision)) {
+        const far = distance(view.map, entity.position, target) > 1
+        if (!hint?.directMiss && target.light === 2 && (!far || (!isHex(view.map) && pending.revision === view.revision))) {
           answer = await check(command(target))
           if (intent !== pending) return
         }
@@ -501,8 +522,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         // Большая карта не превращается в список сетевых запросов. Дальнюю
         // цель проверяем отдельно при выборе. Эффекты на клетках сохраняют
         // свою область применения, в том числе занятые фигурами клетки.
-        const near = !entity.position || Math.max(Math.abs(target.x - entity.position.x),
-          Math.abs(target.y - entity.position.y)) <= 1
+        const near = !entity.position || distance(view.map, entity.position, target) <= 1
         if (!movement || near || !view.mode) enqueue(target)
       }
       const key = keyOf(target)
@@ -525,7 +545,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (drag && dragging && keyOf(choice) === keyOf(target)) return
       const release = dragging && !drag && intent?.key === keyOf(target)
       dragging = drag
-      immediate = auto && travel && !drag && !fields.length && !groups.length ? keyOf(target) : null
+      immediate = auto && travel && !drag && !fields.length && !groups.length &&
+        distance(view.map, entity.position, target) === 1 ? keyOf(target) : null
       choice = target
       if (!release) clearTimeout(dragTimer)
       const assess = () => {
@@ -536,7 +557,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       // На быстром пути мимо фишки проходит много дальних клеток.
       // Движок проверяет остановку курсора и финальную точку отпускания.
       const delay = drag && movement && entity.position && !results.has(keyOf(target)) &&
-        Math.max(Math.abs(target.x - entity.position.x), Math.abs(target.y - entity.position.y)) > 1
+        distance(view.map, entity.position, target) > 1
       if (travel) {
         if (args && !release) aim(target, delay)
       } else if (delay) dragTimer = setTimeout(() => { assess(); refresh() }, 80)
@@ -586,6 +607,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     }
 
     function rebase(next, actor, offer) {
+      if (isHex(view.map) !== isHex(next.map) || freeMovement(view, action) !== freeMovement(next, offer)) return false
       if (!actor || !offer || actor.id !== entity.id || action.name !== offer.name) return false
       if (travel) {
         if (!sameTravel(view, next, actor.id, offer.name)) return false
@@ -616,7 +638,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
           if (!choice || !sameArgs()) return false
           const currentIds = occupants(choice)
           const changed = currentIds.length !== intent.occupants.length || currentIds.some((id, i) => intent.occupants[i] !== id)
-          const text = blocked(choice) || (choice.light !== intent.light && 'Обзор изменился. Выберите клетку заново.') ||
+          const lostPath = intent.result?.path?.some(step => !sight(view.map, step.x, step.y))
+          const text = blocked(choice) || ((lostPath || choice.light !== intent.light) && 'Обзор изменился. Выберите клетку заново.') ||
             (changed && (currentIds.length ? 'Клетка занята. Выберите её заново.' : 'Клетка освободилась. Выберите её заново.'))
           if (text || intent.result?.blocked) {
             immediate = null

@@ -62,7 +62,7 @@ export async function runTravel([gm, ...guests], report) {
   const { endpoint, buildId } = await gm.rpc('host', { password, large: report.large, blocked: report.blocked })
   report.buildId = buildId
   const actors = guests.map(p => p.role)
-  const users = await Promise.all(guests.map(g => g.rpc('join', { actor: g.role, options: { ...endpoint, password } })))
+  const users = await Promise.all(guests.map(g => g.rpc('join', { actor: g.role, baseline: report.baseline, options: { ...endpoint, password } })))
   assert.equal(new Set(users).size, 5)
   for (const [i, player] of users.entries()) {
     const reply = await gm.rpc('dispatch', { cmd: { kind: 'assign', actor: actors[i], player } })
@@ -181,7 +181,7 @@ export async function runTravel([gm, ...guests], report) {
     assert.equal(records.length, count)
   }
   const last = await sync('five continuous runners')
-  for (const [i,id] of actors.entries()) assert.deepEqual(last.pieces[id], [2,2+i*2,108,892,0])
+  for (const [i,id] of actors.entries()) assert.deepEqual(last.pieces[id], [2,2+i*2,108,1000,0])
   for (const id of actors) assert.equal(perActor[id], spreads.length + count)
   assert.equal(stale, 0)
   report.parallel = {
@@ -207,7 +207,7 @@ export async function runTravel([gm, ...guests], report) {
   }
   const after = await sync('one winner')
   assert.deepEqual(after.pieces[actors[loser]], last.pieces[actors[loser]])
-  assert.deepEqual(after.pieces[actors[winner]], [3,3,109,891,0])
+  assert.deepEqual(after.pieces[actors[winner]], [3,3,109,1000,0])
   const same = await guests[winner].rpc('dispatch', { cmd: race[winner] })
   assert.ok(same.ok && same.duplicate)
   duplicates++
@@ -300,6 +300,7 @@ export async function runTravel([gm, ...guests], report) {
   assert.equal(authority.applied.length, receiptById.size)
   assert.equal(authority.frames.length, revision - 5)
   const expected = structuredClone(initial.pieces)
+  let fighting = false
   for (const [i,entry] of authority.applied.entries()) {
     const { cmd, committed, paidSteps } = receiptById.get(entry.id)
     assert.equal(entry.revision, committed)
@@ -314,9 +315,10 @@ export async function runTravel([gm, ...guests], report) {
       row[0] = cmd.args.x
       row[1] = cmd.args.y
       row[2] += paidSteps ?? distance
-      row[3] -= paidSteps ?? distance
+      row[3] = fighting ? row[3] - (paidSteps ?? distance) : 1000
     }
     if (cmd.requestId === old[0].requestId) {
+      fighting = true
       for (const [id, point] of Object.entries(formation)) expected[id].splice(0, 2, ...point)
     }
     assert.equal(authority.frames[i].revision, committed)

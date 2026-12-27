@@ -1,10 +1,31 @@
 import { box, button, el, head, note, span } from './widgets.js'
+import { isHex } from '../../engine/grid.js'
 
 // Настройки живут только в браузере или оболочке. Идентификаторы комнаты,
 // адрес, билет подключения и данные листа в клавишах не используются.
 const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const russian = 'ФИСВУАПРШОЛДЬТЩЗЙКЫЕГМЦЧНЯ'
-export const directions = { north: [0,-1], west: [-1,0], south: [0,1], east: [1,0] }
+const straight = { north: [0,-1], west: [-1,0], south: [0,1], east: [1,0] }
+export const directions = {
+  ...straight, northwest: [-1,-1], northeast: [1,-1], southwest: [-1,1], southeast: [1,1],
+}
+const hexDefaults = { northwest: 'KeyQ', northeast: 'KeyE', southwest: 'KeyZ', southeast: 'KeyC' }
+const diagonal = id => Object.hasOwn(hexDefaults, id)
+
+// Старые профили могли назначить Q/E/Z/C любым собственным действиям.
+// Свободные клавиши подставляем только на гексах, пустое назначение
+// сохраняем. Переключение карт не переписывает настройки на устройстве.
+export function hexKeys(keys) {
+  const used = new Set(Object.values(keys))
+  return Object.fromEntries(Object.entries(hexDefaults).map(([id, code]) =>
+    [id, keys[id] ?? (used.has(code) ? '' : code)]))
+}
+
+export function hexKeyHint(keys) {
+  const arrows = { northwest: '↖', northeast: '↗', southwest: '↙', southeast: '↘' }
+  return Object.entries(hexKeys(keys)).filter(([, code]) => code)
+    .map(([id, code]) => arrows[id] + ' ' + keyLabel(code, true)).join('  ')
+}
 
 const signs = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
@@ -73,7 +94,15 @@ export function readKeys(role, storage, profile) {
     // silently transfer somebody's existing action to End Turn.
     if (!Object.hasOwn(saved, 'endTurn') && used.has(keys.endTurn)) keys.endTurn = ''
     const nonempty = Object.values(keys).filter(Boolean)
-    return nonempty.length === new Set(nonempty).size ? keys : defaults(role)
+    if (nonempty.length !== new Set(nonempty).size) return defaults(role)
+    const occupied = new Set(nonempty)
+    for (const id of Object.keys(hexDefaults)) {
+      if (!Object.hasOwn(saved, id)) continue
+      const code = saved[id]
+      keys[id] = typeof code === 'string' && keyLabel(code) && !occupied.has(code) ? code : ''
+      if (keys[id]) occupied.add(code)
+    }
+    return keys
   } catch { return defaults(role) }
 }
 
@@ -86,8 +115,11 @@ export function writeKeys(role, keys, storage, profile) {
   } catch { return false }
 }
 
-export function ownerOf(keys, code) {
-  return code && Object.keys(keys).find(key => keys[key] === code)
+export function ownerOf(keys, code, map) {
+  if (!code) return
+  const id = Object.keys(keys).find(key => keys[key] === code)
+  if (id) return diagonal(id) && map && !isHex(map) ? undefined : id
+  if (isHex(map)) return Object.keys(hexDefaults).find(key => !Object.hasOwn(keys, key) && hexDefaults[key] === code)
 }
 
 export function assignKey(keys, id, code, swap = false) {
@@ -103,6 +135,8 @@ export function assignKey(keys, id, code, swap = false) {
 
 const labels = {
   north: 'Шаг вверх', south: 'Шаг вниз', west: 'Шаг влево', east: 'Шаг вправо',
+  northwest: 'Гекс ↖ вверх влево', northeast: 'Гекс ↗ вверх вправо',
+  southwest: 'Гекс ↙ вниз влево', southeast: 'Гекс ↘ вниз вправо',
   walk: 'Ходьба по правилам', next: 'Выбрать следующую фигуру', center: 'Вернуться к персонажу',
   minimap: 'Мини-карта', zoomIn: 'Увеличить', zoomOut: 'Уменьшить', place: 'Расстановка ведущего',
   objects: 'Объекты', journal: 'Журнал', dice: 'Кубики', endTurn: 'Передать ход следующему', endTeam: 'Завершить ход команды', bindings: 'Настроить клавиши',
@@ -155,6 +189,8 @@ export function stepRepeater(schedule = setTimeout, clear = clearTimeout) {
 export function bindingPanel(status, current, actor, actionList, apply) {
   const { view } = status, role = view.role
   const draft = { ...defaults(role, actionList.length), ...current }
+  const hex = isHex(view.map)
+  if (hex) Object.assign(draft, hexKeys(draft))
   const specific = new Map(actionList.map(action => [actionKey(view, actor, action), action]))
   for (const id of specific.keys()) draft[id] ??= ''
   const panel = box('rn-keymap')
@@ -207,16 +243,22 @@ export function bindingPanel(status, current, actor, actionList, apply) {
 
   const reset = button('Сбросить', 'load', () => {
     const base = defaults(role)
-    for (const key of Object.keys(draft)) draft[key] = base[key] ?? ''
+    for (const key of Object.keys(draft)) {
+      if (diagonal(key)) {
+        if (hex) draft[key] = hexDefaults[key]
+        else delete draft[key]
+      } else draft[key] = base[key] ?? ''
+    }
     finish('Возвращены исходные клавиши. Нажмите «Применить», чтобы сохранить.')
   })
   reset.dataset.runner = 'resetKeys'
   const slots = Object.keys(draft).filter(id => id.startsWith('slot')).sort((a,b) => +a.slice(4) - +b.slice(4))
-  const list = box('rn-key-list', head('Перемещение'), ...Object.keys(directions).map(row), row('walk'),
+  const list = box('rn-key-list', head('Перемещение'), ...Object.keys(straight).map(row), row('walk'),
     ...(role === 'gm' ? [row('place')] : []),
+    ...(hex ? [head('Диагонали гексов'), ...Object.keys(hexDefaults).map(row)] : []),
     ...(specific.size ? [head('По названию · ' + actor.label), ...Array.from(specific.keys(), row)] : []),
     head('По месту на панели действий'), ...slots.map(row),
-    head('Карта и стол'), ...Object.keys(draft).filter(id => !controls.has(id) && !id.startsWith('action:')).map(row))
+    head('Карта и стол'), ...Object.keys(draft).filter(id => !controls.has(id) && !diagonal(id) && !id.startsWith('action:')).map(row))
   panel.append(note('Локальный профиль · ' + profileName(status) + '. RU и EN. Клавиша по названию следует за действием персонажа, по месту — за кнопкой.'),
     list, feedback, box('rn-line', reset, span('rn-push'), save))
 

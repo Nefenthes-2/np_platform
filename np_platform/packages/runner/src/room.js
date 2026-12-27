@@ -105,7 +105,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
   }
 
-  function edition(previous) {
+  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.') {
     pool = []
     for (const player of peers.values()) {
       player.wish = null
@@ -114,8 +114,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       player.notice = ''
       if (!player.wire) continue
       player.wire.sent.clear()
-      player.wire.send({ type: 'edition', previous, ...state(player),
-        notice: 'Ведущий обновил правила. Дождитесь подтверждения управления.' })
+      player.wire.send({ type: 'edition', previous, ...state(player), notice })
     }
     game.changed()
   }

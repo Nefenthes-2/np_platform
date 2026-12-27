@@ -50,6 +50,75 @@ function finishCrossing(source) {
   assert.equal(act('Зажечь', { цель: 'panel' }).entities.panel.fields.горит, true)
 }
 
+// Both the shipped example and the edited .npprj must charge the route
+// exactly once, even though its final energy is replenished in Travel.
+function checkWalks(doc, expected) {
+  const game = createSession(buildProject(doc))
+  const send = (user, command, validate) => {
+    const before = game.view(user)
+    const { sessionId, revision } = before
+    const intent = { sessionId, revision, requestId: 'walk-' + revision, ...command }
+    if (validate) {
+      const quote = game.check(user, intent)
+      assert.equal(quote.ok, true, quote.message)
+      validate(quote)
+      assert.deepEqual(game.view(user), before, 'a quote must not apply costs, triggers or effects')
+    }
+    const result = game.dispatch(user, intent)
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.view.revision, revision + 1)
+    return result.view
+  }
+  function walk(actor, x, y, steps, kind = 'route') {
+    const before = game.view('guest')
+    const fields = before.entities[actor].fields
+    const view = send('guest', { actor, kind, action: 'Walk', args: { x, y } }, quote => {
+      assert.deepEqual(quote.costs, [{ id: actor, field: 'energy', amount: steps }])
+      if (kind === 'route') {
+        assert.equal(quote.path.length, steps)
+        if (actor === 'p1' && x === 6 && y === 6)
+          assert.equal(quote.path.some(p => p.x === 4 && p.y === 4), expected === 4)
+      }
+    })
+    const after = view.entities[actor]
+    assert.deepEqual(after.position, { x, y })
+    assert.equal(after.fields.steps, fields.steps + steps)
+    assert.equal(after.fields.signals, fields.signals)
+    assert.equal(after.fields.energy, before.mode.id === 'Travel' ? 1000 : fields.energy - steps)
+    return view
+  }
+  for (const actor of ['p1', 'p2']) send('gm', { kind: 'assign', actor, player: 'guest' })
+  walk('p2', 4, 4, 2)
+  // Only walking triggers recharge. A signal leaves an empty reserve empty,
+  // then the first step is still possible thanks to Travel.stepStart.
+  send('gm', { kind: 'set', actor: 'p1', field: 'energy', value: 0 })
+  const signal = send('guest', { actor: 'p1', kind: 'action', action: 'Signal', args: {} })
+  assert.equal(signal.entities.p1.fields.signals, 1)
+  assert.equal(signal.entities.p1.fields.energy, 0)
+  const arrival = walk('p1', 6, 6, expected)
+  assert.equal(arrival.entities.p1.fields.steps, expected)
+  assert.deepEqual(arrival.entities.p2.position, { x: 4, y: 4 })
+  // Each leg ends in sight. Enter the actual Fight zone as a guest.
+  for (let x = 10; x <= 30; x += 4) assert.equal(walk('p1', x, 2, 4).mode.id, 'Travel')
+  const fight = walk('p1', 33, 2, 3)
+  assert.equal(fight.mode.id, 'Fight')
+  assert.equal(fight.turns.current, 'p1')
+  const moved = walk('p1', 33, 3, 1, 'action')
+  assert.equal(moved.entities.p1.fields.energy, 999)
+  assert.equal(moved.entities.p1.fields.steps, expected + 28)
+  send('gm', { kind: 'set', actor: 'p2', field: 'energy', value: 0 })
+  const next = send('guest', { kind: 'endTurn', actor: 'p1' })
+  assert.equal(next.turns.current, 'p2')
+  assert.equal(next.entities.p2.fields.energy, 1000)
+  assert.equal(next.entities.p1.fields.energy, 999)
+  for (const actor of ['p2', 'p3', 'p4', 'p5']) send('gm', { kind: 'endTurn', actor })
+  const returned = game.view('guest')
+  assert.equal(returned.turns.current, 'p1')
+  assert.equal(returned.entities.p1.fields.energy, 1000)
+  assert.equal(returned.entities.p1.fields.steps, expected + 28)
+  assert.equal(returned.entities.p1.fields.signals, 1)
+}
+
 export async function checkPassage({ page, $, press, field, modal, source, tick, load, submit, exports, screenshot }) {
   const size = page.viewportSize()
   await page.setViewportSize({ width: 1366, height: 768 })
@@ -59,7 +128,14 @@ export async function checkPassage({ page, $, press, field, modal, source, tick,
   await press('campaign')
   await $('[data-campaign="modes"]').click()
   await screenshot('modes')
+  await $('[data-mode="Fight"] .mk-item').click()
+  assert.equal(await field('Имя события хода').inputValue(), 'recharge')
+  await page.keyboard.press('Escape')
+  await tick()
+  assert.deepEqual(await source(), story)
   await $('[data-mode="Travel"] .mk-item').click()
+  assert.equal(await field('Имя события шага').inputValue(), 'recharge')
+  assert.equal(await field('Имя события после шага').inputValue(), 'recharge')
   const blocking = field('Фигуры преграждают путь')
   assert.equal(await blocking.isChecked(), false)
   await blocking.check()
@@ -72,21 +148,14 @@ export async function checkPassage({ page, $, press, field, modal, source, tick,
   await page.waitForFunction(() => document.querySelector('.mk-toast')?.textContent.includes('passage.npprj'))
   assert.equal(exports.length, previous + 1)
   const project = exports.at(-1)
-  assert.equal(project.campaign.scene.modes.Travel.blockPieces, true)
+  const expected = structuredClone(story)
+  expected.campaign.scene.modes.Travel.blockPieces = true
+  assert.deepEqual(project, expected)
   assert.deepEqual(project, await source())
-  for (const [doc, expected] of [[story, 4], [project, 5]]) {
-    const game = createSession(buildProject(doc))
-    const move = assignPlayer(game, 'p1')
-    const lev = assignPlayer(game, 'p2')
-    const route = (x,y) => ({ kind:'route', action:'Walk', args:{ x,y } })
-    lev(route(4,4))
-    const view = move(route(6,6))
-    assert.equal(view.entities.p1.fields.steps, expected)
-    assert.equal(view.entities.p1.fields.energy, 1000 - expected)
-    assert.deepEqual(view.entities.p2.position, { x:4,y:4 })
-  }
+  checkWalks(story, 4)
+  checkWalks(project, 5)
   await page.setViewportSize(size)
-  console.log('Travel: Maker checkbox, actual export and guest route through / around another player OK')
+  console.log('Travel guest routes, costs, recharge, signal, Fight zone and full turn order passed before and after export')
 }
 
 export async function checkModes({ page, $, press, button, field, modal, source, dirty, load, tick,

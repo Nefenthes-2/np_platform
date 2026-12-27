@@ -1,4 +1,5 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
+import { checkAssets } from '../packages/project/src/assets.js'
 import { trainExample } from './training.js'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -123,12 +124,18 @@ export function documentActions(dialogs, game, portrait) {
     importEntity(source, template, options) {
       return importEntity(source, template, options)
     },
-    async pickImage() {
-      const path = await dialogs.choose('Портрет', [{ name: 'Изображение', extensions: ['png', 'jpeg', 'jpg', 'webp', 'gif'] }])
+    async pickImage(purpose) {
+      const background = purpose === 'background'
+      const path = await dialogs.choose(background ? 'Подложка карты' : 'Портрет', [{ name: 'Изображение', extensions: ['png', 'jpeg', 'jpg', 'webp', 'gif'] }])
       if (!path) return null
       const file = await stat(path)
       if (!file.isFile() || file.size > 8388608) throw Error('Выберите изображение размером до 8 МиБ.')
-      return portrait(basename(path), await readFile(path))
+      const bytes = await readFile(path)
+      if (!background) return portrait(basename(path), bytes)
+      const format = extname(path).slice(1).toLowerCase()
+      const asset = { name: basename(path), mime: 'image/' + (format === 'jpg' ? 'jpeg' : format), data: bytes.toString('base64') }
+      checkAssets({ background: asset })
+      return asset
     },
     editionInfo: () => game.editionInfo(),
     compareSample: () => game.compareSample(),

@@ -5,6 +5,7 @@ import { statusSection } from './status-dialog.js'
 import { functionSection } from './function-dialog.js'
 import { dataTypeSection } from './data-type-dialog.js'
 import { prioritySection } from './priority-dialog.js'
+import { gridRuleRow } from './grid-forms.js'
 import { openTrial } from './trial.js'
 import { typeLabel } from './type-choices.js'
 import {
@@ -23,7 +24,7 @@ export function commonRules(ctx, issue) {
   const inner = Object.create(ctx)
   try {
     const render = () => {
-      body.replaceChildren(functionSection(inner), dataTypeSection(inner), prioritySection(inner))
+      body.replaceChildren(gridRuleRow(inner), functionSection(inner), dataTypeSection(inner), prioritySection(inner))
       if (issue) body.prepend(box('mk-alert', issue.message))
     }
     inner.edit = (...args) => {

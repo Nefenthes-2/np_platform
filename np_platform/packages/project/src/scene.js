@@ -16,7 +16,8 @@ function checkPractice({ practice, participants, hidden }, entities) {
   })
 }
 
-export function checkedCampaign({ scene: source, ui: display = {} }, entities, assets, world, types) {
+export function checkedCampaign({ scene: source, ui: display = {} }, context) {
+  const { entities, types } = context
   const path = 'campaign.scene'
   record(source, path, [
     'id', 'mode', 'participants', 'hidden', 'turnStart', 'map', 'modes', 'zones', 'practice', 'timers', 'atlas',
@@ -26,9 +27,9 @@ export function checkedCampaign({ scene: source, ui: display = {} }, entities, a
   references(scene.participants, entities, path + '.participants')
   references(scene.hidden, entities, path + '.hidden')
   if (scene.practice !== undefined) checkPractice(scene, entities)
-  const boards = checkMaps(scene, { entities, world, types })
+  const boards = checkMaps(scene, context)
   const params = actionParams(types)
-  const ui = checkedUI(display, { entities, assets, types, scene, params, world })
+  const ui = checkedUI(display, { ...context, scene, params })
   checkModes(scene, { boards, params, actions: ui.actions, entities, types })
   return { scene, ui }
 }

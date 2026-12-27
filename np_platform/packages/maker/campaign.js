@@ -206,10 +206,13 @@ function privacy(ctx) {
 function assets(ctx) {
   const { source } = ctx
   const list = entries(source.assets)
-  return stack(heading('Изображения'), hint('Прикрепляйте файлы в карточках сущностей и свойствах проекта. Удалять можно свободные файлы.'),
+  return stack(heading('Изображения'), hint('Прикрепляйте изображения к карточкам, обложке или в «Карта → Сетка → Подложка карты». Удалять можно свободные файлы.'),
     list.map(([key, asset]) => {
       const refs = entries(source.campaign.ui?.entities).filter(([, meta]) => meta.portrait === key).map(([id]) => id)
       if (source.cover === key) refs.push('Обложка')
+      for (const [id, board] of sceneBoards(source.campaign.scene)) {
+        if (board?.map?.background === key) refs.push('Подложка · ' + (board.label || id || board.id))
+      }
       return recordRow(asset.name, refs.length ? refs.join(', ') : 'Не используется', picture(asset),
         () => dialog(ctx, asset.name, stack(picture(asset), hint(key + ' · ' + asset.mime))), !refs.length &&
         mini('Удалить изображение', 'trash', () => confirmEdit(ctx, 'Удалить изображение?', asset.name, 'Удалить',

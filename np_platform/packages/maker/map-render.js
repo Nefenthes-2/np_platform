@@ -1,5 +1,7 @@
 import { catalogue, entityLabel, get, list, valuesOf } from './model.js'
 import { visibilityMask } from '../engine/vision.js'
+import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
+import { hexCell, hexContour, hexCursor, hexGround, hexOverview } from './hex-paint.js'
 import { cellDescription } from './map-forms.js'
 import { materialAt, materialColor, opaqueAt, palette } from './landscape.js'
 import { modeName, zoneCells } from './modes.js'
@@ -47,18 +49,26 @@ function prepare(canvas, width, height) {
 
 // The atlas uses one pixel per tile, never one bitmap at the current zoom.
 // Unusually long and narrow grids get a downsampled overview.
-function makeAtlas(map, tiles, sight, visible, layer) {
+function makeAtlas(map, tiles, sight, visible, layer, wallsOnly) {
   const canvas = document.createElement('canvas')
   const rows = tiles.length, cols = tiles[0].length
-  canvas.width = Math.min(cols, 8192)
-  canvas.height = Math.min(rows, 8192)
-  const g = canvas.getContext('2d'), pixels = g.createImageData(canvas.width, canvas.height)
+  const hex = isHex(map)
+  const width = hex ? cols : Math.min(cols, 8192), height = hex ? rows : Math.min(rows, 8192)
+  const pixels = new ImageData(width, height)
   let k = 0
-  for (let j = 0; j < canvas.height; j++) {
-    const y = Math.floor(j * rows / canvas.height)
-    for (let i = 0; i < canvas.width; i++) {
-      const x = Math.floor(i * cols / canvas.width)
-      const cost = tiles[y][x], entry = materialAt(map, x, y)
+  for (let j = 0; j < height; j++) {
+    const y = Math.floor(j * rows / height)
+    for (let i = 0; i < width; i++) {
+      const x = Math.floor(i * cols / width)
+      const cost = tiles[y][x]
+      if (wallsOnly) {
+        // Keep walkable cells completely clear. A single translucent shadow
+        // over blocked cells also works on the miniature and at fit-to-map.
+        if (cost === 0) pixels.data[k + 3] = 255
+        k += 4
+        continue
+      }
+      const entry = materialAt(map, x, y)
       const [r, green, b] = rgb(materialColor(entry, cost))
       const shade = visible && !visible[y * cols + x] ? 0.14 :
         sight ? opaqueAt(entry, cost) ? 0.36 : 1 : cost === 0 ? 0.53 : cost > 1 ? 0.86 : 1
@@ -78,8 +88,11 @@ function makeAtlas(map, tiles, sight, visible, layer) {
       pixels.data[k++] = 255
     }
   }
-  g.putImageData(pixels, 0, 0)
-  return canvas
+  if (hex) return { atlas: hexOverview(map, cols, rows, pixels.data), colors: pixels.data }
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d').putImageData(pixels, 0, 0)
+  return { atlas: canvas }
 }
 
 function glyph(g, kind, px, py, step, color) {
@@ -96,19 +109,77 @@ function glyph(g, kind, px, py, step, color) {
   g.restore()
 }
 
-function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, layer) {
-  const { x0, x1, y0, y1, left, top, step } = frame
+// Trace the walkable boundary rather than boxing each wall separately. The
+// order starts on the east edge, clockwise, as in grid.js and hexCursor.
+function wallGuide(g, frame, tiles, editing) {
+  const { x0, x1, y0, y1, left, top, step, hex, cellHeight, map } = frame
+  const w = step / 2, h = w * cellHeight
+  const dx = hex ? [w, w, 0, -w, -w, 0, w] : [w, w, -w, -w, w]
+  const dy = hex ? [-h / 2, h / 2, h, h / 2, -h / 2, -h, -h / 2] : [-h, h, h, -h, -h]
+  const edges = new Path2D(), crosses = new Path2D(), inside = new Path2D()
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (tiles[y][x] !== 0) continue
+    const c = cellCenter(map, { x, y }, step)
+    const cx = left + c.x, cy = top + c.y
+    const adjacent = hex ? neighbors(map, { x, y }) :
+      [{ x: x + 1, y }, { x, y: y + 1 }, { x: x - 1, y }, { x, y: y - 1 }]
+    let border = false
+    for (let i = 0; i < adjacent.length; i++) {
+      const p = adjacent[i]
+      if (!(tiles[p.y]?.[p.x] > 0)) continue
+      border = true
+      edges.moveTo(cx + dx[i], cy + dy[i])
+      edges.lineTo(cx + dx[i + 1], cy + dy[i + 1])
+    }
+    if (step < 14 || !border && !editing && step < 48) continue
+    const r = Math.min(editing ? 4 : 3, step * (border ? 0.1 : 0.08))
+    const px = hex ? cx : cx + w - 2 * r - 1
+    const py = cy - h + (hex ? h * 0.46 : 2 * r + 1)
+    const mark = border ? crosses : inside
+    mark.moveTo(px - r, py - r)
+    mark.lineTo(px + r, py + r)
+    mark.moveTo(px - r, py + r)
+    mark.lineTo(px + r, py - r)
+  }
+  g.save()
+  g.lineCap = 'round'
+  g.strokeStyle = '#28130dba'
+  g.lineWidth = editing ? 3.5 : 2.5
+  g.stroke(edges)
+  g.stroke(crosses)
+  g.strokeStyle = editing ? '#ffba7d' : '#f7be85cf'
+  g.lineWidth = editing ? 1.8 : 1
+  g.stroke(edges)
+  g.strokeStyle = '#ffdbb9'
+  g.lineWidth = editing ? 1.8 : 1.3
+  g.stroke(crosses)
+  g.globalAlpha = 0.55
+  g.strokeStyle = '#28130d'
+  g.lineWidth = 2.5
+  g.stroke(inside)
+  g.strokeStyle = '#ffdbb9'
+  g.lineWidth = 1.25
+  g.stroke(inside)
+  g.restore()
+}
+
+function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, layer, art, tool) {
+  const { x0, x1, y0, y1, left, top, step, hex } = frame
   if (step < 9) return
+  const plain = art && tool !== 'land' && !layer?.ready
+  const editing = tool === 'wall' || tool === 'floor' || tool === 'waves'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.font = '600 13px "Segoe UI", sans-serif'
-  const sampled = tiles[0].length > 8192 || tiles.length > 8192
+  const sampled = !hex && (tiles[0].length > 8192 || tiles.length > 8192)
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
-      const px = left + x * step, py = top + y * step
+      const center = cellCenter(map, { x, y }, step)
+      const cx = left + center.x, cy = top + center.y
+      const px = cx - step / 2, py = cy - step / 2
       if (visible && !visible[y * frame.cols + x]) continue
       const cost = tiles[y][x], entry = materialAt(map, x, y)
-      if (sampled) {
+      if (sampled && !plain) {
         const value = layer?.ready && layer.values[y][x]
         g.fillStyle = value ? value > 0 ? '#d57535' : '#3586bf' : materialColor(entry, cost)
         g.fillRect(px, py, step + 0.5, step + 0.5)
@@ -117,32 +188,35 @@ function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, 
         const value = layer.values[y][x]
         if (step >= 20 && (value !== 0 || step >= 42)) {
           const text = String(value)
-          const w = Math.min(step - 2, Math.ceil(g.measureText(text).width) + 6)
-          const center = px + step - w / 2 - 1
+          const w = Math.min(hex ? step * 0.78 : step - 2, Math.ceil(g.measureText(text).width) + 6)
+          const tx = hex ? cx : px + step - w / 2 - 1, ty = hex ? cy : py + 9
           g.fillStyle = value ? '#101817e6' : '#10181780'
-          g.fillRect(px + step - w - 1, py + 1, w, 17)
+          g.fillRect(tx - w / 2, ty - 8, w, 17)
           g.fillStyle = value === 0 ? '#bfd0cc' : value > 0 ? '#ffe0a6' : '#bbebff'
-          g.fillText(text, center, py + 9, Math.max(5, w - 4))
+          g.fillText(text, tx, ty, Math.max(5, w - 4))
         }
         continue
       }
-      if (entry && step >= 26) glyph(g, entry.kind, px, py, step, materialColor(entry, cost))
+      if (!plain && entry && step >= 26) glyph(g, entry.kind, px, py, step, materialColor(entry, cost))
       if (sight && opaqueAt(entry, cost)) {
         g.beginPath()
-        g.moveTo(px + 1, py + step - 1)
-        g.lineTo(px + step - 1, py + 1)
+        const dy = hex ? step * 0.27 : step / 2 - 1
+        g.moveTo(px + 1, cy + dy)
+        g.lineTo(px + step - 1, cy - dy)
         g.strokeStyle = '#ffc993b3'
         g.lineWidth = 1.8
         g.stroke()
       }
-      if (cost === 0 || step >= 21 && (cost !== 1 || step >= 50)) {
+      if (cost === 0 ? !plain : step >= 21 && (cost !== 1 || step >= 50 && (!plain || tool === 'waves'))) {
         const text = cost === 0 ? '×' : String(cost)
-        const boxWidth = Math.min(step, Math.ceil(g.measureText(text).width) + 6)
-        const center = px + step - boxWidth / 2 - 1
+        const boxWidth = Math.min(hex ? step * 0.65 : step, Math.ceil(g.measureText(text).width) + 6)
+        const tx = hex ? cx : px + step - boxWidth / 2 - 1
+        const ty = hex ? cy - Math.max(0, step * 0.38 - 9) : py + Math.min(step, 18) / 2
+        const h = Math.min(hex ? step * 0.72 : step, 17)
         g.fillStyle = cost === 0 ? '#3d1818db' : '#0b211fca'
-        g.fillRect(px + step - boxWidth - 1, py + 1, boxWidth, Math.min(step, 17))
+        g.fillRect(tx - boxWidth / 2, ty - h / 2, boxWidth, h)
         g.fillStyle = cost === 0 ? '#ffbeb0' : '#f7f3ca'
-        g.fillText(text, center, py + Math.min(step, 18) / 2, Math.max(3, boxWidth - 4))
+        g.fillText(text, tx, ty, Math.max(3, boxWidth - 4))
       }
       if (zones.size) {
         const index = zones.get(x + ',' + y)
@@ -150,31 +224,47 @@ function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, 
           const tint = index === selectedZone ? '#ffd178' : '#90f5d6'
           g.strokeStyle = tint
           g.lineWidth = 2
-          g.strokeRect(px + 1, py + 1, step - 2, step - 2)
-          if (step >= 24) {
+          if (hex) {
+            g.beginPath()
+            hexCell(g, frame, x, y, 1.5)
+            g.stroke()
+          } else g.strokeRect(px + 1, py + 1, step - 2, step - 2)
+          if (step >= (hex ? 38 : 24)) {
+            const w = Math.min(hex ? step * 0.6 : step - 4, 33)
+            const tx = hex ? cx : px + 2 + w / 2, ty = hex ? cy + step * 0.26 : py + step - 10
             g.fillStyle = '#071e1c'
-            g.fillRect(px + 2, py + step - 17, Math.min(step - 4, 33), 15)
+            g.fillRect(tx - w / 2, ty - 7, w, 15)
             g.fillStyle = tint
-            g.fillText('№' + (index + 1), px + Math.min(step, 35) / 2, py + step - 10, Math.min(step - 4, 30))
+            g.fillText('№' + (index + 1), tx, ty, w - 2)
           }
         }
       }
     }
   }
   g.beginPath()
-  for (let x = x0; x <= x1; x++) {
-    const px = Math.floor(left + x * step) + 0.5
-    g.moveTo(px, top + y0 * step)
-    g.lineTo(px, top + y1 * step)
+  if (hex) {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) hexCell(g, frame, x, y)
+  } else {
+    for (let x = x0; x <= x1; x++) {
+      const px = Math.floor(left + x * step) + 0.5
+      g.moveTo(px, top + y0 * step)
+      g.lineTo(px, top + y1 * step)
+    }
+    for (let y = y0; y <= y1; y++) {
+      const py = Math.floor(top + y * step) + 0.5
+      g.moveTo(left + x0 * step, py)
+      g.lineTo(left + x1 * step, py)
+    }
   }
-  for (let y = y0; y <= y1; y++) {
-    const py = Math.floor(top + y * step) + 0.5
-    g.moveTo(left + x0 * step, py)
-    g.lineTo(left + x1 * step, py)
+  if (plain) {
+    g.strokeStyle = '#fff2cd29'
+    g.lineWidth = 2
+    g.stroke()
   }
-  g.strokeStyle = '#0a211d80'
+  g.strokeStyle = plain ? '#091c1c68' : '#0a211d80'
   g.lineWidth = 1
   g.stroke()
+  if (plain) wallGuide(g, frame, tiles, editing)
 }
 
 function axes(g, frame) {
@@ -192,9 +282,9 @@ function axes(g, frame) {
     g.fillText(String(n), x, y, 25)
   }
   for (let x = Math.ceil(x0 / every) * every; x < x1; x += every)
-    tick(x, left + (x + 0.5) * step, Math.max(8, top - 12))
+    tick(x, left + cellCenter(frame.map, { x, y: y0 }, step).x, Math.max(8, top - 12))
   for (let y = Math.ceil(y0 / every) * every; y < y1; y += every)
-    tick(y, Math.max(13, left - 14), top + (y + 0.5) * step)
+    tick(y, Math.max(13, left - 14), top + cellCenter(frame.map, { x: 0, y }, step).y)
 }
 
 function previewMask(ctx, tiles, map) {
@@ -207,23 +297,67 @@ function previewMask(ctx, tiles, map) {
   const value = map.fog.field && get(values, map.fog.field)
   const radius = Number.isFinite(value) ? value : map.fog.radius
   const landscape = map.landscape?.rows && map.landscape?.legend ? map.landscape : undefined
-  return visibilityMask({ tiles, landscape }, [{ x, y, radius }])
+  return visibilityMask({ tiles, landscape, grid: map.grid }, [{ x, y, radius }])
 }
 
-export function mapRenderer(ctx, tiles, placement, viewport, layer) {
+// Assets are shared between snapshots. Let the browser release the decoded
+// image when no draft, history entry or open board refers to it any more.
+const backgrounds = new WeakMap()
+function loadBackdrop(ctx, viewport, asset, redraw, notice) {
+  function report(status) {
+    viewport.dataset.background = status
+    notice.classList.toggle('mk-alert', status === 'error')
+    notice.textContent = status === 'error' ? 'Подложка не загружена' :
+      status === 'loading' ? 'Загрузка подложки…' : ''
+    notice.title = status === 'error' ? 'Откройте параметры сетки и выберите изображение.' : notice.textContent
+  }
+  if (!asset || !/^image\/(?:png|jpeg|webp|gif)$/.test(asset.mime) || typeof asset.data !== 'string') {
+    report('error')
+    return
+  }
+  let image = backgrounds.get(asset)
+  if (!image) {
+    image = new Image()
+    image.decoding = 'async'
+    image.src = 'data:' + asset.mime + ';base64,' + asset.data
+    backgrounds.set(asset, image)
+  }
+  function update() {
+    report(image.naturalWidth ? 'ready' : 'error')
+    if (!image.naturalWidth) ctx.message('Не удалось прочитать подложку. Проверьте изображение в настройках сетки.', true)
+    redraw()
+  }
+  if (image.complete) report(image.naturalWidth ? 'ready' : 'error')
+  else {
+    report('loading')
+    image.addEventListener('load', update)
+    image.addEventListener('error', update)
+    ctx.dispose.push(() => {
+      image.removeEventListener('load', update)
+      image.removeEventListener('error', update)
+    })
+  }
+  return image
+}
+
+export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw) {
   const { state, source } = ctx
   const { markers: cells, reserve } = placement
-  const scene = source.campaign.scene, map = scene.map
+  const scene = source.campaign.scene, hex = isHex(map)
   const rows = tiles.length, cols = tiles[0].length
+  const extent = gridSize(map, cols, rows)
   const zones = zoneCells(scene), zone = state.tool === 'zone' && brushSettings(ctx)
   const sight = state.tool === 'sight'
   const visible = !layer && !reserve.has(state.visionId) && previewMask(ctx, tiles, map)
-  const atlas = makeAtlas(map, tiles, sight, visible, layer)
+  const notice = !visible && map.background && span('mk-background-status')
+  if (notice) notice.setAttribute('role', 'status')
+  const image = notice && loadBackdrop(ctx, viewport, get(source.assets, map.background), redraw, notice)
+  let paint, wallsOnly
   const ground = el('canvas', 'mk-ground')
   const actors = box('mk-board')
   const marks = el('canvas', 'mk-stroke')
   const mini = el('canvas', 'mk-minimap')
-  mini.style.setProperty('--ratio', Math.min(4, Math.max(0.5, cols / rows)))
+  mini.style.setProperty('--ratio', Math.min(4, Math.max(0.5, extent.width / extent.height)))
   mini.setAttribute('aria-label', 'Навигатор карты. Щёлкните для перехода к месту.')
   mini.title = 'Перетащите рамку или щёлкните по месту на карте'
   for (const canvas of [ground, marks]) canvas.setAttribute('aria-hidden', 'true')
@@ -234,8 +368,37 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
     return { key, x, y, ids }
   })
   const compact = cols * rows <= 480
-  const classic = compact && !map.landscape && !sight && !visible && !layer?.ready
+  const classic = compact && !hex && !image && !map.landscape && !sight && !visible && !layer?.ready
   actors.classList.toggle('mk-canvas-cells', !classic)
+  actors.classList.toggle('mk-hex', hex)
+  if (hex) actors.style.setProperty('--hex-shape', 'polygon(' + hexPoints + ')')
+
+  function terrain(g, left, top, sx, sy, frame) {
+    const outline = hex && hexContour(map, cols, rows, frame)
+    const art = !!(image?.complete && image.naturalWidth)
+    const mask = art && !sight && !layer?.ready && state.tool !== 'land'
+    // Keep the normal terrain until decoding succeeds. Rebuild the atlas
+    // only on that transition, never on a pan, zoom or pointer move.
+    if (mask !== wallsOnly) {
+      wallsOnly = mask
+      paint = makeAtlas(map, tiles, sight, visible, layer, wallsOnly)
+    }
+    if (art) {
+      g.save()
+      g.translate(left, top)
+      g.scale(sx, sy)
+      if (outline) g.clip(outline)
+      g.imageSmoothingEnabled = true
+      g.drawImage(image, 0, 0, extent.width, extent.height)
+      g.restore()
+      if (wallsOnly) g.globalAlpha = frame?.step >= 9 ? 0.17 : 0.36
+      else g.globalAlpha = layer?.ready || sight ? 0.75 : map.landscape ? 0.46 : 0.24
+    }
+    if (hex && frame?.step >= 7) hexGround(g, frame, paint.colors)
+    else g.drawImage(paint.atlas, left, top, extent.width * sx, extent.height * sy)
+    g.globalAlpha = 1
+    return { outline, art }
+  }
 
   function cell(x, y) {
     const key = x + ',' + y
@@ -286,13 +449,23 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
     if (!mini.clientWidth || !mini.clientHeight) return
     const width = mini.clientWidth, height = mini.clientHeight
     const g = prepare(mini, width, height)
-    const sx = width / cols, sy = height / rows
-    g.drawImage(atlas, 0, 0, width, height)
+    const sx = width / extent.width, sy = height / extent.height
+    terrain(g, 0, 0, sx, sy)
+    if (zones.size && !layer?.ready) {
+      g.fillStyle = '#ffcb797d'
+      for (const key of zones.keys()) {
+        const [x, y] = key.split(',').map(Number)
+        if (visible && !visible[y * cols + x]) continue
+        const p = cellCenter(map, { x, y })
+        g.fillRect(p.x * sx - 1, p.y * sy - 1, 2, 2)
+      }
+    }
     for (const { x, y, ids } of pieces) {
       if (x < 0 || y < 0 || x >= cols || y >= rows) continue
       g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
       g.fillStyle = ids.includes(state.id) ? '#ffd470' : reserve.has(ids[0]) ? '#89cedc' : '#fff5db'
-      g.fillRect((x + 0.5) * sx - 1.5, (y + 0.5) * sy - 1.5, 3, 3)
+      const p = cellCenter(map, { x, y })
+      g.fillRect(p.x * sx - 1.5, p.y * sy - 1.5, 3, 3)
     }
     g.globalAlpha = 1
     const l = Math.max(0, -frame.left / frame.step * sx), t = Math.max(0, -frame.top / frame.step * sy)
@@ -311,23 +484,35 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
   function draw(frame, focus) {
     const { width, height, x0, x1, y0, y1, left, top, step } = frame
     const g = prepare(ground, width, height)
-    g.drawImage(atlas, left, top, cols * step, rows * step)
-    if (!classic || step < 24) tileDetails(g, frame, tiles, map, sight, zones, zone?.index, visible, layer)
+    const { outline, art } = terrain(g, left, top, step, step, frame)
+    if (!classic || step < 24) tileDetails(g, frame, tiles, map, sight, zones, zone?.index, visible, layer, art, state.tool)
     if (!layer?.ready && step < 9 && zones.size) {
       g.fillStyle = '#ffce67'
       for (const key of zones.keys()) {
         const [x, y] = key.split(',').map(Number)
         if (visible && !visible[y * cols + x]) continue
-        g.fillRect(left + x * step, top + y * step, step, step)
+        if (hex) {
+          g.beginPath()
+          hexCell(g, frame, x, y)
+          g.fill()
+        } else g.fillRect(left + x * step, top + y * step, step, step)
       }
     }
     g.strokeStyle = '#c9aa67'
     g.lineWidth = 2
-    g.strokeRect(left - 1, top - 1, cols * step + 2, rows * step + 2)
+    if (outline) {
+      g.save()
+      g.translate(left, top)
+      g.scale(step, step)
+      g.lineWidth = Math.min(0.35, 2 / step)
+      g.stroke(outline)
+      g.restore()
+    } else g.strokeRect(left - 1, top - 1, cols * step + 2, rows * step + 2)
 
     // Small maps keep cell buttons. On a continent only pieces and the active
     // keyboard cell need DOM nodes. Canvas handles the rest of the terrain.
     actors.style.setProperty('--step', step + 'px')
+    if (hex) actors.style.setProperty('--hex-height', frame.cellHeight * step + 'px')
     actors.classList.toggle('mk-small-tiles', step < 78)
     actors.classList.toggle('mk-distant', step < 24)
     const seen = new Set()
@@ -342,7 +527,8 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
         actors.append(n)
       }
       n.tabIndex = x === focus.x && y === focus.y ? 0 : -1
-      n.style.transform = 'translate(' + (left + x * step) + 'px,' + (top + y * step) + 'px)'
+      const p = cellBox(map, { x, y }, step)
+      n.style.transform = 'translate(' + (left + p.x) + 'px,' + (top + p.y) + 'px)'
     }
     if (compact && step >= 24) {
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) add(x, y)
@@ -353,7 +539,8 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
         else {
           g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
           g.beginPath()
-          g.arc(left + (x + 0.5) * step, top + (y + 0.5) * step, Math.max(3.2, step * 0.37), 0, Math.PI * 2)
+          const p = cellCenter(map, { x, y }, step)
+          g.arc(left + p.x, top + p.y, Math.max(3.2, step * 0.37), 0, Math.PI * 2)
           const waiting = reserve.has(ids[0])
           const color = ids.includes(state.id) ? '#ffd063' : waiting ? '#94e9ff' : '#caf8e8'
           g.fillStyle = waiting ? '#132829a0' : color
@@ -379,6 +566,20 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
     const { width, height, left, top, step } = frame
     const g = prepare(marks, width, height)
     axes(g, frame)
+    if (hex) {
+      for (const [key, node] of nodes) {
+        const color = node.classList.contains('mk-conflict') ? '#ff8b76' :
+          node.matches(':focus-visible') ? '#99ead1' :
+            node.classList.contains('mk-selected') || node.classList.contains('mk-target') ? '#ffda80' : null
+        if (!color) continue
+        const [x, y] = key.split(',').map(Number)
+        g.strokeStyle = color
+        g.lineWidth = step > 18 ? 3 : 1.5
+        g.beginPath()
+        hexCell(g, frame, x, y, Math.min(step / 5, 2))
+        g.stroke()
+      }
+    }
     if (stroke) {
       const { tool, cost, code, opaque } = stroke.brush
       const color = tool === 'numbers' ? stroke.brush.value === 0 ? '#442e26' :
@@ -391,7 +592,15 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
       g.fillStyle = color
       if (stroke.method === 'rect') {
         const { start, last } = stroke
-        g.fillRect(left + Math.min(start.x, last.x) * step, top + Math.min(start.y, last.y) * step,
+        if (hex) {
+          const x1 = Math.min(frame.x1 - 1, Math.max(start.x, last.x))
+          const y1 = Math.min(frame.y1 - 1, Math.max(start.y, last.y))
+          for (let y = Math.max(frame.y0, Math.min(start.y, last.y)); y <= y1; y++) {
+            g.beginPath()
+            for (let x = Math.max(frame.x0, Math.min(start.x, last.x)); x <= x1; x++) hexCell(g, frame, x, y)
+            g.fill()
+          }
+        } else g.fillRect(left + Math.min(start.x, last.x) * step, top + Math.min(start.y, last.y) * step,
           (Math.abs(last.x - start.x) + 1) * step, (Math.abs(last.y - start.y) + 1) * step)
       } else {
         for (const point of stroke.points.values()) {
@@ -401,7 +610,12 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
             const bad = zone.erase ? occupied !== zone.index : tiles[y][x] === 0 || occupied != null && occupied !== zone.index
             g.fillStyle = bad ? '#d44439' : color
           }
-          g.fillRect(left + x * step, top + y * step, step + 0.5, step + 0.5)
+          if (hex) {
+            if (x < frame.x0 || x >= frame.x1 || y < frame.y0 || y >= frame.y1) continue
+            g.beginPath()
+            hexCell(g, frame, x, y)
+            g.fill()
+          } else g.fillRect(left + x * step, top + y * step, step + 0.5, step + 0.5)
         }
       }
       g.globalAlpha = 1
@@ -413,7 +627,8 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer) {
     const c = Math.min(cols, hover.x + r + 1), d = Math.min(rows, hover.y + r + 1)
     g.strokeStyle = '#faffc6'
     g.lineWidth = 1.8
+    if (hex) return hexCursor(g, frame, hover, r)
     g.strokeRect(left + a * step, top + b * step, (c - a) * step, (d - b) * step)
   }
-  return { draw, preview, mini, zones }
+  return { draw, preview, mini, zones, notice }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createSession } from '../../engine/index.js'
 import { buildProject } from '../../project/index.js'
-import { directionPath, predictedPath, refusal, samePath, sameTravel, travelAction } from '../ui/actions.js'
+import { costText, directionPath, freeMovement, predictedPath, refusal, samePath, sameTravel, travelAction } from '../ui/actions.js'
 
 const project = JSON.parse(readFileSync(new URL('../../../examples/travel-five.json', import.meta.url), 'utf8'))
 const build = buildProject(project)
@@ -26,6 +26,23 @@ function table(game = build) {
   return { session, play, request, guest, see: () => session.view(guest) }
 }
 
+test('Цена пути показывает проверенную сумму без прогноза остатка и только для свободного движения', () => {
+  const view = { mode: { flow: 'free' }, entities: { a: {
+    fields: { fuel: 4 }, fieldInfo: { fuel: { label: 'Топливо' }, oil: { label: 'Масло' } },
+  } } }
+  const action = { input: { kind: 'cell', movement: true } }
+  const costs = [{ id: 'a', field: 'fuel', amount: 17 }, { id: 'a', field: 'oil', amount: 2 }]
+  assert.equal(freeMovement(view, action), true)
+  assert.equal(costText(view, costs, true), 'Цена пути · Топливо 17 · Масло 2')
+  assert.equal(costText(view, costs), 'Топливо −17 · Масло −2')
+  assert.equal(costText(view, [], true), 'Без видимых затрат')
+  assert.equal(costText(view, [{ id: 'a', field: 'вода', amount: 1 }], true), 'Цена пути · вода 1')
+  assert.equal(freeMovement(view, { input: { kind: 'cell' } }), false)
+  assert.equal(freeMovement(view, { input: { kind: 'entity' } }), false)
+  assert.equal(freeMovement({ mode: { flow: 'turns' } }, action), false)
+  assert.equal(freeMovement({ turns: { mode: 'free' } }, action), true)
+})
+
 test('Прогноз хранит исходное намерение и не трогает позицию, туман, цену или журнал', () => {
   const { session, see, play, guest, request } = table()
   const before = see()
@@ -46,9 +63,63 @@ test('Прогноз хранит исходное намерение и не т
   const confirmed = session.dispatch(guest, cmd)
   assert.ok(confirmed.ok, confirmed.message)
   assert.equal(confirmed.view.revision, before.revision + 2)
-  assert.equal(confirmed.view.entities.p1.fields.energy, 999)
+  assert.equal(confirmed.view.entities.p1.fields.energy, 1000)
+  assert.equal(confirmed.view.entities.p1.fields.steps, 1)
+  assert.equal(confirmed.view.entities.p2.fields.steps, 1)
   assert.equal(sameTravel(before, confirmed.view, cmd.actor, cmd.action), false)
   assert.equal(predictedPath(confirmed.view, cmd), undefined)
+})
+
+test('Пять путников · цена проверяется до шага, энергия возвращается после шага и в свой ход', () => {
+  const { session, play, request, guest, see } = table()
+  const actor = () => see().entities.p1.fields
+  const empty = () => play('gm', { kind: 'set', actor: 'p1', field: 'energy', value: 0 })
+  const check = (cmd, amount) => {
+    const before = see()
+    const result = session.check(guest, request(guest, cmd))
+    assert.ok(result.ok, result.message)
+    assert.deepEqual(result.costs, [{ id: 'p1', field: 'energy', amount }])
+    assert.deepEqual(see(), before)
+    return result
+  }
+  empty()
+  const route = walk('p1', 5, 2, 'route')
+  assert.equal(check(route, 3).path.length, 3)
+  assert.equal(actor().energy, 0)
+  play(guest, route)
+  assert.equal(actor().energy, 1000)
+  assert.equal(actor().steps, 3)
+  empty()
+  play('gm', { kind: 'mode', mode: 'Fight', participants: ['p1', 'p2'] })
+  assert.equal(actor().energy, 1000)
+  const step = walk('p1', 6, 2)
+  check(step, 1)
+  play(guest, step)
+  assert.equal(actor().energy, 999)
+  assert.equal(actor().steps, 4)
+  play(guest, { kind: 'endTurn', actor: 'p1' })
+  assert.equal(see().turns.current, 'p2')
+  assert.equal(actor().energy, 999)
+  play('other', { kind: 'endTurn', actor: 'p2' })
+  assert.equal(see().turns.current, 'p1')
+  assert.equal(actor().energy, 1000)
+  assert.equal(actor().steps, 4)
+})
+
+test('Без событий пополнения прежняя цена списывается один раз даже при повторной доставке', () => {
+  const legacy = structuredClone(project)
+  const { Travel, Fight } = legacy.campaign.scene.modes
+  Travel.stepStart = null
+  delete Travel.stepEnd
+  Fight.turnStart = null
+  const { session, guest, request, see } = table(buildProject(legacy))
+  const cmd = request(guest, walk('p1', 5, 2, 'route'))
+  const check = session.check(guest, cmd)
+  assert.deepEqual(check.costs, [{ id: 'p1', field: 'energy', amount: 3 }])
+  assert.ok(session.dispatch(guest, cmd).ok)
+  assert.equal(session.dispatch(guest, cmd).duplicate, true)
+  assert.equal(see().entities.p1.fields.energy, 997)
+  assert.equal(see().entities.p1.fields.steps, 3)
 })
 
 test('Утрата контроля, другая доска, пауза, замена способности и бой отменяют прогноз', () => {

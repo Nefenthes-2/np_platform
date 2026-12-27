@@ -13,7 +13,7 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const positions = view => Object.fromEntries(Object.values(view.entities)
   .filter(e => e.position).map(e => [e.id, [e.position.x, e.position.y, e.fields.steps, e.fields.energy, e.fields.signals]]))
 const frames = []
-let current, actor, session, build, recording, initialRevision, failure
+let current, actor, session, build, recording, initialRevision, failure, baseline
 const runner = createRunnerService({ onChange(status) {
   current = status
   if (!recording || failure) return
@@ -29,7 +29,9 @@ const runner = createRunnerService({ onChange(status) {
       const own = view.entities[actor]
       assert.ok(own?.assigned)
       assert.ok(Object.entries(view.entities).every(([id,e]) => id === actor || (!e.controlled && !e.assigned)))
-      assert.equal(own.fields.energy + own.fields.steps, 1000)
+      if (baseline) assert.equal(own.fields.energy + own.fields.steps, 1000)
+      else if (view.mode.id === 'Travel') assert.equal(own.fields.energy, 1000)
+      else assert.ok(own.fields.energy === 999 || own.fields.energy === 1000)
       assert.equal(view.map.fog.rows[own.position.y][own.position.x], '2')
       assert.ok(view.journal.every(e => !e.command && !e.receipts && !e.witnesses && !('stackedOn' in e)))
     }
@@ -50,8 +52,13 @@ async function send(method, cmd, instant) {
   return { sent, ms, ok, code, duplicate, revision: view?.revision, path, costs }
 }
 
+let frontier
 async function run({ op, ...arg }) {
   if (failure) throw failure
+  if (op === 'frontier') {
+    frontier ??= (await import('./frontier.mjs')).frontierPeer(runner)
+    return frontier(arg)
+  }
   if (op === 'host') {
     const host = Object.values(networkInterfaces()).flat().find(v => !v.internal && v.family === 'IPv4')?.address
     assert.ok(host, 'Missing Docker bridge address')
@@ -69,6 +76,7 @@ async function run({ op, ...arg }) {
     return { endpoint, buildId: build.id }
   }
   if (op === 'join') {
+    baseline = arg.baseline
     actor = arg.actor
     const { me } = await runner.join({ ...arg.options, name: actor })
     return me

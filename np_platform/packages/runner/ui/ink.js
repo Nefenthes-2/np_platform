@@ -1,5 +1,6 @@
 import { knownLine } from '../src/sketches.js'
-import { overBoard } from './camera.js'
+import { overBoard, pointedCell, sight } from './camera.js'
+import { gridSize, isHex } from '../../engine/grid.js'
 import { arcLength, boardPoint, curvedSegments, recordPoint, seatColor, strokePoints } from './brush.js'
 import { box, button, head, icon, input, span } from './widgets.js'
 
@@ -11,11 +12,11 @@ const shapes = { line: 'Линия', arrow: 'Стрелка', inward: 'К цен
 const length = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
 
 // Учитываем и повторное закрытие карты, например при смене прав в этой партии.
-export function visibleInk(tiles, lines = []) {
+export function visibleInk(tiles, lines = [], map) {
   return lines.filter(line => typeof line?.id === 'string' && typeof line.owner === 'string' &&
     typeof line.shape === 'string' && Object.hasOwn(shapes, line.shape) &&
     typeof line.color === 'string' && /^#[0-9a-f]{6}$/i.test(line.color) &&
-    knownLine(tiles, line) && arcLength([line.from, ...(line.via ?? []), line.to]) >= .12)
+    knownLine(tiles, line, map) && arcLength([line.from, ...(line.via ?? []), line.to]) >= .12)
 }
 
 // Кисть и ластик используют одну геометрию в клетках. У >—< обе пары
@@ -102,7 +103,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   const layer = svg('svg', { class: 'rn-ink-layer', 'aria-hidden': true, preserveAspectRatio: 'none' })
   const marks = svg('g'), preview = svg('g')
   layer.append(marks, preview)
-  let scope, tiles, lines = [], unit, hover, drag, pending = 0, question, space, usedSpace, ignoreClick, ignoreMenu
+  let scope, surface, tiles, lines = [], unit, hover, drag, pending = 0, question, space, usedSpace, ignoreClick, ignoreMenu
   let tool = 'line', brush = tool, color = colors[0][0], destroyed = false
   let freehand = true, assigned, paletteOwner, rosterKey, authors = new Map()
   const active = () => !destroyed && !panel.hidden
@@ -300,7 +301,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   // пересборки рисунков. При масштабе меняется только размер наконечников.
   function layout() {
     if (!scope) return
-    const size = board.getBoundingClientRect().width / tiles[0].length
+    const size = board.getBoundingClientRect().width / scope.width
     if (size && size !== unit) {
       unit = size
       paint()
@@ -313,12 +314,13 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     const view = status?.view, map = view?.map
     const id = map?.board?.id ?? view?.scene
     const next = map?.tiles?.[0]?.length && id != null ? { board: id, session: view.sessionId, me: status.me,
-      gm: view.role === 'gm', connection: status.connection, width: map.tiles[0].length, height: map.tiles.length } : null
+      gm: view.role === 'gm', connection: status.connection, hex: isHex(map),
+      ...gridSize(map, map.tiles[0].length, map.tiles.length) } : null
     if (!next || Object.keys(next).some(key => next[key] !== scope?.[key])) {
       cancel()
       scope = next
       pending = 0
-      tiles = null
+      surface = tiles = null
       lines = []
       marks.replaceChildren()
       layer.remove()
@@ -327,10 +329,11 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
       layer.setAttribute('viewBox', '0 0 ' + next.width + ' ' + next.height)
       unit = board.getBoundingClientRect().width / next.width || 52
     }
+    surface = map
     tiles = map.tiles
     seat(status)
     if (layer.parentNode !== board) board.append(layer)
-    const fresh = visibleInk(tiles, status.sketches)
+    const fresh = visibleInk(tiles, status.sketches, surface)
     if (fresh.length !== lines.length || fresh.some((line, i) => line.id !== lines[i].id ||
       line.shape !== lines[i].shape || line.color !== lines[i].color || line.owner !== lines[i].owner ||
       length(line.from, lines[i].from) || length(line.to, lines[i].to) ||
@@ -346,8 +349,10 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     const rect = board.getBoundingClientRect(), area = scroller.getBoundingClientRect()
     if (x < area.left || x >= area.left + scroller.clientWidth ||
         y < area.top || y >= area.top + scroller.clientHeight) return
-    return boardPoint((x - rect.left) * scope.width / rect.width, (y - rect.top) * scope.height / rect.height,
+    if (!rect.width || !rect.height) return
+    const p = boardPoint((x - rect.left) * scope.width / rect.width, (y - rect.top) * scope.height / rect.height,
       scope.width, scope.height)
+    return p && pointedCell(surface, p) ? p : undefined
   }
 
   function target(p) {
@@ -370,7 +375,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     if (arcLength(points) < .12) return hint()
     const line = { shape: tool, color, from, to }
     if (points.length > 2) line.via = points.slice(1, -1)
-    if (!knownLine(tiles, line)) {
+    if (!knownLine(tiles, line, surface)) {
       const message = 'Весь штрих должен проходить по разведанным клеткам.'
       if (finish) report(message, true)
       else hint(message)
@@ -416,8 +421,10 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     const pan = event.button === 1 || space || scroller.classList.contains('rn-pan-key')
     const from = point(event)
     if (!pan && (!from || (pending && tool === 'eraser'))) return
-    if (!pan && tiles[Math.floor(from.y)][Math.floor(from.x)] == null)
-      return report('Выберите разведанную клетку.', true)
+    if (!pan) {
+      const cell = pointedCell(surface, from)
+      if (!cell || !sight(surface, cell.x, cell.y)) return report('Выберите разведанную клетку.', true)
+    }
     const { clientX, clientY, pointerId } = event
     try { scroller.setPointerCapture(pointerId) } catch { return }
     drag = { pointerId, clientX, clientY, pan, from, trace: [from], shiftKey: event.shiftKey }

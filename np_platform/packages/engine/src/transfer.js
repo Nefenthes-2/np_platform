@@ -3,6 +3,7 @@ import { compileProject, describeProject } from '../../../script.js'
 import { fieldMeta } from './fields.js'
 import { describeCommand } from './actions.js'
 import { requireThat } from './protocol.js'
+import { gridKind } from '../grid.js'
 
 function compatible(ok, why) {
   requireThat(ok, 'INCOMPATIBLE', why)
@@ -21,6 +22,12 @@ function checkScene(from, to) {
   compatible(from.projectId === to.projectId, 'Другой проект. Нужна редакция «' + from.projectId + '».')
   const history = sceneShape(from.scene)
   const next = sceneShape(to.scene)
+  // Даже при одинаковом scene смена политики правил может изменить
+  // соседство клеток, путь из журнала и геометрию памяти разведки.
+  for (const { map } of [history, ...Object.values(history.atlas?.boards ?? {})]) {
+    if (map) compatible(gridKind(from.grid, map) === gridKind(to.grid, map),
+      'Изменилась сетка карты. Для другой геометрии начните отдельную партию.')
+  }
   for (const key of new Set([...Object.keys(history), ...Object.keys(next)]))
     compatible(same(history[key], next[key]),
       'Изменилось scene.' + key + '. Сохраните прежнюю структуру сцены для переноса партии.')

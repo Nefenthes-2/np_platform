@@ -39,14 +39,14 @@ function shortName(label, count) {
 
 // Both renderers use exactly the same data, already filtered for this viewer.
 // Do not crop a number, a pair of coordinates, or an author's code to make it fit.
-export function cellLabel(mode, { cost, surface, entity, light, x, y }, size) {
+export function cellLabel(mode, { cost, surface, entity, light, x, y }, size, backdrop = false) {
   if (!light || entity || mode === 'off' || (mode === 'auto' && size < 40)) return ''
   const price = cost > 0 ? String(cost) : ''
   const font = fontSize(size)
   const width = size - 7
   let value
   switch (mode) {
-    case 'auto': value = surface?.badge ?? (cost !== 1 ? price : ''); break
+    case 'auto': value = surface?.badge ?? (!backdrop && cost !== 1 ? price : ''); break
     case 'price': value = price; break
     case 'badge': value = surface?.badge; break
     case 'coords': value = x + ',' + y; break

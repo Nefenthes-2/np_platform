@@ -6,6 +6,7 @@ import { checkAssets } from './assets.js'
 
 const projectKeys = ['format', 'id', 'name', 'version', 'description', 'cover', 'rules', 'packs', 'campaign', 'assets']
 const scriptKeys = ['name', 'version', 'priorities', 'enums', 'structs', 'functions', 'types', 'entities']
+const ruleKeys = [...scriptKeys, 'grid']
 
 // Черновик может содержать незаконченные формулы и ссылки. Проверяем внешнюю
 // структуру, чтобы не принять за проект посторонний файл или результат сессии.
@@ -15,7 +16,7 @@ export function checkDraft(source) {
   version(source.format, 'format')
   record(source, 'source', projectKeys)
   key(source.id, 'id')
-  record(source.rules, 'rules', scriptKeys)
+  record(source.rules, 'rules', ruleKeys)
   record(source.campaign, 'campaign', ['entities', 'scene', 'ui'])
   if (source.packs !== undefined) {
     ensure(Array.isArray(source.packs), 'SHAPE', 'packs', 'нужен список пакетов по порядку')
@@ -83,12 +84,17 @@ export function inspectProject(source) {
   text(release, 'version')
   if (rules.name !== undefined) text(rules.name, 'rules.name')
   if (rules.version !== undefined) text(rules.version, 'rules.version')
+  // Политику сетки хранит проект. NP Script получает только собственные ключи.
+  const { grid, ...scriptRules } = rules
+  if (grid !== undefined) {
+    ensure(['square', 'hex', 'both'].includes(grid), 'MAP', 'rules.grid', 'выберите square, hex или both')
+  }
   if (description !== undefined) {
     ensure(typeof description === 'string' && description.length <= 16384, 'TEXT', 'description',
       'описание должно быть строкой до 16384 символов')
   }
   checkAssets(assets, cover)
-  const { script, origins, overrides } = compose(data)
+  const { script, origins, overrides } = compose({ rules: scriptRules, packs, campaign })
   let world, schema
   try {
     world = compileProject(script)
@@ -97,7 +103,7 @@ export function inspectProject(source) {
     throw new ProjectError(error.code ?? 'SCRIPT', atSource(error.path, origins),
       error.detail ?? error.message, error)
   }
-  const { scene, ui } = checkedCampaign(campaign, script.entities, assets, world, schema.types)
+  const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid })
   // Порядок свойств в правилах определяет, в частности, порядок триггеров с
   // одинаковым приоритетом. Не сортируем его при вычислении метки сборки.
   const id = digest(['np-build', 1, projectId, name, release, description, cover,
@@ -106,6 +112,7 @@ export function inspectProject(source) {
     id, projectId, name, version: release,
     ...(description !== undefined && { description }),
     ...(cover !== undefined && { cover }),
+    ...(grid !== undefined && { grid }),
     script, scene, ui, assets, origins, overrides,
   }
   return { source: data, build, schema }

@@ -29,6 +29,7 @@ export function editBoard(source, key, mutate) {
   mutate(projected)
   const { scene, entities } = projected.campaign
   if (entities !== undefined) source.campaign.entities = entities
+  if (projected.assets !== undefined) source.assets = projected.assets
   const board = source.campaign.scene.atlas.boards[key]
   board.map = scene.map
   set(board, 'zones', scene.zones)
