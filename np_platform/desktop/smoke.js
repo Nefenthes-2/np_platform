@@ -270,6 +270,7 @@ async function restore(test, folder, dir) {
   assert.equal(view.entities.key.fields.owner, 'lev')
   await test.perform('Настроить', '[data-target="panel"]')
   assert.equal((await test.invoke('status')).view.entities.panel.fields.свет, true)
+  await test.shot('light-after-restoring')
 }
 
 async function network(test) {
