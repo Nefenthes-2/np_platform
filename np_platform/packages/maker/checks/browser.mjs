@@ -8,12 +8,14 @@ import { join } from 'node:path'
 import { inspect, parse } from '../../../desktop/inspect.js'
 import { tryAction } from '../../../desktop/try-action.js'
 import { example } from '../../../desktop/examples.js'
+import { encodeGenerator, readGenerator, writeGenerator } from '../../../desktop/generator-file.js'
 import { formatLambda } from '../../../script.js'
 import { buildProject, exportProject, importProject, readJSON, readProject, writeProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
 import { checkModes, checkPassage } from './modes.mjs'
 import { checkCartography } from './cartography.mjs'
 import { checkFrontier } from './frontier.mjs'
+import { checkGenerators } from './generators.mjs'
 import { checkSheets } from './sheets.mjs'
 import { checkTemplates } from './templates.mjs'
 import { checkTiming } from './timing.mjs'
@@ -35,6 +37,7 @@ const browser = await chromium.launch({ headless: true,
   ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}) })
 const scratch = await mkdtemp(join(tmpdir(), 'np-maker-check-'))
 const npent = join(scratch, 'piece.npent')
+const npgen = join(scratch, 'template.npgen')
 const illustrated = await example('lighthouse', (name, data) => ({ name, data: data.toString('base64'), mime: 'image/png' }))
 const library = await example('lighthouse')
 let folder = join(scratch, 'draft'), exported = join(scratch, 'export.npprj')
@@ -49,13 +52,14 @@ const shell = '<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="s
   '<main><section id="maker"></section></main></body></html>'
 const root = new URL('../../../', import.meta.url)
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'"
-await page.route('**/*', async route => {
+async function serve(route) {
   const { pathname } = new URL(route.request().url())
   if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell, headers: { 'Content-Security-Policy': csp } })
-  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
+  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js|packages\/project\/(?:generators|src\/checks)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
   const body = await readFile(new URL(pathname.slice(1), root))
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
-})
+}
+await page.route('**/*', serve)
 let opened
 await page.exposeFunction('bridge', async (method, ...args) => {
   const source = args[0]
@@ -74,6 +78,10 @@ await page.exposeFunction('bridge', async (method, ...args) => {
       return readJSON(source)
     }
     case 'pickImage': return illustrated.assets.ira
+    case 'importGenerator': return readGenerator(npgen, source)
+    case 'exportGenerator':
+      await writeGenerator(npgen, encodeGenerator(source))
+      return true
     case 'preview': {
       const session = createSession(buildProject(source))
       previews.push(session)
@@ -108,10 +116,10 @@ const submit = async () => {
   await modal().locator('button[type=submit]').click()
   await tick()
 }
-async function screenshot(key) {
+async function screenshot(key, target = page) {
   if (process.env.MAKER_SHOTS) {
     await mkdir(process.env.MAKER_SHOTS, { recursive: true })
-    await page.screenshot({ path: join(process.env.MAKER_SHOTS, key + '.png') })
+    await target.screenshot({ path: join(process.env.MAKER_SHOTS, key + '.png') })
   }
 }
 async function viewportCheck(key) {
@@ -219,6 +227,13 @@ try {
     exported = join(scratch, 'frontier.npprj')
     await checkFrontier({ page, $, press, field, modal, button, source, tick,
       submit, dirty, load, viewportCheck, library, exports })
+  }
+  if (run('generators')) {
+    opened = null
+    folder = join(scratch, 'generators')
+    exported = join(scratch, 'generators.npprj')
+    await checkGenerators({ page, $, press, field, modal, button, source, tick,
+      submit, dirty, load, viewportCheck, library, exports, screenshot, serve, csp })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)

@@ -274,6 +274,10 @@ export function referencesTo(source, id) {
   }
   if (list(scene?.participants).includes(id)) result.push('Состав участников')
   if (list(scene?.practice).includes(id)) result.push('Состав тренировки')
+  for (const template of list(source.campaign.generators)) {
+    if (list(template?.entities).some(entry => entry?.source === id))
+      result.push('Облик в вылазке · ' + template.name)
+  }
   list(source.campaign.ui?.parameters).forEach((parameter, index) => {
     if (parameter?.id === id) result.push('Параметр партии № ' + (index + 1) + ' · ' + parameter.field)
   })

@@ -1,6 +1,32 @@
-# Как проверить 0.7.0-preview.1
+# Как проверить 0.7.0-preview.2
 
-В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. Первая глава «Через реку» рассчитана на одного человека. Все 145 шагов сопровождаются снимками с 320 отметками. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. Начните с «Двух вылазок» за ведущего или выберите «Через реку» для тренировки героя. В 187 шагах есть 439 отметок на снимках. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+
+## Шаблоны вылазок в 0.7.0-preview.2
+
+[Краткое руководство](TEMPLATES.md) · [Объекты](EXCURSION-ENTITIES.md). Первые 42 шага в автономном руководстве показывают 119 элементов управления.
+
+1. В Windows или браузере откройте **Своя кампания → templates/two-detours.npprj**. За ведущего проверьте обе схемы. Откройте торги с кодом `A9AB369A`, Ирой и Львом. Подведите Иру на (18, 10), вызовите меню правой кнопкой на купце в (19, 9) и подтвердите разговор. У Иры в результате должна быть фраза о знаке на тюке.
+2. В «Воротах прилива» возьмите руины за основу. Задайте код «Пристань 12», гексы, открытую площадку, плотность 14, фон двора и четыре объекта. У ящиков закрасьте кистью 0 левый край. Сохраните шаблон и экспортируйте `.npgen`. Во время вылазки сохраните игру до подбора и заберите ящик. У одинаковых целей проверьте координаты.
+3. Измените шаблон на квадраты, тоннели, туман с радиусом 3. Сохранение шаблона и отмена замены должны оставить гексы и находку. Подтвердите замену, затем загрузите файл до подбора. Вернутся гексы, полный набор предметов и исходная библиотека. Завершите вылазку и сравните с приостановленной партией.
+4. В Maker на «Мосте в тумане» добавьте шаблон леса, выставьте плотность 34, радиус 4, импортируйте свой JPEG, примените и выгрузите `.npgen`. Повторный импорт и Ctrl+Z должны вернуть одну строку. Экспортируйте `.npprj`, проверьте через **Пробу** и в Runner.
+
+```powershell
+node tools/test.js
+node packages/maker/checks/browser.mjs --generators
+node packages/runner/qa/excursion-templates.mjs
+node tools/templates-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+foreach ($major in 20,22,24) {
+    node tools/travel/docker.mjs --templates --host=$major
+}
+```
+
+| Проверка | Результат |
+|---|---|
+| Сборка | 844 проверки платформы и 98 NP Script. Восстановлены три сохранения из 0.7.0-preview.1, включая вылазку до и после осмотра. |
+| Ведущий | Веб-сборка при 1366 × 768 и 1024 × 680. Импорт, перенос внешности, действующая карта и независимая правка библиотеки, отмена и повторная загрузка. На узком экране проверен правый клик сразу после прокрутки. |
+| Windows | `NP.exe --smoke --smoke-templates`. Путь от Maker через .npgen и .npprj к Runner с фоном 4K. Использованы изолированные профили и тестовые пути файлов. |
+| Docker | Три запуска на одной машине. В каждом пять TLS-клиентов Node 20, 22 и 24 одновременно прошли 80 движений суммарно. Все три запуска без STALE и повторного исполнения. Проверены смена сетки, фон, сохранение и возвращение в исходную партию. Медианы 20,81–32,71 мс, 95-й процентиль 29,36–43,53 мс. Это локальные замеры. |
 
 ## Карты и вылазки
 
@@ -14,7 +40,7 @@
 ```powershell
 node --test test/tidegate.test.js test/excursion.test.js test/wilderness.test.js test/grid-geometry.test.js test/previous-060.test.js test/demo-travel.test.js
 node tools/frontier-check.mjs
-node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1
+node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
 node packages/maker/checks/browser.mjs --frontier
 node tools/travel/docker.mjs --host=22 --ink --large
 node tools/travel/docker.mjs --host=22 --frontier
@@ -69,12 +95,12 @@ npm run tabletop:check
 npm run map:bench
 node tools/travel/docker.mjs --large --ink
 node tools/travel/docker.mjs --blocked --ink --host=24
-node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1
-node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1
-node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1
+node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
 ```
 
-Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
+Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
 
 Для проверки Windows запустите `NP.exe --smoke` из распакованной сборки. Тест использует временный профиль, локальную тренировку, ведущего и второго игрока в отдельном процессе. Встроенные окна NP открываются по-настоящему. Путь при выборе файла подставляется из тестовой папки. Смена партии, выход, открытие другого проекта и перезапись черновика используют те же запросы и кнопки, что обычное приложение.
 
@@ -84,7 +110,9 @@ node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.1
 
 ```powershell
 $shots = Join-Path $env:TEMP ('np-guide-' + [guid]::NewGuid())
-$web = 'dist/NP-Runner-Web-0.7.0-preview.1'
+$web = 'dist/NP-Runner-Web-0.7.0-preview.2'
+$env:NP_SCREENSHOTS = Join-Path $shots 'templates'
+node tools/templates-check.mjs --web=$web
 $env:NP_SCREENSHOTS = Join-Path $shots 'frontier'
 node tools/frontier-check.mjs --web=$web
 $env:NP_SCREENSHOTS = Join-Path $shots 'windows'
@@ -96,18 +124,22 @@ node tools/tabletop-check.mjs --web=$web
 Remove-Item Env:NP_SCREENSHOTS
 $maker = Join-Path $shots 'maker'
 New-Item -ItemType Directory -Path $maker | Out-Null
-$exe = Resolve-Path 'dist/NP-0.7.0-preview.1-win-x64/NP.exe'
-foreach ($mode in @('--smoke-teams', '--smoke-labels', '--smoke-frontier')) {
+$exe = Resolve-Path 'dist/NP-0.7.0-preview.2-win-x64/NP.exe'
+foreach ($mode in @('--smoke-teams', '--smoke-labels', '--smoke-frontier', '--smoke-templates')) {
     $out = & $exe --smoke $mode | Out-String
     if ($LASTEXITCODE -ne 0 -or $out -notmatch '(?m)^NP smoke · ([^\r\n]+[\\/]NP-smoke-[\w-]+)') { throw $out }
-    Get-ChildItem -LiteralPath $Matches[1] -File -Filter 'maker-*' |
-        Where-Object Extension -In '.png','.json' | Copy-Item -Destination $maker
+    Get-ChildItem -LiteralPath $Matches[1] -File |
+        Where-Object { $_.Extension -in @('.png','.json') -and $_.BaseName -match '^(maker|tpl)-' } |
+        Copy-Item -Destination $maker
 }
 $practice = Join-Path $shots 'practice'
 node tools/travel/browser.mjs --web=$web --practice --grouping --shots=$practice
 $guide = Join-Path $shots 'NP-Runner-guide.html'
 node tools/guide/build.mjs $shots $guide
 node tools/guide/check.mjs $guide
+$short = Join-Path $shots 'NP-Templates-guide.html'
+node tools/guide/build.mjs $shots $short --prefix=tpl-
+node tools/guide/check.mjs $short --prefix=tpl-
 ```
 
 Проверка открывает локальный HTML без сети, проходит каждый шаг при четырёх размерах окна, сверяет снимки и отметки, увеличение, заметки и экспорт отчёта. Номера шагов, подписи и ожидаемые результаты находятся в [chapters.json](../tools/guide/chapters.json).

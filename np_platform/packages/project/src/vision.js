@@ -1,11 +1,4 @@
-import { ensure, record, scriptName, text } from './checks.js'
-
-const kinds = new Set([
-  'grass', 'forest', 'rock', 'water', 'road', 'sand', 'marsh', 'snow', 'floor', 'wall', 'bridge', 'ruins',
-])
-
-// Флаг u считает кодовые точки, поэтому один знак вне BMP занимает одно место.
-const badgePattern = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,6}$/u
+import { checkTileStyle, ensure, record, scriptName, text } from './checks.js'
 
 // Условные знаки описывают вид клетки. Стоимость и размеры задаёт terrain.
 // Не записываем вычисленные значения opaque и memory в проект автора.
@@ -19,19 +12,7 @@ export function checkLandscape(landscape, terrain, path) {
       'код ' + JSON.stringify(code) + ' нужно заменить одной латинской буквой или цифрой')
     record(tile, at, ['label', 'kind', 'color', 'opaque', 'badge'])
     text(tile.label, at + '.label', 120)
-    if (tile.badge !== undefined) {
-      const { badge } = tile
-      ensure(typeof badge === 'string' && badgePattern.test(badge) && badge.trim() === badge,
-        'MAP', at + '.badge', 'нужна подпись от 1 до 6 символов без пробелов по краям, переносов строк и управляющих символов')
-    }
-    ensure(kinds.has(tile.kind), 'MAP', at + '.kind', 'выберите вид клетки из списка ' + [...kinds].join(', '))
-    if (tile.color !== undefined) {
-      ensure(typeof tile.color === 'string' && /^#[A-Fa-f0-9]{6}$/.test(tile.color),
-        'MAP', at + '.color', 'нужен цвет в формате #RRGGBB, например #528740')
-    }
-    if (tile.opaque !== undefined) {
-      ensure(typeof tile.opaque === 'boolean', 'MAP', at + '.opaque', 'ожидается true или false')
-    }
+    checkTileStyle(tile, at)
   }
 
   const width = terrain[0].length

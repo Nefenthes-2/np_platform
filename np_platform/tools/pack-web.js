@@ -9,6 +9,8 @@ import { signalEdition } from '../desktop/signal-demo.js'
 import { exportPrevious, exportTabletop } from './travel/previous.mjs'
 import { checkWebModules } from './web-modules.mjs'
 
+import { exportGeneratorSamples } from './generator-samples.mjs'
+
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
 const { version, engines } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
@@ -53,6 +55,10 @@ await sources('packages/runner/ui')
 await copy('packages/engine/vision.js')
 await copy('packages/engine/grid.js')
 await copy('packages/engine/wilderness.js')
+await copy('packages/engine/generator-placement.js')
+await copy('packages/project/generators.js')
+await copy('packages/maker/game-symbols.js')
+for (const part of ['editor.js', 'editor.css', 'model.js', 'preview.js']) await copy('packages/maker/generator-' + part)
 await sources('../npscript_core_engine/src', 'core')
 await writeFile(join(dir, 'script.js'), "export * from './core/index.js'\n")
 await writeFile(join(dir, 'package.json'), JSON.stringify({
@@ -61,7 +67,7 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','server.js','table.js','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','catalog.js','game.js','excursion.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   'examples/art/tidegate-court.jpg',
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
@@ -81,6 +87,7 @@ for (const name of ['guard', 'guard-shift', 'travel-five', 'relay']) {
   const source = await readProject(join(root, 'examples', name + '.json'))
   await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
 }
+await exportGeneratorSamples(dir)
 const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
 await writeFile(join(dir, 'examples/art/README.md'), art
   .replace(/Четыре обложки[^\n]+/, 'Четыре обложки, портреты и жетон созданы в ImageGen. Для игрового стола включены уменьшенные копии портретов.')

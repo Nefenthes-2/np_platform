@@ -163,7 +163,15 @@ export function targetMenu(screen, api) {
     const listen = (on, type, fn) => on.addEventListener(type, fn, { capture: true, signal: events.signal })
     listen(document, 'pointerdown', outside)
     listen(document, 'focusin', outside)
-    listen(screen, 'scroll', e => { if (e.target.closest?.('.rn-scroll')) close() })
+    const scroller = anchor.closest('.rn-scroll')
+    if (scroller) {
+      // A frame of camera follow may have scrolled before the click, but
+      // its scroll event can arrive after this menu has already opened.
+      const { scrollLeft, scrollTop } = scroller
+      listen(scroller, 'scroll', () => {
+        if (scrollLeft !== scroller.scrollLeft || scrollTop !== scroller.scrollTop) close()
+      })
+    }
     listen(window, 'resize', () => close())
     window.addEventListener('blur', () => close(), { signal: events.signal })
     menu.addEventListener('contextmenu', e => e.preventDefault())

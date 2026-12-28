@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process'
 import { basename, extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { exportGeneratorSamples } from './generator-samples.mjs'
+
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
 const electron = join(root, 'node_modules', 'electron', 'dist')
@@ -65,6 +67,7 @@ const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'ex
 })
 if (child.error) throw child.error
 if (child.status !== 0) throw Error('Campaign export failed')
+await exportGeneratorSamples(dir)
 for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
   if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
 console.log('Ready · ' + relative(root, join(dir, 'NP.exe')))

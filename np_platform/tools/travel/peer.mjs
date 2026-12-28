@@ -52,9 +52,13 @@ async function send(method, cmd, instant) {
   return { sent, ms, ok, code, duplicate, revision: view?.revision, path, costs }
 }
 
-let frontier
+let frontier, templates
 async function run({ op, ...arg }) {
   if (failure) throw failure
+  if (op === 'templates') {
+    templates ??= (await import('./templates.mjs')).templatePeer(runner)
+    return templates(arg)
+  }
   if (op === 'frontier') {
     frontier ??= (await import('./frontier.mjs')).frontierPeer(runner)
     return frontier(arg)

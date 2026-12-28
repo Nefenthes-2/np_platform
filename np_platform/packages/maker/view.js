@@ -20,6 +20,7 @@ import { timerDialog } from './timer-forms.js'
 import { timerErrors } from './timers.js'
 import { parameterDialog } from './parameter-forms.js'
 import { parameterErrors } from './parameters.js'
+import { generatorDialog } from './generator-library.js'
 import {
   active, box, button, confirmEdit, dialog, el, empty, hint, icon, input, jsonDialog,
   labeled, mini, pair, row, spacer, span, stack,
@@ -134,6 +135,13 @@ function jump(ctx, error) {
   if (/^(?:campaign\.)?scene\.practice\b/.test(path)) {
     ctx.go({ page: 'campaign', tab: 'cast' })
     return practiceDialog(ctx)
+  }
+  const generator = /^(?:campaign\.)?generators(?:\[(\d+)\])?/.exec(path)
+  if (generator) {
+    ctx.go({ page: 'campaign', tab: 'generators' })
+    if (error.code === 'KEY' || !Array.isArray(source.campaign.generators)) return ctx.sourceJSON()
+    if (generator[1] !== undefined) return generatorDialog(ctx, Number(generator[1]))
+    return
   }
   const parameter = /^(?:campaign\.)?ui\.parameters(?:\[(\d+)\])?/.exec(path)
   if (parameter) {
@@ -536,6 +544,7 @@ export function mountMaker(root, api) {
       ['Ctrl + Z / Y', 'Отменить или повторить изменение'], ['Ctrl + E', 'Экспорт'],
       ['F5 / F7', 'Пробная партия или проверка'], ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
       ['Правила', 'В «Общих правилах» находятся сетки карт, функции, списки выбора, структуры и приоритеты. У каждого типа есть свои поля, действия и статусы.'],
+      ['Вылазки', 'В «Кампания → Вылазки» создайте шаблон или импортируйте .npgen. Укажите рельеф, фоны и объекты. В «Области» кисть 0 исключает сектор. Нажмите «Применить» и F5, чтобы проверить шаблон за ведущего.'],
       ['Проверить действие', 'Кубик у действия запускает одну пробу на копии. В форме можно проверить изменения до сохранения.'],
       ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
       ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],

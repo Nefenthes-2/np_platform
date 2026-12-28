@@ -125,7 +125,7 @@ function change(next) {
 }
 
 function confirmReplacement() {
-  if (status.connection === 'offline' || (status.connection === 'local' && !status.excursion && !status.view?.revision)) return true
+  if (status.connection === 'offline' || (status.connection === 'local' && !status.excursion && !status.editedGenerators && !status.view?.revision)) return true
   const hosting = status.connection === 'host'
   return ask({
     message: status.practice ? 'Завершить тренировку?' : 'Сменить партию?',
@@ -136,10 +136,10 @@ function confirmReplacement() {
   })
 }
 
-function pick(save) {
+function pick(save, accept) {
   const chooser = document.createElement('input')
   chooser.type = 'file'
-  chooser.accept = save ? '.npsave,.bak' : '.npprj,.json,.npscript,.bak'
+  chooser.accept = accept ?? (save ? '.npsave,.bak' : '.npprj,.json,.npscript,.bak')
   return new Promise(resolve => {
     chooser.onchange = () => resolve(chooser.files[0])
     chooser.oncancel = () => resolve(null)
@@ -201,15 +201,51 @@ async function download(method = 'save') {
   const name = trip ? trip.origin + (method === 'save' ? ' · вылазка ' + trip.title : '') : status.view.name
   const title = name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 60).trim()
   const { file, edition } = await bridge.invoke(method)
+  return offerFile(file, edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
+    (method === 'save' ? '.npsave' : '.npprj'))
+}
+
+function offerFile(file, name) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
-  link.download = edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
-    (method === 'save' ? '.npsave' : '.npprj')
+  link.download = name
   document.body.append(link)
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   return { path: link.download }
+}
+
+async function generators(op, payload = {}) {
+  const before = bridge.marker()
+  if (op === 'import') {
+    const file = await pick(false, '.npgen,.bak')
+    if (!file) return null
+    if (file.size > 48 * 1024 * 1024) throw Error('Выберите шаблон размером до 48 МиБ.')
+    return bridge.invoke('generatorImport', file, before)
+  }
+  if (op === 'export') {
+    const { file } = await bridge.invoke('generatorExport', payload, before)
+    const title = payload.template.name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 80).trim()
+    offerFile(file, (title || 'NP') + '.npgen')
+    return true
+  }
+  if (op === 'pickImage') {
+    const file = await pick(false, '.png,.jpeg,.jpg,.webp,.gif')
+    if (!file) return null
+    if (file.size > 8 * 1024 * 1024) throw Error('Выберите изображение размером до 8 МиБ.')
+    const extension = file.name.split('.').at(-1).toLowerCase()
+    const mime = 'image/' + (extension === 'jpg' ? 'jpeg' : extension)
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result.split(',')[1])
+      reader.onerror = () => reject(Error('Не удалось прочитать изображение.'))
+      reader.readAsDataURL(file)
+    })
+    op = 'image'
+    payload = { asset: { name: file.name, mime, data } }
+  }
+  return bridge.invoke('generators', { op, payload }, before)
 }
 
 function guide() {
@@ -228,7 +264,7 @@ async function init() {
   bridge = await connect({ change, network, notify })
   const guest = bridge.api.web.joinPort
   runner = mountRunner($('#runner'), {
-    ...bridge.api, library,
+    ...bridge.api, library, generators,
     openGame: () => guest ? library() : start('open'),
     loadGame: () => start('restore'), saveGame: () => download(),
     editionInfo: () => bridge.invoke('editionInfo'), compareFile, saveEdition: () => download('project'),

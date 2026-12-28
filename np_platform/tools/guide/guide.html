@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>NP · Ходы, карта и окна · @@VERSION@@</title>
+<title>NP · @@TITLE@@ · @@VERSION@@</title>
 <style>
 :root{color-scheme:dark;--ink:#f2e7ca;--sub:#b1c2b5;--edge:#565746;--accent:#8ad6be;--gold:#e5bc70;--highlight:#2e5048;--warn:#ffbea3;--dark:#102423;--paper:#15292a;--bg:#0d1b1c;font:15px/1.49 "Segoe UI",Arial,sans-serif}
 *,*:before,*:after{box-sizing:border-box}
@@ -127,7 +127,7 @@ ol{gap:9px}
 .edge p{margin:8px 0 2px;padding:8px 11px;background:#352f22;border-left:3px solid var(--gold);color:var(--ink)}
 .edge summary{width:fit-content;color:var(--gold);font-weight:600;cursor:pointer}
 </style></head>
-<body><header><div class="top wrap"><span class="brand">NP</span><b>Ходы, карта и окна</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="toc" aria-controls="sections" aria-expanded="false">Все разделы</button><button id="export" title="Скачать мои отметки и замечания в Markdown">Скачать отчёт</button></div></header>
+<body><header><div class="top wrap"><span class="brand">NP</span><b>@@TITLE@@</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="toc" aria-controls="sections" aria-expanded="false">Все разделы</button><button id="export" title="Скачать мои отметки и замечания в Markdown">Скачать отчёт</button></div></header>
 <nav id="sections" aria-label="Разделы" hidden><div class="tabs wrap" id="chapters"></div></nav>
 <main class="wrap"><div class="stephead"><div class="row"><span id="counter" class="count"></span><span class="bar" aria-hidden="true"><i id="progress"></i></span><select id="mobile" aria-label="Выбрать раздел"></select><select id="list" aria-label="Выбрать шаг"></select></div>
 <div class="pager"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></div>
@@ -137,7 +137,7 @@ ol{gap:9px}
 <details class="edge"><summary>Что ещё проверить</summary><p id="edge-text"></p></details>
 <div class="tally"><div class="answers"><button data-score="ok">Работает</button><button class="bad" data-score="bug">Есть проблема</button></div><details id="details"><summary>Заметка к шагу</summary><textarea maxlength="3000" id="memo" aria-label="Заметка к шагу" placeholder="Что произошло, на каком шаге и в какой роли"></textarea></details></div>
 <div class="onlyPhone"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></article></div>
-<footer><span id="storage" class="storage"></span><span class="meta">NP Runner · Web и Windows · Снимки из Web</span></footer></main>
+<footer><span id="storage" class="storage"></span><span class="meta">NP Maker и NP Runner · Windows и Web</span></footer></main>
 <dialog id="zoom" aria-labelledby="picture-title"><div class="row bigbar"><b id="picture-title"></b><button data-show>Убрать стрелки</button><button id="scale">Крупнее</button><button id="close">Закрыть</button></div><div id="stage" class="stage"><button id="enlarge" class="scene" aria-label="Изменить масштаб"><img alt=""><svg viewBox="0 0 1366 768" aria-hidden="true"></svg></button></div></dialog>
 <script id="data" type="application/json">@@DATA@@</script>
 <script>
@@ -257,7 +257,7 @@ document.addEventListener('keydown',e=>{
 })
 $('#export').onclick=()=>{
  const label={ok:'Работает',bug:'Есть проблема'}
- const lines=['# Ходы, карта и окна · личная проверка','', 'NP @@VERSION@@ · '+new Date().toLocaleString('ru-RU'),'']
+ const lines=['# @@TITLE@@ · личная проверка','', 'NP @@VERSION@@ · '+new Date().toLocaleString('ru-RU'),'']
  for (const [i,s] of data.entries()){
   const m=marks[s.id]||{}
   lines.push('## '+pad(i+1)+'. '+s.title,'',s.section+' · '+(label[m.state]||'Нет отметки'),'')

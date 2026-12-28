@@ -1,4 +1,5 @@
 import { compileProject } from '../../../script.js'
+import { validateGenerators } from '../generators.js'
 import { ensure, key, ProjectError, record, text, version } from './checks.js'
 import { checkJson, digest } from './json.js'
 import { checkedCampaign } from './scene.js'
@@ -17,7 +18,7 @@ export function checkDraft(source) {
   record(source, 'source', projectKeys)
   key(source.id, 'id')
   record(source.rules, 'rules', ruleKeys)
-  record(source.campaign, 'campaign', ['entities', 'scene', 'ui'])
+  record(source.campaign, 'campaign', ['entities', 'scene', 'ui', 'generators'])
   if (source.packs !== undefined) {
     ensure(Array.isArray(source.packs), 'SHAPE', 'packs', 'нужен список пакетов по порядку')
     source.packs.forEach((pack, i) => record(pack, 'packs[' + i + ']', ['id', 'name', 'version', 'entities']))
@@ -104,15 +105,22 @@ export function inspectProject(source) {
       error.detail ?? error.message, error)
   }
   const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid })
+  const { generators } = campaign
+  if (generators !== undefined) {
+    validateGenerators(generators, { policy: grid ?? 'square', assets, entities: script.entities })
+  }
   // Порядок свойств в правилах определяет, в частности, порядок триггеров с
   // одинаковым приоритетом. Не сортируем его при вычислении метки сборки.
-  const id = digest(['np-build', 1, projectId, name, release, description, cover,
-    rules, packs, campaign.entities ?? {}, scene, ui, assets])
+  const inputs = ['np-build', 1, projectId, name, release, description, cover,
+    rules, packs, campaign.entities ?? {}, scene, ui, assets]
+  // У прежних проектов не должно появиться даже дополнительного null в метке.
+  if (generators !== undefined) inputs.push(generators)
   const build = {
-    id, projectId, name, version: release,
+    id: digest(inputs), projectId, name, version: release,
     ...(description !== undefined && { description }),
     ...(cover !== undefined && { cover }),
     ...(grid !== undefined && { grid }),
+    ...(generators !== undefined && { generators }),
     script, scene, ui, assets, origins, overrides,
   }
   return { source: data, build, schema }

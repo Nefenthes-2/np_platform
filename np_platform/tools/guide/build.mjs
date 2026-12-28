@@ -5,13 +5,14 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { arrows } from './geometry.mjs'
+import { sections } from './sections.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const [input, output] = process.argv.slice(2)
-assert.ok(input && output, 'node tools/guide/build.mjs <screens> <output.html>')
+assert.ok(input && output, 'node tools/guide/build.mjs <screens> <output.html> [--prefix=tpl-]')
 const { version } = JSON.parse(read(join(root, '../../package.json')))
 assert.match(version, /^[\w.-]+$/)
-const chapters = JSON.parse(read(join(root, 'chapters.json'), 'utf8'))
+const { title, chapters } = sections(process.argv[4])
 const content = chapters.flatMap(({section, source, role, steps}) =>
   steps.map(([id, title, actions, expect, note, edge]) => {
     assert.match(id, /^[a-z0-9-]+$/)
@@ -37,6 +38,7 @@ const content = chapters.flatMap(({section, source, role, steps}) =>
   }))
 assert.equal(new Set(content.map(s => s.id)).size, content.length)
 const html = read(join(root, 'guide.html'), 'utf8')
+  .replaceAll('@@TITLE@@', title)
   .replaceAll('@@VERSION@@', version)
   .replace('@@DATA@@', () => JSON.stringify(content).replaceAll('<', '\\u003c'))
 write(resolve(output), html, { encoding: 'utf8', flag: 'wx' })

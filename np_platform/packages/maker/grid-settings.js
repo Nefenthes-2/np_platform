@@ -1,7 +1,7 @@
 // Grid policy belongs to the project. Effective geometry is a view, never a
 // reason to annotate every legacy map when opening a project.
 import { gridKind } from '../engine/grid.js'
-import { check, get, own, record, sceneBoards, set } from './model.js'
+import { check, get, list, own, record, sceneBoards, set } from './model.js'
 
 export const shapes = [['square', 'Квадраты'], ['hex', 'Шестиугольники']]
 export const policies = [
@@ -44,10 +44,18 @@ export function gridChanges(source, policy) {
   return changes
 }
 
+export function generatorConflicts(source, policy) {
+  if (policy === 'both') return []
+  return list(source.campaign.generators).filter(t =>
+    (t?.grid === 'hex' || t?.grid === 'square') && t.grid !== policy)
+}
+
 export function writePolicy(source, policy, convert = false) {
   const changes = gridChanges(source, policy)
-  check(convert || !changes.some(c => c.conflict),
-    'Подтвердите смену формы на перечисленных картах или выберите «Оба варианта».')
+  const templates = generatorConflicts(source, policy)
+  check(convert || !changes.some(c => c.conflict) && !templates.length,
+    'Подтвердите смену формы клеток или выберите «Оба варианта».')
+  for (const template of templates) template.grid = 'auto'
   for (const { map, conflict, keepHex } of changes) {
     if (conflict) delete map.grid
     if (keepHex) map.grid = 'hex'

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
+import { sections } from './sections.mjs'
 import assert from 'node:assert/strict'
 const { chromium }=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH,headless:true})
@@ -15,20 +16,24 @@ try {
  // The page already parsed the guide. Transferring every embedded PNG via
  // DevTools here duplicates tens of megabytes and can time out on first load.
  const lessons=await p.evaluate(() => data.map(({id,title,actions}) => ({id,title,actions})))
- const chapters = JSON.parse(await readFile(new URL('./chapters.json',import.meta.url), 'utf8'))
+ const { chapters, title } = sections(process.argv[3])
+ assert.ok((await p.title()).includes(title))
+ const idx = chapters.length > 1 ? 1 : 0
  assert.deepEqual(lessons.map(l => l.id), chapters.flatMap(c => c.steps.map(s => s[0])))
  const badges = lessons.reduce((n,r) => n + r.actions.length,0)
  for(const [w,h] of [[1366,768],[1024,680],[390,844],[320,640]]){
    await p.setViewportSize({width:w,height:h})
    const section = p.locator('#mobile')
    assert.equal(await section.locator('option').count(), new Set(chapters.map(c=>c.section)).size)
-   await section.selectOption({index:1})
-   await p.waitForURL('**#'+chapters[1].steps[0][0])
+   if (idx) {
+     await section.selectOption({index:idx})
+     await p.waitForURL('**#'+chapters[idx].steps[0][0])
+   }
    if (w >= 1024) {
      await p.locator('#toc').click()
      const last = p.locator('#chapters button').last()
      assert.ok(await last.isVisible())
-     assert.equal(await p.evaluate(() => document.activeElement.dataset.section),chapters[1].section)
+     assert.equal(await p.evaluate(() => document.activeElement.dataset.section),chapters[idx].section)
      await p.keyboard.press('Escape')
      assert.equal(await p.evaluate(() => document.activeElement.id),'toc')
      await p.locator('#toc').click()
@@ -53,7 +58,7 @@ try {
       })
       assert.deepEqual(state,{over:false,empty:false,size:[1366,768],marks:row.actions.length,within:true},row.id+' at '+w+' '+JSON.stringify(state))
       if (process.env.NP_SCREENSHOTS && (
-        w===1366 && ['outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu','gate-d','gate-keys','trip-c','trip-point','maker-art','gate-a'].includes(row.id)
+        w===1366 && ['tpl-sample','tpl-heat','tpl-author-bg','tpl-objects','tpl-look','tpl-receive','tpl-plan','tpl-update','outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu','gate-d','gate-keys','trip-c','trip-point','maker-art','gate-a'].includes(row.id)
         || w===390 && row.id==='wait-simple'))
         await p.screenshot({path:join(process.env.NP_SCREENSHOTS,'guide-'+w+'-'+row.id+'.png')})
     }

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 const commands = [
+  'generators', 'importGenerator', 'exportGenerator',
   'exportEntity', 'pickEntity', 'importEntity',
   'editionInfo', 'compareFile', 'compareDraft', 'compareSample', 'comparePrevious', 'applyEdition', 'saveEdition',
   'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview', 'tryAction',

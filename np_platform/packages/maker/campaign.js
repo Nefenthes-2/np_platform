@@ -13,6 +13,8 @@ import { zonesSection } from './zones.js'
 import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
 import { timerInspector, timersPage } from './timer-forms.js'
 import { parameterInspector, parametersPage } from './parameter-forms.js'
+import { generatorInspector, generatorPage } from './generator-library.js'
+import { generatorAssets } from './generator-model.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
   jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
@@ -205,11 +207,12 @@ function privacy(ctx) {
 
 function assets(ctx) {
   const { source } = ctx
-  const list = entries(source.assets)
-  return stack(heading('Изображения'), hint('Прикрепляйте изображения к карточкам, обложке или в «Карта → Сетка → Подложка карты». Удалять можно свободные файлы.'),
-    list.map(([key, asset]) => {
+  const templates = list(source.campaign.generators).map(t => ({ name: t?.name, images: generatorAssets(t) }))
+  return stack(heading('Изображения'), hint('Прикрепляйте изображения к карточкам, обложке, карте или шаблонам вылазок. Удалять можно свободные файлы.'),
+    entries(source.assets).map(([key, asset]) => {
       const refs = entries(source.campaign.ui?.entities).filter(([, meta]) => meta.portrait === key).map(([id]) => id)
       if (source.cover === key) refs.push('Обложка')
+      for (const t of templates) if (t.images.has(key)) refs.push('Вылазка · ' + t.name)
       for (const [id, board] of sceneBoards(source.campaign.scene)) {
         if (board?.map?.background === key) refs.push('Подложка · ' + (board.label || id || board.id))
       }
@@ -249,6 +252,7 @@ export function campaignPage(ctx) {
   const tabs = [
     ['overview', 'Проект', 'flag', overview], ['modes', 'Режимы', 'compass', ctx => modesPage(ctx, zonesSection(boardContext(ctx)))],
     ['timers', 'Таймеры', 'time', timersPage], ['parameters', 'Параметры', 'settings', parametersPage],
+    ['generators', 'Вылазки', 'dice', generatorPage],
     ['packs', 'Правила и пакеты', 'book', packages],
     ['cast', 'Участники', 'people', cast], ['panels', 'Листы героев', 'book', panelsPage],
     ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', assets],
@@ -261,7 +265,8 @@ export function campaignPage(ctx) {
       return tab
     })),
     main: current[3](ctx),
-    side: current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
+    side: current[0] === 'generators' ? generatorInspector() :
+      current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
       current[0] === 'parameters' ? parameterInspector(ctx) : current[0] === 'panels' ? sheetInspector(ctx) :
       stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),
       heading('Сводка'), ...[

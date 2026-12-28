@@ -80,6 +80,7 @@ maker = mountMaker($('#maker'), {
   open: bridge.open, saveDraft: bridge.saveDraft, exportProject: bridge.exportProject,
   inspect: bridge.inspect, parse: bridge.parse, readJSON: bridge.readJSON, format: bridge.format,
   tryAction: bridge.tryAction,
+  importGenerator: bridge.importGenerator, exportGenerator: bridge.exportGenerator,
   exportEntity: bridge.exportEntity, pickEntity: bridge.pickEntity, importEntity: bridge.importEntity,
   pickImage: bridge.pickImage, preview: source => start(bridge.preview(source)),
   changed() {
@@ -90,6 +91,7 @@ maker = mountMaker($('#maker'), {
   },
 })
 runner = mountRunner($('#runner'), {
+  generators: bridge.generators,
   status: bridge.status, dispatch: bridge.dispatch, check: bridge.check, host: bridge.host,
   join: bridge.join, reconnect: bridge.reconnect, sendChat: bridge.sendChat, leave: bridge.leave,
   openGame: () => start(bridge.openGame()), saveGame: bridge.saveGame,

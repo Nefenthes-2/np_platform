@@ -2,21 +2,30 @@ import { randomUUID } from 'node:crypto'
 import { generateLocation } from '../packages/engine/wilderness.js'
 import { createSession } from '../packages/engine/index.js'
 import { buildProject } from '../packages/project/index.js'
+import { checkJson } from '../packages/project/src/json.js'
+import { addExcursionEntities } from './excursion-entities.js'
+import { controllerOf, sourceGrid, tripArt } from './generator-library.js'
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const optionKeys = ['actors', 'grid', 'biome', 'size', 'seed', 'density', 'fog']
 
 function validate(home, view, options) {
-  if (!record(options) || Object.keys(options).some(key => !optionKeys.includes(key)) ||
-      typeof options.fog !== 'boolean') throw Error('Проверьте параметры вылазки.')
+  const custom = record(options) && Object.hasOwn(options, 'template')
+  const keys = custom ? ['actors', 'grid', 'seed', 'template'] : optionKeys
+  if (!record(options) || Object.keys(options).some(key => !keys.includes(key)) ||
+      (custom ? !record(options.template) : typeof options.fog !== 'boolean')) throw Error('Проверьте параметры вылазки.')
   const { grid, actors } = options
   const policy = home.build.grid ?? 'square'
   if (policy !== 'both' && policy !== grid) throw Error('Сетка не разрешена правилами кампании.')
+  if (custom) {
+    const expected = options.template.grid === 'auto' ? sourceGrid(home, view) : options.template.grid
+    if (expected !== grid) throw Error('Уточните сетку шаблона и обновите предпросмотр.')
+  }
   if (!Array.isArray(actors) || !actors.length || actors.length > 8 || new Set(actors).size !== actors.length)
     throw Error('Выберите от одного до восьми разных участников.')
   for (const id of actors) {
     const figure = view.entities[id]
-    if (!view.roster.includes(id) || !figure || figure.hidden || (view.map && !figure.position))
+    if (typeof id !== 'string' || !view.roster.includes(id) || !figure || figure.hidden || (view.map && !figure.position))
       throw Error('Выберите открытых участников текущей сцены.')
   }
 }
@@ -24,7 +33,7 @@ function validate(home, view, options) {
 // A side table never imports the campaign's fields, grants, secret links or
 // turn order. Only explicitly chosen public identities and their art cross.
 function buildSide(home, view, options, area) {
-  const { actors, fog, grid } = options
+  const { actors, template, grid } = options
   const art = new Map(), labels = new Map()
   const entities = actors.map((id, i) => {
     const { label, portrait } = view.entities[id]
@@ -41,8 +50,12 @@ function buildSide(home, view, options, area) {
     : 'max(abs(y - self.y), max(abs(x - floor(y / 2) - self.x + floor(self.y / 2)), abs(x - floor(y / 2) - self.x + floor(self.y / 2) + y - self.y))) == 1'
   const here = area.sites.map(({ x, y }) => '(self.x == ' + x + ' && self.y == ' + y + ')').join(' || ')
   const map = { grid, x: 'x', y: 'y', terrain: area.terrain, landscape: area.landscape, pieces: actors }
-  if (fog) map.fog = { radius: 5, memory: true }
-  return buildProject({
+  if (template?.fog ?? options.fog) map.fog = { radius: template?.radius ?? 5, memory: true }
+  if (area.background) {
+    map.background = area.background
+    art.set(map.background, home.assets[map.background])
+  }
+  const project = {
     format: 1, id: 'excursion', version: '1.0.0', name: area.title,
     description: 'Вылазка. Исследуйте путь и три цветные отметки №1, №2 и №3. Встаньте на отметку и выберите «Осмотреть». Ведущий расскажет, что вы нашли. В кампании время остановлено.',
     packs: [], assets: Object.fromEntries(art),
@@ -71,32 +84,50 @@ function buildSide(home, view, options, area) {
         },
       },
     },
-  })
+  }
+  if (!template) return { build: buildProject(project) }
+  const spawns = addExcursionEntities(project, home, template, area)
+  if (!here) {
+    delete project.rules.types.Путник.actions.Осмотреть
+    delete project.rules.types.Путник.fields.осмотры
+    delete project.campaign.ui.fields.Путник.осмотры
+    delete project.campaign.ui.actions.Осмотреть
+  }
+  project.description = [
+    'Вылазка. В основной кампании время остановлено.',
+    here && 'На клетке с номером выберите «Осмотреть». Ведущий расскажет о находке.',
+    spawns.length && 'Подойдите к объекту и щёлкните по нему правой кнопкой, чтобы выбрать действие.',
+  ].filter(Boolean).join(' ')
+  return { build: buildProject(project), spawns }
 }
 
-export function excursion(home, raw, saved) {
+export function excursion(home, raw, saved, assets = home.build.assets, previous) {
   const view = home.session.view('gm')
-  validate(home, view, raw)
+  validate(home, view, checkJson(raw, 'excursion'))
   const options = structuredClone(raw)
-  const { actors } = options
+  const { actors, template } = options
+  const art = tripArt(home, template, assets)
   const area = generateLocation({ ...options, count: actors.length })
-  const build = buildSide(home, view, options, area)
+  const { build, spawns } = buildSide({ ...home, assets }, view, options, area)
   const session = createSession(build, saved === undefined ? { seed: 1 } : { state: saved })
   if (saved === undefined) {
     for (const actor of actors) {
-      const player = view.assignments[actor]
-      if (!player || view.pending.includes(actor)) continue
+      const player = controllerOf(view, previous, actor)
+      if (!player) continue
       const { sessionId, revision } = session.view('gm')
       const result = session.dispatch('gm', { sessionId, revision, requestId: randomUUID(), kind: 'assign', actor, player })
       if (!result.ok) throw Error(result.message)
     }
   }
-  return { session, build, details: { options, origin: home.build.name, sites: area.sites, title: area.title } }
+  const details = { options, origin: home.build.name, sites: area.sites, title: area.title }
+  if (spawns) details.spawns = spawns
+  if (area.background) details.background = area.background
+  return { session, build, details, art }
 }
 
-export function restoreExcursion(home, saved) {
+export function restoreExcursion(home, saved, assets) {
   if (!record(saved) || saved.version !== 1 || !record(saved.state) ||
       Object.hasOwn(saved.state, 'excursion') || Object.keys(saved).some(k => !['version', 'options', 'state'].includes(k)))
     throw Error('В сохранении повреждены данные вылазки.')
-  return excursion(home, saved.options, saved.state)
+  return excursion(home, saved.options, saved.state, assets)
 }

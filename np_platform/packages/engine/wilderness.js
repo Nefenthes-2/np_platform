@@ -1,4 +1,6 @@
 import { hexDistance, neighbors } from './grid.js'
+import { fillTemplate, passageCheck } from './generator-placement.js'
+import { validateGenerator } from '../project/generators.js'
 
 const sizes = { small: [17, 11], medium: [27, 17], large: [41, 25] }
 
@@ -68,6 +70,62 @@ const stories = {
   ],
 }
 
+const layouts = { river: 'forest', rooms: 'ruins', tunnels: 'cave', open: 'open' }
+
+// В шаблоне остаются обычные данные, которые можно править по отдельности.
+// Середину леса оставляем исходной, чтобы различались вода, брод и мост.
+function tile(code, weight, zone = 'any', banks = false) {
+  const [cost, kind, color, label, opaque] = materials[code]
+  const row = { label, kind, color, cost, weight, zone }
+  if (opaque !== undefined) row.opaque = opaque
+  if (banks) row.heat = Array.from({ length: 25 }, (_, i) => i % 5 === 2 ? 0 : 100)
+  return row
+}
+
+function spawn(label, interaction, icon, zone, description, secret, weight = 100) {
+  return { label, interaction, icon, zone, description, secret, min: 0, max: 1, weight }
+}
+
+export function presetGenerator(biome) {
+  const base = {
+    name: 'Чистая площадка', layout: 'open', grid: 'auto', size: 'medium', density: 0,
+    fog: false, radius: 5, palette: [], backgrounds: [], siteCount: 0, sites: [], entityCount: 0, entities: [],
+  }
+  if (biome === 'blank') return base
+  if (typeof biome !== 'string' || !Object.hasOwn(stories, biome))
+    throw new RangeError('Выберите лес, руины, пещеру или чистую площадку.')
+  const sites = stories[biome][0].slice(1).map(([label, secret], i) =>
+    ({ label, secret, weight: 100, zone: ['start', 'center', 'far'][i] }))
+  const common = { ...base, density: 45, fog: true, sites, siteCount: sites.length, entityCount: 2 }
+  if (biome === 'forest') return {
+    ...common, name: 'Лес', layout: 'river',
+    palette: [tile('g', 85, 'any', true), tile('h', 12, 'edge', true), tile('t', 100, 'any', true)],
+    entities: [
+      spawn('Медный бубенчик', 'take', 'bag', 'start', 'На ободке видны тонкие царапины.', 'Звон укажет дорогу к ловчему.'),
+      spawn('Белый лис', 'talk', 'chat', 'far', '«Освободите меня, и я покажу брод».', 'Лис знает, где спрятан язык бубенчика.'),
+      spawn('След на глине', 'inspect', 'eye', 'center', 'Отпечаток сапога уходит под воду.', 'Ловчий прячет добычу под мостом.', 40),
+    ],
+  }
+  if (biome === 'ruins') return {
+    ...common, name: 'Руины', layout: 'rooms',
+    palette: [tile('f', 90), tile('u', 8, 'edge'), tile('x', 100)],
+    entities: [
+      spawn('Журнал караула', 'inspect', 'book', 'start', 'Чернила на последней странице ещё блестят.', 'Последняя подпись принадлежит одному из часовых.'),
+      spawn('Сигнальный колокол', 'toggle', 'time', 'center', 'Звон гулко разносится над двором.', 'Караул примет двойной звон за отбой.'),
+      spawn('Ключ от ворот', 'take', 'link', 'edge', 'Кольцо ключа обмотано сукном.', 'На бородке ключа застрял осколок старого замка.', 40),
+    ],
+  }
+  return {
+    ...common, name: 'Пещера', layout: 'tunnels',
+    palette: [tile('c', 90), tile('l', 6, 'center'), tile('s', 7, 'edge'), tile('r', 100)],
+    entities: [
+      spawn('Старая верёвка', 'take', 'bag', 'start', 'На конце завязан двойной узел.', 'Узел затянут совсем недавно.'),
+      spawn('Шёпот из трещины', 'talk', 'chat', 'far', '«Не верьте голосу у колодца».', 'Настоящий проводник узнает узел на верёвке.'),
+      spawn('Шахтный фонарь', 'toggle', 'fire', 'edge', 'На стене проступает тень лестницы.', 'Под копотью скрыты скобы для спуска.', 40),
+    ],
+  }
+}
+
 // Локальный Mulberry32. Все операции над состоянием определены в 32 битах.
 function generator(seed) {
   let state = 2166136261
@@ -80,9 +138,13 @@ function generator(seed) {
   }
 }
 
-function validate({ grid, biome, size, seed, density, count }) {
+function validate(options) {
+  const { grid, biome, seed, count, template } = options
   if (!['square', 'hex'].includes(grid)) throw new RangeError('Выберите квадратную или шестиугольную сетку.')
-  if (typeof biome !== 'string' || !Object.hasOwn(stories, biome)) throw new RangeError('Выберите лес, руины или пещеру.')
+  if (template !== undefined) validateGenerator(template, { policy: grid })
+  else if (typeof biome !== 'string' || !Object.hasOwn(stories, biome))
+    throw new RangeError('Выберите лес, руины или пещеру.')
+  const { size, density } = template ?? options
   if (typeof size !== 'string' || !Object.hasOwn(sizes, size)) throw new RangeError('Неизвестный размер карты.')
   if (typeof seed !== 'string' || seed.length > 128 || !seed.trim() || [...seed].length > 64 ||
     /[\p{Cc}\p{Cs}\u2028\u2029]/u.test(seed)) throw new RangeError('Для зерна карты укажите от 1 до 64 печатных символов.')
@@ -131,7 +193,7 @@ function layout(grid, size, random) {
   for (let y = start.y - 1; y <= start.y + 1; y++)
     for (let x = 1; x <= 3; x++) rows[y][x].reserved = true
   for (const c of [entrance, threshold, ...sites]) c.reserved = true
-  return { rows, cells, width, height, distance, start, sites, threshold, random }
+  return { grid, rows, cells, width, height, distance, start, sites, threshold, random }
 }
 
 // После сглаживания ранжируем значения: ползунок управляет долей зарослей
@@ -282,9 +344,30 @@ function ruins(map, density) {
   }
 }
 
-function finish(map, biome, story, count) {
-  const { cells, rows, start } = map
-  const floor = { forest: 'g', ruins: 'f', cave: 'c' }[biome]
+function openGround({ cells, random }, density) {
+  for (const cell of cells) cell.code = 'f'
+  if (!density) return
+  const free = cells.filter(c => !c.reserved)
+  const blocked = new Uint8Array(cells.length)
+  const connected = passageCheck(cells.map(c => c.near), blocked)
+  // Доля препятствий растёт до трети поля. При той же карте увеличение
+  // плотности только добавляет новые преграды к уже видимым.
+  let count = Math.ceil(free.length * density / 3)
+  for (let i = 0; i < free.length && count; i++) {
+    const pick = i + random(free.length - i)
+    const cell = free[pick]
+    free[pick] = free[i]
+    if (connected(cell)) {
+      blocked[cell.id] = 1
+      cell.code = 'x'
+      count--
+    }
+  }
+}
+
+function connect(map, biome) {
+  const { cells, start } = map
+  const floor = { forest: 'g', ruins: 'f', cave: 'c', open: 'f' }[biome]
   for (const c of cells) if (c.reserved) c.code = c.courtyard ? 'g' : floor
 
   // Опорные ходы уже соединяют все цели. Закрываем оставшиеся за зарослями
@@ -298,9 +381,13 @@ function finish(map, biome, story, count) {
       queue.push(next)
     }
   }
-  const wall = { forest: 't', ruins: 'x', cave: 'r' }[biome]
+  const wall = { forest: 't', ruins: 'x', cave: 'r', open: 'x' }[biome]
   for (const c of cells) if (!c.reached && materials[c.code][0]) c.code = wall
+  return floor
+}
 
+function finish(map, floor, story, starts) {
+  const { rows } = map
   const legend = {}
   const sites = map.sites.map((c, i) => {
     const [label, secret] = story[i + 1]
@@ -318,7 +405,6 @@ function finish(map, biome, story, count) {
     return materials[code]?.[0] ?? 1
   }))
   const landscape = { rows: rows.map(row => row.map(c => c.code).join('')), legend }
-  const starts = formation.slice(0, count).map(([x, dy]) => ({ x, y: start.y + dy }))
   return { terrain, landscape, starts, sites, title: story[0] }
 }
 
@@ -327,11 +413,16 @@ function finish(map, biome, story, count) {
 export function generateLocation(options) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Нужны параметры карты.')
   validate(options)
-  const { grid, biome, size, seed, density, count } = options
+  const { grid, seed, count, template } = options
+  const { size, density } = template ?? options
+  const biome = template ? layouts[template.layout] : options.biome
   const random = generator(biome + '/' + seed)
-  const story = stories[biome][random(stories[biome].length)]
+  const story = biome === 'open' ? null : stories[biome][random(stories[biome].length)]
   const map = layout(grid, size, random)
-  const paint = { forest, cave, ruins }[biome]
+  const paint = { forest, cave, ruins, open: openGround }[biome]
   paint(map, density / 100)
-  return finish(map, biome, story, count)
+  const floor = connect(map, biome)
+  const party = formation.map(([x, dy]) => ({ x, y: map.start.y + dy }))
+  if (template) return fillTemplate(map, party, count, template, materials, part => generator(part + '/' + seed))
+  return finish(map, floor, story, party.slice(0, count))
 }

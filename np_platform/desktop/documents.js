@@ -1,5 +1,6 @@
 import { basename, dirname, extname, join } from 'node:path'
 import { checkAssets } from '../packages/project/src/assets.js'
+import { encodeGenerator, readGenerator, writeGenerator } from './generator-file.js'
 import { trainExample } from './training.js'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -54,7 +55,34 @@ export function documentActions(dialogs, game, portrait) {
     return true
   }
 
+  async function saveGenerator(name, bytes) {
+    const path = await dialogs.destination('Сохранить шаблон с заметками ведущего', name, 'npgen')
+    if (!path) return false
+    await writeGenerator(path, bytes)
+    return true
+  }
+
   const operations = {
+    exportGenerator(payload) {
+      return saveGenerator(payload.template.name, encodeGenerator(payload))
+    },
+    async importGenerator(assets = {}) {
+      const path = await dialogs.choose('Открыть шаблон вылазки', [
+        { name: 'Шаблон NP', extensions: ['npgen'] },
+        { name: 'Резервная копия NP', extensions: ['bak'] },
+      ])
+      return path ? readGenerator(path, assets) : null
+    },
+    async generators(op, payload = {}) {
+      if (op === 'export') return saveGenerator(payload.template.name, game.generators('encode', payload))
+      if (op === 'import') return operations.importGenerator(game.generators('catalog').assets)
+      if (op === 'pickImage') {
+        const asset = await operations.pickImage('background')
+        return asset && game.generators('image', { asset })
+      }
+      if (!['catalog', 'write', 'reset'].includes(op)) throw Error('Нет такого действия с шаблонами.')
+      return game.generators(op, payload)
+    },
     async example(key, action) {
       if (key === 'guard' && action === 'edit') {
         const source = await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))

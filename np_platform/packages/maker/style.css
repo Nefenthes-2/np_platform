@@ -4,6 +4,7 @@
 @import './function-dialog.css';
 @import './structured-value.css';
 @import './trial-details.css';
+@import './generator-editor.css';
 
 /* NP Maker · the outer application owns the 52 px product header. */
 .np-maker {
@@ -416,6 +417,16 @@
   & .mk-modal-body { padding: 18px; overflow-y: auto; min-height: 0; overscroll-behavior: contain }
   & .mk-modal-foot { border-top: var(--border); border-bottom: 0; background: #0c1e1ea8 }
   & .mk-form > .mk-alert { padding: 8px 18px; max-height: 18vh; overflow-y: auto }
+  & .mk-dialog.mk-generators {
+    width: min(1210px, 97vw); max-width: 97vw; height: min(790px, 94vh); max-height: 94vh;
+    & .mk-form { height: 100%; max-height: 100% }
+    & .mk-modal-body { padding: 9px; overflow: hidden; flex: 1 }
+    & .mk-modal-foot, & .mk-heading { padding: 8px 12px }
+    & .mk-gen-sample, & .mk-gen-sample label { display: flex; align-items: center; gap: 7px }
+    & .mk-gen-sample { flex-wrap: wrap; gap: 10px; white-space: nowrap; color: var(--muted) }
+    & .mk-gen-sample input { width: 140px; color: var(--ink) }
+    & .mk-gen-sample input[type=number] { width: 64px }
+  }
   & .mk-trial-columns {
     display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 16px;
     & > .mk-stack, & .mk-trial-output { max-height: 52vh; overflow-y: auto; overscroll-behavior: contain }
@@ -473,9 +484,11 @@
   .np-maker .mk-inspector { padding: 12px }
   .np-maker .mk-main .mk-section { padding: 9px }
 }
+@media (max-height: 800px) {
+  .np-maker .mk-campaign .mk-left > .mk-stack { height: 100%; gap: 5px }
+  .np-maker .mk-campaign .mk-left .mk-item { flex: 1 0 34px; max-height: 45px; padding-block: 4px }
+}
 @media (max-height: 740px) {
-  .np-maker .mk-campaign .mk-left > .mk-stack { gap: 6px }
-  .np-maker .mk-campaign .mk-left .mk-item { padding-block: 7px }
   .np-maker .mk-map .mk-left .mk-stack > .mk-mini { display: none }
   .np-maker .mk-obstacles { height: 23vh }
   .np-maker .mk-inspector .mk-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px }

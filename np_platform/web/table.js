@@ -36,16 +36,21 @@ export function browserTable({ joinPort, canJoin }) {
   } })
   current = game.table.status()
 
+  function currentMarker() {
+    return marker(current) + (game.libraryStamp ? ':' + game.libraryStamp : '')
+  }
+
   function snapshot(knownArt) {
     const { portraits, addresses, ...visible } = current
     if (addresses) visible.addresses = [loopback]
     if (knownArt !== art) visible.portraits = portraits
-    return { seq, art, marker: marker(current), status: visible }
+    if (game.libraryStamp && visible.view?.role === 'gm') visible.editedGenerators = true
+    return { seq, art, marker: currentMarker(), status: visible }
   }
 
   // A stale load must not discard a turn accepted while the open dialog was visible.
   function expect(before) {
-    if (closed || before !== marker(current))
+    if (closed || before !== currentMarker())
       throw Error('Стол изменился. Проверьте его состояние и повторите выбор.')
   }
 
@@ -79,6 +84,16 @@ export function browserTable({ joinPort, canJoin }) {
       throw Error('Сначала выйдите из комнаты игрока.')
     if (current.practice && !['example', 'practice', 'npprj', 'json', 'npscript'].includes(method))
       throw Error('Сначала завершите тренировку.')
+    if (['generators', 'generatorImport', 'generatorExport'].includes(method)) {
+      // A player's step should not discard a GM's draft. Session changes
+      // invalidate file dialogs, and library writes also have their own stamp.
+      if (current.view?.role !== 'gm' || !before?.startsWith(current.connection + ':' + current.view.sessionId + ':'))
+        throw Error('Стол изменился. Откройте шаблоны заново.')
+      if (method === 'generatorImport') return game.generators('decode', arg)
+      if (method === 'generatorExport') return game.generators('encode', arg)
+      if (!['catalog', 'write', 'reset', 'image'].includes(arg?.op)) throw Error('Нет такого действия с шаблонами.')
+      return game.generators(arg.op, arg.payload)
+    }
     expect(before)
     if (method === 'editionInfo') return game.editionInfo()
     if (method === 'compareSample') return game.compareSample()
@@ -106,6 +121,11 @@ export function browserTable({ joinPort, canJoin }) {
 
   async function call(method, arg, before) {
     if (closed) throw Error('Сеанс завершён.')
+    if (method === 'detour') {
+      if (joinPort || current.view?.role !== 'gm' || !['excursion', 'replaceTrip'].includes(arg?.kind))
+        throw Error('Создать вылазку может только ведущий.')
+      method = 'dispatch'
+    }
     if (method === 'sendChat') return game.table.sendChat(arg)
     if (method === 'check' || method === 'dispatch') {
       if (!arg?.sessionId || arg.revision == null || !arg.requestId)
@@ -119,7 +139,7 @@ export function browserTable({ joinPort, canJoin }) {
     busy = true
     try {
       const output = await change(method, arg, before)
-      if (['editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionScript', 'editionJSON'].includes(method))
+      if (['generators', 'generatorImport', 'generatorExport', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionScript', 'editionJSON'].includes(method))
         return output
     } finally { busy = false }
   }

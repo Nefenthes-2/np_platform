@@ -19,9 +19,9 @@ export function testDialogs(dir) {
     directory: async () => join(dir, 'Черновик'),
     destination: async (_title, _name, ext) => join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
-      _title === 'Подложка карты' && process.argv.includes('--smoke-frontier') ?
+      _title === 'Подложка карты' && (process.argv.includes('--smoke-frontier') || process.argv.includes('--smoke-templates')) ?
         fileURLToPath(new URL('../examples/art/tidegate-court.jpg', import.meta.url)) :
-      join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent'].includes(ext)) || 'npprj')),
+      join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent','npgen'].includes(ext)) || 'npprj')),
   }
 }
 
@@ -682,6 +682,10 @@ export async function run(win, dir, issues, startupError) {
     await client(test, Number(peer.split('=')[1]))
   } else if (resume) {
     await restore(test, resume.split('=')[1], dir)
+  } else if (process.argv.includes('--smoke-templates')) {
+    win.setContentSize(1366, 768)
+    const { makeTemplates } = await import('./smoke-templates.js')
+    await makeTemplates(test, guidePoints(test, dir), dir)
   } else if (process.argv.includes('--smoke-frontier')) {
     win.setContentSize(1366, 768)
     const { makeFrontier } = await import('./smoke-frontier.js')

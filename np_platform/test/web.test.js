@@ -6,6 +6,8 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as pause } from 'node:timers/promises'
+import { presetGenerator } from '../packages/engine/wilderness.js'
+import { decodeGenerator } from '../desktop/generator-file.js'
 import { serveRunner } from '../web/server.js'
 import { example } from '../desktop/examples.js'
 import { gameController } from '../desktop/game.js'
@@ -17,6 +19,8 @@ test('Браузер может загрузить все модули стол�
   const files = await checkWebModules(await open(t))
   assert.ok(files.has('/packages/runner/ui/travel-log.js'))
   assert.ok(files.has('/packages/runner/ui/actions.js'))
+  assert.ok(files.has('/packages/maker/generator-editor.js'))
+  assert.ok(files.has('/packages/project/generators.js'))
 })
 
 async function open(t, options) {
@@ -38,7 +42,7 @@ function tab(url, joinPort = null) {
     const result = await fetch(url + 'api/' + method, { method: 'POST', headers,
       body: file ? value : JSON.stringify(value), signal: AbortSignal.timeout(6000) })
     if (!result.ok) throw Error(result.status + ' ' + (await result.json()).error)
-    if (method === 'save') return Buffer.from(await result.arrayBuffer())
+    if (method === 'save' || method === 'generatorExport') return Buffer.from(await result.arrayBuffer())
     const packet = await result.json()
     if (packet.token) { token = packet.token; page = packet.page }
     if (packet.status && (seq == null || seq <= packet.seq)) {
@@ -189,6 +193,57 @@ test('Доступ страницы ограничен ресурсами Runner
   await assert.rejects(a.send('host', { ...room, host: '0.0.0.0', port: 47821 }), /адрес 127/)
   await assert.rejects(b.send('join', { ...room, port: 1025 }), /Комната не найдена/)
   assert.equal((await b.send('status')).status.view, null)
+})
+
+test('Шаблон стола и большой фон передаются только через операции ведущего, сохранение из Web читается в Windows', async t => {
+  const url = await open(t), gm = tab(url), port = await freePort(), player = tab(url, port)
+  await gm.start()
+  await gm.send('example', 'crossing')
+  const manage = async (op, payload) => (await gm.send('generators', { op, payload })).result
+  const { stamp } = await manage('catalog'), original = gm.marker
+  const template = presetGenerator('forest')
+  const data = (await readFile(new URL('../web/portraits/bartender.png', import.meta.url))).toString('base64')
+  const { id, asset } = await manage('image', { asset: { name: 'пол.png', mime: 'image/png', data } })
+  template.backgrounds.push({ asset: id, weight: 12 })
+  const packet = { template, assets: { [id]: asset } }
+  const bytes = await gm.send('generatorExport', packet)
+  assert.deepEqual(decodeGenerator(bytes), packet)
+  assert.deepEqual((await gm.send('generatorImport', bytes)).result, packet)
+  await manage('write', { stamp, templates: [template], assets: packet.assets })
+  assert.notEqual(gm.marker, original)
+  assert.equal((await gm.send('status')).status.editedGenerators, true)
+  await assert.rejects(manage('reset', { stamp }), /заново/)
+  await assert.rejects(gm.send('example', 'arena', { 'X-NP-Before': original }), /изменился/)
+  await assert.rejects(gm.send('dispatch', gm.command(1, { kind: 'action', assets: packet.assets })), /лимит/)
+  await assert.rejects(gm.send('detour', gm.command(2, { kind: 'action', assets: packet.assets })), /ведущий/)
+  const save = await gm.send('save')
+  const other = gameController()
+  t.after(() => other.close())
+  other.play(await example('crossing', (name, buffer) => ({ name, mime: 'image/png', data: buffer.toString('base64') }),
+    new URL('../web/portraits/', import.meta.url)))
+  other.restore(save)
+  assert.deepEqual(other.generators('catalog').templates, [template])
+  assert.equal(other.generators('catalog').assets[id].data, data)
+  await gm.send('host', { ...room, port })
+  await player.start()
+  const entry = await player.send('join', { ...room, port, name: 'Лана' })
+  await gm.send('dispatch', gm.command(3, { kind: 'assign', actor: 'ira', player: entry.status.me }))
+  for (const [op, arg] of [['generatorImport', bytes], ['generatorExport', packet],
+    ['generators', { op: 'catalog' }], ['detour', {}]]) {
+    await assert.rejects(player.send(op, arg), /403/)
+  }
+  const launch = gm.command('trip-4', { kind: 'excursion', assets: packet.assets,
+    options: { grid: 'square', template, seed: 'закрытый вариант', actors: ['ira'] } })
+  const opened = await gm.send('detour', launch)
+  assert.equal(opened.result.ok, true, opened.result.message)
+  assert.equal(opened.status.excursion.background, id)
+  const guest = await player.send('status')
+  assert.equal(guest.status.view.role, 'player')
+  assert.equal(guest.status.excursion, undefined)
+  assert.ok(!JSON.stringify(guest).includes('закрытый вариант'))
+  assert.ok(!JSON.stringify(guest).includes(id))
+  assert.equal((await gm.send('detour', launch)).result.code, 'STALE')
+  assert.equal((await gm.send('dispatch', gm.command('trip-5', { kind: 'returnTrip' }))).result.ok, true)
 })
 
 test('Обычный настольный клиент входит к ведущему в браузере', async t => {

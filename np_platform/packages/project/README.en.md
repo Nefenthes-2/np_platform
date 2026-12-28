@@ -250,6 +250,72 @@ To place a floor plan under the grid, add an image to `assets` under the key `pl
 
 With fog enabled, only the GM sees the background. Players also see it on boards without fog. Keep secret floor plans in separate images. Reusing the same image as a public portrait or a background on an open board would reveal the plan.
 
+## Excursion templates
+
+Authors can start with a forest, ruins, a cave or an empty field. The GM can edit the table library during play. For example, leave a clearing empty for a meeting or add a rare cache and buildings along the edges. Editing a template leaves the current excursion intact.
+
+Store up to 24 templates in `campaign.generators`. This example is one entry in that list. It works without images or external entity references.
+
+```json
+{
+  "name": "Old square",
+  "layout": "open", "grid": "auto", "size": "small",
+  "density": 0, "fog": true, "radius": 5,
+  "palette": [
+    { "label": "Paving", "kind": "ruins", "color": "#92724b", "cost": 1, "weight": 70 }
+  ],
+  "backgrounds": [],
+  "siteCount": 1,
+  "sites": [
+    { "label": "Fountain", "weight": 60, "zone": "center", "secret": "A key lies under a slab" },
+    { "label": "Well", "weight": 20, "zone": "far" }
+  ],
+  "entityCount": 2,
+  "entities": [
+    { "label": "Keeper", "weight": 10, "min": 1, "max": 1, "interaction": "talk", "icon": "eye" },
+    { "label": "Token", "weight": 90, "min": 0, "max": 2, "interaction": "take", "icon": "coin" }
+  ]
+}
+```
+
+The keeper is required and the token fills the second slot. One site appears. When both are eligible, the fountain has three times the weight of the well. For an empty map set `siteCount` and `entityCount` to zero and supply empty arrays for `sites`, `entities`, `backgrounds` and `palette`.
+
+| Setting | Meaning |
+|---|---|
+| `name`, `label` | A single line of 1–80 characters. Template names are unique after trimming and lowercasing. Site labels may repeat |
+| `layout`, `size` | Choose `river`, `rooms`, `tunnels` or `open` and one of `small`, `medium` or `large` |
+| `grid` | `auto` follows the current map. Explicit `square` or `hex` must fit `rules.grid`. The project default allows squares |
+| `density`, `fog`, `radius` | Obstacle density 0–100, a fog flag and a sight radius of 1–32. Supply a radius even when fog is off |
+| `palette` | Up to 16 tiles with a label, weight, map legend `kind`, `color` in `#RRGGBB` format and `cost` from 0 to 9. Zero blocks movement. Optional `opaque` and `badge` of up to 6 characters |
+| `backgrounds` | Up to 8 rows like `{"asset":"plan","weight":60}`. The ID references `assets`. An empty list or all zero weights give no background |
+| `sites`, `siteCount` | Up to 16 labelled, weighted rows with an optional GM note in `secret`. Select 0–9 sites without replacement. Each needs its own enabled row |
+| `entities`, `entityCount` | Up to 16 rows and 0–24 objects. Supply a label, weight, `min` and `max` from 0 to 24, and `interaction` set to `inspect`, `take`, `talk` or `toggle`. The total must fit the summed minima and maxima of enabled rows |
+
+Template text lengths count UTF-16 code units. For example, `🌲` takes two units. All numbers are integers. `weight` ranges from 0 to 100 and sets the relative frequency among eligible entries. Zero disables a row. A disabled object's `min` must be zero. A row’s minimum cannot exceed its maximum. Tiles, sites and objects support two extra controls.
+
+- `zone` makes one part of the map more likely. Options are `any`, `start`, `far`, `center` and `edge`.
+- `heat` is a list of 25 values from 0 to 100 for a 5×5 grid, left to right and top to bottom. Zero excludes a sector. Each enabled row needs at least one positive sector. Omit `heat` for uniform distribution.
+
+An object may include `description` of up to 512 characters and a GM `secret` of up to 1024, the same limit as for sites. For appearance, set an optional built-in `icon`, an asset ID in `portrait` or an entity ID in `source`. The source may come from rules, a pack or the campaign. Only its public appearance can be used. Explicit portraits and icons take precedence. Labels come from the template. References are checked even in disabled rows.
+
+`build.generators` preserves the list. Its contents and order affect the build ID. Omitting the key retains earlier IDs. An explicit `[]` stays in the document. Share the `.npprj` only with the author or GM because it includes GM notes. Players cannot access the library. Table settings are saved separately in `.npsave`.
+
+### Validating templates
+
+The [generators.js](generators.js) module works without Node or the DOM. `validateGenerator(template, context, path)` and `validateGenerators(list, context, path)` return their input unchanged. The `ProjectError.path` property locates an error, for example `campaign.generators[1].entities[0].portrait`. Default roots are `generator` and `campaign.generators`.
+
+```js
+import { validateGenerators } from './packages/project/generators.js'
+
+validateGenerators(templates, {
+  policy: build.grid ?? 'square',
+  assets: build.assets,
+  entities: build.script.entities,
+})
+```
+
+Omit `context` for a standalone draft. Without `policy` all grids are allowed. Omitting a dictionary checks ID syntax only. Supplying an empty dictionary disallows references to that category. Project builds supply both dictionaries and the policy. See the [transfer and compatibility tests](spec/generators.test.js).
+
 ## Map appearance and fog of war
 
 The `landscape` and `fog` sections under `campaign.scene.map` are independent. In this example Ira starts at (0, 0). Entering the grove costs 2 and the grove blocks sight. Water blocks movement but allows sight through it.

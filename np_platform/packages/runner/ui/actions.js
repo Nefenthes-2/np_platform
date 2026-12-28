@@ -197,7 +197,11 @@ function targetGroup(name, type, view, change, declared) {
       if (values.delete(id)) changed = true
     }
     for (const { id, label } of choices) {
-      if (options.has(id)) continue
+      if (options.has(id)) {
+        const b = options.get(id)
+        if (b.textContent !== label) b.querySelector('.rn-caption').textContent = b.title = label
+        continue
+      }
       const b = button(label, '', () => toggle(id), 'rn-target-option')
       b.dataset.targetMember = id
       options.set(id, b)
@@ -218,7 +222,7 @@ function targetGroup(name, type, view, change, declared) {
 
   update(view)
   return { name, row, read, toggle, update, hint,
-    readable: () => [...values].map(id => view.entities[id]?.label).filter(Boolean).join(', '),
+    readable: () => [...values].map(id => options.get(id)?.textContent).filter(Boolean).join(', '),
     get available() { return options.size > 0 } }
 }
 
@@ -313,7 +317,11 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       if (!ids.size) return list.replaceChildren(note('Нет видимых объектов нужного типа.'))
       list.querySelector('.rn-note')?.remove()
       for (const { id, label } of choices) {
-        if (buttons.has(id)) continue
+        if (buttons.has(id)) {
+          const b = buttons.get(id)
+          if (b.textContent !== label) b.querySelector('.rn-caption').textContent = label
+          continue
+        }
         const b = button(label, '', () => select({ entity: view.entities[id] }), 'rn-target-option')
         b.dataset.target = id
         buttons.set(id, b)
@@ -353,7 +361,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       confirm.disabled = submitted || dragging || !result?.ok
       confirm.querySelector('.rn-caption').textContent = submitted ? 'Выполняется…' : steps
         ? 'Пройти маршрут' : movement ? 'Сделать шаг' : 'Выполнить'
-      const title = choice ? (destination ? '(' + choice.x + ', ' + choice.y + ')' : choice.entity.label) : ''
+      const title = choice ? (destination ? '(' + choice.x + ', ' + choice.y + ')' :
+        buttons.get(choice.entity.id)?.textContent ?? choice.entity.label) : ''
       const waiting = args ? 'Проверка…' : 'Укажите параметры действия.'
       const any = [...results.values()].some(entry => entry.ok)
       const none = !any && !checking && !tasks.length && results.size

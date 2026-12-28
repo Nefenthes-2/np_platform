@@ -28,6 +28,10 @@ $demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'trave
 foreach ($demo in $demos) {
     if (!(Test-Path -LiteralPath (Join-Path $binary "campaigns/$demo") -PathType Leaf)) { throw "Missing $demo" }
 }
+$recipes = @('templates/two-detours.npprj','templates/market.npgen','templates/archive.npgen')
+foreach ($sample in $recipes) {
+    if (!(Test-Path -LiteralPath (Join-Path $binary $sample) -PathType Leaf)) { throw "Missing $sample" }
+}
 $suffix = $Build.Substring($base.Length)
 $winZip = Join-Path $dist "$Build.zip"
 $srcZip = Join-Path $dist "NP-$version-sources$suffix.zip"
@@ -48,8 +52,16 @@ if ($WebBuild) {
         $webDemo = (Get-FileHash -LiteralPath (Join-Path $webDir $demo) -Algorithm SHA256).Hash
         if ($winDemo -ne $webDemo) { throw "Windows and web builds differ for $demo" }
     }
+    foreach ($sample in $recipes) {
+        $winSample = Get-FileHash -LiteralPath (Join-Path $binary $sample) -Algorithm SHA256
+        $webSample = Get-FileHash -LiteralPath (Join-Path $webDir $sample) -Algorithm SHA256
+        if ($winSample.Hash -ne $webSample.Hash) { throw "Windows and web builds differ for $sample" }
+    }
     foreach ($asset in @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
+        'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
+        'packages/maker/generator-editor.js', 'packages/maker/generator-editor.css', 'packages/maker/generator-model.js',
+        'packages/maker/game-symbols.js','packages/maker/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
         'desktop/excursion.js', 'packages/engine/wilderness.js', 'packages/engine/grid.js', 'packages/runner/ui/excursion.js',
         'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
         'packages/runner/src/sketches.js', 'packages/engine/src/teams.js')) {

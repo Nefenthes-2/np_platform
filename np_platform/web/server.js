@@ -14,7 +14,10 @@ const files = new Set([
   '/packages/runner/ui/layout.js', '/packages/runner/ui/panels.js', '/packages/runner/ui/layout.css',
   '/packages/runner/ui/ink.js', '/packages/runner/ui/ink.css', '/packages/runner/ui/brush.js',
   '/packages/runner/ui/cell-labels.js', '/packages/runner/ui/terrain.js',
-  '/packages/engine/grid.js', '/packages/engine/wilderness.js',
+  '/packages/project/generators.js', '/packages/project/src/checks.js',
+  '/packages/maker/generator-editor.js', '/packages/maker/generator-editor.css',
+  '/packages/maker/generator-model.js', '/packages/maker/generator-preview.js', '/packages/maker/game-symbols.js',
+  '/packages/engine/vision.js', '/packages/engine/grid.js', '/packages/engine/wilderness.js', '/packages/engine/generator-placement.js',
   '/packages/runner/ui/excursion.js', '/packages/runner/ui/excursion.css',
   '/packages/runner/src/sketches.js',
   ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
@@ -22,7 +25,7 @@ const files = new Set([
   ...library.map(story => '/examples/art/' + story.cover),
 ])
 const content = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' }
-const uploads = new Set(['npprj', 'json', 'npscript', 'restore', 'editionProject', 'editionJSON', 'editionScript'])
+const uploads = new Set(['generatorImport', 'npprj', 'json', 'npscript', 'restore', 'editionProject', 'editionJSON', 'editionScript'])
 const json = 'application/json'
 const binary = 'application/octet-stream'
 const policies = {
@@ -100,7 +103,9 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     let tab = tabs.get(token)
     if (!tab && (token || method !== 'start'))
       return send(res, 410, { error: 'Сеанс вкладки завершён. Откройте библиотеку заново.' })
-    const data = await bodyOf(req, upload ? limits.fileBytes : 128 * 1024)
+    const generator = ['generators', 'generatorImport', 'generatorExport', 'detour'].includes(method)
+    if (generator && tab.joinPort) return send(res, 403, { error: 'Только для ведущего.' })
+    const data = await bodyOf(req, upload || generator ? limits.fileBytes : 128 * 1024)
     const arg = upload ? data : readJSON(data.toString('utf8'))
     const art = Number(req.headers['x-np-art'])
     if (method === 'start') {
@@ -156,6 +161,7 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     }
     if (method === 'status') return send(res, 200, table.snapshot(art))
     const result = await table.call(method, arg, before)
+    if (method === 'generatorExport') return send(res, 200, result, binary)
     const packet = method === 'check' ? { result } : { result, ...table.snapshot(art) }
     return send(res, 200, packet)
   }

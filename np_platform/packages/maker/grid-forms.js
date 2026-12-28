@@ -1,5 +1,5 @@
 import { gridKind } from '../engine/grid.js'
-import { gridChanges, policies, shapeProblem, shapes, writePolicy, writeShape } from './grid-settings.js'
+import { generatorConflicts, gridChanges, policies, shapeProblem, shapes, writePolicy, writeShape } from './grid-settings.js'
 import { box, button, dialog, hint, labeled, row, select, spacer, stack, toggle } from './ui.js'
 
 export function gridRules(ctx, error) {
@@ -12,8 +12,14 @@ export function gridRules(ctx, error) {
     consent.control.checked = false
     const changes = gridChanges(source, policy.value)
     const conflicts = changes.filter(c => c.conflict).map(c => c.label)
-    consent.node.hidden = !conflicts.length
-    affected.textContent = conflicts.length ? 'Другая форма задана явно. Карты «' + conflicts.join('», «') + '».' : ''
+    const templates = generatorConflicts(source, policy.value).map(t => t.name)
+    consent.node.hidden = !conflicts.length && !templates.length
+    consent.node.lastChild.textContent = templates.length ? 'Изменить перечисленные настройки сетки' :
+      'Изменить форму клеток на перечисленных картах'
+    affected.textContent = [
+      conflicts.length ? 'Другая форма задана явно. Карты «' + conflicts.join('», «') + '».' : '',
+      templates.length ? 'Шаблоны вылазок «' + templates.join('», «') + '» перейдут на сетку «Как на карте».' : '',
+    ].filter(Boolean).join(' ')
     const count = changes.filter(c => c.before !== c.after).length
     note.textContent = policy.value === 'both' ?
       'Существующие карты сохранят форму. Для каждой карты выберите её отдельно в разделе «Карта → Сетка». Новые карты по умолчанию квадратные.' :

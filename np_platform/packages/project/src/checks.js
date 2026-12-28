@@ -56,6 +56,30 @@ export function checkIcon(value, path) {
   if (value !== undefined) ensure(icons.has(value), 'INPUT', path, 'выберите встроенный знак из списка ' + [...icons].join(', '))
 }
 
+const kinds = new Set([
+  'grass', 'forest', 'rock', 'water', 'road', 'sand', 'marsh', 'snow', 'floor', 'wall', 'bridge', 'ruins',
+])
+
+// Флаг u считает кодовые точки, поэтому один знак вне BMP занимает одно место.
+const badgePattern = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,6}$/u
+
+// Одинаковые подписи, цвета и виды клеток для легенды карты и палитры шаблона.
+export function checkTileStyle(tile, path, { requireColor = false } = {}) {
+  if (tile.badge !== undefined) {
+    const { badge } = tile
+    ensure(typeof badge === 'string' && badgePattern.test(badge) && badge.trim() === badge,
+      'MAP', path + '.badge', 'нужна подпись от 1 до 6 символов без пробелов по краям, переносов строк и управляющих символов')
+  }
+  ensure(kinds.has(tile.kind), 'MAP', path + '.kind', 'выберите вид клетки из списка ' + [...kinds].join(', '))
+  if (requireColor || tile.color !== undefined) {
+    ensure(typeof tile.color === 'string' && /^#[A-Fa-f0-9]{6}$/.test(tile.color),
+      'MAP', path + '.color', 'нужен цвет в формате #RRGGBB, например #528740')
+  }
+  if (tile.opaque !== undefined) {
+    ensure(typeof tile.opaque === 'boolean', 'MAP', path + '.opaque', 'ожидается true или false')
+  }
+}
+
 export function reference(table, id, path) {
   key(id, path)
   ensure(Object.hasOwn(table, id), 'MISSING_REF', path, 'не найдено «' + id + '»')

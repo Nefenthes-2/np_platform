@@ -1,4 +1,4 @@
-// From np_platform: node tools/travel/docker.mjs [--host=20|22|24] [--large] [--ink] [--blocked] [--frontier] [--out=result.json]
+// From np_platform: node tools/travel/docker.mjs [--host=20|22|24] [--large] [--ink] [--blocked] [--frontier|--templates] [--out=result.json]
 // --baseline=PATH uses the old np_platform runtime and checks the original 1/5 regression.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -16,7 +16,7 @@ const { values } = parseArgs({ options: {
   baseline: { type: 'string' }, large: { type: 'boolean', default: false },
   blocked: { type: 'boolean', default: false },
   ink: { type: 'boolean', default: false },
-  frontier: { type: 'boolean', default: false },
+  frontier: { type: 'boolean', default: false }, templates: { type: 'boolean', default: false },
 } })
 const images = {
   20: 'node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0',
@@ -26,8 +26,9 @@ const images = {
 assert.ok(Object.hasOwn(images, values.host), 'Choose --host=20, --host=22, or --host=24')
 assert.ok(!values.baseline || !values.blocked, 'Old builds do not understand blockPieces')
 assert.ok(!values.baseline || !values.ink, 'Old builds do not understand sketches')
-assert.ok(!values.frontier || !(values.baseline || values.ink || values.blocked || values.large),
-  '--frontier uses the original mixed atlas and its own scenario')
+const game = values.frontier || values.templates
+assert.ok(!game || !(values.baseline || values.ink || values.blocked || values.large || (values.frontier && values.templates)),
+  'Choose either --frontier or --templates as a separate scenario')
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const platform = values.baseline ? resolve(values.baseline) : root
 const version = JSON.parse(readFileSync(join(platform, 'package.json'), 'utf8')).version
@@ -121,7 +122,7 @@ const result = { version, id, started: new Date().toISOString(), large: values.l
 try {
   copy(resolve(platform, '../npscript_core_engine'), 'npscript_core_engine', ['package.json', 'src'])
   copy(platform, 'np_platform', ['package.json', 'script.js', 'packages/engine/vision.js',
-    ...(!values.baseline ? ['packages/engine/grid.js'] : []),
+    ...(!values.baseline ? ['packages/engine/grid.js', 'packages/project/generators.js'] : []),
     ...['engine','project','runner'].flatMap(name => ['src','index.js','package.json'].map(sub => 'packages/' + name + '/' + sub))])
   if (values.baseline) {
     // The pre-Travel host has no stepEnd. Use the original same-cost protocol fixture.
@@ -132,10 +133,13 @@ try {
   copy(root, 'np_platform', ['tools/travel/peer.mjs'])
   if (values.ink) copy(root, 'np_platform', ['packages/runner/ui/brush.js'])
   result.ink = values.ink
-  if (values.frontier) {
-    result.frontier = true
-    copy(root, 'np_platform', ['packages/engine/wilderness.js', 'tools/travel/frontier.mjs',
-      ...['game', 'edition', 'examples', 'practice', 'excursion', 'catalog', 'signal-demo'].map(n => 'desktop/' + n + '.js')])
+  if (game) {
+    result.frontier = values.frontier
+    result.templates = values.templates
+    copy(root, 'np_platform', ['packages/engine/wilderness.js', 'packages/engine/generator-placement.js',
+      values.frontier ? 'tools/travel/frontier.mjs' : 'tools/travel/templates.mjs',
+      ...['game', 'edition', 'examples', 'practice', 'excursion', 'excursion-entities',
+        'generator-library', 'generator-file', 'catalog', 'signal-demo'].map(n => 'desktop/' + n + '.js')])
     // No guest has the atlas or the background files on disk.
     const { mkdirSync } = await import('node:fs')
     mkdirSync(join(stage, 'np_platform/examples/art'), { recursive: true })
@@ -144,8 +148,8 @@ try {
   network = docker('network', 'create', '--driver', 'bridge', '--internal', '--label', label, id)
   assert.equal(docker('network', 'inspect', '--format', '{{.Internal}}', network), 'true')
   const configs = [values.host, '20', '22', '24', '22', '24'].map((major, i) => create(i ? 'p' + i : 'gm', major))
-  if (values.frontier) {
-    for (const file of ['examples/tidegate.json', 'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png',
+  if (game) {
+    for (const file of values.templates ? ['examples/art/tidegate-court.jpg'] : ['examples/tidegate.json', 'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png',
         'web/portraits/ira.png', 'web/portraits/lev.png', 'web/portraits/panel.png'])
       docker('cp', join(root, file), configs[0].cid + ':/home/node/np/np_platform/' + file)
   }
@@ -157,6 +161,7 @@ try {
   console.log(version, id, result.network.peers)
   try {
     if (values.frontier) await (await import('./frontier.mjs')).runFrontier(peers, result)
+    else if (values.templates) await (await import('./templates.mjs')).runTemplates(peers, result)
     else await runTravel(peers, result)
     result.ok = true
   } finally { peers.forEach(p => p.close()) }

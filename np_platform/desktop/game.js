@@ -5,6 +5,7 @@ import { createRunnerService } from '../packages/runner/index.js'
 import { openPractice } from './practice.js'
 import { editions } from './edition.js'
 import { excursion, restoreExcursion } from './excursion.js'
+import { generatorAssets, manageGenerators, restoreLibrary, saveLibrary } from './generator-library.js'
 
 // У сессии есть одна неизменная сборка. Смена выделенной игры в библиотеке
 // и любые правки в Maker не могут изменить идентификатор активного сохранения.
@@ -12,7 +13,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
   let practice = null, current = null, away = null, generation = 0
   const table = runner({ onChange: status => { if (!practice) onChange?.(status) } })
   const controls = { ...table, dispatch: command => {
-    if (command?.kind === 'excursion' || command?.kind === 'returnTrip') return changeLocation(command)
+    if (['excursion', 'replaceTrip', 'returnTrip'].includes(command?.kind)) return changeLocation(command)
     return table.dispatch(command)
   } }
   let storedRevision = 0
@@ -70,11 +71,12 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
 
   function start(build, state, seed, source = current?.source, sample) {
     if (!build.scene.participants.length) throw Error('В кампании нет участников. Добавьте их в NP Maker.')
-    const { excursion: side, ...base } = state ?? {}
+    const { excursion: side, generatorLibrary, ...base } = state ?? {}
     const session = createSession(build, state === undefined
       ? { seed: seed ?? randomBytes(4).readUInt32LE() } : { state: base })
     const next = { build, session, source, sample }
-    const trip = side === undefined ? null : restoreExcursion(next, side)
+    const assets = restoreLibrary(next, generatorLibrary, side?.options?.template)
+    const trip = side === undefined ? null : restoreExcursion(next, side, assets)
     // Старое состояние остаётся рабочим, если сборка или снимок не прошли проверку.
     stopPractice()
     const status = trip ? table.open(trip.session, trip.build, { excursion: trip.details }) : table.open(session, build)
@@ -85,16 +87,24 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
   }
 
   function revision() {
-    if (!away) return current.session.view('gm').revision
-    const { sessionId, revision } = away.session.view('gm')
-    return sessionId + '/' + revision
+    const { sessionId, revision } = (away ?? current).session.view('gm')
+    return (current.libraryStamp ?? '') + '/' + (away ? sessionId + '/' : '') + revision
   }
 
-  function snapshot() {
-    if (!away) return table.save()
-    const state = current.session.save()
-    state.excursion = { version: 1, options: structuredClone(away.details.options), state: table.save() }
-    return state
+  function snapshot(home = current, trip = away) {
+    const state = home.session.save()
+    if (trip) state.excursion = { version: 1, options: trip.details.options, state: trip.session.save() }
+    return saveLibrary(state, home, trip)
+  }
+
+  function generators(op, payload = {}) {
+    return manageGenerators(requireHost(), away, op, payload, next => {
+      // Check the combined save budget before accepting a new library.
+      encodeSave(next.build, snapshot(next))
+      current = next
+      generation++
+      onChange?.(table.status())
+    })
   }
 
   // Host-only, outside the rules protocol. Remote commands go directly to
@@ -106,11 +116,15 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
         typeof cmd.requestId !== 'string' || !cmd.requestId)
       return { ok: false, code: 'STALE', message: 'Стол изменился. Проверьте состав и повторите выбор.', view }
     try {
-      if (cmd.kind === 'excursion') {
-        if (away) throw Error('Сначала вернитесь к кампании.')
-        const trip = excursion(current, cmd.options)
+      if (cmd.kind === 'excursion' || cmd.kind === 'replaceTrip') {
+        if (away && cmd.kind !== 'replaceTrip') throw Error('Сначала вернитесь к кампании.')
+        if (!away && cmd.kind === 'replaceTrip') throw Error('Вылазка уже завершена.')
+        const assets = generatorAssets(current, away, cmd.assets)
+        const trip = excursion(current, cmd.options, undefined, assets, away?.session.view('gm'))
+        if (cmd.options.template || current.library) encodeSave(current.build, snapshot(current, trip))
         const status = table.replace(trip.session, trip.build, () => { away = trip }, {
-          excursion: trip.details, notice: 'Ведущий открыл вылазку. Основная партия приостановлена.',
+          excursion: trip.details, notice: away ? 'Ведущий сменил карту вылазки.' :
+            'Ведущий открыл вылазку. Основная партия приостановлена.',
         })
         return { ok: true, view: status.view }
       }
@@ -135,7 +149,8 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
 
   return {
     get table() { return practice?.table ?? controls },
-    train,
+    train, generators,
+    get libraryStamp() { return current?.libraryStamp },
     get dirty() {
       return !!current && revision() !== storedRevision
     },

@@ -1,5 +1,6 @@
 @import './ui/layout.css';
 @import './ui/ink.css';
+@import '../maker/generator-editor.css';
 @import './ui/excursion.css';
 
 .np-runner {

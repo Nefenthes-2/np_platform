@@ -34,7 +34,7 @@ export async function connect({ change, network, notify }) {
       error.status = response.status
       throw error
     }
-    if (name === 'save' || name === 'project')
+    if (name === 'save' || name === 'project' || name === 'generatorExport')
       return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
     return response.json()
   }
@@ -85,11 +85,12 @@ export async function connect({ change, network, notify }) {
   }
 
   async function invoke(method, arg, before) {
-    const response = await post(method, arg, before)
-    if (method === 'save' || method === 'project') return response
+    const trip = method === 'dispatch' && arg?.options?.template && ['excursion', 'replaceTrip'].includes(arg.kind)
+    const response = await post(trip ? 'detour' : method, arg, before)
+    if (method === 'save' || method === 'project' || method === 'generatorExport') return response
     accept(response)
     if (method === 'dispatch') return { ...response.result, view: latest.view }
-    if (['check', 'sendChat', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionJSON', 'editionScript']
+    if (['generators', 'generatorImport', 'check', 'sendChat', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionJSON', 'editionScript']
       .includes(method)) return response.result
     return latest
   }

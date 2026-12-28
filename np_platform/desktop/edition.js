@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { buildProject, encodeSave, encodeProject } from '../packages/project/index.js'
 import { createSession, transferState } from '../packages/engine/index.js'
+import { transferLibrary, saveLibrary } from './generator-library.js'
 
 // Сводку получает только локальный ведущий. Объекты проекта и снимки
 // остаются на стороне хоста, в том числе при просмотре через браузер.
@@ -28,7 +29,7 @@ function edits(a, b) {
   }
   function parts(build) {
     const { entities, ...script } = build.script
-    return { ...script, entities, scene: build.scene, ui: build.ui }
+    return { ...script, entities, scene: build.scene, ui: build.ui, grid: build.grid, generators: build.generators }
   }
   for (const [key, title] of [['name', 'Название кампании'], ['version', 'Версия кампании'],
     ['description', 'Описание кампании'], ['cover', 'Обложка']]) {
@@ -68,7 +69,8 @@ export function editions(requireHost, table, activate) {
     encodeProject(source)
     const session = createSession(build, { state })
     const restored = session.save()
-    encodeSave(build, restored)
+    const library = transferLibrary(base, build)
+    encodeSave(build, saveLibrary(restored, { library }))
     const view = session.view('gm')
     const { connection, members } = table.status()
     for (const member of members) if (member.id !== 'gm') session.view(member.id)
@@ -78,7 +80,7 @@ export function editions(requireHost, table, activate) {
       changes, edits: edits(base.build, build), assigned: Object.keys(restored.assignments).length,
       mode: view.mode?.label ?? view.turns.mode, round: view.turns.round, time: view.time,
     }
-    proposal = { token, base, before, connection, next: { build, session, source, sample: undo ? standby.sample : undefined } }
+    proposal = { token, base, before, connection, next: { build, session, source, library, sample: undo ? standby.sample : undefined } }
     return report
   }
 
