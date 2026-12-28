@@ -2,17 +2,21 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**[Local server · 0.7.0-preview.3](np_platform/docs/WEB.md)** · Open `NP-Runner-Web.cmd` on Windows. Use **Сервер** for background mode, autosaves and shutdown. **Восстановить последнюю партию** restores a snapshot together with the original build. The local Windows and Web packages include a guide with 210 screenshots and 481 arrows.
+**NP Platform 0.7.0** lets you build a tabletop game with your own rules in NP Maker and play it as a host or guest in NP Runner. The current interface is in Russian.
 
-**[Detour templates · 0.7.0-preview.2](np_platform/docs/TEMPLATES.md)** · Choose **Своя кампания** and open `templates/two-detours.npprj`, then **Ведущий → Вне плана → Шаблоны стола**. Try the orbital archive or the courtyard market. Hosts can adjust layouts, backgrounds, spawn weights and a 5 × 5 placement brush during play. [Maps and grids](np_platform/docs/FRONTIER.md) · [Travel recovery](np_platform/docs/DEMO-TRAVEL.md).
+[0.7.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Download the source ZIP](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
 
-The [0.6.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.6.0) is tagged. The binary downloads below are from release 0.5.0.
+To play on Windows, install Node.js 20 or later, extract the entire source ZIP and open [`np_platform/NP-Runner-Web.cmd`](np_platform/NP-Runner-Web.cmd). The browser version needs no extra packages. [Start the editor](#edit-or-play-over-a-lan).
 
-**NP Platform 0.5.0** lets you build a tabletop campaign with your own rules, then play as a host or a guest. The interface is currently in Russian.
+## Try 0.7.0
 
-[Windows x64 · Maker and Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Web Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Release notes and checksums](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)
+- **[Tidegate](np_platform/docs/FRONTIER.md)**. Choose **Ворота прилива → За игрока**. Cross a square grid and enter a hex battle on a 4K courtyard map. In the [Travel demos](np_platform/docs/DEMO-TRAVEL.md), stamina recovers after each step. Combat keeps its turn budget.
+- **[Detour templates](np_platform/docs/TEMPLATES.md)**. Host a game and choose **Ведущий → Вне плана**. Pick a preset, change the background and paint where objects can appear. Explore the temporary location and return to the original game. For a sample with two templates, run `npm run web:pack` in `np_platform` and open `templates/two-detours.npprj` from the generated build using **Своя кампания**.
+- **[Local server](np_platform/docs/WEB.md)**. Use **Сервер** to configure autosaves or keep the server running in the background. After a crash, reopen Runner from the same directory and choose **Восстановить последнюю партию** to restore both the campaign build and the saved game.
 
-For a quick start, extract the full Windows archive, launch `NP.exe` and choose **Пять путников → За игрока**. Click a hero and use the arrow keys to walk. Click another hero to take control. Drag a token to review a route before confirming it.
+## At the table
+
+Choose **Пять путников → За игрока**. Click a hero and use the arrow keys to walk. Click another hero to take control. Drag a token to review a route before confirming it.
 
 [Five players on one board](np_platform/docs/TRAVEL.en.md) · Concurrent movement, dragging, keyboard controls and the Docker test.
 
@@ -63,3 +67,9 @@ npm test
 ```
 
 [Design and limits](np_platform/docs/EXPEDITION-DESIGN.md) · [Test instructions](np_platform/docs/TESTING.md)
+
+## Earlier versions
+
+[0.6.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.6.0) · The binary packages below are for **0.5.0**.
+
+[Windows x64 · Maker and Runner](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-0.5.0-win-x64.zip) · [Web Runner · Node.js 20+](https://github.com/Nefenthes-2/np_platform/releases/download/v0.5.0/NP-Runner-Web-0.5.0.zip) · [Release notes and checksums](https://github.com/Nefenthes-2/np_platform/releases/tag/v0.5.0)

@@ -1,6 +1,12 @@
-# Как проверить 0.7.0-preview.3
+# Как проверить 0.7.0
 
-В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. В Web начните с «Локального сервера». В Windows выберите «Две вылазки» за ведущего или «Через реку» для тренировки героя. В 210 шагах есть 481 отметка на снимках. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+В готовой поставке Windows или Web откройте **NP-Runner-guide.html**. В ZIP с исходниками с GitHub доступны текстовые инструкции ниже и [сценарии запуска](WEB.md). В Web начните с «Локального сервера». В Windows выберите «Две вылазки» за ведущего или «Через реку» для тренировки героя. В 210 шагах есть 481 отметка на снимках. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+
+## Проверка выпуска 0.7.0
+
+На Windows с Node.js 20.18.1 прошли 875 тестов платформы и 98 тестов NP Script без пропусков. Файлы кампаний и шаблонов в сборках Windows и Web побайтно совпали с 0.7.0-preview.3. Для продолжения партии в новой папке откройте исходную версию проекта и загрузите её `.npsave`. Автоматические копии Web привязаны к учётной записи и папке установки.
+
+В обоих автономных руководствах проверены все снимки и стрелки при ширине окна 1366, 1024, 390 и 320 пикселей. Проверки включают навигацию без интернета, увеличение изображения, сохранение заметок и выгрузку отчёта.
 
 ## Восстановление в Web Runner
 
@@ -15,7 +21,7 @@
 
 Для проверки повреждений тесты используют отдельную папку. При лимите в две копии записываются первая и вторая. Тест меняет один байт второй, сохраняя размер файла, и сразу пишет третью. В истории должны остаться третья и первая. Повреждённая вторая копия остаётся на диске, в списке её нет.
 
-## Шаблоны вылазок в 0.7.0-preview.2
+## Шаблоны вылазок
 
 [Краткое руководство](TEMPLATES.md) · [Объекты](EXCURSION-ENTITIES.md). За главами о сервере идут 42 шага по шаблонам со 119 отметками.
 
@@ -28,11 +34,13 @@
 node tools/test.js
 node packages/maker/checks/browser.mjs --generators
 node packages/runner/qa/excursion-templates.mjs
-node tools/templates-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
+node tools/templates-check.mjs --web=dist/NP-Runner-Web-0.7.0
 foreach ($major in 20,22,24) {
     node tools/travel/docker.mjs --templates --host=$major
 }
 ```
+
+### Результаты 0.7.0-preview.2
 
 | Проверка | Результат |
 |---|---|
@@ -53,7 +61,7 @@ foreach ($major in 20,22,24) {
 ```powershell
 node --test test/tidegate.test.js test/excursion.test.js test/wilderness.test.js test/grid-geometry.test.js test/previous-060.test.js test/demo-travel.test.js
 node tools/frontier-check.mjs
-node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
+node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0
 node packages/maker/checks/browser.mjs --frontier
 node tools/travel/docker.mjs --host=22 --ink --large
 node tools/travel/docker.mjs --host=22 --frontier
@@ -108,12 +116,12 @@ npm run tabletop:check
 npm run map:bench
 node tools/travel/docker.mjs --large --ink
 node tools/travel/docker.mjs --blocked --ink --host=24
-node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
-node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
-node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
+node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0
+node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0
+node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0
 ```
 
-Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
+Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
 
 Для проверки Windows запустите `NP.exe --smoke` из распакованной сборки. Тест использует временный профиль, локальную тренировку, ведущего и второго игрока в отдельном процессе. Встроенные окна NP открываются по-настоящему. Путь при выборе файла подставляется из тестовой папки. Смена партии, выход, открытие другого проекта и перезапись черновика используют те же запросы и кнопки, что обычное приложение.
 
@@ -123,7 +131,7 @@ node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
 
 ```powershell
 $shots = Join-Path $env:TEMP ('np-guide-' + [guid]::NewGuid())
-$web = 'dist/NP-Runner-Web-0.7.0-preview.3'
+$web = 'dist/NP-Runner-Web-0.7.0'
 $env:NP_SCREENSHOTS = Join-Path $shots 'server'
 node tools/server-check.mjs --web=$web --realtime
 $env:NP_SCREENSHOTS = Join-Path $shots 'templates'
@@ -139,7 +147,7 @@ node tools/tabletop-check.mjs --web=$web
 Remove-Item Env:NP_SCREENSHOTS
 $maker = Join-Path $shots 'maker'
 New-Item -ItemType Directory -Path $maker | Out-Null
-$exe = Resolve-Path 'dist/NP-0.7.0-preview.3-win-x64/NP.exe'
+$exe = Resolve-Path 'dist/NP-0.7.0-win-x64/NP.exe'
 foreach ($mode in @('--smoke-teams', '--smoke-labels', '--smoke-frontier', '--smoke-templates')) {
     $out = & $exe --smoke $mode | Out-String
     if ($LASTEXITCODE -ne 0 -or $out -notmatch '(?m)^NP smoke · ([^\r\n]+[\\/]NP-smoke-[\w-]+)') { throw $out }
