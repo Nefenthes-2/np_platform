@@ -1,6 +1,6 @@
 {
   "name": "np-platform",
-  "version": "0.7.0-preview.2",
+  "version": "0.7.0-preview.3",
   "description": "NP Maker и NP Runner · настольная платформа для авторов и ведущих",
   "private": true,
   "type": "module",
@@ -24,6 +24,7 @@
     "web": "node web/run.js",
     "expedition:check": "node tools/expedition-check.mjs",
     "edition:check": "node tools/edition-check.mjs",
+    "web:server": "node tools/server-check.mjs --realtime",
     "web:check": "node tools/browser-check.mjs",
     "player:check": "node tools/guest-check.mjs && node tools/guest-check.mjs --targets && node tools/player-check.mjs && node tools/player-check.mjs --without-camp",
     "runner:check": "node packages/runner/qa/smoke.js --guest",

@@ -322,13 +322,15 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const pulse = setInterval(() => {
     for (const p of peers.values()) p.wire?.send({ type: 'ping' })
   }, 10000)
-  function stop() {
+  function stop(reason) {
     if (stopped) return
     stopped = true
     clearInterval(pulse)
     server.close()
+    // Сохраняем рамку v1. Причину передаём только вошедшим участникам.
+    const joined = new Set(Array.from(peers.values(), peer => peer.wire))
     for (const wire of wires) {
-      wire.send({ type: 'ended' })
+      wire.send(reason === 'hostOffline' && joined.has(wire) ? { type: 'ended', reason } : { type: 'ended' })
       wire.socket.end()
     }
     setTimeout(() => { for (const socket of sockets) socket.destroy() }, 1000).unref()

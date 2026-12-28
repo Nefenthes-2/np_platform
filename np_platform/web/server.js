@@ -1,13 +1,13 @@
 import { createServer } from 'node:http'
-import { randomBytes } from 'node:crypto'
+import { lifecycle } from './lifecycle.js'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { limits, readJSON } from '../packages/project/index.js'
-import { browserTable, loopback } from './table.js'
+import { loopback } from './table.js'
 import { library } from '../desktop/catalog.js'
 
 const files = new Set([
-  '/web/app.js', '/web/bridge.js', '/web/style.css',
+  '/web/app.js', '/web/bridge.js', '/web/controls.js', '/web/recovery.js', '/web/recovery.css', '/web/style.css',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
@@ -67,25 +67,15 @@ async function staticPage(path, res) {
 }
 
 // All browser traffic stays on this computer. There is deliberately no "listen on all" option.
-export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowMs = 20000 } = {}) {
-  const tabs = new Map()
-  let origin, host
+export async function serveRunner({
+  port = 0, desktopPort = 47821, returnWindowMs = 20000,
+  idleMs = 30000, heartbeatMs = 25000, background = false, saveBackground = () => {}, backups,
+} = {}) {
+  let origin, host, stopping = false, complete
+  const finished = new Promise(resolve => { complete = resolve })
   let pendingPolls = 0, lastInput = 0
-  const canJoin = number => number === desktopPort || [...tabs.values()].some(t => t.table.port === number)
-  function release(id) {
-    const tab = tabs.get(id)
-    if (!tab) return
-    clearTimeout(tab.expire)
-    tabs.delete(id)
-    tab.table.close()
-  }
-  function sweep() {
-    const now = Date.now()
-    for (const [id, tab] of tabs) {
-      const idle = tab.table.active ? 2 * 60 * 60 * 1000 : 2 * 60 * 1000
-      if (now - tab.seen >= idle) release(id)
-    }
-  }
+  const life = lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, background, backups, saveBackground, stop: close })
+  const { tabs } = life
 
   async function handle(req, res) {
     if (!host || req.headers.host !== host || !req.url?.startsWith('/') || req.url.startsWith('//'))
@@ -99,8 +89,10 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     const upload = uploads.has(method)
     if (req.headers['content-type'] !== (upload ? binary : json))
       return send(res, 415, { error: 'Неверный формат запроса.' })
-    let token = req.headers['x-np-session']
-    let tab = tabs.get(token)
+    if (stopping) return send(res, 200, { stopped: true })
+    const token = req.headers['x-np-session']
+    const tab = tabs.get(token)
+    const page = tab?.page
     if (!tab && (token || method !== 'start'))
       return send(res, 410, { error: 'Сеанс вкладки завершён. Откройте библиотеку заново.' })
     const generator = ['generators', 'generatorImport', 'generatorExport', 'detour'].includes(method)
@@ -108,33 +100,24 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     const data = await bodyOf(req, upload || generator ? limits.fileBytes : 128 * 1024)
     const arg = upload ? data : readJSON(data.toString('utf8'))
     const art = Number(req.headers['x-np-art'])
-    if (method === 'start') {
-      const joinPort = arg?.joinPort ?? null
-      if (joinPort !== null && (!Number.isInteger(joinPort) || joinPort < 1024 || joinPort > 65535))
-        throw Error('Неверная ссылка для входа.')
-      if (tab && tab.joinPort !== joinPort) throw Error('Приглашение относится к другой вкладке.')
-      if (!tab) {
-        sweep()
-        if (tabs.size >= 32) throw Error('Слишком много открытых столов. Закройте лишние вкладки и подождите.')
-        token = randomBytes(32).toString('hex')
-        tab = { joinPort, page: 0, table: browserTable({ joinPort, canJoin }) }
-        tabs.set(token, tab)
-      }
-      clearTimeout(tab.expire)
-      tab.seen = Date.now()
-      return send(res, 200, { token, page: ++tab.page, ...tab.table.snapshot() })
-    }
+    if (stopping) return send(res, 200, { stopped: true })
+    if (method === 'start') return send(res, 200, life.start(token, arg))
 
     // A previous document's delayed pagehide must not close a reloaded table.
     if (method === 'detach') {
-      if (arg?.page === tab.page && tabs.get(token) === tab) {
-        clearTimeout(tab.expire)
-        tab.expire = setTimeout(() => release(token), returnWindowMs)
-        tab.expire.unref()
-      }
+      if (arg?.page === tab.page) life.detach(token, tab)
       return send(res, 200, { ok: true })
     }
-    tab.seen = Date.now()
+    const document = req.headers['x-np-page']
+    if (document && document !== String(page) || !life.touch(token, tab, page))
+      return send(res, 410, { error: 'Сеанс вкладки завершён. Откройте библиотеку заново.' })
+    if (method === 'backupRestore') life.authorize(tab, arg)
+    if (['serverInfo', 'serverBackground', 'serverStop', 'backupList', 'backupPolicy'].includes(method)) {
+      const result = await life.manage(tab, method, arg)
+      send(res, 200, result)
+      if (result.stopped) close(true)
+      return
+    }
     if (method !== 'sync') lastInput = tab.seen
     const { table } = tab
     const before = req.headers['x-np-before']
@@ -147,20 +130,34 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     }
     if (method === 'sync') {
       const controller = new AbortController()
-      res.once('close', () => controller.abort())
+      res.once('close', () => {
+        controller.abort()
+        // A killed browser may not send pagehide. A new authenticated poll or
+        // reload can still cancel the grace period after a broken connection.
+        if (tab.watching && !res.writableFinished && page === tab.page && !stopping) life.detach(token, tab, true)
+      })
       // One GM and five players in the same profile can occupy every HTTP/1.1
       // connection with long polls. Free a slot regularly for check/dispatch.
       // Keep ordinary tables quiet, and slow down the extra poll when idle.
-      const regular = tabs.size > 3 ? 900 : 9000
+      const regular = Math.min(tabs.size > 3 ? 900 : 9000, Math.ceil(heartbeatMs / 3))
       const ms = pendingPolls < 5 ? regular : tab.seen - lastInput < 1500 ? 32 : 150
       pendingPolls++
       try { await table.wait(arg?.since, controller.signal, ms) }
       finally { pendingPolls-- }
+      if (stopping) return send(res, 200, { stopped: true })
+      if (tabs.get(token) !== tab || tab.page !== page || tab.detached)
+        return send(res, 410, { error: 'Сеанс документа завершён.' })
       if (!res.destroyed) send(res, 200, arg?.since === table.seq ? { seq: table.seq } : table.snapshot(art))
       return
     }
     if (method === 'status') return send(res, 200, table.snapshot(art))
-    const result = await table.call(method, arg, before)
+    let result
+    tab.pending++
+    try { result = await table.call(method, arg, before) }
+    finally {
+      tab.pending--
+      if (tab.detached) life.reconsider()
+    }
     if (method === 'generatorExport') return send(res, 200, result, binary)
     const packet = method === 'check' ? { result } : { result, ...table.snapshot(art) }
     return send(res, 200, packet)
@@ -170,28 +167,36 @@ export async function serveRunner({ port = 0, desktopPort = 47821, returnWindowM
     handle(req, res).catch(error => {
       if (res.headersSent || res.destroyed) return
       req.resume()
-      send(res, 400, { error: error.message || 'Ошибка запроса.' })
+      send(res, [403, 409, 410].includes(error.status) ? error.status : 400, { error: error.message || 'Ошибка запроса.' })
     })
   })
+  function close(archived) {
+    if (stopping) return finished
+    stopping = true
+    const saved = life.close(archived === true).catch(error => console.error(error.message))
+    // Resolve outstanding syncs with an explicit end message and let the stop reply
+    // drain. An abandoned upload must not keep the local process alive.
+    const force = setTimeout(() => server.closeAllConnections(), 1200)
+    force.unref()
+    server.close(() => {
+      clearTimeout(force)
+      saved.then(complete)
+    })
+    return finished
+  }
   await new Promise((resolve, reject) => {
-    server.once('error', reject)
+    function fail(error) { life.close(); reject(error) }
+    server.once('error', fail)
     server.listen(port, loopback, () => {
-      server.off('error', reject)
+      server.off('error', fail)
       host = loopback + ':' + server.address().port
       origin = 'http://' + host
       resolve()
     })
   })
-  const interval = setInterval(sweep, 30000)
-  interval.unref()
   return {
     url: origin + '/',
-    close() {
-      clearInterval(interval)
-      const closing = new Promise(resolve => server.close(resolve))
-      server.closeAllConnections()
-      for (const id of tabs.keys()) release(id)
-      return closing
-    },
+    ownerURL: () => origin + '/#owner=' + life.issue(),
+    close: () => close(), finished,
   }
 }

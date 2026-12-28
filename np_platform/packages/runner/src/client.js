@@ -30,14 +30,14 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     }
     function finish() {
       clearTimeout(timeout)
-      const error = Error(reason ?? (ended ? 'Ведущий завершил сетевую партию.' : networkError()))
+      const error = Error(reason ?? networkError())
       if (!link) return reject(error)
       for (const wait of pending.values()) {
         clearTimeout(wait.timer)
         wait.reject(error)
       }
       pending.clear()
-      if (!leaving) callbacks.lost(link, ended)
+      if (!leaving) callbacks.lost(link, ended, error.message)
     }
     socket.once('error', error => { reason ??= networkError(error.code) })
     socket.once('close', finish)
@@ -102,6 +102,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (leaving) return
       if (msg.type === 'ended') {
         ended = true
+        // Учитываем только известный код после подтверждения ведущего.
+        const verified = step === 'welcome' || step === 'active'
+        reason = verified && msg.reason === 'hostOffline'
+          ? 'Ведущий отключился. Ожидайте нового приглашения'
+          : 'Ведущий завершил сетевую партию.'
         return socket.destroy()
       }
       if (!link && msg.type === 'reject') return fail(String(msg.message).slice(0, 256))

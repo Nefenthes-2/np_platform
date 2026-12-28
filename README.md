@@ -2,7 +2,9 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**[Detour templates · 0.7.0-preview.2](np_platform/docs/TEMPLATES.md)** · Choose **Своя кампания** and open `templates/two-detours.npprj`, then **Ведущий → Вне плана → Шаблоны стола**. Try the orbital archive or the courtyard market. Hosts can adjust layouts, backgrounds, spawn weights and a 5 × 5 placement brush during play. The local Windows and Web packages include a guide with 187 screenshots and 439 arrows. [Maps and grids](np_platform/docs/FRONTIER.md) · [Travel recovery](np_platform/docs/DEMO-TRAVEL.md).
+**[Local server · 0.7.0-preview.3](np_platform/docs/WEB.md)** · Open `NP-Runner-Web.cmd` on Windows. Use **Сервер** for background mode, autosaves and shutdown. **Восстановить последнюю партию** restores a snapshot together with the original build. The local Windows and Web packages include a guide with 210 screenshots and 481 arrows.
+
+**[Detour templates · 0.7.0-preview.2](np_platform/docs/TEMPLATES.md)** · Choose **Своя кампания** and open `templates/two-detours.npprj`, then **Ведущий → Вне плана → Шаблоны стола**. Try the orbital archive or the courtyard market. Hosts can adjust layouts, backgrounds, spawn weights and a 5 × 5 placement brush during play. [Maps and grids](np_platform/docs/FRONTIER.md) · [Travel recovery](np_platform/docs/DEMO-TRAVEL.md).
 
 The [0.6.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.6.0) is tagged. The binary downloads below are from release 0.5.0.
 

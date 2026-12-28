@@ -3,6 +3,8 @@ import { mountQuestion } from '/desktop/question.js'
 import { mountLibrary } from '/desktop/library.js'
 import { mountRunner } from '/packages/runner/view.js'
 import { connect } from './bridge.js'
+import { serverControls } from './controls.js'
+import { mountRecovery } from './recovery.js'
 
 const $ = selector => document.querySelector(selector)
 const selected = mountLibrary($('#library'))
@@ -74,14 +76,27 @@ let panel = 'library', status, runner, bridge, busy = false
 const notice = $('#np-note')
 const interrupted = $('#transport')
 
-function notify(reason) {
+function notify(reason, info = false) {
+  notice.toggleAttribute('data-info', info === true)
   $('#np-note span').textContent = reason?.message || String(reason)
   notice.hidden = false
 }
 $('#np-note button').onclick = () => { notice.hidden = true }
 window.addEventListener('unhandledrejection', event => notify(event.reason))
 
+function stopped() {
+  sound.reset()
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
+  document.body.dataset.stopped = 'true'
+  $('#lost-title').textContent = 'Сервер остановлен'
+  $('#transport p').textContent = 'Эту вкладку можно закрыть. Чтобы снова открыть библиотеку, запустите NP Runner Web.'
+  $('#transport button').hidden = true
+  interrupted.showModal()
+  document.title = 'NP Runner · Сервер остановлен'
+}
+
 function network(error) {
+  if (document.body.dataset.stopped) return
   if (error) {
     $('#transport p').textContent = error.message + (error.status === 410 ? '' : ' Ждём восстановления связи.')
     if (!interrupted.open) interrupted.showModal()
@@ -90,6 +105,38 @@ function network(error) {
 interrupted.oncancel = event => event.preventDefault()
 $('#transport button').onclick = () => location.reload()
 
+async function latestBackup() {
+  const button = $('#np-recover')
+  const guest = () => !status.practice && ['client', 'disconnected'].includes(status.connection)
+  if (!bridge?.recover || guest()) { button.hidden = true; return }
+  try {
+    const { items } = await bridge.manage('backupList')
+    if (guest()) return
+    const latest = items[0]
+    button.hidden = !latest
+    if (latest) $('#np-recover small').textContent = latest.name + ' · ' + new Date(latest.time).toLocaleString('ru-RU')
+  } catch (error) {
+    if (!guest() && !document.body.dataset.stopped) notify(error)
+  }
+}
+
+async function recover(item) {
+  const before = bridge.marker()
+  if (status.connection !== 'offline' && !await ask({
+    message: 'Восстановить партию «' + item.name + '»?', action: 'Восстановить',
+    detail: status.practice ? 'Тренировка завершится. Её прогресс будет потерян.' :
+      'Текущая партия будет сохранена и заменена выбранной копией. Игроки этой комнаты отключатся.',
+  })) return false
+  await bridge.recover(item.id, before)
+  $('#server-panel').close()
+  show('runner')
+  if (item.room) {
+    notify('Создайте комнату с новым паролем, пригласите игроков и заново подтвердите персонажей.', true)
+    requestAnimationFrame(() => runner.showRoom())
+  } else notify('Партия восстановлена. Вы можете продолжать игру.', true)
+  return true
+}
+
 function context() {
   sound.update(status,panel === 'runner')
   const title = status.view?.name || ''
@@ -97,6 +144,8 @@ function context() {
   $('#context').textContent = panel === 'runner' ? title : ''
   $('#session-state').textContent = status.practice ? 'Игрок · тренировка' : mode[status.connection] || 'Этот компьютер'
   const guest = !status.practice && ['client', 'disconnected'].includes(status.connection)
+  $('#np-server').hidden = !bridge?.manage || guest
+  if (guest) $('#np-recover').hidden = true
   $('#guest-options').hidden = !guest
   $('#library .np-options:not(#guest-options)').hidden = guest
   $('#library').classList.toggle('np-joined', guest)
@@ -114,11 +163,16 @@ function show(next) {
     else tab.removeAttribute('aria-current')
   }
   if (next === 'runner') runner.update(status)
+  else void latestBackup()
   context()
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
 }
 
 function change(next) {
+  if (next.autosaveError && next.autosaveError !== status?.autosaveError) notify(next.autosaveError)
+  if (notice.hasAttribute('data-info') && (next.connection === 'host' || next.view?.revision !== status?.view?.revision))
+    notice.hidden = true
+  if (panel === 'library' && next.message && status?.connection === 'client' && next.connection === 'offline') notify(next.message)
   status = next
   if (panel === 'runner' && runner) runner.update(status)
   context()
@@ -261,7 +315,18 @@ function guide() {
 }
 
 async function init() {
-  bridge = await connect({ change, network, notify })
+  bridge = await connect({ change, network, notify, stopped })
+  if (bridge.manage)
+    $('#np-server').onclick = serverControls({ bridge, ask, download, show, status: () => status, notify })
+  if (bridge.recover) {
+    const recovery = mountRecovery({
+      list: () => bridge.manage('backupList'),
+      configure: options => bridge.manage('backupPolicy', { options }), recover,
+    })
+    $('#np-recover').onclick = () => recovery.open()
+    $('#server-backups').hidden = false
+    $('#server-backups').onclick = () => recovery.open('settings')
+  }
   const guest = bridge.api.web.joinPort
   runner = mountRunner($('#runner'), {
     ...bridge.api, library, generators,

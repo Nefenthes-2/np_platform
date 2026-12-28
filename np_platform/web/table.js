@@ -24,17 +24,27 @@ function localOptions(opts) {
   return { host: loopback, port: opts.port, name: opts.name, password: opts.password }
 }
 
-export function browserTable({ joinPort, canJoin }) {
-  let seq = 0, art = 0, current, closed = false, busy = false
+export function browserTable({ joinPort, canJoin, backups }) {
+  let seq = 0, activity = 0, art = 0, current, closed = false, busy = false
+  let autosave, warning = ''
   const awaiting = new Set()
+  function publish() {
+    seq++
+    for (const ready of awaiting) ready()
+  }
   const game = gameController({ onChange(status) {
     if (closed) return
     if (!sameArt(status.portraits, current.portraits)) art++
     current = status
-    seq++
-    for (const ready of awaiting) ready()
+    activity++
+    autosave?.observe(status)
+    publish()
   } })
   current = game.table.status()
+  autosave = backups?.follow(game, message => {
+    if (message !== warning) { warning = message; publish() }
+  })
+  const canSave = () => !current.practice && ['local', 'host'].includes(current.connection) && current.view?.role === 'gm'
 
   function currentMarker() {
     return marker(current) + (game.libraryStamp ? ':' + game.libraryStamp : '')
@@ -43,6 +53,7 @@ export function browserTable({ joinPort, canJoin }) {
   function snapshot(knownArt) {
     const { portraits, addresses, ...visible } = current
     if (addresses) visible.addresses = [loopback]
+    if (warning && canSave()) visible.autosaveError = warning
     if (knownArt !== art) visible.portraits = portraits
     if (game.libraryStamp && visible.view?.role === 'gm') visible.editedGenerators = true
     return { seq, art, marker: currentMarker(), status: visible }
@@ -71,6 +82,30 @@ export function browserTable({ joinPort, canJoin }) {
   }
 
   async function change(method, arg, before) {
+    if (method === 'backupRestore') {
+      if (!backups || joinPort || (!current.practice && !['offline', 'host', 'local'].includes(current.connection)))
+        throw Error('Только владелец может открыть автосохранение.')
+      expect(before)
+      // Read the selection first. A rotation with keep=1 may replace it.
+      const { project, save } = await backups.read(arg.id)
+      const source = decodeProject(project, 'backup.npprj')
+      expect(before)
+      if (canSave()) await autosave.save('replace')
+      expect(before)
+      return game.recover(source, save)
+    }
+    if (autosave && canSave() && ['endGame', 'example', 'practice', 'npprj', 'json', 'npscript',
+      'restore', 'applyEdition', 'join', 'leave'].includes(method)) {
+      expect(before)
+      await autosave.save(['endGame', 'leave'].includes(method) ? 'exit' : 'replace')
+      expect(before)
+    }
+    if (method === 'endGame') {
+      expect(before)
+      if (joinPort || (!current.practice && !['local', 'host'].includes(current.connection)))
+        throw Error('Закончить можно свою партию или тренировку.')
+      return game.close()
+    }
     if (method === 'leave') return game.table.leave()
     if (method === 'reconnect') return game.table.reconnect()
     if (method === 'join') {
@@ -131,6 +166,8 @@ export function browserTable({ joinPort, canJoin }) {
       if (!arg?.sessionId || arg.revision == null || !arg.requestId)
         throw Error('Команде нужны сессия, номер состояния и номер запроса.')
       const result = await game.table[method](arg)
+      if (method === 'dispatch' && result.ok && !result.duplicate &&
+          ['excursion', 'replaceTrip', 'returnTrip'].includes(arg.kind)) autosave?.moved()
       // The authoritative view is already included in the sequenced snapshot.
       const { view, ...receipt } = result
       return receipt
@@ -146,8 +183,18 @@ export function browserTable({ joinPort, canJoin }) {
 
   return {
     get seq() { return seq },
+    // Clearing an old disk error wakes the UI but does not change the game.
+    get activity() { return activity },
     get port() { return current.connection === 'host' ? current.endpoint.port : null },
     get active() { return current.connection !== 'offline' },
+    get playing() { return !!current.practice || ['local', 'host'].includes(current.connection) },
+    get guest() { return !!joinPort || !current.practice && ['client', 'disconnected'].includes(current.connection) },
+    get canSave() { return canSave() },
+    archive: reason => canSave() ? autosave?.save(reason) : undefined,
+    hostOffline() {
+      if (current.connection === 'host') game.table.leave('hostOffline')
+    },
+    get busy() { return busy },
     get editionId() { return game.editionId },
     snapshot, wait, call,
     project(before) {
@@ -162,6 +209,7 @@ export function browserTable({ joinPort, canJoin }) {
     },
     close() {
       closed = true
+      autosave?.close()
       for (const done of awaiting) done()
       game.close()
     },

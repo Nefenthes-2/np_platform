@@ -1568,6 +1568,7 @@ export function mountRunner(root, api) {
   return {
     update,
     showJoin: modal.showJoin,
+    showRoom: modal.room,
     destroy() {
       disposed = true
       timer.close()

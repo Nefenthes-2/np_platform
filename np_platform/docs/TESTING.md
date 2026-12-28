@@ -1,10 +1,23 @@
-# Как проверить 0.7.0-preview.2
+# Как проверить 0.7.0-preview.3
 
-В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. Начните с «Двух вылазок» за ведущего или выберите «Через реку» для тренировки героя. В 187 шагах есть 439 отметок на снимках. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+В распакованном каталоге Windows или Web откройте **NP-Runner-guide.html**. В Web начните с «Локального сервера». В Windows выберите «Две вылазки» за ведущего или «Через реку» для тренировки героя. В 210 шагах есть 481 отметка на снимках. На каждом снимке пронумерованы элементы управления. Нажмите на снимок, чтобы увеличить его. Внизу можно отметить результат и записать наблюдение. В верхней строке выберите раздел и шаг. На широком экране кнопка «Все разделы» открывает оглавление с отметками. Кнопка «Скачать отчёт» сохраняет результат на устройстве в формате Markdown.
+
+## Восстановление в Web Runner
+
+Используйте распакованную тестовую папку и пустой профиль. В разделе [о сервере](WEB.md) описаны различия между игровым столом, комнатой и сервером. В короткой инструкции **NP-Server-guide.html** 23 реальных экрана с 42 отметками.
+
+1. Запустите один и тот же `NP-Runner-Web.cmd` дважды. У обеих вкладок одинаковый порт, у каждой свой стол. Игроку по приглашению и посетителю обычного адреса недоступны история, настройки и остановка сервера.
+2. За ведущего откройте «Маяк», создайте комнату, в другой вкладке подключите Киру и назначьте ей Иру. Шаг на (1, 1) и конец хода дают 2 из 4 сил у Иры. Очередь переходит к Льву.
+3. Проверьте F5. Затем закройте вкладку ведущего на 20 секунд. Приглашённый участник получит просьбу дождаться новой ссылки. После перезапуска восстановите снимок «Потеря связи», создайте комнату с новым паролем. Назначение Иры требует повторного подтверждения.
+4. Сравните пустой сервер с фоновым режимом и без него. Через 30 секунд без вкладок и без активных партий первый продолжает работу, второй завершает процесс. Проверьте отмену остановки и сохранение текущего стола. Завершите тест через «Остановить сервер».
+
+`npm run web:server` запускает [реальный браузерный сценарий](../tools/server-check.mjs) с обычными интервалами. [Проверки запуска](../test/web-launch.test.js) используют собственный временный дочерний процесс и отдельный профиль. Они проверяют повторное открытие и восстановление после потери процесса. Отдельно проверяются [сроки и права](../test/web-server.test.js), [момент записи](../test/web-backups.test.js), [хранилище](../test/backup-store.test.js) и [сообщение игроку](../packages/runner/test/host-offline.test.js).
+
+Для проверки повреждений тесты используют отдельную папку. При лимите в две копии записываются первая и вторая. Тест меняет один байт второй, сохраняя размер файла, и сразу пишет третью. В истории должны остаться третья и первая. Повреждённая вторая копия остаётся на диске, в списке её нет.
 
 ## Шаблоны вылазок в 0.7.0-preview.2
 
-[Краткое руководство](TEMPLATES.md) · [Объекты](EXCURSION-ENTITIES.md). Первые 42 шага в автономном руководстве показывают 119 элементов управления.
+[Краткое руководство](TEMPLATES.md) · [Объекты](EXCURSION-ENTITIES.md). За главами о сервере идут 42 шага по шаблонам со 119 отметками.
 
 1. В Windows или браузере откройте **Своя кампания → templates/two-detours.npprj**. За ведущего проверьте обе схемы. Откройте торги с кодом `A9AB369A`, Ирой и Львом. Подведите Иру на (18, 10), вызовите меню правой кнопкой на купце в (19, 9) и подтвердите разговор. У Иры в результате должна быть фраза о знаке на тюке.
 2. В «Воротах прилива» возьмите руины за основу. Задайте код «Пристань 12», гексы, открытую площадку, плотность 14, фон двора и четыре объекта. У ящиков закрасьте кистью 0 левый край. Сохраните шаблон и экспортируйте `.npgen`. Во время вылазки сохраните игру до подбора и заберите ящик. У одинаковых целей проверьте координаты.
@@ -15,7 +28,7 @@
 node tools/test.js
 node packages/maker/checks/browser.mjs --generators
 node packages/runner/qa/excursion-templates.mjs
-node tools/templates-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+node tools/templates-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
 foreach ($major in 20,22,24) {
     node tools/travel/docker.mjs --templates --host=$major
 }
@@ -40,7 +53,7 @@ foreach ($major in 20,22,24) {
 ```powershell
 node --test test/tidegate.test.js test/excursion.test.js test/wilderness.test.js test/grid-geometry.test.js test/previous-060.test.js test/demo-travel.test.js
 node tools/frontier-check.mjs
-node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+node tools/frontier-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
 node packages/maker/checks/browser.mjs --frontier
 node tools/travel/docker.mjs --host=22 --ink --large
 node tools/travel/docker.mjs --host=22 --frontier
@@ -95,12 +108,12 @@ npm run tabletop:check
 npm run map:bench
 node tools/travel/docker.mjs --large --ink
 node tools/travel/docker.mjs --blocked --ink --host=24
-node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
-node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
-node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
+node tools/turns-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
+node tools/windows-check.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
+node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3
 ```
 
-Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
+Для сопоставимых замеров воспроизводите обе сборки на одном компьютере при одинаковой нагрузке. Укажите путь к распакованной Web-папке через `node tools/map-performance.mjs --web=dist/NP-Runner-Web-0.7.0-preview.3 --width=1366 --height=768 --frames=120 --out=map.json`. Выходной файл должен быть новым. Прогон открывает отдельные профили игрока и ведущего. Сравниваются интервалы между кадрами при движении камеры, а также работа колеса на предельном масштабе. Поле `prices` считает только текстовые узлы поверх карты. На больших картах подписи рисуются на самом настиле, их проверяет `tools/tabletop-check.mjs --only=labels`.
 
 Для проверки Windows запустите `NP.exe --smoke` из распакованной сборки. Тест использует временный профиль, локальную тренировку, ведущего и второго игрока в отдельном процессе. Встроенные окна NP открываются по-настоящему. Путь при выборе файла подставляется из тестовой папки. Смена партии, выход, открытие другого проекта и перезапись черновика используют те же запросы и кнопки, что обычное приложение.
 
@@ -110,7 +123,9 @@ node tools/travel/browser.mjs --web=dist/NP-Runner-Web-0.7.0-preview.2
 
 ```powershell
 $shots = Join-Path $env:TEMP ('np-guide-' + [guid]::NewGuid())
-$web = 'dist/NP-Runner-Web-0.7.0-preview.2'
+$web = 'dist/NP-Runner-Web-0.7.0-preview.3'
+$env:NP_SCREENSHOTS = Join-Path $shots 'server'
+node tools/server-check.mjs --web=$web --realtime
 $env:NP_SCREENSHOTS = Join-Path $shots 'templates'
 node tools/templates-check.mjs --web=$web
 $env:NP_SCREENSHOTS = Join-Path $shots 'frontier'
@@ -124,7 +139,7 @@ node tools/tabletop-check.mjs --web=$web
 Remove-Item Env:NP_SCREENSHOTS
 $maker = Join-Path $shots 'maker'
 New-Item -ItemType Directory -Path $maker | Out-Null
-$exe = Resolve-Path 'dist/NP-0.7.0-preview.2-win-x64/NP.exe'
+$exe = Resolve-Path 'dist/NP-0.7.0-preview.3-win-x64/NP.exe'
 foreach ($mode in @('--smoke-teams', '--smoke-labels', '--smoke-frontier', '--smoke-templates')) {
     $out = & $exe --smoke $mode | Out-String
     if ($LASTEXITCODE -ne 0 -or $out -notmatch '(?m)^NP smoke · ([^\r\n]+[\\/]NP-smoke-[\w-]+)') { throw $out }
@@ -137,6 +152,9 @@ node tools/travel/browser.mjs --web=$web --practice --grouping --shots=$practice
 $guide = Join-Path $shots 'NP-Runner-guide.html'
 node tools/guide/build.mjs $shots $guide
 node tools/guide/check.mjs $guide
+$serverGuide = Join-Path $shots 'NP-Server-guide.html'
+node tools/guide/build.mjs $shots $serverGuide --prefix=server-
+node tools/guide/check.mjs $serverGuide --prefix=server-
 $short = Join-Path $shots 'NP-Templates-guide.html'
 node tools/guide/build.mjs $shots $short --prefix=tpl-
 node tools/guide/check.mjs $short --prefix=tpl-

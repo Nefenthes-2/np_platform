@@ -153,7 +153,7 @@ test('Игрок из второй вкладки не получает запи
   await gm.send('leave')
 })
 
-test('Перезагрузка вкладки сохраняет комнату, закрытие освобождает её порт', async t => {
+test('Перезагрузка вкладки сохраняет комнату, после окна возврата сервер освобождает порт', async t => {
   // Two real HTTP requests must finish inside the reload window even when
   // the other suites are packing maps. The normal server allows 20 seconds.
   const returnWindowMs = 1500

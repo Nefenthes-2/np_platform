@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs'
 // The same steps power the full manual and smaller, self-contained booklets.
 export function sections(flag) {
   const chapters = JSON.parse(readFileSync(new URL('./chapters.json', import.meta.url), 'utf8'))
-  if (!flag) return { title: 'Карты, шаблоны и ходы', chapters }
+  if (!flag) return { title: 'Восстановление, карты, шаблоны и ходы', chapters }
   const prefix = /^--prefix=([a-z0-9-]+)$/.exec(flag)?.[1]
   if (!prefix) throw Error('Expected --prefix=<step ID prefix>')
   const selected = chapters.map(c => ({ ...c, steps: c.steps.filter(([id]) => id.startsWith(prefix)) }))
     .filter(c => c.steps.length)
   if (!selected.length) throw Error('No steps matching ' + prefix)
-  const title = prefix === 'tpl-' ? 'Шаблоны вылазок' : 'Игровой стол и редактор'
+  const title = prefix === 'tpl-' ? 'Шаблоны вылазок' :
+    prefix === 'server-' ? 'Сервер и восстановление партии' : 'Игровой стол и редактор'
   return { title, chapters: selected }
 }

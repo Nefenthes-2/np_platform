@@ -156,6 +156,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     },
     get name() { return current?.build.name },
     get editionId() { return requireHost().build.id.slice(0, 10) },
+    get buildId() { return requireHost().build.id },
     get id() { return current?.build.projectId },
     play(source, options = {}) {
       return start(buildProject(source), undefined, options.seed, structuredClone(source), options.sample)
@@ -172,6 +173,12 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     applyEdition: editing.apply,
     // Downloading a file cannot confirm a durable write on the user's machine.
     download() { return encodeSave(requireHost().build, snapshot()) },
+    // Validate the archived project, state and any excursion together before
+    // opening the table. The previous session remains intact on any failure.
+    recover(source, bytes) {
+      const build = buildProject(source)
+      return start(build, decodeSave(bytes, build), undefined, structuredClone(source))
+    },
     restore(bytes) {
       const { build, source, sample } = requireHost()
       return start(build, decodeSave(bytes, build), undefined, source, sample)

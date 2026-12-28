@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
-import { serveRunner } from './server.js'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
+import { launchRunner } from './installation.js'
 
 function portFlag(name, fallback) {
   const value = process.argv.find(arg => arg.startsWith('--' + name + '='))
@@ -10,28 +12,54 @@ function portFlag(name, fallback) {
   return port
 }
 
-try {
+// Wait for the hidden child to verify the instance and launch the browser.
+// The short-lived console can report a startup error, then return to Explorer.
+async function detach() {
+  const args = [fileURLToPath(import.meta.url), ...process.argv.slice(2).filter(s => s !== '--detach')]
+  const child = spawn(process.execPath, args, {
+    windowsHide: true, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  })
+  const result = await new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('message', resolve)
+    child.once('exit', () => reject(Error('Не удалось запустить NP Runner.')))
+  })
+  child.unref()
+  if (result.error) throw Error(result.error)
+}
+
+async function start() {
   const port = portFlag('port', 47831)
   const desktopPort = portFlag('desktop-port', 47821)
   const open = process.platform === 'win32' && process.argv.includes('--open')
-  const runner = await serveRunner({ port, desktopPort }).catch(error => {
-    // A second launch must not send the user to whatever owns an occupied port.
-    if (open && error.code === 'EADDRINUSE') return serveRunner({ port: 0, desktopPort })
-    throw error
-  })
-  console.log('NP Runner · ' + runner.url)
-  console.log('Только этот компьютер. Для выхода сохраните партию и нажмите Ctrl+C.')
-  if (open) {
-    const opener = spawn('explorer.exe', [runner.url], { windowsHide: true, stdio: 'ignore' })
-    opener.on('error', () => console.log('Откройте адрес в браузере вручную.'))
-    opener.unref()
+  if (open && process.argv.includes('--detach')) return detach()
+  const { url, runner } = await launchRunner({ port, desktopPort })
+  if (runner) {
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, runner.close)
   }
-  const stop = () => runner.close().then(() => process.exit(0))
-  process.once('SIGINT', stop)
-  process.once('SIGTERM', stop)
+  if (open) {
+    try {
+      const opener = spawn('explorer.exe', [url], { windowsHide: true, stdio: 'ignore' })
+      await once(opener, 'spawn')
+      opener.unref()
+    } catch (error) {
+      await runner?.close()
+      throw error
+    }
+  } else {
+    console.log('NP Runner · одноразовая ссылка владельца на 2 минуты. Не передавайте её игрокам.')
+    console.log(url)
+    console.log('Остановить сервер можно в меню «Сервер».' + (runner ? ' В этом окне также работает Ctrl+C.' : ''))
+  }
+}
+
+try {
+  await start()
+  process.send?.({ ready: true })
 } catch (error) {
-  console.error(error.code === 'EADDRINUSE'
-    ? 'Адрес занят. Проверьте уже открытый Runner или запустите node web/run.js --port=0.'
-    : error.message)
+  console.error(error.message)
+  process.send?.({ error: error.message })
   process.exitCode = 1
+} finally {
+  if (process.connected) process.disconnect()
 }

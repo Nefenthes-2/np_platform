@@ -43,7 +43,7 @@ if ($WebBuild) {
     $webDir = Join-Path $dist $WebBuild
     $webInfo = Get-Item -LiteralPath $webDir -Force
     if (!$webInfo.PSIsContainer -or ($webInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected a local browser directory' }
-    foreach ($name in @('web/run.js','web/server.js','core/index.js','NP-Runner-Web.cmd','examples/expedition.json','examples/arena.json','examples/parcel.json','examples/outpost.json','packages/runner/ui/sheets.js','examples/crossing.json','packages/runner/view.js')) {
+    foreach ($name in @('web/run.js','web/server.js','web/installation.js','web/lifecycle.js','web/autosave.js','web/backup-store.js','web/controls.js','web/recovery.js','web/recovery.css','core/index.js','NP-Runner-Web.cmd','examples/expedition.json','examples/arena.json','examples/parcel.json','examples/outpost.json','packages/runner/ui/sheets.js','examples/crossing.json','packages/runner/view.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $webDir $name) -PathType Leaf)) { throw "Missing $name in browser distribution" }
     }
     foreach ($demo in $demos) {

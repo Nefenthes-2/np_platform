@@ -62,15 +62,16 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return current
   }
 
-  function leave() {
-    resetNetwork()
+  function leave(reason) {
+    resetNetwork(reason)
     return changed()
   }
 
-  function resetNetwork() {
+  function resetNetwork(reason) {
     operation?.abort()
     operation = null
-    room?.stop()
+    // Только локальный ведущий может указать причину закрытия всей комнаты.
+    room?.stop(reason)
     link?.leave()
     room = link = lost = null
     message = ''
@@ -222,13 +223,13 @@ export function createRunnerService({ onChange = () => {} } = {}) {
 
   const callbacks = {
     changed(current) { if (link === current) changed() },
-    lost(current, ended) {
+    lost(current, ended, detail) {
       if (link !== current) return
       const { id, name, key, ticket, endpoint, fingerprint } = current
       const unsure = current.unsure ?? current.drawing
       lost = ended ? null : { id, name, key, ticket, endpoint, fingerprint, unsure }
       link = null
-      message = ended ? 'Ведущий завершил сетевую партию.' : 'Связь с ведущим потеряна. Действия приостановлены.'
+      message = ended ? detail : 'Связь с ведущим потеряна. Действия приостановлены.'
       changed()
     },
   }

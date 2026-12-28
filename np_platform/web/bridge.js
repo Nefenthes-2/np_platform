@@ -1,23 +1,28 @@
 // Browser-side replacement for the desktop IPC bridge. The session key stays in this tab.
-export async function connect({ change, network, notify }) {
+export async function connect({ change, network, notify, stopped }) {
+  // A launch ticket is used once, never saved in history or copied to a room invitation.
+  const ticket = /^#owner=([a-f0-9]{64})$/.exec(location.hash)?.[1]
+  if (ticket) history.replaceState(null, '', location.pathname + location.search)
   const invite = new URL(location.href).searchParams.get('join')
   const joinPort = invite == null ? null : Number(invite)
   if (invite != null && (!/^\d+$/.test(invite) || joinPort < 1024 || joinPort > 65535))
     throw Error('Проверьте ссылку приглашения. Укажите номер порта комнаты.')
   const key = 'np.runner.' + (joinPort || 'table')
   const nav = performance.getEntriesByType('navigation')[0]
-  let token, latest, stamp, art = -1, seq = -1
-  if (nav?.type === 'reload' || nav?.type === 'back_forward') {
+  let token, page, latest, stamp, art = -1, seq = -1, ended = false, leaving = false
+  if (!ticket && (nav?.type === 'reload' || nav?.type === 'back_forward')) {
     try { token = sessionStorage.getItem(key) } catch { /* Private browsing can disable storage. */ }
   }
 
   async function post(name, arg = null, before = stamp) {
+    if (ended) throw Error('Сервер остановлен.')
     const file = arg instanceof Blob
     const headers = {
       'Content-Type': file ? 'application/octet-stream' : 'application/json',
       'X-NP-Client': 'runner-v1', 'X-NP-Art': String(art),
     }
     if (token) headers['X-NP-Session'] = token
+    if (page) headers['X-NP-Page'] = String(page)
     if (before) headers['X-NP-Before'] = before
     let response
     try {
@@ -36,7 +41,13 @@ export async function connect({ change, network, notify }) {
     }
     if (name === 'save' || name === 'project' || name === 'generatorExport')
       return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
-    return response.json()
+    const packet = await response.json()
+    if (packet.stopped && !ended) {
+      ended = true
+      try { sessionStorage.removeItem(key) } catch {}
+      stopped()
+    }
+    return packet
   }
 
   function accept(packet) {
@@ -54,29 +65,38 @@ export async function connect({ change, network, notify }) {
   }
 
   let first
-  try { first = await post('start', { joinPort }) }
+  try { first = await post('start', { joinPort, watch: true, ticket: joinPort ? undefined : ticket }) }
   catch (error) {
     if (error.status !== 410) throw error
     token = null
-    first = await post('start', { joinPort })
-    notify('Прежний сеанс завершился. Чтобы продолжить игру, откройте её и загрузите сохранение.')
+    first = await post('start', { joinPort, watch: true })
+    notify(joinPort ? 'Прежний сеанс завершился. Попросите ведущего прислать новое приглашение.' :
+      'Прежний сеанс завершился. Для доступа к автосохранениям снова запустите NP Runner Web из той же папки.')
   }
   token = first.token
+  page = first.page
+  if (first.resumed) notify('Вы снова за своим столом. Партия продолжалась на этом компьютере.')
   try { sessionStorage.setItem(key, token) }
   catch { notify('Вкладка не может запомнить сеанс. Сохраняйте партию перед обновлением страницы.') }
   accept(first)
-  window.addEventListener('pagehide', event => {
-    if (!event.persisted) void post('detach', { page: first.page }).catch(() => {})
+  window.addEventListener('pagehide', () => {
+    leaving = true
+    if (!ended) void post('detach', { page }).catch(() => {})
+  })
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !ended) location.reload()
   })
 
   async function watch() {
     // At most one outstanding wait per document. Re-read state after a break; never resubmit a command.
-    for (;;) {
+    while (!ended && !leaving) {
       try {
         const update = await post('sync', { since: seq })
+        if (ended || leaving) return
         accept(update)
         network(null)
       } catch (error) {
+        if (ended || leaving) return
         network(error)
         if (error.status === 410) return
         await new Promise(resolve => setTimeout(resolve, 2000))
@@ -98,5 +118,7 @@ export async function connect({ change, network, notify }) {
   const api = { web: { joinPort }, status: async () => latest }
   for (const method of ['dispatch', 'check', 'sendChat', 'leave', 'host', 'join', 'reconnect'])
     api[method] = arg => invoke(method, arg)
-  return { api, invoke, marker: () => stamp, watch }
+  const manage = first.owner ? (method, options) => post(method, { ...options, page }) : null
+  const recover = first.recovery ? (id, before) => invoke('backupRestore', { id, page }, before) : null
+  return { api, invoke, manage, recover, marker: () => stamp, watch }
 }

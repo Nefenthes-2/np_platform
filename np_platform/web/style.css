@@ -8,22 +8,23 @@
 #library .np-shelf-tools small { display: block; color: var(--np-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-note { padding: 14px 10px 0; border-top: 1px solid #615a4170; display: flex; align-items: center; gap: 12px; color: #a7bcad; }
 .local-note svg { color: #c4a767; }
-body > dialog:where(#guide, #transport) {
+body > dialog:where(#guide, #transport, #server-panel) {
   background: linear-gradient(140deg, #203735 10%, #102221 95%); padding: 28px 34px 32px;
   max-width: min(94vw,540px); color: var(--np-ink); line-height: 1.55; font-size: 15px;
   border: 1px solid var(--np-gold); outline: solid 1px var(--np-line); outline-offset: -6px;
   box-shadow: 0 28px 110px #000b; overflow-wrap: anywhere;
 }
-body > dialog:where(#guide, #transport)::backdrop { background: #041010ba; }
-body > dialog:where(#guide, #transport) h2 { font: 28px/1.18 var(--np-serif); color: #efdaac; margin: 8px 0 18px; }
+body > dialog:where(#guide, #transport, #server-panel)::backdrop { background: #041010ba; }
+body > dialog:where(#guide, #transport, #server-panel) h2 { font: 28px/1.18 var(--np-serif); color: #efdaac; margin: 8px 0 18px; }
 body > dialog .edition { font: 12px var(--np-sans); color: var(--np-gold); letter-spacing: .15em; text-transform: uppercase; }
 body > dialog ol { padding-left: 24px; }
 body > dialog li { padding-left: 4px; margin: 10px 0; }
 body > dialog li::marker { color: var(--np-gold); }
-body > dialog:where(#guide, #transport) p { color: #bed0bf; }
-body > dialog:where(#guide, #transport) button { padding: 8px 18px; color: #fff1d2; background: #263d39; border: 1px solid #a68b56; border-radius: 2px; }
-body > dialog:where(#guide, #transport) button:hover { color: #fff6cf; background: #3a544a; }
+body > dialog:where(#guide, #transport, #server-panel) p { color: #bed0bf; }
+body > dialog:where(#guide, #transport, #server-panel) button { padding: 8px 18px; color: #fff1d2; background: #263d39; border: 1px solid #a68b56; border-radius: 2px; }
+body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #fff6cf; background: #3a544a; }
 #np-note { z-index: 9999; }
+#np-note[data-info] { background: #19332f; color: #d3efe3; border-color: #709b86 }
 @media (max-height: 660px) {
   body { grid-template-rows: 44px minmax(0,1fr); }
   .np-shelf { padding: 18px 14px 16px; }
@@ -102,4 +103,63 @@ body > dialog:where(#guide, #transport) button:hover { color: #fff6cf; backgroun
 @media (max-width: 930px) {
   .np-head .np-caption { overflow-wrap: normal }
   .np-head .np-caption strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+}
+
+/* Runner Web · controls for this installation */
+.np-head #np-server {
+  min-height: 34px; min-width: 34px; padding: 5px 8px; flex: none; gap: 7px;
+  color: #ead09b; font-size: 14px; border: 0; align-self: stretch;
+}
+.np-head #np-server:hover { color: #ffdf97; background: #d3b06712 }
+#server-panel {
+  width: min(94vw, 524px); max-height: calc(100dvh - 24px); overflow: auto;
+  border-radius: 4px; padding: 26px 30px 24px; font-size: 15px; line-height: 1.45;
+}
+#server-panel h2 { margin: 5px 0 16px }
+#server-panel #server-close {
+  position: absolute; right: 16px; top: 16px; font-size: 22px; line-height: 1;
+  width: 32px; height: 32px; padding: 0; border: 0; color: var(--np-gold); background: transparent;
+}
+#server-panel #server-close:hover { background: #fff1bb16 }
+.server-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 20px; padding: 12px 0;
+  background: #06191963; border-block: 1px solid #8e775052; color: var(--np-muted); font-size: 13px; text-align: center }
+.server-stats div { padding: 0 6px }
+.server-stats div + div { border-left: 1px solid #81734c6b }
+.server-stats strong { display: block; font: 26px var(--np-serif); color: #f0d7a2 }
+.server-option { display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600 }
+.server-option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #83ceb5 }
+#server-panel p { margin: 6px 0; font-size: 14px; color: #b7c9bd }
+#server-panel #server-mode { margin-left: 28px }
+#server-panel #server-backups { margin: 8px 0 0 28px; color: #a4d8c6; background: transparent;
+  padding: 3px 0; border: 0; border-bottom: 1px solid #66917e; font-size: 14px }
+#server-panel #server-backups:hover { color: #ffdd95; border-color: #ffdd95 }
+#library #np-recover { color: #f0d7a2; text-align: left; min-width: 0; line-height: 1.15 }
+#library #np-recover small { margin-top: 4px }
+#library .np-shelf-tools:has(#np-recover:not([hidden])) .local-note { display: none }
+.server-current, #server-panel footer { margin-top: 18px; border-top: 1px solid #8573468c; padding-top: 16px }
+.server-current h3 { margin: 0; font: 21px/1.2 var(--np-serif); color: #ebd6ae }
+.server-actions, #server-panel footer { display: flex; gap: 10px; align-items: center }
+.server-actions { margin-top: 11px; flex-wrap: wrap }
+#server-panel .server-actions button { padding: 7px 12px; font-size: 14px }
+#server-panel #server-save { color: #9de0c9; border-color: #609482 }
+#server-panel #server-notice { color: #95dfc2; margin-top: 12px }
+#server-panel #server-notice[data-error] { color: #ffc098 }
+#server-panel footer { justify-content: space-between }
+#server-panel #server-impact { margin: 0; font-size: 13px }
+#server-panel #server-stop { flex: none; color: #ffcfb3; background: #492e27; border-color: #b17a5b; padding: 9px 14px }
+#server-panel #server-stop:hover { color: #ffeede; background: #613328 }
+body[data-stopped] > :is(header,main,#np-note) { visibility: hidden }
+@media (max-width: 940px) {
+  .np-head .np-context:has(#np-sound:not([hidden])) #np-server span,
+  .np-head:has(.np-caption:not([hidden])) #session-state { display: none }
+}
+@media (max-width: 510px) {
+  #server-panel { padding: 22px 18px 20px }
+  #server-panel footer { align-items: stretch; flex-direction: column }
+  #server-panel .server-actions button { flex: 1 1 auto }
+  .np-head .np-context:has(#np-server:not([hidden])) #session-state { display: none }
+  .np-head .np-context { gap: 1px }
+}
+@media (max-width: 359px) {
+  .np-head #np-server span { display: none }
 }

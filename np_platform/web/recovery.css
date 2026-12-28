@@ -1,0 +1,160 @@
+/* Native modal shared by the library and the local server controls. */
+#recovery-panel {
+  --side: 24px;
+  --rim: 1px solid #85734685;
+  --soft: #b7c9bd;
+  --gold: var(--np-gold, #e5bc70);
+  --mint: var(--np-accent, #76c6ae);
+  --serif: var(--np-serif, Georgia, serif);
+  width: min(660px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 5px;
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  outline: 1px solid var(--np-line, #675b40);
+  outline-offset: -6px;
+  background: linear-gradient(140deg, #203735 10%, #102221 95%);
+  box-shadow: 0 28px 110px #000b, inset 0 1px #f4e3b52b;
+  color: var(--np-ink, #f2e7ca);
+  font: 14px/1.45 var(--np-sans, 'Segoe UI', sans-serif);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+
+  &[open] { display: flex; flex-direction: column }
+  &::backdrop { background: #041010ba }
+  & [hidden], & .rec-feedback p:empty { display: none !important }
+  & svg {
+    display: block; flex: none; width: 18px; height: 18px;
+    fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  }
+  & p, & h2, & h3 { margin: 0 }
+  & h2 { font: 26px/1.2 var(--serif); color: #f1deb6 }
+  & h3 { font: 21px/1.25 var(--serif); color: #ebd6ae }
+  & button, & select, & input { font: inherit; color: inherit }
+  & button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    border-radius: 3px; border: 1px solid #8a7854; background: linear-gradient(#2c4846, #1a3030);
+    padding: 7px 14px; min-height: 36px; box-shadow: 0 1px 3px #0005, inset 0 1px #ffffff12;
+  }
+  & button:enabled:hover { color: #ffedc9; border-color: var(--gold); filter: brightness(1.13) }
+  & button:enabled:active { box-shadow: inset 0 1px 5px #0a1111aa }
+  & button:disabled { opacity: .58 }
+  & :is(button,input,select):focus-visible { outline: 2px solid #ffe2a0; outline-offset: 2px }
+  & :is(select,input[type=number]) {
+    background: #102524; border: 1px solid #81724f; border-radius: 3px; min-height: 36px;
+    padding: 6px 9px; min-width: 0; max-width: 100%; color: #fff1d2;
+  }
+  & :is(input[type=checkbox],input[type=radio]) {
+    margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--mint); cursor: pointer;
+  }
+  & .rec-head, & .rec-tabs, & .rec-bar, & .rec-actions, & .rec-feedback {
+    display: flex; align-items: center; gap: 12px; flex: none;
+  }
+  & .rec-head { padding: 16px var(--side); gap: 14px }
+  & .rec-head svg { width: 34px; height: 34px; color: var(--gold); stroke-width: 1.45 }
+  & .edition { font-size: 11px; margin-bottom: 3px; letter-spacing: .14em; color: var(--gold) }
+  & #recovery-close {
+    margin-left: auto; min-width: 36px; padding: 0; border: 0; color: var(--gold);
+    box-shadow: none; background: transparent; font-size: 24px; line-height: 1;
+  }
+  & #recovery-close:hover { background: #fff1bb16 }
+  & .rec-tabs { gap: 0; background: #071d1d75; border-block: var(--rim); padding-inline: var(--side) }
+  & .rec-tabs button {
+    border: 0; border-radius: 0; background: transparent; color: var(--soft); font-weight: 600;
+    box-shadow: none; min-height: 40px; padding-inline: 16px;
+  }
+  & .rec-tabs button[aria-selected=true] {
+    color: #f6d69a; background: linear-gradient(transparent, #a481421f); box-shadow: inset 0 -3px #dca855;
+  }
+  & .rec-tabs button:focus-visible { outline-offset: -4px }
+  & .rec-tabs button[data-edited]::after {
+    content: ''; width: 6px; height: 6px; background: var(--gold); border-radius: 50%;
+  }
+
+  & #recovery-list { display: flex; flex-direction: column; min-height: 108px; padding-block-end: 14px }
+  & .rec-bar { justify-content: space-between; padding: 12px var(--side); color: var(--soft); font-size: 13px }
+  & #recovery-refresh { flex: none; padding: 5px 10px; min-height: 32px }
+  & #recovery-items {
+    display: grid; gap: 5px; max-height: 344px; overflow: auto; overscroll-behavior: contain;
+    padding-inline: var(--side); scroll-padding-block: 4px;
+  }
+  & .rec-item {
+    display: flex; align-items: center; gap: 13px; padding: 11px 14px;
+    background: #0c202082; border: 1px solid #48645b8c; border-radius: 3px; cursor: pointer;
+  }
+  & .rec-item:hover { border-color: #9c895d; background: #243f3d }
+  & .rec-item:has(input:checked) {
+    background: linear-gradient(105deg, #463b25, #283932); border-color: #c5a35b;
+    box-shadow: inset 3px 0 #e1b866, inset 0 1px #ffedcd15;
+  }
+  & .rec-item:has(:focus-visible) { outline: 2px solid #ffe2a0; outline-offset: -3px }
+  & .rec-details {
+    display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0,1fr) auto;
+    gap: 4px 12px; align-items: baseline; color: var(--soft); font-size: 13px;
+  }
+  & .rec-name { color: #f3e5c4; font-size: 16px; font-weight: 600 }
+  & time, & .rec-revision { text-align: right; font-variant-numeric: tabular-nums }
+  & time { color: #e4d7b8 }
+  & #recovery-empty { text-align: center; padding: 26px var(--side) 46px; color: var(--soft) }
+  & #recovery-empty p { margin: 9px auto 0; max-width: 38ch }
+
+  & #recovery-settings { overflow: auto; min-height: 96px; padding: 18px var(--side) 6px; scroll-padding-block: 6px }
+  & .rec-note, & .rec-option small, & #recovery-advice { color: var(--soft) }
+  & .rec-note { margin-bottom: 4px }
+  & .rec-turn, & .rec-option { display: flex; align-items: center; gap: 12px; padding-block: 16px; font-size: 15px }
+  & .rec-turn { cursor: pointer }
+  & .rec-option { border-top: var(--rim); justify-content: space-between }
+  & .rec-option small { display: block; font-size: 13px; margin-top: 3px }
+  & .rec-option select { flex: none }
+  & #recovery-keep { width: 88px; flex: none }
+  & #recovery-keep[aria-invalid] { border-color: #f3a185 }
+  & .rec-feedback {
+    justify-content: space-between; padding: 11px var(--side); border-top: var(--rim);
+    color: #9ce0c7; background: #081e1e70; min-width: 0;
+  }
+  & .rec-feedback p { max-height: 20dvh; overflow: auto }
+  & #recovery-error { color: #ffbea0; white-space: pre-line }
+  & .rec-actions {
+    justify-content: space-between; padding: 14px var(--side); background: #0a191a65; border-top: var(--rim);
+  }
+  & #recovery-advice { font-size: 13px; max-width: 47ch }
+  & #recovery-restore, & #recovery-apply {
+    background: linear-gradient(#71532e,#47311c); border-color: #b28b4d;
+    color: #fff1d2; font-weight: 600; min-height: 39px; flex: none;
+  }
+}
+
+@media (max-width: 540px) {
+  #recovery-panel {
+    --side: 14px;
+    & h2 { font-size: 22px }
+    & .rec-head { padding-block: 12px; gap: 9px }
+    & .rec-head svg { width: 27px; height: 27px }
+    & .rec-tabs { padding-inline: 0 }
+    & .rec-tabs button { flex: 1 1 auto; padding-inline: 8px }
+    & .rec-bar { gap: 6px; padding-block: 9px }
+    & .rec-item { gap: 10px; padding: 10px }
+    & .rec-details { grid-template-columns: minmax(0, 1fr); gap: 2px }
+    & time, & .rec-revision { text-align: left }
+    & .rec-name { font-size: 15px }
+    & .rec-actions { padding-block: 10px; gap: 8px; flex-wrap: wrap }
+    & .rec-actions button { flex: 1 1 auto; padding-inline: 10px }
+    & #recovery-restore, & #recovery-apply { flex: 1 1 auto }
+    & .rec-option { align-items: flex-start; flex-direction: column; gap: 6px; padding-block: 12px }
+    & .rec-option select { width: 100% }
+  }
+}
+@media (max-height: 480px) {
+  #recovery-panel {
+    & .rec-head { padding-block: 4px }
+    & .edition { display: none }
+    & .rec-head h2 { font-size: 21px }
+    & .rec-tabs button { min-height: 33px; padding-block: 4px }
+    & .rec-bar, & .rec-actions, & .rec-feedback { padding-block: 6px }
+    & #recovery-list { padding-block-end: 6px }
+    & #recovery-empty { overflow: auto; padding-block: 6px }
+  }
+}

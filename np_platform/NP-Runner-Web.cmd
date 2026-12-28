@@ -7,6 +7,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-node.exe web/run.js --open
+node.exe web/run.js --open --detach
 if errorlevel 1 pause
 popd

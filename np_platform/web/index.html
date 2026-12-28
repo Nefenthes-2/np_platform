@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/desktop/panels.css">
   <link rel="icon" href="/desktop/mark.svg">
   <link rel="stylesheet" href="/web/style.css">
+  <link rel="stylesheet" href="/web/recovery.css">
   <script type="module" src="/web/app.js"></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
     <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 20v-1a8 7 0 0 1 16 0v1Z"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
     <symbol id="map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></symbol>
+    <symbol id="server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.2M7 17.5h.2M12 6.5h5m-5 11h5"/></symbol>
     <symbol id="connect" viewBox="0 0 24 24"><circle cx="6" cy="8" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="13" cy="18" r="3"/><path d="m9 8 6-1m1 3-2 5m-4 1-3-5"/></symbol>
   </svg>
   <header class="np-head">
@@ -29,7 +31,11 @@
       <button data-tab="library" aria-current="page"><svg><use href="#book"/></svg>Библиотека</button>
       <button data-tab="runner"><svg><use href="#dice"/></svg>Игровой стол</button>
     </nav>
-    <div class="np-context"><span id="context"></span><span id="session-state">Этот компьютер</span></div>
+    <div class="np-context"><span id="context"></span><span id="session-state">Этот компьютер</span>
+      <button id="np-server" type="button" aria-label="Управление сервером" aria-haspopup="dialog" aria-controls="server-panel" hidden>
+        <svg aria-hidden="true"><use href="#server"/></svg><span>Сервер</span>
+      </button>
+    </div>
   </header>
   <main>
     <section id="library" aria-labelledby="library-title">
@@ -38,6 +44,9 @@
         <div class="np-shelf-list" role="group" aria-label="Выбрать кампанию"></div>
         <div class="np-shelf-tools">
           <button data-operation="resume" hidden><svg><use href="#dice"/></svg><span><b>К столу</b><small></small></span></button>
+          <button type="button" id="np-recover" aria-label="Восстановить последнюю партию" aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true"><use href="#clock"/></svg><span><b>Восстановить последнюю партию</b><small></small></span>
+          </button>
           <div class="local-note"><svg><use href="#connect"/></svg><span>За одним экраном или в нескольких вкладках браузера</span></div>
         </div>
       </aside>
@@ -82,6 +91,35 @@
       <p>В тренировке вы управляете группой как игрок. Для совместной игры войдите за ведущего и пригласите друга через меню комнаты. Сохранить партию может ведущий.</p>
       <button value="close" autofocus>К кампаниям</button>
     </form>
+  </dialog>
+  <dialog id="server-panel" aria-labelledby="server-title">
+    <div class="edition">NP Runner Web</div>
+    <h2 id="server-title">Локальный сервер</h2>
+    <button type="button" id="server-close" aria-label="Закрыть" autofocus>×</button>
+    <div class="server-stats">
+      <div><strong id="server-tabs"></strong>других вкладок</div>
+      <div><strong id="server-tables"></strong>других партий</div>
+      <div><strong id="server-rooms"></strong>сетевых комнат</div>
+    </div>
+    <label class="server-option">
+      <input type="checkbox" id="server-background" aria-describedby="server-mode">
+      <span>Оставлять сервер работающим в фоне</span>
+    </label>
+    <p id="server-mode"></p>
+    <button type="button" id="server-backups" aria-haspopup="dialog" hidden>Автосохранения</button>
+    <div class="server-current" hidden>
+      <h3 id="server-game"></h3>
+      <p id="server-advice"></p>
+      <div class="server-actions">
+        <button type="button" id="server-save">Скачать .npsave</button>
+        <button type="button" id="server-end">Завершить партию</button>
+      </div>
+    </div>
+    <p id="server-notice" role="status" hidden></p>
+    <footer>
+      <p id="server-impact"></p>
+      <button type="button" id="server-stop">Остановить сервер</button>
+    </footer>
   </dialog>
   <dialog id="transport" aria-labelledby="lost-title">
     <div class="edition">NP Runner</div>
