@@ -2,7 +2,13 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**NP Platform 0.7.0** lets you build a tabletop game with your own rules in NP Maker and play it as a host or guest in NP Runner. The current interface is in Russian.
+**NP Platform 0.8.0-preview.1** has two standalone Windows apps. Authors use **NP Maker.exe** to build their rules. Hosts and players use **NP Runner.exe** or Runner Web. Each app runs independently.
+
+- Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
+- The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.
+- [Personal settings](np_platform/packages/runner/PREFERENCES.md) cover token shape, theme, brightness, audio and interface language. The `languages` folder contains sample JSON dictionaries.
+
+The previous stable version is available separately.
 
 [0.7.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Download the source ZIP](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
 
@@ -39,7 +45,7 @@ Open the local address printed in the terminal. Start with **Северный т
 
 ## Edit or play over a LAN
 
-From `np_platform`, run `npm ci` and `npm start` for the desktop application. Use NP Maker to edit a campaign and NP Runner to host or join a table. The desktop host supports a LAN or an existing VPN.
+From `np_platform`, run `npm ci` once. Launch the editor with `npm run maker`. Use `npm run runner` or `npm start` to host or join a table. Runner for Windows supports a LAN or an existing VPN.
 
 ## Repository layout
 

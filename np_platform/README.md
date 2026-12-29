@@ -4,7 +4,15 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.7.0 · Windows x64** brings a campaign editor, NP Maker, and a game table, NP Runner, into one desktop application. Authors define rules, entities and scenes. A host runs the game and assigns characters to players. Play at one computer or connect to a host on a LAN or an existing VPN. The current interface is in Russian.
+**NP 0.8.0-preview.1 · Windows x64** ships as two standalone apps. Launch **NP Maker.exe** to create a campaign. Use **NP Runner.exe** or Runner Web to host or join a game. Authors define the rules.
+
+**[Playtest a draft](packages/maker/PREVIEW.md)** · In Maker press **F5** for an offline copy and **Esc** to return. Export a `.npprj` with **Ctrl+E**. Open it in Runner with **Your campaign**.
+
+**[GM tools](packages/runner/WORLD-PALETTE.md)** · Open the bridge example as GM. Use the left palette to change terrain and movement cost, stamp copies or edit groups on and off the board. A cost of zero blocks a tile. See [saving world edits](docs/WORLD-SAVE.md).
+
+**[GM handoff](packages/runner/LEADERSHIP.md)** · Pick a trusted participant in the room. The new GM can see secrets. The owner retains file and hosting controls.
+
+**[Personal settings](packages/runner/PREFERENCES.md)** · The gear opens token shape, theme, brightness, audio and language preferences. The `languages` folder has JSON translation samples.
 
 **[Detour templates](docs/TEMPLATES.md)** · Choose **Своя кампания** and open `templates/two-detours.npprj`, then **Ведущий → Вне плана → Шаблоны стола**. Try the orbital archive or the courtyard market. Hosts can adjust layouts, backgrounds, spawn weights and a 5 × 5 placement brush during play. Authors can prepare templates in Maker under **Кампания → Вылазки**. An exported `.npgen` includes the GM notes and images.
 
@@ -49,7 +57,7 @@ For actions that accept a set of visible characters, select several names in the
 
 For a live change, try **Северный тракт → За ведущего → Ведущий → Правила партии → Пример с ракетницей**. Compare the versions and save the current project and progress before confirming. Launch a flare from Ira's backpack. Use **Ведущий → Параметры партии** to set the next flare's duration. Remove the active light from the full character sheet. See the [walkthrough and recovery guide](docs/EDITIONS.en.md).
 
-Extract the entire Windows package and run **NP.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
+Extract the entire Windows package and run **NP Runner.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
 
 1. Select “Маяк перед туманом” (Lighthouse) and click “За ведущего” (Host). Ira carries a key and has four energy points.
 2. Select “Шаг” (Step), click (1, 1), review the cost and confirm the step. The wet tile costs two points. Step again to (2, 1), hand the key to Lev and end Ira's turn.
@@ -72,7 +80,7 @@ The Windows folder `campaigns` contains the eleven library projects and three ad
 
 ## Create and share
 
-Choose “Редактировать” (Edit) or “Создать проект” (Create project). NP Maker has tabs for rules, entities, maps and campaign assembly. Use “Проба” to start a separate trial session. Its moves leave the initial layout intact.
+Open **NP Maker.exe**. Choose “Открыть копию” to work on a copy or “Создать проект” for a blank project. There are tabs for rules, entities, maps and campaign assembly. Use “Проба” to start a separate local playtest. Its moves leave the initial layout intact.
 
 | File | Operation | Use |
 |---|---|---|
@@ -102,16 +110,18 @@ Set-Location np_platform
 npm ci
 npm test
 npm run smoke
-npm start
+npm run runner
 ```
 
-Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders. Run `npm run pack` on Windows x64 to build a new folder under `dist` with NP.exe, instructions and all ten campaigns.
+Run `npm --prefix ../npscript_core_engine test` for the separate language suite. The desktop smoke check uses hidden windows, temporary profiles, a fresh process for loading progress, and a player on 127.0.0.1. The console prints the output folders.
+
+Launch the editor with `npm run maker`. Run `npm run pack` on Windows x64 to create both application folders under `dist`. To package just one app use `npm run pack:maker` or `npm run pack:runner`. Use `npm run studio:check` for browser checks of brush gestures, delegation, private artwork and settings.
 
 Use `npm run runner:check` to check the guest UI in Electron. The web suites `npm run web:check`, `npm run player:check`, `npm run expedition:check` and `npm run edition:check` require [Playwright](docs/WEB.md).
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-After packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create the Windows ZIP, a source ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder name, for example `.\tools\archive.ps1 -Build NP-0.7.0-win-x64-2`. Pass `-WebBuild NP-Runner-Web-0.7.0` as well to include the web distribution from `npm run web:pack`. The script verifies every entry in each ZIP file and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.8.0-preview.1` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 

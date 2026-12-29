@@ -2,7 +2,13 @@
 
 [English](README.md) · [Как играть](np_platform/README.ru.md) · [Руководство автора](np_platform/docs/AUTHORING.md) · [Проверки](np_platform/docs/TESTING.md)
 
-**NP Platform 0.7.0** позволяет собрать настольную игру со своими правилами в NP Maker и провести партию в NP Runner.
+**NP Platform 0.8.0-preview.1** состоит из двух самостоятельных приложений. Автор работает с правилами в **NP Maker.exe**. Владелец комнаты и игроки запускают **NP Runner.exe** или Runner Web. Для игры достаточно Runner.
+
+- В Maker нажмите **F5** для [пробы на копии черновика](np_platform/packages/maker/PREVIEW.md). Передайте проект через **Экспорт → .npprj**. В Runner выберите **Своя кампания**.
+- Ведущий может [менять клетки, создавать копии и править группы объектов](np_platform/packages/runner/WORLD-PALETTE.md). В комнате [роль ведущего можно передать](np_platform/packages/runner/LEADERSHIP.md) другому участнику. Файлы партии остаются у владельца.
+- [Личные настройки Runner](np_platform/packages/runner/PREFERENCES.md) меняют форму фигур, тему, яркость, звук и язык интерфейса. Для собственного перевода есть примеры в папке `languages`.
+
+Предыдущая стабильная версия доступна отдельно.
 
 [Исходники 0.7.0](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Скачать ZIP с исходниками](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
 
@@ -39,7 +45,7 @@ npm run web
 
 ## Редактор и игра по сети
 
-В каталоге `np_platform` выполните `npm ci`, затем `npm start`. В настольном приложении NP Maker открывает редакторы, а NP Runner позволяет создать стол или подключиться к нему в локальной сети или через существующую VPN.
+В каталоге `np_platform` выполните `npm ci`. Команда `npm run maker` запускает редактор, `npm run runner` или `npm start` открывает игровой стол. Windows-версия Runner поддерживает подключение по локальной сети и через существующую VPN.
 
 ## Устройство проекта
 
