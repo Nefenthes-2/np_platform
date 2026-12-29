@@ -55,60 +55,35 @@ export function displayName(value) {
   const name = typeof value === 'string' ? value.trim().normalize('NFC') : ''
   if (!name || name.length > 32 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name))
     throw Error('Имя должно содержать от 1 до 32 видимых символов.')
+  if (mediaText(name)) throw Error('Укажите имя без встроенных медиафайлов.')
   return name
 }
 
 export function chatText(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 1000)
     throw Error('Сообщение должно содержать от 1 до 1000 символов.')
+  if (mediaText(value)) throw Error('Медиафайлы нельзя отправлять в тексте сообщения.')
   return value.trim()
 }
 
 export const snapshotLimit = 64 * 1024 * 1024
 export const commandLimit = 128 * 1024
 
-// Состояния должны оставаться упорядоченными, даже когда большой портрет
-// отправляется в несколько заходов. Уступаем цикл событий между фрагментами
-// и ждём освобождения буфера TLS, не задерживая остальных участников.
-const fragmentSize = 96 * 1024
-
-function* packets(msg) {
-  if (!msg.portraits || Object.values(msg.portraits).reduce((n, url) => n + url.length, 0) <= fragmentSize) {
-    yield msg
-    return
-  }
-  // При смене роли старый экран закрывается до передачи крупных картинок.
-  // Клиент примет только изображения нового представления.
-  if (msg.handoff) yield { ...msg, portraits: {} }
-  for (const [id, url] of Object.entries(msg.portraits)) {
-    for (let offset = 0; offset < url.length; offset += fragmentSize)
-      yield { type: 'portrait', id, data: url.slice(offset, offset + fragmentSize) }
-  }
-  yield msg.handoff ? { type: 'art', sessionId: msg.view.sessionId } : { ...msg, portraits: {} }
-}
-
+// Порядок сообщений сохраняется при заполненном буфере TLS. Порции
+// изображений готовит отправитель по мере освобождения этого буфера.
 export function orderedSender(socket, write) {
   const queue = []
-  let busy = false, sketchTail = false, welcoming = false, delivered
+  let busy = false, delivered
   function flush() {
     if (socket.destroyed || !socket.writable) return
     while (queue.length) {
-      const { value, done } = queue[0].next()
-      if (done) {
-        queue.shift()
-        continue
-      }
+      const value = queue.shift()
       // Несколько смен роли могут заменить друг друга до записи в TLS.
       if (value.handoff && delivered) value.previous = delivered
       if (!write(value)) return
-      if (value.type === 'welcome') welcoming = false
       if (value.view) delivered = value.view.sessionId
       if (socket.writableNeedDrain) {
         socket.once('drain', flush)
-        return
-      }
-      if (value.type === 'portrait') {
-        setImmediate(flush)
         return
       }
     }
@@ -119,16 +94,12 @@ export function orderedSender(socket, write) {
       queue.length = 0
       return write(msg)
     }
-    // Сбросить ещё не отправленные ответы, личные сообщения и остатки
-    // изображений, но не прерывать сам вход в комнату.
-    if (msg.handoff) queue.splice(welcoming ? 1 : 0)
-    if (msg.type === 'welcome') welcoming = true
-    // В конце очереди достаточно последнего полного рисунка получателя.
-    // Через ответ, смену состояния или другую рамку объединять нельзя.
-    if (msg.type === 'sketches' && sketchTail && queue.length) queue.pop()
-    sketchTail = msg.type === 'sketches'
+    // Отзываем неотправленные ответы, личные сообщения и остатки
+    // изображений. Само подтверждение входа остаётся первым.
+    if (msg.handoff) queue.splice(queue[0]?.type === 'welcome' ? 1 : 0)
+    if (msg.type === 'sketches' && queue.at(-1)?.type === 'sketches') queue.pop()
     if (queue.length >= 128) return socket.destroy()
-    queue.push(packets(msg))
+    queue.push(msg)
     if (!busy) {
       busy = true
       flush()
@@ -136,53 +107,101 @@ export function orderedSender(socket, write) {
   }
 }
 
-// Рамка — длина в байтах uint32 BE и UTF-8 JSON. Не резервируем память
-// под заявленный размер до фактического поступления данных.
-export function channel(socket, limit, receive) {
-  const header = Buffer.alloc(4)
-  let used = 0, remaining = 0, parts = []
+const binaryFlag = 0x80000000
+export const binaryLimit = 96 * 1024
+
+// Внешний ключ data зарезервирован для байтов. В метаданных нет текстовых
+// портретов, Buffer.toJSON() или явного содержимого медиа.
+export const mediaText = json => /data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9-]+=[^,;"\\]*)*;base64,/i.test(json)
+
+function envelope(msg, binary) {
+  if (!msg || typeof msg.type !== 'string' || Object.hasOwn(msg, 'data') ||
+      msg.type === 'portrait' || msg.type === 'art' ||
+      (msg.portraits && Object.keys(msg.portraits).length)) return false
+  if (msg.pictureData !== undefined)
+    return binary && Array.isArray(msg.pictureData) && ['welcome', 'state', 'edition', 'result'].includes(msg.type)
+  if (msg.type === 'picture') return binary === (msg.ok === true)
+  return !binary || msg.type === 'result'
+}
+
+// В обычной рамке uint32 BE задаёт длину UTF-8 JSON. Старший бит
+// обозначает расширение с ещё одним uint32 BE (число сырых байтов).
+// Младшие 31 бит задают размер всего тела после первого слова.
+// Проверяем обе длины до накопления тела. Команды игрока только текстовые.
+export function channel(socket, limit, receive, { binary = true, invalid = () => {} } = {}) {
+  const header = Buffer.alloc(8)
+  let used = 0, need = 4, remaining = 0, raw = 0, parts = []
   socket.setNoDelay(true)
   socket.setKeepAlive(true, 10000)
   socket.setTimeout(12000, () => socket.destroy())
   socket.on('error', () => socket.destroy())
+  function reject() {
+    invalid()
+    socket.destroy()
+    return false
+  }
   socket.on('data', data => {
     try {
       while (data.length && !socket.destroyed && !socket.writableEnded) {
         if (!remaining) {
-          const n = data.copy(header, used, 0, Math.min(4 - used, data.length))
+          const n = data.copy(header, used, 0, Math.min(need - used, data.length))
           data = data.subarray(n)
           used += n
-          if (used < 4) return
+          if (used < need) return
+          const word = header.readUInt32BE()
+          const size = word & 0x7fffffff
+          if (!size || size > limit) return reject()
+          if (word >= binaryFlag && need === 4) {
+            if (!binary || size < 7) return reject()
+            need = 8
+            continue
+          }
+          if (need === 8) {
+            raw = header.readUInt32BE(4)
+            if (!raw || raw > binaryLimit || raw + 4 >= size) return reject()
+          }
+          remaining = size - (need - 4)
+          need = 4
           used = 0
-          remaining = header.readUInt32BE()
-          if (!remaining || remaining > limit) return socket.destroy()
         }
         const n = Math.min(remaining, data.length)
         if (n) parts.push(data.subarray(0, n))
         data = data.subarray(n)
         remaining -= n
         if (!remaining) {
-          const msg = JSON.parse(Buffer.concat(parts).toString('utf8'))
+          const body = parts.length === 1 ? parts[0] : Buffer.concat(parts)
           parts = []
-          if (!msg || typeof msg.type !== 'string') return socket.destroy()
+          const end = body.length - raw
+          const json = body.toString('utf8', 0, end)
+          const msg = JSON.parse(json)
+          if (mediaText(json) || !envelope(msg, raw !== 0)) return reject()
+          if (!binary && json.includes('\\') && mediaText(JSON.stringify(msg))) return reject()
+          if (raw) msg.data = body.subarray(end)
+          raw = 0
           receive(msg)
         }
       }
     } catch {
-      socket.destroy()
+      reject()
     }
   })
   return function send(msg) {
     if (!socket.writable || socket.destroyed) return false
-    const body = Buffer.from(JSON.stringify(msg))
-    if (body.length > snapshotLimit || socket.writableLength + body.length > snapshotLimit * 2) {
-      socket.destroy()
-      return false
-    }
-    const size = Buffer.allocUnsafe(4)
-    size.writeUInt32BE(body.length)
-    socket.write(size)
+    const { data, ...fields } = msg
+    const raw = data !== undefined
+    if (raw && (!Buffer.isBuffer(data) || !data.length || data.length > binaryLimit)) return reject()
+    if (!envelope(fields, raw) || Buffer.isBuffer(fields.result?.data)) return reject()
+    const json = JSON.stringify(fields)
+    if (mediaText(json)) return reject()
+    const body = Buffer.from(json)
+    const size = body.length + (raw ? 4 + data.length : 0)
+    if (size > snapshotLimit || socket.writableLength + size > snapshotLimit * 2) return reject()
+    const prefix = Buffer.allocUnsafe(raw ? 8 : 4)
+    prefix.writeUInt32BE(size + (raw ? binaryFlag : 0))
+    if (raw) prefix.writeUInt32BE(data.length, 4)
+    socket.write(prefix)
     socket.write(body)
+    if (raw) socket.write(data)
     return true
   }
 }

@@ -1,9 +1,11 @@
 import { createServer } from 'node:tls'
 import { randomUUID } from 'node:crypto'
-import { VERSION, certificate, channel, chatText, commandLimit, displayName, matches, nonce, orderedSender, proof, roomKey } from './channel.js'
+import { VERSION, certificate, channel, chatText, commandLimit, displayName, matches, mediaText, nonce, orderedSender, proof, roomKey } from './channel.js'
 import { freeRoll } from './chat.js'
 import { createLobby } from './lobby.js'
 import { sketchBoard } from './sketches.js'
+import { pictureVersion } from './pictures.js'
+import { pictureSource } from './picture-source.js'
 
 function rate(capacity, perSecond = capacity) {
   let balance = capacity, last = Date.now()
@@ -55,7 +57,6 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     lobby.reset(handoff?.next)
     for (const p of peers.values()) {
       if (!p.wire) continue
-      p.wire.sent.clear()
       const change = handoff && p.wire.canLead
         ? { handoff: true, delegateRpc: p === handoff.sender ? handoff.rpc : undefined } : {}
       p.wire.send({ type: 'edition', previous, ...change, ...lobby.roster(p), ...state(p), notice })
@@ -107,11 +108,11 @@ export async function startRoom({ host, port, name, password }, game, signal) {
 
   // Никогда не сериализуем исходный проект или снимок Engine.
   function state(p, view = game.view(lobby.user(p))) {
-    const portraits = game.portraits(view)
-    const fresh = Object.fromEntries(Object.entries(portraits).filter(([id]) => !p.wire.sent.has(id)))
-    p.wire.sent = new Set(Object.keys(portraits))
     p.wire.sketches = game.sketches.visible(view)
-    return { view, portraits: fresh, sketches: p.wire.sketches, ...lobby.offers(p, view) }
+    const offers = lobby.offers(p, view)
+    if (!p.wire.binaryPictures && !offers.notice)
+      offers.notice = 'Режим без изображений. Для показа картинок обновите NP Runner у хоста и игрока.'
+    return { view, ...p.wire.pictures.frame(view), sketches: p.wire.sketches, ...offers }
   }
 
   function say(p, text, bound) {
@@ -168,6 +169,8 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   }
 
   function localCommand(type, cmd) {
+    if (mediaText(JSON.stringify(cmd))) return { ok: false, code: 'INVALID',
+      message: 'Медиафайлы нельзя отправлять в тексте команды.' }
     const answer = execute(owner, type, cmd)
     if (type === 'check') return answer
     announce(owner, cmd, answer)
@@ -179,8 +182,10 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     return { ...result, view: result.view ?? game.view(lobby.user(owner)) }
   }
 
-  function request(p, { type, rpc, cmd, text, formula, sessionId: before }) {
+  function request(p, msg) {
     const wire = p.wire
+    if (msg.type === 'picture') return wire.pictures.request(msg)
+    const { type, rpc, cmd, text, formula, sessionId: before } = msg
     if (type === 'pong') return
     if (type === 'leave') {
       peers.delete(p.id)
@@ -241,7 +246,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const challenge = nonce()
     let player, authorized = false
     const timeout = setTimeout(() => socket.destroy(), 12000)
-    const wire = { socket, sent: new Set(), checkRate: rate(300), commandRate: rate(12), sketchRate: rate(40, 10),
+    const wire = { socket, checkRate: rate(300), commandRate: rate(12), sketchRate: rate(40, 10),
       cellRate: rate(640), routeRate: rate(12) }
     wires.add(wire)
     function reject(message) {
@@ -291,19 +296,25 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         peers.set(player.id, player)
       }
       player.wire = wire
+      wire.binaryPictures = msg.pictures === pictureVersion
+      wire.pictures = pictureSource({
+        enabled: wire.binaryPictures, catalog: game.pictures, send: wire.send, socket,
+        viewOf: () => game.view(lobby.user(player)), budget: rate(64 * 1024 * 1024, 32 * 1024 * 1024),
+      })
       clearTimeout(timeout)
       socket.setTimeout(35000)
       wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
         ...lobby.roster(player), ...state(player) })
       updateLobby(player)
-    })
+    }, { binary: false })
     wire.send = orderedSender(socket, write)
     socket.once('close', () => {
       clearTimeout(timeout)
+      wire.pictures?.clear()
       wires.delete(wire)
       if (!stopped && player?.wire === wire) detach(player)
     })
-    wire.send({ type: 'hello', version: VERSION, salt, challenge })
+    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion })
   }
 
   const server = createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000 }, accept)
@@ -329,6 +340,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     // Сохраняем рамку v1. Причину передаём только вошедшим участникам.
     const joined = new Set(Array.from(peers.values(), peer => peer.wire))
     for (const wire of wires) {
+      wire.pictures?.clear()
       wire.send(reason === 'hostOffline' && joined.has(wire) ? { type: 'ended', reason } : { type: 'ended' })
       wire.socket.end()
     }

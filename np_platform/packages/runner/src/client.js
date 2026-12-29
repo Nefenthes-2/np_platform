@@ -1,7 +1,9 @@
 import { connect } from 'node:tls'
 import { randomUUID } from 'node:crypto'
-import { VERSION, channel, commandLimit, digest, matches, proof, roomKey, snapshotLimit, validHex } from './channel.js'
+import { VERSION, channel, commandLimit, digest, matches, mediaText, proof, roomKey, snapshotLimit, validHex } from './channel.js'
 import { receivedSketches, sketchBoard } from './sketches.js'
+import { pictureVersion } from './pictures.js'
+import { pictureReader } from './picture-reader.js'
 
 function networkError(code) {
   switch (code) {
@@ -19,19 +21,23 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     // Для повторного входа дополнительно требуем тот же сертификат.
     const socket = connect({ host, port, rejectUnauthorized: false, minVersion: 'TLSv1.3', signal })
     const pending = new Map()
-    const fragments = new Map()
-    let received = 0, fragmentCount = 0
+    let gallery, ready = false
     let step = 'hello', reason, link, key, fingerprint, challenge
     let leaving = false, ended = false
-    const timeout = setTimeout(() => socket.destroy(), 12000)
+    const timeout = setTimeout(() => {
+      if (gallery?.pending) return fail('Истекло время загрузки изображений комнаты.')
+      socket.destroy()
+    }, 12000)
     function fail(message) {
       reason = message
       socket.destroy()
     }
     function finish() {
       clearTimeout(timeout)
+      gallery?.clear()
+      if (link) link.portraits = {}
       const error = Error(reason ?? networkError())
-      if (!link) return reject(error)
+      if (!link || !ready) return reject(error)
       for (const wait of pending.values()) {
         clearTimeout(wait.timer)
         wait.reject(error)
@@ -50,11 +56,19 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     // исполнения, но не закрытое представление, цену, ошибку или бросок.
     async function request(type, payload) {
       const sessionId = link.view.sessionId
+      const board = link.view.map?.board?.id
       let answer
       try { answer = await exchange(type, payload) }
       catch (error) {
         if (sessionId !== link.view.sessionId) throw Error(sessionChanged().message)
         throw error
+      }
+      // Состояние и отзыв прав уже опубликованы. Ответ на собственный
+      // переход между картами, как и join(), возвращаем вместе с фоном.
+      if (type === 'dispatch' && answer.ok && sessionId === link.view.sessionId &&
+          board !== link.view.map?.board?.id && gallery?.pending) {
+        await gallery.whenReady()
+        answer.view = structuredClone(link.view)
       }
       if (leaving || ended || socket.destroyed) throw Error('Нет связи с ведущим.')
       if (sessionId === link.view.sessionId) return answer
@@ -73,7 +87,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (type === 'dispatch' && !drawing && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
         const rpc = randomUUID()
         const msg = { type, rpc, ...payload }
-        if (Buffer.byteLength(JSON.stringify(msg)) > commandLimit) return reject(Error('Запрос слишком большой.'))
+        const json = JSON.stringify(msg)
+        if (mediaText(json)) return reject(Error('Медиафайлы нельзя отправлять в тексте команды.'))
+        if (Buffer.byteLength(json) > commandLimit) return reject(Error('Запрос слишком большой.'))
         if (!send(msg)) return reject(Error('Не удалось отправить запрос.'))
         if (type === 'dispatch') {
           const sent = { rpc, requestId: payload.cmd.requestId, sessionId: link.view.sessionId }
@@ -86,25 +102,19 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     }
     function leave() {
       leaving = true
+      gallery?.clear()
       send({ type: 'leave' })
       socket.end()
       setTimeout(() => socket.destroy(), 1000).unref()
     }
-    function clearFragments() {
-      fragments.clear()
-      received = fragmentCount = 0
-    }
-
-    function pictures(view, fresh) {
-      const keys = new Set(Object.values(view.entities).map(e => e.portrait).filter(Boolean))
-      if (typeof view.map?.background === 'string') keys.add(view.map.background)
-      const available = { ...link.portraits, ...fresh }
-      for (const [id, parts] of fragments) {
-        if (!keys.has(id)) throw Error('Портрет не относится к доступным объектам.')
-        Object.defineProperty(available, id, { value: parts.join(''), enumerable: true })
-      }
-      clearFragments()
-      link.portraits = Object.fromEntries([...keys].filter(k => Object.hasOwn(available, k)).map(k => [k, available[k]]))
+    // Сохраняем контракт join() с полным набором доступных картинок.
+    // Дальнейшие изменения вида и прав публикуются до дозагрузки фонов.
+    function publish() {
+      if (ready) return callbacks.changed(link)
+      if (gallery?.pending) return
+      clearTimeout(timeout)
+      ready = true
+      resolve(link)
     }
 
     function retire(msg) {
@@ -143,9 +153,14 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (switching) {
           link.portraits = {}
           link.recovery = null
-          if (handoff) clearFragments()
         }
-        pictures(msg.view, msg.portraits)
+        if (!gallery) gallery = pictureReader(send, () => {
+          if (leaving || ended || socket.destroyed) return
+          link.pictureWarning = 'Изображение не загрузилось вовремя. Можно продолжать без него.'
+          publish()
+        })
+        if (msg.pictureRefs !== undefined) link.pictureWarning = ''
+        link.portraits = gallery.frame(msg.view, msg)
         link.view = msg.view
         link.sketches = receivedSketches(link.view, msg.sketches)
         link.pool = msg.pool ?? []
@@ -175,6 +190,8 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (!link && msg.type === 'reject') return fail(String(msg.message).slice(0, 256))
       if (msg.type === 'hello' && step === 'hello') {
         if (msg.version !== VERSION) return fail('Несовместимая версия NP Runner.')
+        if (msg.pictures !== pictureVersion)
+          return fail('Для двоичной передачи изображений обновите NP Runner у хоста и игрока.')
         if (!validHex(msg.salt) || !validHex(msg.challenge)) return fail('Некорректное приглашение.')
         fingerprint = digest(socket.getPeerCertificate().raw)
         if (previous && previous.fingerprint !== fingerprint) return fail('Комната сменилась. Войдите заново.')
@@ -191,19 +208,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'authorized' && step === 'authorized') {
         if (!matches(proof(key, 'host', fingerprint, challenge), msg.proof)) return fail('Ведущий не подтверждён.')
         step = 'welcome'
-        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true, delegation: true })
-        return
-      }
-      if (msg.type === 'portrait' && (step === 'welcome' || step === 'active')) {
-        if (typeof msg.id !== 'string' || msg.id.length > 256 || typeof msg.data !== 'string' || !msg.data ||
-          (received += msg.data.length) > snapshotLimit || ++fragmentCount > 4096)
-          return fail('Некорректный размер портрета.')
-        // Медленное соединение с VPN может передавать весь набор дольше
-        // таймаута входа. Ограничиваем время без прогресса.
-        if (step === 'welcome') timeout.refresh()
-        else for (const wait of pending.values()) wait.timer.refresh()
-        if (!fragments.has(msg.id)) fragments.set(msg.id, [])
-        fragments.get(msg.id).push(msg.data)
+        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true, delegation: true, pictures: pictureVersion })
         return
       }
       if (msg.type === 'welcome' && step === 'welcome') {
@@ -218,18 +223,19 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         } : null
         link = { endpoint: { host, port }, name, fingerprint, key, id: msg.id, ticket: msg.ticket, recovery, leave, request }
         try { update(msg) }
-        catch { link = null; return fail('Не удалось получить состояние игры.') }
-        clearTimeout(timeout)
+        catch { link = null; return fail('Не удалось проверить состояние или изображения комнаты.') }
         socket.setTimeout(35000)
-        resolve(link)
-        return
+        return publish()
       }
       if (!link) return fail('Неожиданный ответ ведущего.')
       if (msg.type === 'ping') return send({ type: 'pong' })
-      if (msg.type === 'art') {
-        if (msg.sessionId !== link.view.sessionId) return clearFragments()
-        pictures(link.view)
-        return callbacks.changed(link)
+      if (msg.type === 'picture' && gallery) {
+        const portraits = gallery.receive(msg)
+        if (!ready) timeout.refresh()
+        if (portraits && !msg.ok) link.pictureWarning = 'Изображение недоступно. Можно продолжать без него.'
+        if (!portraits) return
+        link.portraits = portraits
+        return publish()
       }
       if (msg.type === 'sketches') {
         const view = link.view
@@ -252,7 +258,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (msg.type === 'error') wait.reject(Error(msg.message))
         else wait.resolve(msg.view || wait.drawing ? { ...msg.result, view: structuredClone(link.view) } : msg.result)
       } else update(msg)
-      if (msg.view || msg.members || msg.type === 'chat') callbacks.changed(link)
-    })
+      if (msg.view || msg.members || msg.type === 'chat') publish()
+    }, { invalid() {
+      reason = 'Не удалось проверить данные или изображение комнаты.'
+      if (link) link.pictureWarning = reason
+    } })
   })
 }

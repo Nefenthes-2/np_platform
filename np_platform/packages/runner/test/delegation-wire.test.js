@@ -116,24 +116,24 @@ test('Смена роли прерывает очередь с портрето�
   const send = orderedSender(socket, packet => packets.push(packet))
   send({ type: 'welcome', view: { sessionId: 'one' } })
   socket.writableNeedDrain = true
-  send({ type: 'state', view: { sessionId: 'one' }, portraits: { secret: 'x'.repeat(310000) } })
-  assert.equal(packets.at(-1).type, 'portrait')
+  send({ type: 'picture', rpc: 'first', sessionId: 'one', data: Buffer.alloc(96000) })
+  assert.equal(packets.at(-1).type, 'picture')
+  send({ type: 'picture', rpc: 'secret', sessionId: 'one', data: Buffer.from('Закрыто') })
   send({ type: 'chat', entry: { text: 'Закрыто' } })
   send({ type: 'result', rpc: 'старый ответ', result: { roll: {} } })
   function transfer(previous, sessionId, role) {
     send({ type: 'edition', handoff: true, previous, view: { sessionId, role },
-      portraits: { public: 'y'.repeat(160000) } })
+      pictureRefs: {}, pictureData: ['public'], data: Buffer.from(sessionId) })
   }
   transfer('one', 'two', 'gm')
   transfer('two', 'three', 'player')
   socket.writableNeedDrain = false
   socket.emit('drain')
-  await until(() => packets.at(-1)?.type === 'art')
+  await until(() => packets.at(-1)?.type === 'edition')
   assert.equal(packets[2].previous, 'one')
   assert.equal(packets[2].view.sessionId, 'three')
-  assert.deepEqual(packets.slice(2).map(p => p.type), ['edition', 'portrait', 'portrait', 'art'])
-  assert.deepEqual(packets[2].portraits, {})
-  assert.equal(packets.at(-1).sessionId, 'three')
+  assert.deepEqual(packets.slice(2).map(p => p.type), ['edition'])
+  assert.deepEqual(packets[2].data, Buffer.from('three'))
   assert.doesNotMatch(JSON.stringify(packets.slice(2)), /secret|Закрыто|старый ответ|two/)
 })
 

@@ -4,24 +4,11 @@ import { startRoom } from './src/room.js'
 import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
-import { imageUrl } from './src/pictures.js'
-
-function pictures(assets, view) {
-  const result = new Map()
-  const keys = new Set(Object.values(view.entities).map(entity => entity.portrait))
-  // Only the active board's background, when explicitly present in this
-  // recipient's projection, is eligible for the regular image transport.
-  if (view.map?.background) keys.add(view.map.background)
-  for (const portrait of keys) {
-    if (!portrait || !Object.hasOwn(assets, portrait)) continue
-    const url = imageUrl(assets[portrait])
-    if (url) result.set(portrait, url)
-  }
-  return Object.fromEntries(result)
-}
+import { copyPortraits, pictureCatalog } from './src/pictures.js'
 
 export function createRunnerService({ onChange = () => {} } = {}) {
-  let engine, gameId, assets, room, link, lost, operation
+  let engine, gameId, room, link, lost, operation
+  const pictures = pictureCatalog()
   let gridPolicy, excursion
   let message = ''
   let localChat = []
@@ -39,9 +26,10 @@ export function createRunnerService({ onChange = () => {} } = {}) {
           gmId: link?.gmId ?? null, hostId: link?.hostId ?? null,
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
           ...(link?.view.role === 'gm' && { requests: link.requests }),
-          chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null, message,
+          chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null,
+          message: link?.pictureWarning || message,
         }),
-        portraits: { ...link?.portraits },
+        portraits: copyPortraits(link?.portraits),
       }
     }
     const id = engine ? 'gm' : null
@@ -51,7 +39,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     }
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
-      view, portraits: view ? pictures(assets, view) : {}, message,
+      view, portraits: view ? pictures.portraits(view) : {}, message,
       ...(view?.role === 'gm' && gridPolicy && { gridPolicy }),
       ...(view?.role === 'gm' && excursion && { excursion: structuredClone(excursion) }),
       sketches: view ? structuredClone(sketches.visible(view)) : [],
@@ -77,13 +65,15 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     // Только локальный ведущий может указать причину закрытия всей комнаты.
     room?.stop(reason)
     link?.leave()
+    pictures.clear()
     room = link = lost = null
     message = ''
   }
 
   function close() {
     resetNetwork()
-    engine = gameId = assets = null
+    engine = gameId = null
+    pictures.load()
     gridPolicy = excursion = undefined
     sketches.reset()
     localChat = []
@@ -98,7 +88,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     sketches.reset()
     gridPolicy = build.grid
     excursion = context.excursion
-    assets = build.assets ?? {}
+    pictures.load(build.assets)
     bindings = addresses()
     localChat = []
     return changed()
@@ -120,7 +110,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     sketches.reset(next.sessionId)
     gridPolicy = build.grid
     excursion = context.excursion
-    assets = build.assets ?? {}
+    pictures.load(build.assets)
     if (!room) return changed()
     room.edition(previous, context.notice)
     return status()
@@ -211,7 +201,10 @@ export function createRunnerService({ onChange = () => {} } = {}) {
         throw Error('Подключение отменено.')
       }
       if (handle.stop) room = handle
-      else link = handle
+      else {
+        pictures.clear()
+        link = handle
+      }
       lost = null
       message = ''
       return changed()
@@ -230,7 +223,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       view: id => engine.view(id),
       resume: () => engine.resume(),
       sketches,
-      portraits: view => pictures(assets, view),
+      pictures,
       check: (id, cmd) => engine.check(id, cmd),
       dispatch: (id, cmd) => engine.dispatch(id, cmd),
       changed,
@@ -257,7 +250,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       const unsure = current.unsure ?? current.drawing
       lost = ended ? null : { id, name, key, ticket, endpoint, fingerprint, unsure }
       link = null
-      message = ended ? detail : 'Связь с ведущим потеряна. Действия приостановлены.'
+      message = ended || current.pictureWarning === detail ? detail : 'Связь с ведущим потеряна. Действия приостановлены.'
       changed()
     },
   }
