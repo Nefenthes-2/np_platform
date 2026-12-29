@@ -1,6 +1,6 @@
 # Run in Windows PowerShell or pwsh after npm run pack.
 [CmdletBinding()]
-param([string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '', [switch] $CheckOnly)
+param([string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '', [switch] $CheckOnly, [string] $PlatformBuild = '')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -10,6 +10,7 @@ $dist = Join-Path $root 'dist'
 $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($version -notmatch '^[\w.-]+$') { throw 'Invalid version' }
 $base = "NP-Runner-$version-win-x64"
+$platformBase = "NP-Platform-$version-win-x64"
 $makerBase = "NP-Maker-$version-win-x64"
 function Resolve-NPWindowsBuild([string] $Folder, [string] $Stem, [string] $Option) {
     $pattern = '^' + [regex]::Escape($Stem) + '(-[0-9]+)?$'
@@ -21,11 +22,13 @@ function Resolve-NPWindowsBuild([string] $Folder, [string] $Stem, [string] $Opti
     if ($matchesOnDisk.Count -ne 1) { throw "Specify -$Option to select one $Stem build" }
     return $matchesOnDisk[0].Name
 }
+$PlatformBuild = Resolve-NPWindowsBuild $PlatformBuild $platformBase 'PlatformBuild'
+$platformDir = Join-Path $dist $PlatformBuild
 $MakerBuild = Resolve-NPWindowsBuild $MakerBuild $makerBase 'MakerBuild'
 $makerDir = Join-Path $dist $MakerBuild
 $Build = Resolve-NPWindowsBuild $Build $base 'Build'
 $binary = Join-Path $dist $Build
-foreach ($folder in @($root, $language, $dist, $binary, $makerDir)) {
+foreach ($folder in @($root, $language, $dist, $platformDir, $binary, $makerDir)) {
     $dir = Get-Item -LiteralPath $folder -Force
     if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a local directory: $folder" }
 }
@@ -43,6 +46,8 @@ function Assert-NPComponent([string] $Folder, [string] $Component, [string] $Pro
         if (Test-Path -LiteralPath (Join-Path $app $item)) { throw "Unexpected $item in $Product" }
     }
 }
+Assert-NPComponent $platformDir 'platform' 'NP Platform' @()
+if (!(Test-Path -LiteralPath (Join-Path $platformDir 'NP Platform.exe') -PathType Leaf)) { throw 'Missing NP Platform.exe' }
 Assert-NPComponent $makerDir 'maker' 'NP Maker' @('packages/runner','desktop/app.js','desktop/index.html','desktop/game.js','desktop/smoke-runner.js')
 Assert-NPComponent $binary 'runner' 'NP Runner' @('packages/maker','desktop/maker-app.js','desktop/maker.html','desktop/smoke-maker.js')
 foreach ($name in @('NP Runner.exe', 'languages/English.json', 'resources/app/packages/runner/view.js', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
@@ -58,8 +63,12 @@ foreach ($demo in $demos) {
 }
 foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $binary 'campaigns') -Filter '*.npprj' -Recurse -File)) {
     $relative = $file.FullName.Substring($binary.Length + 1)
-    if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne
-        (Get-FileHash -LiteralPath (Join-Path $makerDir $relative) -Algorithm SHA256).Hash) { throw "Campaign mismatch: $relative" }
+    $expected = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    foreach ($product in @($makerDir, $platformDir)) {
+        if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $product $relative) -Algorithm SHA256).Hash) {
+            throw "Campaign mismatch: $product $relative"
+        }
+    }
 }
 $recipes = @('templates/two-detours.npprj','templates/market.npgen','templates/archive.npgen')
 foreach ($sample in $recipes) {
@@ -73,32 +82,55 @@ $walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -F
     Where-Object { $_.Name -ne 'lighthouse-conflicts.txt' })
 if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
-$projectModules = @('packages/project/src/overlays.js', 'packages/project/src/pack-inputs.js',
+$platformModules = @('desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
+    'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
+    'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
+$makerModules = @('desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
+    'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
+$tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
+    'desktop/workshop-edits.js', 'desktop/workshop-formulas.js', 'packages/runner/ui/workshop.js',
+    'packages/runner/ui/workshop.css', 'packages/runner/src/paper.js', 'packages/runner/ui/paper.js',
+    'packages/runner/ui/paper-board.js', 'packages/runner/ui/paper.css', 'packages/runner/locales/paper.js')
+$projectModules = @('packages/project/blank-type.js', 'packages/project/src/blank-project.js',
+    'packages/project/src/template-catalog.js', 'packages/shared/entity-group.js', 'packages/engine/src/workshop.js',
+    'desktop/blank-source.js', 'desktop/blank-dialog.js', 'desktop/blank-dialog.css', 'desktop/open-rules.js',
+    'desktop/playable.js', 'packages/project/src/overlays.js', 'packages/project/src/pack-inputs.js',
     'packages/project/src/make-pack.js', 'packages/project/src/archive.js', 'packages/project/src/save-resources.js')
 foreach ($sample in ($exercise + $recipes)) {
     $expected = (Get-FileHash -LiteralPath (Join-Path $binary $sample) -Algorithm SHA256).Hash
-    if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $makerDir $sample) -Algorithm SHA256).Hash) {
-        throw "Maker and Runner differ for $sample"
+    foreach ($product in @($makerDir, $platformDir)) {
+        if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $product $sample) -Algorithm SHA256).Hash) {
+            throw "Windows builds differ for $sample"
+        }
     }
 }
-foreach ($asset in $projectModules) {
+foreach ($asset in ($projectModules + $platformModules + $makerModules + $tableModules +
+        @('desktop/main.js', 'desktop/preload.cjs', 'desktop/top-bar.js', 'desktop/top-bar.css'))) {
     $expected = (Get-FileHash -LiteralPath (Join-Path $root $asset) -Algorithm SHA256).Hash
-    foreach ($product in @($makerDir, $binary)) {
+    $products = @($platformDir)
+    if ($asset -notin $platformModules) {
+        if ($asset -notin $tableModules) { $products += $makerDir }
+        if ($asset -notin $makerModules) { $products += $binary }
+    }
+    foreach ($product in $products) {
         if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $product "resources/app/$asset") -Algorithm SHA256).Hash) {
             throw "Rebuild $product to update $asset"
         }
     }
 }
 $suffix = $Build.Substring($base.Length)
+$platformZip = Join-Path $dist "$PlatformBuild.zip"
 $winZip = Join-Path $dist "$Build.zip"
 $makerZip = Join-Path $dist "$MakerBuild.zip"
 $srcZip = Join-Path $dist "NP-$version-sources$suffix.zip"
 $checks = Join-Path $dist "SHA256SUMS-$version$suffix.txt"
-$outputs = @($winZip, $makerZip, $srcZip, $checks)
+$products = @($platformDir, $makerDir, $binary)
+$outputs = @($platformZip, $winZip, $makerZip, $srcZip, $checks)
 if ($WebBuild) {
     $webName = "NP-Runner-Web-$version"
     if ($WebBuild -cnotmatch ('^' + [regex]::Escape($webName) + '(-[0-9]+)?$')) { throw 'Use the output folder name printed by npm run web:pack' }
     $webDir = Join-Path $dist $WebBuild
+    $products += $webDir
     $webInfo = Get-Item -LiteralPath $webDir -Force
     if (!$webInfo.PSIsContainer -or ($webInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected a local browser directory' }
     $webManifest = Get-Content -LiteralPath (Join-Path $webDir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -121,7 +153,7 @@ if ($WebBuild) {
         $webSample = Get-FileHash -LiteralPath (Join-Path $webDir $sample) -Algorithm SHA256
         if ($winSample.Hash -ne $webSample.Hash) { throw "Windows and web builds differ for $sample" }
     }
-    foreach ($asset in ($projectModules + @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
+    foreach ($asset in ($projectModules + $tableModules + @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
         'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
         'desktop/room-services.js', 'desktop/party-state.js', 'desktop/host-transfer.js',
@@ -147,6 +179,31 @@ if ($WebBuild) {
     }
     $webZip = Join-Path $dist "$WebBuild.zip"
     $outputs += $webZip
+}
+# Clean source builds may omit the historical collection. A bundled copy
+# must include exactly the book and illustrations of this release.
+$book = Join-Path $root 'out/guides/index.html'
+if (Test-Path -LiteralPath $book -PathType Leaf) {
+    $indexHash = (Get-FileHash -LiteralPath $book -Algorithm SHA256).Hash
+    $html = [IO.File]::ReadAllText($book)
+    $known = @{}
+    foreach ($image in [regex]::Matches($html, '[a-f0-9]{64}\.(?:jpg|png)')) { $known[$image.Value] = 1 }
+    if ($known.Count -eq 0) { throw 'Missing guide pictures' }
+    foreach ($product in $products) {
+        $folder = Join-Path $product 'guides'
+        if ((Get-FileHash -LiteralPath (Join-Path $folder 'index.html') -Algorithm SHA256).Hash -ne $indexHash) {
+            throw "Mismatched guide index in $product"
+        }
+        $images = @(Get-ChildItem -LiteralPath (Join-Path $folder 'images') -Force)
+        if ($images.Count -ne $known.Count) { throw "Incomplete collection in $product" }
+        foreach ($image in $images) {
+            if (!$known.ContainsKey($image.Name) -or $image.PSIsContainer -or ($image.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                (Get-FileHash -LiteralPath $image.FullName -Algorithm SHA256).Hash -ne $image.BaseName) {
+                throw "Unexpected illustration: $($image.FullName)"
+            }
+        }
+    }
+    Write-Host "Verified $($known.Count) guide images in $($products.Count) distributions"
 }
 if ($CheckOnly) {
     Write-Host "Verified the components, campaigns and pack examples for NP $version"
@@ -194,6 +251,8 @@ function Write-NPArchive($Index, $Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($Path)
 }
 
+$platform = [ordered]@{}
+Add-NPArchiveTree $platform $platformDir $PlatformBuild $false
 $windows = [ordered]@{}
 $maker = [ordered]@{}
 Add-NPArchiveTree $maker $makerDir $MakerBuild $false
@@ -213,7 +272,8 @@ if ($WebBuild) {
     $web = [ordered]@{}
     Add-NPArchiveTree $web $webDir $WebBuild $false
 }
-$lines = @(Write-NPArchive $windows $winZip
+$lines = @(Write-NPArchive $platform $platformZip
+           Write-NPArchive $windows $winZip
            Write-NPArchive $maker $makerZip
            Write-NPArchive $source $srcZip
            if ($WebBuild) { Write-NPArchive $web $webZip })

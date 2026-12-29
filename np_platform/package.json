@@ -36,6 +36,7 @@
     "smoke": "node packages/runner/qa/smoke.js --preflight && electron . --maker --smoke && electron . --smoke",
     "bench": "node tools/benchmark.js",
     "pack": "node tools/pack.js",
+    "pack:platform": "node tools/pack.js platform",
     "pack:runner": "node tools/pack.js runner",
     "pack:maker": "node tools/pack.js maker"
   },

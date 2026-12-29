@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { basename, extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { distributeGuides } from './guide/distribute.mjs'
 import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
 import { exportPackSamples } from './pack-examples.js'
@@ -49,7 +50,8 @@ async function copy(src, dest, allowed) {
 
 const { library } = await import('../desktop/catalog.js')
 async function assemble(component) {
-  const product = component === 'maker' ? 'NP Maker' : 'NP Runner'
+  const suite = component === 'platform'
+  const product = suite ? 'NP Platform' : component === 'maker' ? 'NP Maker' : 'NP Runner'
   const dir = await allocate(product)
   console.log('Building ' + dir)
   await copy(electron, dir)
@@ -61,28 +63,37 @@ async function assemble(component) {
     name: name + '-' + component, version, productName: product, npComponent: component, type, main, description,
   }, null, 2))
   const common = [
-    'catalog.js', 'components.js', 'diagnostic.js', 'documents.js', 'examples.js', 'files.js',
+    'top-bar.js', 'top-bar.css', 'blank-source.js', 'blank-dialog.js', 'blank-dialog.css', 'open-rules.js', 'launch-icons.js',
+    'playable.js', 'catalog.js', 'components.js', 'diagnostic.js', 'documents.js', 'examples.js', 'files.js',
     'conflict-reports.js', 'maker-review.js',
     'generator-file.js', 'library.css', 'library.js', 'main.js', 'mark.svg', 'panels.css',
     'preload.cjs', 'protocol.js', 'question-bridge.js', 'question.js', 'shell.js', 'signal-demo.js',
     'theme.css', 'unavailable.html', 'unavailable.js', 'smoke.js', 'smoke-templates.js', 'smoke-frontier.js',
   ]
-  const specific = component === 'maker' ? [
+  const editor = [
+    'maker-profile.css',
     'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js', 'smoke-packs-maker.js', 'pack-inspector.js',
-  ] : [
+  ]
+  const table = [
+    'workshop.js', 'workshop-catalog.js', 'workshop-layer.js', 'workshop-edits.js', 'workshop-formulas.js',
     'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
     'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'smoke-audio.js', 'smoke-runner.js',
     'smoke-packs-runner.js',
     'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',
   ]
+  const specific = suite ? [...editor, ...table, 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js',
+    'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs',
+    'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js',
+  ] : component === 'maker' ? editor : table
   await mkdir(join(app, 'desktop'))
   for (const file of [...common, ...specific]) {
     const src = join(root, 'desktop', file)
     if (!(await lstat(src)).isFile()) throw Error('Expected file: ' + src)
     await copyFile(src, join(app, 'desktop', file))
   }
-  for (const part of ['packages/engine', 'packages/project', 'packages/shared', 'packages/' + component]) {
+  for (const part of ['packages/engine', 'packages/project', 'packages/shared',
+      ...(suite ? ['packages/maker', 'packages/runner'] : ['packages/' + component])]) {
     await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
   }
   await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.jpg', '.svg', '.md'])
@@ -90,7 +101,7 @@ async function assemble(component) {
   await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
   await copyFile(join(root, 'docs', product.replace(' ', '-') + '.txt'), join(dir, 'НАЧАТЬ.txt'))
 
-  if (component === 'runner') await exportLanguages(dir)
+  if (component !== 'maker') await exportLanguages(dir)
   const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), basename(dir)], {
     cwd: root, windowsHide: true, stdio: 'inherit', timeout: 90000,
   })
@@ -98,13 +109,14 @@ async function assemble(component) {
   if (child.status !== 0) throw Error('Campaign export failed')
   await exportGeneratorSamples(dir)
   await exportPackSamples(dir)
+  await distributeGuides(root, dir)
   for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
     if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
   console.log('Ready · ' + relative(root, join(dir, product + '.exe')))
 }
 
-const targets = process.argv[2] ? [process.argv[2]] : ['maker', 'runner']
+const targets = process.argv[2] ? [process.argv[2]] : ['platform', 'maker', 'runner']
 for (const component of targets) {
-  if (!['maker', 'runner'].includes(component)) throw Error('Choose maker or runner.')
+  if (!['platform', 'maker', 'runner'].includes(component)) throw Error('Choose platform, maker or runner.')
   await assemble(component)
 }

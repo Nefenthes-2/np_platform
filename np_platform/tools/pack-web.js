@@ -9,6 +9,7 @@ import { signalEdition } from '../desktop/signal-demo.js'
 import { exportPrevious, exportTabletop } from './travel/previous.mjs'
 import { checkWebModules } from './web-modules.mjs'
 
+import { distributeGuides } from './guide/distribute.mjs'
 import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
 import { exportPackSamples } from './pack-examples.js'
@@ -59,6 +60,7 @@ await copy('packages/engine/grid.js')
 await copy('packages/engine/wilderness.js')
 await copy('packages/engine/generator-placement.js')
 await copy('packages/project/generators.js')
+await copy('packages/project/blank-type.js')
 await sources('packages/shared')
 await sources('packages/runner/locales')
 await copy('packages/runner/locale.js')
@@ -71,13 +73,16 @@ for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','installation.js','autosave.js','backup-store.js','server.js','lifecycle.js','table.js','controls.js','recovery.js','recovery.css','index.html','app.js','bridge.js','media.js','media-client.js','import-media.js','style.css'].map(n => 'web/' + n),
   ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
-  ...['party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
+  ...['blank-source.js','blank-dialog.js','blank-dialog.css','launch-icons.js','open-rules.js',
+    'workshop.js','workshop-catalog.js','workshop-layer.js','workshop-edits.js','workshop-formulas.js',
+    'playable.js', 'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'conflict-reports.js'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   'examples/art/tidegate-court.jpg',
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
+await distributeGuides(root, dir)
 await exportLanguages(dir)
 // The optional update is a file chosen by the GM. Never serve raw campaign files over HTTP.
 const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
