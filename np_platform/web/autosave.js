@@ -93,12 +93,12 @@ export function autosaves({ store, options = defaults, configure = () => {}, sec
       // The command session rotates on handoff. A pending Travel interval or
       // a failed write still belongs to the same game until open/replace.
       const gameId = game.table?.ownerGameId?.() ?? view.sessionId
-      const library = game.libraryStamp
+      const library = (game.changesStamp ?? game.libraryStamp)
       const flow = mode?.flow ?? turns?.mode
       previous = { gameId, revision, flow, turns, library, room: connection === 'host' }
       if (!before || gameId !== before.gameId) {
         const baseline = previous
-        queueMicrotask(() => { if (previous === baseline) baseline.library = game.libraryStamp })
+        queueMicrotask(() => { if (previous === baseline) baseline.library = (game.changesStamp ?? game.libraryStamp) })
         changed = false
         cancel()
         return

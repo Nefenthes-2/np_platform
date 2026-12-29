@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { buildProject, encodeSave, encodeProject } from '../packages/project/index.js'
+import { buildProject, encodeProject } from '../packages/project/index.js'
 import { createSession, transferState } from '../packages/engine/index.js'
-import { transferLibrary, saveLibrary } from './generator-library.js'
+import { partyBytes, proposedParty } from './party-state.js'
 
 // Сводку получает только локальный ведущий. Объекты проекта и снимки
 // остаются на стороне хоста, в том числе при просмотре через браузер.
@@ -69,8 +69,8 @@ export function editions(requireHost, table, activate) {
     encodeProject(source)
     const session = createSession(build, { state })
     const restored = session.save()
-    const library = transferLibrary(base, build)
-    encodeSave(build, saveLibrary(restored, { library }))
+    const next = undo ? { ...standby.previous, session } : proposedParty(base, { build, session, source })
+    if (undo) partyBytes(next)
     const view = session.view('gm')
     const { connection, members } = table.status()
     for (const member of members) if (member.id !== 'gm') session.view(member.id)
@@ -80,7 +80,7 @@ export function editions(requireHost, table, activate) {
       changes, edits: edits(base.build, build), assigned: Object.keys(restored.assignments).length,
       mode: view.mode?.label ?? view.turns.mode, round: view.turns.round, time: view.time,
     }
-    proposal = { token, base, before, connection, next: { build, session, source, library, sample: undo ? standby.sample : undefined } }
+    proposal = { token, base, before, connection, next, changes: base.changes.revision, sessionId: table.status().view.sessionId }
     return report
   }
 
@@ -90,13 +90,15 @@ export function editions(requireHost, table, activate) {
     if (!plan || plan.token !== token) throw Error('Откройте сравнение версий заново.')
     proposal = null
     const { connection, view } = table.status()
-    if (current !== plan.base || plan.before.revision !== view.revision || connection !== plan.connection)
+    if (current !== plan.base || current.changes.revision !== plan.changes || plan.sessionId !== view.sessionId ||
+        plan.before.revision !== view.revision || connection !== plan.connection)
       throw Error('Партия изменилась во время сравнения. Проверьте стол и откройте сравнение заново.')
     // replace проверяет возможности подключённых клиентов до смены движка.
     // Сохраняем ровно одну обратимую копию, в том числе при возврате.
     const { next, before } = plan
     return table.replace(next.session, next.build, () => {
-      standby = { source: current.source, build: current.build, state: before, sample: current.sample }
+      const { session, ...previous } = current
+      standby = { source: current.source, build: current.build, state: before, previous }
       activate(next)
     })
   }
