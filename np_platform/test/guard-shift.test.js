@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomInt, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { buildProject, decodeProject, decodeSave, encodeSave } from '../packages/project/index.js'
@@ -15,16 +15,10 @@ const end = actor => ({ kind: 'endTurn', actor })
 const charge = [{ id: 'badge', field: 'заряды', amount: 1 }]
 
 async function listen(gm, password) {
-  // Порты рабочих столов остаются за пределами этого диапазона.
-  for (let i = 0; i < 8; i++) {
-    try {
-      const room = await gm.host({ host: '127.0.0.1', port: randomInt(49152, 65536), password })
-      return room.endpoint
-    } catch (e) {
-      if (!/Порт уже занят|EADDRINUSE|EACCES/.test(e.message)) throw e
-    }
-  }
-  assert.fail('Не удалось открыть временную комнату на 127.0.0.1.')
+  // Bind once and let the OS choose a free port, including on Windows
+  // machines with excluded ranges for virtual adapters.
+  const room = await gm.host({ host: '127.0.0.1', port: 0, password })
+  return room.endpoint
 }
 
 async function table(state, play) {
