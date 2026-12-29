@@ -2,11 +2,12 @@
 // Pass --shots=folder to keep screenshots of the walkthrough.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
+import { encodeProject } from '../packages/project/index.js'
 import { autosaves } from '../web/autosave.js'
 
 const option = key => process.argv.find(item => item.startsWith('--' + key + '='))?.slice(key.length + 3)
@@ -162,6 +163,47 @@ async function paint(p) {
   await press(p, 'Escape')
   assert.equal(requests.length, 8)
   console.log('OK · wall brush, cancel, undo, stamp, hide and reveal, off-map, batch, erase, undo')
+}
+
+// A real file opened in Runner, with a square project adapted only in memory.
+// Use different rows and a clipped corner to check odd-row hit testing.
+async function hexBrush(p) {
+  const source = JSON.parse(await readFile(new URL('../examples/crossing.json', import.meta.url), 'utf8'))
+  source.rules.grid = 'hex'
+  const picker = p.waitForEvent('filechooser')
+  await click(p, '[data-operation="local"]')
+  const file = await picker
+  const loaded = await packet(p, 'npprj', () => file.setFiles({
+    name: 'Шесть соседей.npprj', mimeType: 'application/octet-stream', buffer: encodeProject(source),
+  }))
+  const initial = loaded.status.view
+  assert.equal(initial.map.grid, 'hex')
+  await click(p, tool('paint'))
+  await p.locator(tool('change-cost')).check()
+  await p.locator(tool('cost')).fill('7')
+  await click(p, tool('radius', '1'))
+  await click(p, tool('arm'))
+  for (const [x, y] of [[5, 2], [6, 3], [0, 0]]) {
+    const expected = []
+    for (const [j, row] of initial.map.tiles.entries()) {
+      for (let i = 0; i < row.length; i++) {
+        const d = j === y ? Math.abs(i - x) : Math.abs(i - x - (y % 2 ? .5 : -.5)) + .5
+        if (Math.abs(j - y) <= 1 && d <= 1) expected.push([i, j])
+      }
+    }
+    assert.equal(expected.length, x ? 7 : 3)
+    await stroke(p, [x, y])
+    await p.waitForFunction(count =>
+      document.querySelector('.rn-world-stroke path')?.getAttribute('d')?.split('M').length === count + 1,
+      expected.length)
+    const result = await drop(p)
+    const actual = result.map.tiles.flatMap((row, j) => row.flatMap((value, i) => value === 7 ? [[i,j]] : []))
+    assert.deepEqual(actual, expected)
+    const reverted = await dispatch(p, tool('undo'))
+    assert.deepEqual(reverted.map, initial.map)
+  }
+  await press(p, 'Escape')
+  console.log('OK · real hex gestures, even row, odd row, corner clipping and undo')
 }
 
 async function host(p) {
@@ -388,6 +430,10 @@ try {
   p = await open(server.ownerURL())
   const group = option('only')
   if (!group || group === 'paint') await paint(p)
+  if (!group || group === 'hex') {
+    if (!group) p = await open(server.ownerURL())
+    await hexBrush(p)
+  }
   if (!group || group === 'roles') {
     if (!group) p = await open(server.ownerURL())
     await leadership(p)
