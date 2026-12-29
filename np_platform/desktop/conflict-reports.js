@@ -249,6 +249,10 @@ function failure(code) {
   }
 }
 
+export function reportText(report) {
+  return format(report, new Date().toISOString())
+}
+
 export function conflictReports(root) {
   if (typeof root !== 'string' || !isAbsolute(root) || root.includes('\0'))
     throw TypeError('Нужен абсолютный путь к каталогу данных NP.')
