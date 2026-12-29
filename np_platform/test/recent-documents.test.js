@@ -585,6 +585,37 @@ test('Экспорт проекта не подтверждает чужой с�
   assert.equal(game.dirty, false)
 })
 
+test('Предупредить при замене игры, если Maker перезаписал проект после последнего сохранения', async t => {
+  const { dir, actions, recent, game, controller } = await setup(t)
+  const folder = join(dir, 'Мир'), path = join(folder, 'project.json')
+  const source = blankProject()
+  await writeProject(folder, source)
+  const save = join(dir, 'Игра.npsave'), copy = join(dir, 'Игра.npprj')
+  const dialogs = { choose: () => path, destination: (_t, _name, ext) => ext === 'npprj' ? copy : save,
+    confirm: () => false }
+  const docs = actions(dialogs)
+  await docs.openGame()
+  assert.ok(game.table.dispatch({ kind: 'time', amount: 4 }).ok)
+  await docs.saveGame()
+  const [row] = await recent.list('play')
+  const other = controller()
+  const second = actions(dialogs, other)
+  await second.recentGame(row.id)
+  assert.equal(game.dirty, false)
+  assert.equal(other.dirty, false)
+  await writeProject(folder, { ...source, description: 'Внешняя правка' })
+  assert.equal(await docs.example('arena', 'play'), null)
+  assert.ok(game.dirty && game.needsProject)
+  await other.verifySave()
+  assert.match(exitState(other, false).detail, /\.npprj/)
+  await docs.saveEdition()
+  await game.verifySave()
+  assert.equal(game.dirty, false)
+  const [fixed] = await recent.list('play')
+  assert.equal((await recent.resolve('play', fixed.id)).path, copy)
+  assert.equal((await actions({}, controller()).recentGame(fixed.id)).view.time, 4)
+})
+
 test('Набор пакетов в партии меняется без подмены ID исходного проекта', async t => {
   const { dir, game, recent, actions, controller } = await setup(t)
   const path = join(dir, 'Правила.npprj'), save = join(dir, 'Отряд.npsave')

@@ -280,6 +280,21 @@ export function gameController({ onChange, runner = createRunnerService, storage
       return !!current && (!!checkpoint?.pending || revision() !== checkpoint?.stamp)
     },
     get needsProject() { return !!current && !!checkpoint?.pending },
+    // A Maker draft can be overwritten after a successful save, even while
+    // Runner is hidden. Recheck the approved local file before discarding it.
+    watchSave(path, available) {
+      if (current && checkpoint) checkpoint.project = { path, available }
+    },
+    get hasSaveCheck() { return writes.size > 0 || !!(current && checkpoint?.project) },
+    async verifySave() {
+      if (writes.size) await Promise.allSettled([...writes])
+      const saved = checkpoint, home = current
+      if (!home || !saved?.project || saved.pending || revision() !== saved.stamp) return
+      if (!await saved.project.available() && saved === checkpoint && current === home &&
+          revision() === saved.stamp) {
+        saved.pending = { path: saved.project.path, digest: digest(partyBytes(home, away)) }
+      }
+    },
     confirmProject(path, bytes) {
       const pending = checkpoint?.pending
       if (!current || !pending || pending.path !== path) return false
@@ -332,6 +347,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
             ? { stamp, pending: { path, digest: digest(encodeSave(base.basis, state)) } }
             : { stamp }
         }
+        if (base === current && checkProject) checkpoint.project = { path, available: checkProject }
         return missing ? { path, needsProject: true } : { path }
       })
       writes.add(write)

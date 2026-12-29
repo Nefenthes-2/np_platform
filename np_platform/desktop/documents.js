@@ -75,6 +75,7 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
     if (trackGames) {
       previous = comparison = null
       playing = { buildId: game.buildId, name: source.name, ref, save }
+      if (save) watch(playing, save)
       await remember('play', source.name, ref, save)
     }
     return status
@@ -97,8 +98,13 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
     catch { return false }
   }
 
+  function watch(current, path) {
+    game.watchSave(path, () => matchesProject(current.ref, current.buildId))
+  }
+
   async function trackSave(current, save) {
     current.save = save
+    watch(current, save)
     const { buildId, name, ref } = current
     if (!await matchesProject(ref, buildId)) return false
     await remember('play', name, ref, save)
@@ -129,6 +135,7 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
   }
 
   async function canReplace() {
+    if (game.hasSaveCheck) await game.verifySave()
     const before = game.table.status()
     const changes = game.changesStamp
     const online = !['local', 'offline'].includes(before.connection)
@@ -389,8 +396,11 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
       const path = await dialogs.destination('Сохранить партию', game.editionId + ' ' + game.name, 'npsave')
       if (!path) return null
       const current = currentGame()
-      const result = await game.save(path, current && (() => trackSave(current, path)))
-      if (!current || result.needsProject) return result
+      const result = await game.save(path, current && (() => matchesProject(current.ref, current.buildId)))
+      if (!current) return result
+      current.save = path
+      if (result.needsProject) return result
+      await remember('play', current.name, current.ref, path)
       return current.ref.mode === personal ? { ...result, profileProject: true } : result
     },
     async loadGame() {

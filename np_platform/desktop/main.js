@@ -222,11 +222,12 @@ function protectWork(win, current, work, busy) {
     const active = current()
     if (!active || active.web.isDestroyed() || active.web.isCrashed()) return
     const read = () => exitState(work().game, work().modified)
-    if (!busy() && !deciding && !read().detail) return
+    const game = work().game
+    if (!busy() && !deciding && !read().detail && !game?.hasSaveCheck) return
     event.preventDefault()
     if (deciding || busy()) return
     deciding = true
-    confirmExit(read, active.questions.confirm).then(async accepted => {
+    Promise.resolve(game?.verifySave()).then(() => confirmExit(read, current().questions.confirm)).then(async accepted => {
       if (!accepted || win.isDestroyed()) return
       await work().game?.flush()
       if (win.isDestroyed()) return
