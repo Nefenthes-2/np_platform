@@ -313,12 +313,9 @@ async function generators(op, payload = {}) {
     if (file.size > 8 * 1024 * 1024) throw Error(t('Выберите изображение размером до 8 МиБ.'))
     const extension = file.name.split('.').at(-1).toLowerCase()
     const mime = 'image/' + (extension === 'jpg' ? 'jpeg' : extension)
-    const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result.split(',')[1])
-      reader.onerror = () => reject(Error(t('Не удалось прочитать изображение.')))
-      reader.readAsDataURL(file)
-    })
+    let data
+    try { data = new Uint8Array(await file.arrayBuffer()) }
+    catch { throw Error(t('Не удалось прочитать изображение.')) }
     op = 'image'
     payload = { asset: { name: file.name, mime, data } }
   }

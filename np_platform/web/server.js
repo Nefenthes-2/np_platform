@@ -4,15 +4,21 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { limits, readJSON } from '../packages/project/index.js'
 import { loopback } from './table.js'
+import { mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia } from './media.js'
 import { library } from '../desktop/catalog.js'
 
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/controls.js', '/web/recovery.js', '/web/recovery.css', '/web/style.css',
+  '/web/media.js', '/web/media-client.js',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
   ...['en', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub'].flatMap(name => [
+    '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
+    '/packages/runner/locales/' + name + '.js',
+  ]),
   '/packages/runner/ui/preferences.js', '/packages/runner/ui/preferences.css',
   '/packages/runner/ui/world-strokes.js', '/packages/runner/ui/world-palette.js', '/packages/runner/ui/world-tools.js', '/packages/runner/ui/world-palette.css',
   '/packages/runner/ui/layout.js', '/packages/runner/ui/panels.js', '/packages/runner/ui/layout.css',
@@ -49,11 +55,31 @@ function send(res, code, data, type = json) {
   res.end(body)
 }
 
-async function bodyOf(req, limit) {
+// Never queue the whole file on a slow connection. Recheck grants between
+// writes, including the first one after backpressure or a new document.
+function sendMedia(res, bytes, mime, hash, allowed) {
+  if (res.destroyed || res.writableEnded) return
+  if (!allowed()) return send(res, 403, { error: 'Доступ к изображению изменился.' })
+  res.writeHead(200, { ...policies, 'Content-Type': mime, 'Content-Length': bytes.length, 'X-NP-SHA256': hash })
+  let offset = 0
+  function write() {
+    if (res.destroyed || res.writableEnded) return
+    if (!allowed()) return res.destroy()
+    const part = bytes.subarray(offset, offset + 64 * 1024)
+    offset += part.length
+    if (offset === bytes.length) return res.end(part)
+    if (res.write(part)) setImmediate(write)
+    else res.once('drain', () => setImmediate(write))
+  }
+  write()
+}
+
+async function bodyOf(req, limit, allowed) {
   if (Number(req.headers['content-length']) > limit) throw Error('Размер запроса превышает лимит.')
   const chunks = []
   let length = 0
   for await (const chunk of req) {
+    if (allowed && !allowed()) throw Object.assign(Error('Доступ к шаблонам изменился.'), { status: 403 })
     length += chunk.length
     if (length > limit) throw Error('Размер запроса превышает лимит.')
     chunks.push(chunk)
@@ -90,8 +116,15 @@ export async function serveRunner({
       return send(res, 403, { error: 'Откройте NP Runner через локальную ссылку.' })
     const method = /^\/api\/([a-zA-Z]+)$/.exec(path)?.[1]
     if (!method) return send(res, 404, { error: 'Неизвестный адрес.' })
+    res.setHeader('X-NP-Media', mediaVersion)
+    const framed = mediaRequest(method)
+    const generator = framed || method === 'generatorImport'
+    const media = generator || method === 'image'
+    if ((media || req.headers['x-np-media'] !== undefined) && req.headers['x-np-media'] !== mediaVersion)
+      return send(res, 415, { error: 'Обновите NP Runner Web для двоичной передачи изображений.' })
     const upload = uploads.has(method)
-    if (req.headers['content-type'] !== (upload ? binary : json))
+    if (req.headers['content-type'] !== (framed ? mediaType : upload ? binary : json) ||
+        media && req.headers['content-encoding'])
       return send(res, 415, { error: 'Неверный формат запроса.' })
     if (stopping) return send(res, 200, { stopped: true })
     const token = req.headers['x-np-session']
@@ -99,20 +132,36 @@ export async function serveRunner({
     const page = tab?.page
     if (!tab && (token || method !== 'start'))
       return send(res, 410, { error: 'Сеанс вкладки завершён. Откройте библиотеку заново.' })
-    const generator = ['generators', 'generatorImport', 'generatorExport', 'detour'].includes(method)
-    if (generator && tab.joinPort) return send(res, 403, { error: 'Только для ведущего.' })
-    const data = await bodyOf(req, upload || generator ? limits.fileBytes : 128 * 1024)
-    const arg = upload ? data : readJSON(data.toString('utf8'))
+    const document = req.headers['x-np-page']
+    const before = req.headers['x-np-before']
+    const currentPage = () => !stopping && tabs.get(token) === tab && !tab.detached && !tab.finalizing &&
+      tab.page === page && document === String(page)
+    const generatorAccess = () => currentPage() && tab.table.canReadGenerators(before)
+    if (media && !currentPage()) return send(res, 410, { error: 'Сеанс документа завершён.' })
+    if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
+    const data = await bodyOf(req, upload || generator ? limits.fileBytes : 128 * 1024, generator && generatorAccess)
+    if (generator && (Number(req.headers['content-length']) !== data.length ||
+        req.headers['x-np-sha256'] !== await sha256(data)))
+      return send(res, 400, { error: 'Данные шаблона изменились при передаче.' })
+    const known = method === 'generators' ? new Set() : undefined
+    const arg = framed ? await decodeMedia(method, data, readJSON, known) : upload ? data : readJSON(data.toString('utf8'))
+    if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
+    if ((method === 'dispatch' || method === 'check') && arg?.assets !== undefined)
+      return send(res, 415, { error: 'Изображения вылазки передаются отдельно от игровых команд.' })
     const art = Number(req.headers['x-np-art'])
     if (stopping) return send(res, 200, { stopped: true })
-    if (method === 'start') return send(res, 200, life.start(token, arg))
+    if (method === 'start') {
+      const start = life.start(token, arg)
+      if (arg?.watch && !req.headers['x-np-media'])
+        start.status.message = 'Для показа изображений обновите NP Runner Web.'
+      return send(res, 200, start)
+    }
 
     // A previous document's delayed pagehide must not close a reloaded table.
     if (method === 'detach') {
       if (arg?.page === tab.page) life.detach(token, tab)
       return send(res, 200, { ok: true })
     }
-    const document = req.headers['x-np-page']
     if (document && document !== String(page) || !life.touch(token, tab, page))
       return send(res, 410, { error: 'Сеанс вкладки завершён. Откройте библиотеку заново.' })
     if (method === 'backupRestore') life.authorize(tab, arg)
@@ -124,7 +173,12 @@ export async function serveRunner({
     }
     if (method !== 'sync') lastInput = tab.seen
     const { table } = tab
-    const before = req.headers['x-np-before']
+    if (method === 'image') {
+      const image = table.readImage(arg)
+      if (!image || req.headers['x-np-art'] !== undefined && arg.art !== art)
+        return send(res, 403, { error: 'Изображение недоступно.' })
+      return sendMedia(res, image.data, image.mime, arg.sha256, () => currentPage() && table.art === arg.art)
+    }
     if (method === 'save' || method === 'project') {
       const bytes = method === 'save' ? table.download(before) : table.project(before)
       res.setHeader('X-NP-Edition', table.editionId)
@@ -162,7 +216,12 @@ export async function serveRunner({
       tab.pending--
       if (tab.detached) life.reconsider()
     }
-    if (method === 'generatorExport') return send(res, 200, result, binary)
+    if (generator && method !== 'detour') {
+      if (!generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
+      const bytes = method === 'generatorExport' ? await encodeMedia('npgen', result) :
+        await encodeMedia('result', { result, ...table.snapshot(art) }, known)
+      return sendMedia(res, bytes, mediaType, await sha256(bytes), generatorAccess)
+    }
     const packet = method === 'check' ? { result } : { result, ...table.snapshot(art) }
     return send(res, 200, packet)
   }

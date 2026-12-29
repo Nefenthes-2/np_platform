@@ -1,7 +1,8 @@
 // A browser tab owns its Runner, exactly like a desktop window.
 // An invited tab enters through the regular player service, never through the GM's session.
 import { gameController } from '../desktop/game.js'
-import { sameArt } from '../packages/runner/src/pictures.js'
+import { pictureBytes, pictureIndex, sameArt } from '../packages/runner/src/pictures.js'
+import { viewerScope } from './media.js'
 import { trainExample } from '../desktop/training.js'
 import { example, sampleFor } from '../desktop/examples.js'
 import { decodeProject, encodeProject } from '../packages/project/index.js'
@@ -25,7 +26,7 @@ function localOptions(opts) {
 }
 
 export function browserTable({ joinPort, canJoin, backups }) {
-  let seq = 0, activity = 0, art = 0, current, closed = false, busy = false
+  let seq = 0, activity = 0, art = 0, imageIndex, current, closed = false, busy = false
   let autosave, warning = ''
   const awaiting = new Set()
   function publish() {
@@ -34,7 +35,11 @@ export function browserTable({ joinPort, canJoin, backups }) {
   }
   const game = gameController({ onChange(status) {
     if (closed) return
-    if (!sameArt(status.portraits, current.portraits)) art++
+    if (status.view?.map?.board?.id !== current.view?.map?.board?.id ||
+        viewerScope(status) !== viewerScope(current) || !sameArt(status.portraits, current.portraits)) {
+      art++
+      imageIndex = undefined
+    }
     current = status
     activity++
     autosave?.observe(status)
@@ -54,9 +59,25 @@ export function browserTable({ joinPort, canJoin, backups }) {
     const { portraits, addresses, ...visible } = current
     if (addresses) visible.addresses = [loopback]
     if (warning && canSave()) visible.autosaveError = warning
-    if (knownArt !== art) visible.portraits = portraits
+    if (knownArt !== art) visible.portraits = structuredClone(imageIndex ??= pictureIndex(current))
     if (game.libraryStamp && visible.view?.role === 'gm') visible.editedGenerators = true
     return { seq, art, marker: currentMarker(), status: visible }
+  }
+
+  // The token selects a table, never an asset store. Re-check the current
+  // Runner projection even if the caller knows the original SHA-256.
+  function readImage(request) {
+    if (closed || !current.view || request?.sessionId !== current.view.sessionId || request.art !== art ||
+        typeof request.id !== 'string' || typeof request.sha256 !== 'string') return
+    const index = imageIndex ??= pictureIndex(current)
+    if (!Object.hasOwn(index, request.id) || index[request.id].sha256 !== request.sha256) return
+    return pictureBytes(current, request.id, request.sha256)
+  }
+
+  function canReadGenerators(before) {
+    return !closed && !joinPort && !current.practice && current.view?.role === 'gm' &&
+      ['local', 'host'].includes(current.connection) && typeof before === 'string' &&
+      before.startsWith(current.connection + ':' + current.view.sessionId + ':')
   }
 
   // A stale load must not discard a turn accepted while the open dialog was visible.
@@ -203,7 +224,8 @@ export function browserTable({ joinPort, canJoin, backups }) {
     },
     get busy() { return busy },
     get editionId() { return game.editionId },
-    snapshot, wait, call,
+    snapshot, wait, call, readImage, canReadGenerators,
+    get art() { return art },
     project(before) {
       expect(before)
       if (joinPort) throw Error('Кампания доступна только ведущему.')

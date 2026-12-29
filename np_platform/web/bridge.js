@@ -1,4 +1,6 @@
 import { t } from '../packages/runner/locale.js'
+import { mediaLimit, mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia, viewerScope } from './media.js'
+import { imageLoader, mediaBytes } from './media-client.js'
 
 // Browser-side replacement for the desktop IPC bridge. The session key stays in this tab.
 export async function connect({ change, network, notify, stopped }) {
@@ -16,21 +18,61 @@ export async function connect({ change, network, notify, stopped }) {
     try { token = sessionStorage.getItem(key) } catch { /* Private browsing can disable storage. */ }
   }
 
-  async function post(name, arg = null, before = stamp) {
+  const images = imageLoader({
+    read: (query, ref, signal) => post('image', query, stamp, { ref, signal }),
+    update(version, portraits) {
+      if (ended || leaving || art !== version) return
+      latest = { ...latest, portraits }
+      change(latest)
+    },
+    report(error) {
+      if (!ended && !leaving && error.status !== 410) notify(t(error.message))
+    },
+  })
+
+  function retire() {
+    images.clear()
+    if (!latest?.view) return
+    latest = { connection: 'offline', view: null, members: [], chat: [], portraits: {} }
+    change(latest)
+  }
+
+  async function post(name, arg = null, before = stamp, image) {
     if (ended) throw Error(t('Сервер остановлен.'))
     const file = arg instanceof Blob
+    const media = mediaRequest(name)
+    const template = ['generators', 'generatorImport', 'generatorExport'].includes(name)
+    const viewer = template ? viewerScope(latest) : undefined
+    const checkViewer = () => {
+      if (ended || leaving || latest?.view?.role !== 'gm' || viewer !== viewerScope(latest))
+        throw Error(t('Стол изменился. Откройте шаблоны заново.'))
+    }
+    const known = name === 'generators' && arg?.op === 'catalog' ? images.inventory() : undefined
     const headers = {
-      'Content-Type': file ? 'application/octet-stream' : 'application/json',
-      'X-NP-Client': 'runner-v1', 'X-NP-Art': String(art),
+      'Content-Type': media ? mediaType : file ? 'application/octet-stream' : 'application/json',
+      'X-NP-Client': 'runner-v1', 'X-NP-Art': String(image ? arg.art : art),
+      'X-NP-Media': mediaVersion,
     }
     if (token) headers['X-NP-Session'] = token
     if (page) headers['X-NP-Page'] = String(page)
     if (before) headers['X-NP-Before'] = before
+    let body
+    if (media || name === 'generatorImport') {
+      if (!media && (!file || arg.size > mediaLimit)) throw Error(t('Выберите шаблон размером до 48 МиБ.'))
+      body = media ? await encodeMedia(name, arg, known) : new Uint8Array(await arg.arrayBuffer())
+      headers['X-NP-SHA256'] = await sha256(body)
+      if (template) checkViewer()
+    } else {
+      if ((name === 'dispatch' || name === 'check') && arg?.assets !== undefined)
+        throw Error(t('Нет такого действия с шаблонами.'))
+      body = file ? arg : JSON.stringify(arg)
+    }
+    const timeout = AbortSignal.timeout(file || media ? 90000 : 30000)
     let response
     try {
       response = await fetch('/api/' + name, {
         method: 'POST', credentials: 'omit', headers, keepalive: name === 'detach',
-        body: file ? arg : JSON.stringify(arg), signal: AbortSignal.timeout(file ? 90000 : 30000),
+        body, signal: image ? AbortSignal.any([image.signal, timeout]) : timeout,
       })
     } catch {
       throw Error(t('Нет ответа приложения. Перед повтором действия проверьте журнал.'))
@@ -42,23 +84,46 @@ export async function connect({ change, network, notify, stopped }) {
       error.status = response.status
       throw error
     }
-    if (name === 'save' || name === 'project' || name === 'generatorExport')
+    if ((name === 'start' || image || template || media) && response.headers.get('X-NP-Media') !== mediaVersion) {
+      await response.body?.cancel()
+      throw Error(t('Обновите NP Runner Web для двоичной передачи изображений.'))
+    }
+    if (name === 'save' || name === 'project')
       return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
+    if (image && !response.headers.get('Content-Type')?.startsWith('application/json'))
+      return mediaBytes(response, image.ref.mime, image.ref)
+    if (template && response.headers.get('Content-Type') === mediaType) {
+      const bytes = await mediaBytes(response, mediaType)
+      checkViewer()
+      const exporting = name === 'generatorExport'
+      const output = await decodeMedia(exporting ? 'npgen' : 'result', bytes, JSON.parse, known)
+      checkViewer()
+      if (known) images.commit(known)
+      return exporting ? { file: new Blob([output], { type: 'application/octet-stream' }), edition: null } : output
+    }
     const packet = await response.json()
     if (packet.stopped && !ended) {
       ended = true
+      retire()
       try { sessionStorage.removeItem(key) } catch {}
       stopped()
     }
+    if (!packet.stopped && (template || image)) throw Error(t('Неверные параметры передачи изображений.'))
     return packet
   }
 
   function accept(packet) {
-    if (!packet.status || packet.seq <= seq) return
+    if (ended || leaving || !packet.status || packet.seq <= seq) return
     const next = packet.status
-    if (!next.portraits) {
-      if (packet.art !== art) throw Error(t('Обновите портреты повторной загрузкой стола.'))
-      next.portraits = latest.portraits
+    try {
+      if (packet.art === art && latest) next.portraits = latest.portraits
+      else if (next.portraits) next.portraits = images.show(next, packet.art)
+      else throw Error(t('Обновите портреты повторной загрузкой стола.'))
+    } catch (error) {
+      // Even a broken art index must not pin the previous GM's projection.
+      images.clear()
+      next.portraits = {}
+      notify(t(error.message))
     }
     art = packet.art
     seq = packet.seq
@@ -84,6 +149,7 @@ export async function connect({ change, network, notify, stopped }) {
   accept(first)
   window.addEventListener('pagehide', () => {
     leaving = true
+    images.clear()
     if (!ended) void post('detach', { page }).catch(() => {})
   })
   window.addEventListener('pageshow', event => {
@@ -101,7 +167,11 @@ export async function connect({ change, network, notify, stopped }) {
       } catch (error) {
         if (ended || leaving) return
         network(error)
-        if (error.status === 410) return
+        if (error.status === 410) {
+          leaving = true
+          retire()
+          return
+        }
         await new Promise(resolve => setTimeout(resolve, 2000))
       }
     }

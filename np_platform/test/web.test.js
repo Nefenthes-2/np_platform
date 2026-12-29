@@ -9,6 +9,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { presetGenerator } from '../packages/engine/wilderness.js'
 import { decodeGenerator } from '../desktop/generator-file.js'
 import { serveRunner } from '../web/server.js'
+import { mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia } from '../web/media.js'
 import { example } from '../desktop/examples.js'
 import { gameController } from '../desktop/game.js'
 import { exportProject } from '../packages/project/index.js'
@@ -34,17 +35,23 @@ function tab(url, joinPort = null) {
   let token, marker, seq, art, page, last
   async function send(method, value = null, extra = {}) {
     const file = Buffer.isBuffer(value)
+    const framed = mediaRequest(method)
+    const body = framed ? await encodeMedia(method, value) : file ? value : JSON.stringify(value)
     const headers = {
       Origin: new URL(url).origin,
       'X-NP-Client': 'runner-v1',
-      'Content-Type': file ? 'application/octet-stream' : 'application/json',
+      'Content-Type': framed ? mediaType : file ? 'application/octet-stream' : 'application/json',
+      'X-NP-Media': mediaVersion,
+      ...(page ? { 'X-NP-Page': page } : {}),
+      ...(framed || method === 'generatorImport' ? { 'X-NP-SHA256': await sha256(body) } : {}),
       ...(token ? { 'X-NP-Session': token, 'X-NP-Before': marker, 'X-NP-Art': art } : {}), ...extra,
     }
-    const result = await fetch(url + 'api/' + method, { method: 'POST', headers,
-      body: file ? value : JSON.stringify(value), signal: AbortSignal.timeout(6000) })
+    const result = await fetch(url + 'api/' + method, { method: 'POST', headers, body, signal: AbortSignal.timeout(6000) })
     if (!result.ok) throw Error(result.status + ' ' + (await result.json()).error)
-    if (method === 'save' || method === 'generatorExport') return Buffer.from(await result.arrayBuffer())
-    const packet = await result.json()
+    if (method === 'save') return Buffer.from(await result.arrayBuffer())
+    if (method === 'generatorExport') return Buffer.from(await decodeMedia('npgen', new Uint8Array(await result.arrayBuffer())))
+    const packet = result.headers.get('content-type') === mediaType
+      ? await decodeMedia('result', new Uint8Array(await result.arrayBuffer())) : await result.json()
     if (packet.token) { token = packet.token; page = packet.page }
     if (packet.status && (seq == null || seq <= packet.seq)) {
       marker = packet.marker
@@ -215,7 +222,7 @@ test('Шаблон стола и большой фон передаются то
   assert.equal((await gm.send('status')).status.editedGenerators, true)
   await assert.rejects(manage('reset', { stamp }), /заново/)
   await assert.rejects(gm.send('example', 'arena', { 'X-NP-Before': original }), /изменился/)
-  await assert.rejects(gm.send('dispatch', gm.command(1, { kind: 'action', assets: packet.assets })), /лимит/)
+  await assert.rejects(gm.send('dispatch', gm.command(1, { kind: 'action', assets: { invalid: 'x'.repeat(140000) } })), /лимит/)
   await assert.rejects(gm.send('detour', gm.command(2, { kind: 'action', assets: packet.assets })), /ведущий/)
   const save = await gm.send('save')
   const other = gameController()
