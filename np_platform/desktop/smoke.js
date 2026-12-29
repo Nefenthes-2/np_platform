@@ -99,6 +99,12 @@ export async function run(win, dir, issues, startupError, component) {
   const resume = process.argv.find(arg => arg.startsWith('--smoke-resume='))
   const from = process.argv.find(arg => arg.startsWith('--smoke-open='))?.split('=')[1]
   const point = guidePoints(test, dir)
+  const studio = process.argv.includes('--smoke-studio')
+  if (studio) {
+    win.setContentSize(1366, 768)
+    await test.until('innerWidth === 1366 && innerHeight === 768', 'Размер окна руководства')
+    if (!author) await point('studio-open', '[data-operation="local"]')
+  }
   if (from) {
     assert.ok(!author)
     assert.match(from, /^NP-smoke-[a-zA-Z0-9]{6}$/)
@@ -113,6 +119,15 @@ export async function run(win, dir, issues, startupError, component) {
     const { client, restore } = await import('./smoke-runner.js')
     if (peer) await client(test, Number(peer.split('=')[1]))
     else await restore(test, resume.split('=')[1], dir)
+  } else if (studio) {
+    if (author) {
+      const { studioMaker } = await import('./smoke-maker.js')
+      await studioMaker(test, point)
+    } else {
+      assert.ok(from)
+      const { studioRunner } = await import('./smoke-runner.js')
+      await studioRunner(test, point, win)
+    }
   } else if (['templates','frontier','labels','teams'].some(id => process.argv.includes('--smoke-' + id))) {
     win.setContentSize(1366, 768)
     if (process.argv.includes('--smoke-templates')) {

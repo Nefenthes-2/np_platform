@@ -173,6 +173,31 @@ export async function makeMapBadge(test, point) {
   await testAndExport(test)
 }
 
+// Build the Maker half of the tutorial in an unmodified local copy. The
+// independently launched Runner checks the exported project, not the trial.
+export async function studioMaker({ click, until, js }, point) {
+  await click('[data-story="lighthouse"]')
+  await point('studio-copy', '[data-story="lighthouse"]', '[data-operation="edit"]')
+  await click('[data-operation="edit"]')
+  await until('document.querySelectorAll("#maker [data-cell]").length === 15')
+  await point('studio-test', '[data-maker="preview"]')
+  await js('document.body.dispatchEvent(new KeyboardEvent("keydown", {key:"F5", code:"F5", bubbles:true, cancelable:true}))')
+  await until('document.querySelector(".mk-quick-test[open] [data-quick=run]")')
+  await js("(() => {const a=document.querySelector('[data-quick=action]'); a.value='Шаг'; a.dispatchEvent(new Event('change'))})()")
+  await click('.mk-quick-test [data-cell="1,1"]')
+  await point('studio-move', '[data-quick=action]', '.mk-quick-test [data-cell="1,1"]', '[data-quick=run]')
+  await click('[data-quick=run]')
+  await until('document.querySelector("[data-quick=result]").dataset.state === "ok"')
+  assert.match(await js('document.querySelector("[data-quick=result]").textContent'), /4\s+→\s+2/)
+  await point('studio-result', '[data-quick=result]', '[data-quick=close]')
+  await click('[data-quick=close]')
+  await until('!document.querySelector(".mk-quick-test")')
+  assert.equal(await js('document.querySelector("#draft-dot").hidden'), true)
+  await point('studio-export', '[data-maker=export]')
+  await click('[data-maker=export]')
+  await until('document.querySelector("#maker").innerText.includes(".npprj")')
+}
+
 export async function makeTeams(test, point) {
   const { click, js, until, invoke } = test
   const story = '[data-story="relay"]'

@@ -403,3 +403,51 @@ async function play(test, win, dir) {
   await perform('Работа.Показать')
   assert.equal((await invoke('status')).view.entities.а.fields.энергия, 2)
 }
+
+// A renderer reload must not start a new game, consume a turn, or recover the
+// disposable playtest's coordinates. Exercise the packaged browser profile.
+export async function studioRunner({ click, until, invoke, js, perform }, point, win) {
+  const { view } = await invoke('status')
+  assert.equal(view.entities.ira.fields.силы, 4)
+  assert.deepEqual(view.entities.ira.position, { x: 0, y: 1 })
+  await until('document.querySelector(\'#runner [data-cell="1,1"]\')?.getClientRects().length')
+  await point('studio-start', '#runner [data-cell="0,1"]', '#runner [data-action="Шаг"]')
+  await perform('Шаг', '[data-cell="1,1"]')
+  const after = (await invoke('status')).view
+  assert.equal(after.entities.ira.fields.силы, 2)
+  await point('studio-save', '#runner [data-runner="save"]', '#np-preferences')
+  const doc = 'document.documentElement'
+  assert.equal(await js(doc + '.dataset.npShape'), 'square')
+  for (const language of ['en', 'ru']) {
+    await click('#np-preferences')
+    if (language === 'en') {
+      await click('[data-pref-option=hex]')
+      await click('[data-pref-option=garnet]')
+      await js('document.querySelector("[data-pref=language]").value = "en"')
+    } else await click('[data-pref-action=reset]')
+    let timer, done
+    const loaded = new Promise((resolve, reject) => {
+      done = resolve
+      win.webContents.once('did-finish-load', done)
+      timer = setTimeout(() => reject(Error('Смена языка не завершилась')), 15000)
+    })
+    try {
+      await js('setTimeout(() => document.querySelector("[data-pref-action=apply]").click(), 35)')
+      await loaded
+    } finally {
+      clearTimeout(timer)
+      win.webContents.removeListener('did-finish-load', done)
+    }
+    await until('document.body.dataset.ready === "true" && document.querySelector("[data-world=paint]")')
+    assert.equal(await js(doc + '.lang'), language)
+    assert.equal(await js(doc + '.dataset.npTheme'), language === 'en' ? 'garnet' : 'emerald')
+    assert.equal(await js(doc + '.dataset.npShape'), language === 'en' ? 'hex' : 'square')
+    assert.equal(await js('document.querySelector("#runner [data-runner=save]").innerText'), language === 'en' ? 'Save' : 'Сохранить')
+    assert.equal(await js('document.querySelector("#context").innerText'), view.name)
+    const result = await invoke('status')
+    assert.equal(result.view.sessionId, after.sessionId)
+    assert.equal(result.view.revision, after.revision)
+    assert.deepEqual(result.view.entities.ira, after.entities.ira)
+  }
+  console.log('NP smoke · OK · exported start, actual step, EN, RU, same game')
+}

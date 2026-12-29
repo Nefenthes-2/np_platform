@@ -81,7 +81,11 @@ async function start() {
   win.removeMenu()
   const web = win.webContents
   web.setWindowOpenHandler(() => ({ action: 'deny' }))
-  web.on('will-navigate', event => event.preventDefault())
+  // Changing the Runner language reloads this exact document. Never follow
+  // a link to another address or reload an open Maker draft from the page.
+  web.on('will-navigate', event => {
+    if (author || event.url !== home || web.getURL() !== home) event.preventDefault()
+  })
   let game
   if (!author) {
     const { gameController } = await import('./game.js')
