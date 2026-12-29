@@ -112,6 +112,8 @@ To compare targets from a single position, call [`engine.createTrial()`](docs/ap
 
 `engine.schema()` returns the same type description as `describeProject(project)`. Reading a tree leaves the author's original text intact. A failed reload keeps the last working build available. See the [editor contract](docs/editor.md) and [execution limits](docs/limits.md).
 
+`engine.validateValue(type, value)` checks JSON against a declared type, including enums, structures, collections and references to existing entities. It returns `true` or throws a diagnostic rooted at `type` or `value`. The call has its own evaluation budget. It runs no actions, field bounds or reactions and leaves the world unchanged.
+
 ## Guides for rule authors
 
 The detailed guides are currently in Russian.

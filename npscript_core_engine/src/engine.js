@@ -1,6 +1,6 @@
 import { fail, fields, identifier, NPScriptError } from './language/errors.js'
 import { validateInput, budget } from './language/limits.js'
-import { encode } from './language/types.js'
+import { decode, encode, measure, parseType } from './language/types.js'
 import { describeLambda } from './language/index.js'
 import { compileProgram } from './compiler/program.js'
 import { describeProgram } from './compiler/describe.js'
@@ -78,6 +78,18 @@ export class Engine {
 
   schema() {
     return describeProgram(this.#world.program)
+  }
+
+  // Type-check candidate data without writing it into the world. Discard
+  // decoded values so references never expose the engine's internal rows.
+  validateValue(type, value) {
+    const world = this.#world
+    const expected = parseType(type, world.model, 'type')
+    const data = structuredClone(validateInput(value, 'value'))
+    const spend = budget(world.maxEvaluations)
+    measure(data, spend, 'value')
+    decode(data, expected, world.model, 'value', (id, path) => world.row(id, path), spend)
+    return true
   }
 
   source(path) {
