@@ -226,6 +226,19 @@ test('PK-36 · нейтральное совпадение, цепочка от�
   assert.throws(() => buildProject(doc), e => e.code === 'DEPENDENCY' && e.message.includes('пропущена'))
 })
 
+test('PK-36 · правка объекта пропущенного поставщика указывает на зависимость, сохраняя цепочку', () => {
+  const producer = pack('a', 10, { conflict_policy: 'atomic' })
+  producer.entities.relic = { type: 'Weapon' }
+  const override = pack('b', 14, { priority: 1 })
+  const consumer = pack('c', undefined, { requires: [{ id: 'a' }], priority: 2,
+    entities: { relic: { fields: { damage: 15 } } } })
+  assert.throws(() => buildProject(demo(producer, override, consumer)), error =>
+    error.code === 'DEPENDENCY' && error.path === 'packs[2].requires[0]' &&
+    error.message.includes('пропущена') && error.report.overlaps === 1)
+  delete consumer.requires
+  assert.throws(() => buildProject(demo(producer, override, consumer)), { code: 'MISSING_REF' })
+})
+
 test('PK-37 · более высокий приоритет скрывает ничью, отключение возвращает', () => {
   const doc = demo(pack('a', 2), pack('b', 4), pack('c', 7, { priority: 1 }))
   assert.equal(buildProject(doc).packReport.warnings, 0)

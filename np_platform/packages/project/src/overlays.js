@@ -158,7 +158,7 @@ function inheritedSource(data, all, path) {
   }
 }
 
-function combine(layers, report) {
+function combine(layers, report, list) {
   const data = {}, origins = new Map(), applied = new Map(), tracked = new Map(), types = new Map()
   const overrides = [], all = new Map()
   for (const { layer, values, empty, conflict, origin } of layers) {
@@ -204,6 +204,9 @@ function combine(layers, report) {
     if (entry.overlap) report.overlaps++
     report.entries.push(entry)
   }
+  // Keep the conflict chain, but point at the skipped supplier before
+  // diagnosing missing members of objects it would have provided.
+  dependencies(list)
   for (const [id, body] of Object.entries(data.entities ?? {})) {
     ensure(body.type !== undefined, 'MISSING_REF', (origins.get(id) ?? 'entities') + '.entities.' + id,
       'поправка требует существующего объекта. Для нового объекта «' + id + '» укажите тип')
@@ -262,8 +265,7 @@ export function resolveLayers(source, report) {
     ...packs,
     { layer: last, origin: 'campaign', ...changes(campaign, 'campaign') },
   ]
-  const { data, origins, overrides, applied } = combine(layers, report)
-  dependencies(list)
+  const { data, origins, overrides, applied } = combine(layers, report, list)
   const maps = data.maps ?? {}
   configureBoards(scene, maps, source.campaign.map_bindings)
   if (data.modes !== undefined) scene.modes = data.modes
