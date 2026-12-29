@@ -33,7 +33,7 @@ function localLibrary() {
   }
 }
 
-test('Старое сохранение с картинкой читается, две ссылки переходят в один файл, сброс возвращает прежний JSON', async t => {
+test('Старое сохранение с картинкой читается, две ссылки переходят в один файл, при сбросе остаются JSON и история', async t => {
   const dir = await folder(t), file = join(dir, 'мост.npsave')
   const project = await example('crossing')
   const build = buildProject(project)
@@ -69,9 +69,16 @@ test('Старое сохранение с картинкой читается, 
   assert.deepEqual(await readSave(file, build), await readSave(file + '.bak', build))
 
   game.generators('reset', game.generators('catalog'))
-  assert.deepEqual(game.download(), before)
+  const reset = game.download()
+  const { sessionHistory, ...rest } = decodeSave(reset, build)
+  assert.deepEqual(sessionHistory.events.map(({ kind, op }) => [kind, op]),
+    [['library', 'write'], ['library', 'remove']])
+  assert.deepEqual(originalSave(rest), before)
+  assert.deepEqual(reset, originalSave({ ...rest, sessionHistory }))
+  assert.ok(!reset.includes(assets.юг.data))
+  assert.ok(!reset.includes(Buffer.from(assets.юг.data, 'base64')))
   await game.save(file)
-  assert.deepEqual(await readFile(file), before)
+  assert.deepEqual(await readFile(file), reset)
   assert.deepEqual(await readFile(file + '.bak'), zip)
   await game.load(file + '.bak')
   assert.deepEqual(game.download(), zip)

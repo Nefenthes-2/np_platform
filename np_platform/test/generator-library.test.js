@@ -71,7 +71,12 @@ test('ГМ меняет шаблоны за столом, без изменен�
   second.write([])
   assert.deepEqual(second.catalog().templates, [])
   second.game.generators('reset', { stamp: second.catalog().stamp })
-  assert.deepEqual(second.game.download(), start)
+  const build = buildProject(source)
+  const { sessionHistory, ...reset } = decodeSave(second.game.download(), build)
+  assert.deepEqual(sessionHistory.events.map(({ revision, kind, op }) => [revision, kind, op]),
+    [[1, 'library', 'write'], [2, 'library', 'write'], [3, 'library', 'remove']])
+  assert.deepEqual(encodeSave(build, reset), start)
+  assert.deepEqual(second.catalog().templates, source.campaign.generators)
 })
 
 test('Черновик, замена без потери исходной партии и возврат из четырёх вариантов', async t => {
