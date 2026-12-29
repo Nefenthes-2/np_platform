@@ -6,6 +6,9 @@ import { key, record, text } from '../packages/project/src/checks.js'
 import { checkJson, digest, limits } from '../packages/project/src/json.js'
 
 const path = 'sessionChanges'
+const historyLimit = 256
+const labelLimit = 180
+const libraryLabel = 'Библиотека генераторов'
 const parameterKey = (id, field) => JSON.stringify(['parameter', id, field])
 const entityKey = id => JSON.stringify(['entity', id])
 const own = (obj, id) => obj != null && Object.hasOwn(obj, id)
@@ -15,9 +18,41 @@ function requireThat(condition, message) {
   if (!condition) throw Error(message)
 }
 
-function name(value) {
-  text(value, path)
+function name(value, at = path) {
+  text(value, at)
   requireThat(!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(value), 'Нужно имя в одну строку.')
+}
+
+// Сохраняем только подпись операции. Значения полей, содержимое образца,
+// рецепты и их секреты не нужны даже после удаления последней правки.
+function shortLabel(title) {
+  const label = title.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, ' ').trim() || 'Параметр'
+  const chars = [...label]
+  return chars.length <= labelLimit ? label : chars.slice(0, labelLimit - 1).join('').trimEnd() + '…'
+}
+
+function readHistory(build, data) {
+  const at = 'sessionHistory'
+  checkJson(data, at)
+  record(data, at, ['version', 'buildId', 'revision', 'events'])
+  const { revision, events } = data
+  requireThat(data.version === 1 && data.buildId === build.id, 'Версия истории ведущих или сборка не совпадает.')
+  requireThat(Number.isSafeInteger(revision) && revision > 0 && revision < Number.MAX_SAFE_INTEGER &&
+    Array.isArray(events) && events.length > 0 && events.length <= historyLimit, 'Некорректная история ведущих.')
+  let last = 0
+  for (const [index, event] of events.entries()) {
+    const where = at + '.events[' + index + ']'
+    record(event, where, ['revision', 'kind', 'op', 'author', 'label'])
+    requireThat(Number.isSafeInteger(event.revision) && event.revision > last && event.revision <= revision,
+      'Нарушена последовательность редакций в истории ведущих.')
+    requireThat(['parameter', 'library', 'entity'].includes(event.kind) &&
+      ['write', 'remove', 'exclude', 'include'].includes(event.op), 'Неизвестная операция в истории ведущих.')
+    name(event.author, where + '.author')
+    text(event.label, where + '.label', labelLimit * 2)
+    requireThat(shortLabel(event.label) === event.label, 'Некорректная подпись в истории ведущих.')
+    last = event.revision
+  }
+  return { revision, events: structuredClone(events) }
 }
 
 function budget(value) {
@@ -259,7 +294,7 @@ function details(ctx, address, item) {
   const info = { key: address, kind, author, excluded, assetIds: [], warnings: [] }
   if (kind === 'library') {
     const { assetIds, warnings } = exportedLibrary(ctx, item.templates)
-    return { ...info, label: 'Библиотека генераторов', source: 'campaign', assetIds, warnings,
+    return { ...info, label: libraryLabel, source: 'campaign', assetIds, warnings,
       before: ctx.generators, after: item.templates }
   }
   const origin = kind === 'parameter' ? id : item.origin
@@ -361,9 +396,9 @@ function compatible(previous, ctx, row) {
   }
 }
 
-function model(ctx, saved, previous, emptyRevision = 0) {
+function model(ctx, saved, { previous, revision = 0, events = [] } = {}) {
   const { build } = ctx
-  let revision = emptyRevision, changes = new Map()
+  let changes = new Map()
   if (saved !== undefined) {
     budget(saved)
     record(saved, path, ['version', 'buildId', 'revision', 'changes'])
@@ -372,6 +407,7 @@ function model(ctx, saved, previous, emptyRevision = 0) {
     requireThat(Array.isArray(saved.changes) && saved.changes.length &&
       Number.isSafeInteger(saved.revision) && saved.revision >= saved.changes.length,
     'Некорректная редакция изменений ведущего.')
+    requireThat(!revision || revision === saved.revision, 'Редакции правок и истории ведущих не совпадают.')
     revision = saved.revision
     const seen = new Set()
     for (const row of structuredClone(saved.changes)) {
@@ -384,9 +420,12 @@ function model(ctx, saved, previous, emptyRevision = 0) {
       changes.set(address, row)
     }
     verifyTemplates(ctx, changes)
-    if (previous && previous.build.id !== build.id) revision++
-    requireThat(Number.isSafeInteger(revision) && revision < Number.MAX_SAFE_INTEGER, 'Превышен номер редакции.')
+  } else if (events.length && events.at(-1).revision === revision) {
+    requireThat(events.at(-1).op === 'remove', 'В сохранении отсутствуют правки ведущего.')
   }
+  // Новый нижний слой меняет номер редакции, но не создаёт авторской правки.
+  if (previous && revision && previous.build.id !== build.id) revision++
+  requireThat(Number.isSafeInteger(revision) && revision < Number.MAX_SAFE_INTEGER, 'Превышен номер редакции.')
 
   function state(rows, number) {
     return { version: 1, buildId: build.id, revision: number, changes: [...rows.values()] }
@@ -397,14 +436,28 @@ function model(ctx, saved, previous, emptyRevision = 0) {
     return changes.get(address)
   }
 
-  function commit(address, row) {
-    if (same(changes.get(address), row)) return false
+  function commit(address, row, op, author) {
+    name(author)
+    const current = changes.get(address)
+    if (!current && !row) return false
+    if (current && row) {
+      // Для параметров сравнение то же, что с нижним слоем, включая 0 и −0.
+      const unchanged = row.kind === 'parameter'
+        ? current.value === row.value && current.excluded === row.excluded
+        : same({ ...current, author: row.author }, row)
+      if (unchanged) return false
+    }
     const next = new Map(changes)
     if (row) next.set(address, row)
     else next.delete(address)
     requireThat(revision + 1 < Number.MAX_SAFE_INTEGER, 'Превышен номер редакции.')
     budget(state(next, revision + 1))
     if (row?.kind === 'entity' && !changes.has(address)) verifyTemplates(ctx, next)
+    const item = row ?? current
+    const title = item.kind === 'parameter' ? parameter(ctx, item.id, item.field).label
+      : item.kind === 'library' ? libraryLabel : item.label
+    const event = { revision: revision + 1, kind: item.kind, op, author, label: shortLabel(title) }
+    events = [...events, event].slice(-historyLimit)
     changes = next
     revision++
     return true
@@ -413,9 +466,9 @@ function model(ctx, saved, previous, emptyRevision = 0) {
   function put(input, author) {
     const row = { ...input, author, excluded: false }
     const { address, original } = checkEntry(ctx, row)
-    if (original) return commit(address)
+    if (original) return commit(address, undefined, 'remove', author)
     row.excluded = changes.get(address)?.excluded ?? false
-    return commit(address, row)
+    return commit(address, row, 'write', author)
   }
 
   function capture({ id, view, author, label, away = false }) {
@@ -452,7 +505,9 @@ function model(ctx, saved, previous, emptyRevision = 0) {
   return {
     get revision() { return revision },
     get count() { return changes.size },
-    fork: () => model(ctx, save(), undefined, revision),
+    history: () => events.length ? { version: 1, buildId: build.id, revision, events: structuredClone(events) } : undefined,
+    // Ветви делят неизменяемые записи до первой собственной операции.
+    fork: () => model(ctx, save(), { revision, events }),
     record(event) {
       const row = accepted(ctx, event)
       return row ? put(row, event.author) : false
@@ -464,26 +519,26 @@ function model(ctx, saved, previous, emptyRevision = 0) {
     capture,
     list: () => structuredClone([...changes].map(([address, row]) => details(ctx, address, row))),
     preview: keys => exportParts(ctx, changes, keys),
-    exclude(address, excluded) {
+    exclude(address, excluded, author = 'Ведущий') {
       requireThat(typeof excluded === 'boolean', 'Укажите, исключать ли правку из экспорта.')
-      return commit(address, { ...get(address), excluded })
+      return commit(address, { ...get(address), excluded }, excluded ? 'exclude' : 'include', author)
     },
     undo,
-    remove(address, expectedRevision = revision) {
+    remove(address, expectedRevision = revision, author = 'Ведущий') {
       requireThat(expectedRevision === revision, 'Список изменился. Проверьте отмену ещё раз.')
       get(address)
-      return commit(address)
+      return commit(address, undefined, 'remove', author)
     },
     save,
     rebase(next) {
       requireThat(next.projectId && next.projectId === build.projectId, 'Нужна редакция той же кампании.')
-      return model(context(next), save(), ctx)
+      return model(context(next), save(), { previous: ctx, revision, events })
     },
   }
 }
 
 // Только процесс хоста. Имена авторов, результаты Engine и выбор активной
 // партии передаёт доверенный контроллер. Модель не исполняет команд стола.
-export function createSessionChanges(build, saved) {
-  return model(context(build), saved)
+export function createSessionChanges(build, saved, history) {
+  return model(context(build), saved, history === undefined ? undefined : readHistory(build, history))
 }

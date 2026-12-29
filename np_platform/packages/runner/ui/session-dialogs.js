@@ -104,7 +104,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
     feedback.setAttribute('role', 'status')
     const body = el('fieldset', 'rn-sc-body')
     const root = box('rn-session-changes', feedback, body)
-    let revision, items = [], templates = [], selected, query = ''
+    let revision, items = [], templates = [], events = [], selected, query = ''
     let busy, checkpoint, waiting, observer, retired = false
 
     function current() {
@@ -114,7 +114,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
       retired = true
       observer?.disconnect()
       checkpoint = null
-      items = templates = []
+      items = templates = events = []
       selected?.clear()
       query = ''
       body.replaceChildren()
@@ -148,7 +148,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
     }
 
     function outdated() {
-      items = templates = []
+      items = templates = events = []
       page('stale', note(stale()), reload())
     }
 
@@ -215,6 +215,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
         const existing = captured && new Set(items.map(item => item.key))
         revision = data.revision
         items = data.items
+        events = Array.isArray(data.history) ? data.history.slice(-256) : []
         templates = away ? [] : data.templates ?? []
         if (id !== undefined && !data.templates) {
           const entities = status().view.entities ?? {}
@@ -255,6 +256,23 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
       checkpoint(status().extras.changes.checkpoint)
       return box('rn-sc-checkpoint', box('', el('strong', '', t('Контрольное сохранение')), when,
         note(t('Файл остаётся на устройстве владельца.'))), !away && save)
+    }
+
+    function historyPage() {
+      const ops = new Map([
+        ['write', t('Правка')], ['remove', t('Отмена правки')],
+        ['exclude', t('Исключение из экспорта')], ['include', t('Возврат в экспорт')],
+      ])
+      const history = marked(el('ol', 'rn-sc-history'), 'events')
+      for (const event of events.slice().reverse()) {
+        const row = el('li')
+        row.append(span('rn-sc-number', '№', event.revision),
+          box('', el('strong', '', event.author), span('rn-muted', ops.get(event.op) ?? t('Правка'))),
+          span('', title(event)))
+        history.append(row)
+      }
+      page('history', line(back(), head(t('История правок'))),
+        note(t('Последние 256 операций. История доступна ведущему и остаётся в сохранении партии.')), history)
     }
 
     function list(focusKey) {
@@ -338,10 +356,11 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
         : t('Пока нет правок. Измените параметр правил или сохраните объект как шаблон.')))
       const save = templates.length > 0 && control('capture', t('Сохранить как шаблон'), 'plus', () => capture())
       const checkpointBox = checkpointRow()
+      const history = events.length > 0 && control('history', t('История правок'), 'book', historyPage, 'rn-flat')
       page('list', away ? note(t('В вылазке можно менять библиотеку генераторов. Для остальных действий вернитесь к кампании.'))
         : line(save, reload(items.length > 0), items.length > 0 && box('rn-sc-choice', count, all, preview)),
       !away && items.length > 0 && note(t('Галочки действуют для одной копии. Откройте правку, чтобы отменить её или исключить из экспорта.')),
-      searchable && search, searchable && matches, catalog, checkpointBox)
+      searchable && search, searchable && matches, catalog, history && line(history), checkpointBox)
       focus?.focus()
     }
 

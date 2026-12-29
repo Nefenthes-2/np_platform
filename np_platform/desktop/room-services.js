@@ -143,7 +143,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     if (op === 'changes.list') {
       const templates = away() ? [] : Object.entries(session.view('gm').entities)
         .filter(([, e]) => !e.hidden).map(([id, e]) => ({ id, label: e.label ?? id }))
-      return { revision: model.revision, items: model.list(), templates }
+      return { revision: model.revision, items: model.list(), templates, history: model.history()?.events ?? [] }
     }
     if (model.revision !== data.revision) stale()
     if (op === 'changes.preview') return previewSelection(current, data.keys)
@@ -160,7 +160,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
         const result = table().gmCommand(body, sessionId, revision)
         if (!result.ok) throw Error(result.message || 'Не удалось вернуть значение параметра.')
       } else {
-        model.remove(data.key, data.revision)
+        model.remove(data.key, data.revision, seat.name)
         piles.publish()
         notify()
       }
@@ -168,7 +168,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     }
     // A too-large template must not leave the current party unsaveable.
     const next = model.fork()
-    if (op === 'changes.exclude') next.exclude(data.key, data.excluded)
+    if (op === 'changes.exclude') next.exclude(data.key, data.excluded, seat.name)
     else if (op === 'changes.capture') {
       next.capture({ id: data.id, label: data.label, author: seat.name, view: session.view('gm'), away: !!away() })
     } else forbidden()

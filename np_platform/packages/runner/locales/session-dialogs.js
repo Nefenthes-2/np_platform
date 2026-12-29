@@ -1,5 +1,11 @@
 export default {
   'Изменения ГМа': 'GM changes',
+  'История правок': 'Change history',
+  'Правка': 'Edit',
+  'Отмена правки': 'Undo edit',
+  'Исключение из экспорта': 'Excluded from export',
+  'Возврат в экспорт': 'Included in export',
+  'Последние 256 операций. История доступна ведущему и остаётся в сохранении партии.': 'The GM can view the last 256 operations. The game save keeps this history.',
   'Параметры правил': 'Rule parameters',
   'Генераторы': 'Generators',
   'Шаблоны объектов': 'Object templates',

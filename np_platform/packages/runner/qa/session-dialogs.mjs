@@ -115,7 +115,11 @@ async function setup() {
           if (typeof value === 'string') throw Error(value)
           return value
         }
-        if (op === 'changes.list') return structuredClone({ revision: changes.revision, items, ...(!away && { templates }) })
+        if (op === 'changes.list') return structuredClone({ revision: changes.revision, items,
+          history: [
+            { revision: 1, author: 'Нина', label: parameterLabel, op: 'write', kind: 'parameter' },
+            { revision: 2, author: 'Лев', label: parameterLabel, op: 'exclude', kind: 'parameter' },
+          ], ...(!away && { templates }) })
         if (op === 'copy.request') return { id: 'request-1' }
         if (op === 'changes.checkpoint') return { pending: connection === 'client' }
         if (data.revision !== changes.revision) throw Error('Wrong revision')
@@ -176,6 +180,14 @@ async function selection() {
   assert.equal(await page.locator('img').count(), 0)
   await fit()
   await frame('list')
+  await click('history')
+  await screen('history')
+  assert.match(await by('events').innerText(), /Лев[\s\S]*Нина/)
+  assert.match(await by('events').innerText(), /Исключение из экспорта/)
+  await fit()
+  await click('back')
+  await screen('list')
+  assert.equal(await by('count').innerText(), 'Выбрано · 2 из 2')
   await click('all')
   assert.ok(await by('preview').isDisabled())
   await by('select', group('parameter')).check()

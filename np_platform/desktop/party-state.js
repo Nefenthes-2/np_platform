@@ -21,7 +21,7 @@ function settings(source, basis, stored) {
 }
 
 export function prepareParty({ source, basis, state, sample, seed }) {
-  const { excursion: side, generatorLibrary, sessionChanges, packChoices, ...base } = state ?? {}
+  const { excursion: side, generatorLibrary, sessionChanges, sessionHistory, packChoices, ...base } = state ?? {}
   if (state && base.buildId !== basis.id) throw Error('Нужна исходная сборка кампании.')
   if (state && basis.packManifest && packChoices === undefined)
     throw Error('В сохранении отсутствует состав пакетов. Откройте исходную сборку.')
@@ -30,7 +30,7 @@ export function prepareParty({ source, basis, state, sample, seed }) {
   const startSeed = seed ?? randomBytes(4).readUInt32LE()
   const session = createSession(build, state === undefined
     ? { seed: startSeed } : { state: { ...base, buildId: build.id } })
-  const changes = createSessionChanges(build, sessionChanges)
+  const changes = createSessionChanges(build, sessionChanges, sessionHistory)
   const home = { build, basis, choices, session, source, sample, changes,
     ...(state === undefined && { startSeed }) }
   const assets = restoreLibrary(home, generatorLibrary, side?.options?.template)
@@ -55,6 +55,8 @@ export function partySnapshot(home, trip) {
   }
   const changes = home.changes.save()
   if (changes) state.sessionChanges = changes
+  const history = home.changes.history()
+  if (history) state.sessionHistory = history
   if (trip) state.excursion = { version: 1, options: trip.details.options, state: trip.session.save() }
   return saveLibrary(state, home, trip)
 }

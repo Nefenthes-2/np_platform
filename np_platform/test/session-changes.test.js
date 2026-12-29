@@ -50,6 +50,186 @@ function setup(source = bridge()) {
   return { build, session, model, view, act, send }
 }
 
+test('PK-18. Подтверждение того же значения другим ГМом не присваивает ему правку Нины', () => {
+  const p = bridge()
+  p.campaign.ui.parameters.push({ id: 'goblin', field: 'секрет', label: 'Запись дозорного' })
+  const { build, model, session, send } = setup(p)
+  assert.equal(model.history(), undefined)
+  const write = (value, who) => send(set('goblin', 'секрет', value), 'gm', who).changed
+  assert.ok(write('Секрет Нины', 'Нина'))
+  const saved = model.save(), original = model.history()
+  const legacy = createSessionChanges(build, saved)
+  assert.equal(legacy.history(), undefined)
+  assert.deepEqual(legacy.preview(), model.preview())
+  assert.equal(write('Секрет Нины', 'Лев'), false)
+  assert.deepEqual(model.save(), saved)
+  assert.deepEqual(model.history(), original)
+  assert.equal(model.revision, 1)
+  assert.equal(model.list()[0].author, 'Нина')
+  assert.ok(write('Секрет Льва', 'Лев'))
+  assert.equal(model.list().length, 1)
+  assert.equal(model.list()[0].author, 'Лев')
+  assert.deepEqual(model.save(), { ...saved, revision: 2,
+    changes: [{ ...saved.changes[0], author: 'Лев', value: 'Секрет Льва' }] })
+  assert.doesNotMatch(JSON.stringify(model.preview()), /history|events|author|Нина/)
+  const [row] = model.list()
+  assert.ok(send(model.undo(row.key).command, 'gm', 'Лада').changed)
+  assert.equal(model.save(), undefined)
+  const events = [['write', 'Нина'], ['write', 'Лев'], ['remove', 'Лада']].map(([op, author], i) =>
+    ({ revision: i + 1, kind: 'parameter', op, author, label: 'Запись дозорного' }))
+  const expected = { version: 1, buildId: build.id, revision: 3, events }
+  assert.deepEqual(model.history(), expected)
+  const bytes = encodeSave(build, { ...session.save(), sessionHistory: model.history() })
+  const { sessionChanges, sessionHistory } = decodeSave(bytes, build)
+  assert.equal(sessionChanges, undefined)
+  const restored = createSessionChanges(build, sessionChanges, sessionHistory)
+  sessionHistory.events[0].author = 'Подмена'
+  restored.history().events.pop()
+  assert.deepEqual(restored.history(), expected)
+  assert.equal(restored.revision, 3)
+  assert.equal(restored.count, 0)
+  assert.equal(restored.save(), undefined)
+  const next = restored.fork()
+  next.capture({ id: 'goblin', view: session.view('gm'), author })
+  assert.equal(next.history().events.at(-1).revision, 4)
+  assert.deepEqual(restored.history(), expected)
+})
+
+test('Повтор нуля и одинакового ограниченного числа сохраняет автора, подписи загружаются в одну строку', () => {
+  const p = bridge()
+  p.rules.types.Путник.fields.множитель = 1
+  p.campaign.ui.parameters.push({ id: 'ira', field: 'множитель', label: '\u0007' })
+  p.campaign.ui.parameters[0].label = 'Урон\r\nкамня'
+  const { build, model, send } = setup(p)
+  assert.ok(send(set('ira', 'множитель', 0)).changed)
+  assert.equal(send(set('ira', 'множитель', -0), 'gm', 'Лев').changed, false)
+  assert.ok(send(set('ira', 'урон', 4)).changed)
+  assert.equal(send(set('ira', 'урон', 99), 'gm', 'Лев').changed, false)
+  const restored = createSessionChanges(build, model.save(), model.history())
+  assert.equal(restored.revision, 2)
+  assert.deepEqual(restored.history().events.map(e => [e.author, e.label]),
+    [[author, 'Параметр'], [author, 'Урон камня']])
+})
+
+test('У образца и библиотеки видны авторы выбора и отмены, в истории нет рецептов и данных предметов', () => {
+  const p = bridge()
+  p.campaign.generators = [presetGenerator('cave')]
+  const { model, view, build } = setup(p)
+  const templates = [presetGenerator('forest')]
+  templates[0].entities[0].secret = 'Личная заметка'
+  templates[0].backgrounds = [{ asset: 'underground_art', weight: 1 }]
+  assert.ok(model.library({ templates, author: 'Нина' }))
+  assert.equal(model.library({ templates: structuredClone(templates), author: 'Лев' }), false)
+  assert.equal(model.list()[0].author, 'Нина')
+  const label = 'Щит ' + '🛡'.repeat(58) + ' дозорного'.repeat(13)
+  const key = model.capture({ id: 'goblin', view: view(), author: 'Лев', label })
+  assert.equal(model.exclude(key, true, 'Лада'), true)
+  assert.equal(model.exclude(key, true, 'Нина'), false)
+  assert.equal(model.list()[1].author, 'Лев')
+  const active = model.save()
+  const fork = model.fork()
+  assert.equal(fork.exclude(key, false, 'Нина'), true)
+  assert.equal(model.list()[1].excluded, true)
+  assert.equal(fork.remove(key, fork.revision, 'Лада'), true)
+  const plan = fork.undo('library')
+  assert.ok(fork.library({ templates: plan.templates, author: 'Лев' }))
+  assert.equal(fork.save(), undefined)
+  assert.deepEqual(model.save(), active)
+  assert.equal(model.history().events.length, 3)
+  const history = fork.history()
+  const shortLabel = [...label].slice(0, 179).join('').trimEnd() + '…'
+  assert.equal([...shortLabel].length, 180)
+  assert.deepEqual(history.events.map(e => [e.revision, e.kind, e.op, e.author, e.label]), [
+    [1, 'library', 'write', 'Нина', 'Библиотека генераторов'],
+    [2, 'entity', 'write', 'Лев', shortLabel],
+    [3, 'entity', 'exclude', 'Лада', shortLabel],
+    [4, 'entity', 'include', 'Нина', shortLabel],
+    [5, 'entity', 'remove', 'Лада', shortLabel],
+    [6, 'library', 'remove', 'Лев', 'Библиотека генераторов'],
+  ])
+  assert.doesNotMatch(JSON.stringify(history), /Личная заметка|underground_art|gm_template_|goblin|fields|template|data|asset/)
+  assert.deepEqual(createSessionChanges(build, undefined, history).history(), history)
+  const loaded = createSessionChanges(build, active, model.history())
+  assert.deepEqual(loaded.history(), model.history())
+  assert.deepEqual(loaded.preview(), model.preview())
+  assert.deepEqual(loaded.list(), model.list())
+})
+
+test('Смена сборки сохраняет историю, включая правки, совпавшие с новым нижним слоем', () => {
+  const p = bridge()
+  const { model, send, build } = setup(p)
+  send(set('ira', 'урон', 3))
+  const before = model.history()
+  p.campaign.entities.ira.fields.урон = 3
+  p.campaign.ui.parameters[0].label = 'Новая подпись'
+  const next = buildProject(p), moved = model.rebase(next)
+  assert.equal(moved.save(), undefined)
+  assert.deepEqual(moved.history(), { ...before, buildId: next.id, revision: 2 })
+  assert.throws(() => createSessionChanges(build, undefined, moved.history()), /сборка/)
+  const loaded = createSessionChanges(next, undefined, moved.history())
+  assert.equal(loaded.revision, 2)
+  assert.deepEqual(loaded.fork().history(), moved.history())
+  const again = loaded.rebase(build)
+  assert.equal(again.revision, 3)
+  assert.equal(again.history().events[0].label, 'Урон камня')
+  assert.ok(again.record(send(set('ira', 'урон', 4), 'gm', 'Нина')))
+  assert.deepEqual(again.history().events.map(e => e.revision), [1, 4])
+  assert.deepEqual(createSessionChanges(build, again.save(), again.history()).history(), again.history())
+  assert.deepEqual(moved.history().events, before.events)
+})
+
+test('История хранит последние 256 операций. Старая редакция и неподходящий автор не меняют её', () => {
+  const { model, send, build } = setup()
+  send(set('ira', 'урон', 3))
+  const [{ key }] = model.list()
+  for (let i = 0; i < 260; i++) model.exclude(key, i % 2 === 0, 'Ведущий ' + i)
+  const history = model.history()
+  assert.equal(history.revision, 261)
+  assert.equal(history.events.length, 256)
+  assert.equal(history.events[0].revision, 6)
+  assert.equal(history.events[0].author, 'Ведущий 4')
+  assert.equal(history.events.at(-1).revision, 261)
+  assert.deepEqual(createSessionChanges(build, model.save(), history).history(), history)
+  assert.throws(() => model.remove(key, 1, 'Лев'), /изменился/)
+  for (const invalid of ['', null, ' \n', 'Лев\u2028Нина', 'А'.repeat(257)]) {
+    assert.throws(() => model.exclude(key, true, invalid))
+    assert.throws(() => model.remove(key, model.revision, invalid))
+  }
+  assert.deepEqual(model.history(), history)
+  assert.equal(model.remove(key), true)
+  assert.equal(model.history().events.at(-1).author, 'Ведущий')
+})
+
+test('Перед восстановлением проверяются форма, сборка, авторы и номера закрытой истории', () => {
+  const { model, build, send } = setup()
+  send(set('ira', 'урон', 3))
+  send(set('ira', 'урон', 4))
+  const saved = model.save(), history = model.history()
+  for (const edit of [
+    h => { h.buildId += '0' }, h => { h.version++ }, h => { h.revision++ },
+    h => { h.revision = Number.MAX_SAFE_INTEGER }, h => { h.revision = 1.5 },
+    h => { h.events = [] }, h => { h.events = {} }, h => { h.events = Array(257).fill(h.events[0]) },
+    h => { h.events.reverse() }, h => { h.events[0].revision = 0 }, h => { h.events[0].revision = 0.1 },
+    h => { h.events[1].revision = 1 }, h => { h.events[1].revision = 3 },
+    h => { h.events[0].kind = 'other' }, h => { h.events[0].op = 'undo' },
+    h => { h.events[0].author = 'Лев\nНина' }, h => { h.events[0].author = 'Б'.repeat(257) },
+    h => { h.events[0].label = '🛡'.repeat(181) }, h => { h.events[0].label = '\t' },
+    h => { h.events[0].label = 'А\u0085Б' }, h => { h.events[0].value = 'секрет' },
+    h => { delete h.events[0].author }, h => { h.command = {} },
+  ]) {
+    const bad = structuredClone(history)
+    edit(bad)
+    assert.throws(() => createSessionChanges(build, saved, bad))
+  }
+  assert.throws(() => createSessionChanges(build, undefined, history), /отсутствуют/)
+  let touched = false
+  const bad = { ...history, get events() { touched = true; return [] } }
+  assert.throws(() => createSessionChanges(build, saved, bad), /обычное значение/)
+  assert.equal(touched, false)
+  assert.deepEqual(model.history(), history)
+  assert.deepEqual(createSessionChanges(build, saved).save(), saved)
+})
+
 test('PK-10. Бросок меняет три открытых поля, в пакет попадает только явное изменение урона', () => {
   const { build, model, session, send, view } = setup()
   const original = structuredClone(build)
@@ -119,6 +299,7 @@ test('PK-16. Отказы, повторы, пакетная операция, в
   assert.equal(send(set('lev', 'урон', 3)).changed, false)
   assert.equal(send({ kind: 'batch', op: 'set', actors: ['ira'], field: 'урон', value: 4 }).changed, false)
   assert.equal(model.revision, 0)
+  assert.equal(model.history(), undefined)
   assert.equal(model.save(), undefined)
   const legacy = decodeSave(encodeSave(build, session.save()), build)
   assert.deepEqual(createSession(build, { state: legacy }).save(), session.save())
@@ -207,7 +388,7 @@ test('PK-11. Правка общей библиотеки в вылазке и �
   assert.equal(trip.session.save().revision, before.revision + 1)
   assert.deepEqual(model.preview().assetIds, ['new-art'])
   const state = saveLibrary({
-    ...session.save(), sessionChanges: model.save(),
+    ...session.save(), sessionChanges: model.save(), sessionHistory: model.history(),
     excursion: { version: 1, options: trip.details.options, state: trip.session.save() },
   }, home, trip)
   const bytes = encodeSave(build, state)
@@ -215,11 +396,13 @@ test('PK-11. Правка общей библиотеки в вылазке и �
   assert.equal(bytes.includes(image().data), false)
   assert.ok(bytes.indexOf(png) >= 0)
   assert.equal(bytes.indexOf(png), bytes.lastIndexOf(png))
-  const { excursion: side, generatorLibrary, sessionChanges, ...base } = decodeSave(bytes, build)
+  const { excursion: side, generatorLibrary, sessionChanges, sessionHistory, ...base } = decodeSave(bytes, build)
   const restored = { build, session: createSession(build, { state: base }) }
   const assets = restoreLibrary(restored, generatorLibrary, side.options.template)
   const away = restoreExcursion(restored, side, assets)
-  const loaded = createSessionChanges(build, sessionChanges)
+  const loaded = createSessionChanges(build, sessionChanges, sessionHistory)
+  assert.deepEqual(loaded.history(), model.history())
+  assert.deepEqual(loaded.history().events.map(e => e.kind), ['parameter', 'library'])
   assert.deepEqual(away.session.save(), trip.session.save())
   assert.deepEqual(loaded.save(), model.save())
   assert.deepEqual(restored.library.templates, library)
@@ -454,15 +637,19 @@ test('PK-16. После передачи роли по TLS меняет пара
   assert.equal(model.list()[0].after, 3)
   const saved = model.save()
   assert.equal(owner.status().view.parameters, undefined)
-  assert.doesNotMatch(JSON.stringify(owner.status()), /sessionChanges|gm_template_|"excluded"/)
+  assert.doesNotMatch(JSON.stringify(owner.status()), /sessionChanges|sessionHistory|gm_template_|"excluded"/)
   assert.ok(owner.dispatch({ kind: 'delegate', player: owner.status().hostId }).ok)
   await untilRole('player')
   assert.equal((await guest.dispatch(set('ira', 'урон', 4))).code, 'FORBIDDEN')
   assert.equal(guest.status().view.parameters, undefined)
   assert.deepEqual(model.save(), saved)
   assert.deepEqual(createSessionChanges(build, saved).list(), model.list())
+  assert.ok(owner.dispatch(change).ok)
+  assert.equal(model.revision, 1)
+  assert.equal(model.list()[0].author, 'Вера')
   assert.ok(owner.dispatch(set('ira', 'урон', 2)).ok)
   assert.equal(model.save(), undefined)
+  assert.deepEqual(model.history().events.map(e => [e.op, e.author]), [['write', 'Вера'], ['remove', 'Хозяин']])
 })
 
 test('Выбор образца ограничен ролью и видимостью, обязательные связи переносим только на себя и общий объект', () => {
