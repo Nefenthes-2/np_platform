@@ -721,6 +721,7 @@ async function handover(t) {
   await visible(next, '#np-server')
   await visible(local, '.rn-welcome-card')
   await visible(player, '.rn-welcome-card')
+  assert.match(await local.locator('.rn-welcome-card').innerText(), /Передача хоста зафиксирована.*нового приглашения/)
   assert.match(await player.locator('.rn-welcome-card').innerText(), /нового приглашения/)
   const out = await checkpoint(storageRoot, id, 'committed', project, save)
   assert.equal(out.buildId, basis.id)

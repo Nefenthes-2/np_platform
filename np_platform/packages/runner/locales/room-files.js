@@ -136,6 +136,7 @@ export default {
   'Владелец предложил передачу хоста. Игра продолжается.': 'The owner offered a host transfer. Play continues.',
   'Игра остановлена. Владелец готовит контрольную копию.': 'Play is paused. The owner is preparing a checkpoint.',
   'Игра остановлена. Идёт передача и проверка копии.': 'Play is paused while the copy is transferred and verified.',
+  'Хост сменился. Ожидайте нового приглашения.': 'The host has changed. Wait for a new invitation.',
   'Передача хоста зафиксирована. Дождитесь нового приглашения.': 'Host transfer committed. Wait for a new invitation.',
   'Передача хоста недоступна на этом компьютере.': 'Host transfer is unavailable on this computer.',
   'Передача хоста недоступна.': 'Host transfer is unavailable.',

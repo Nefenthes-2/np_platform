@@ -51,6 +51,8 @@ function receive(s) {
     }
     s = { ...s, portraits: status.portraits }
   }
+  if (ui.tab === 'library' && s.message && s.connection === 'offline' &&
+    ['client', 'host'].includes(status.connection)) ui.note(s.message)
   const replaced = status.view?.sessionId !== s.view?.sessionId
   status = s
   if (ui.tab === 'runner' || replaced) runner.update(s)

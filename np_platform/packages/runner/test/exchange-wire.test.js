@@ -245,6 +245,9 @@ test('При передаче подтверждение commit проходит
   assert.deepEqual(answer, { id: me, committed: true, confirmation: 'квитанция' })
   await until(() => [a, b].every(p => p.status().connection === 'offline'))
   assert.deepEqual(order, ['receipt', 'closed'])
+  assert.match(owner.status().message, /Передача хоста зафиксирована.*нового приглашения/)
+  assert.equal(owner.status().view, null)
+  assert.equal(owner.status().extras, null)
   for (const p of [a, b]) {
     const { message, extras, portraits } = p.status()
     assert.match(message, /Хост сменился.*нового приглашения/)

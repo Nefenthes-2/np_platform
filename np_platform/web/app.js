@@ -193,7 +193,8 @@ function change(next) {
   if (next.autosaveError && next.autosaveError !== status?.autosaveError) notify(t(next.autosaveError))
   if (notice.hasAttribute('data-info') && (next.connection === 'host' || next.view?.revision !== status?.view?.revision))
     notice.hidden = true
-  if (panel === 'library' && next.message && status?.connection === 'client' && next.connection === 'offline') notify(t(next.message))
+  if (panel === 'library' && next.message && next.connection === 'offline' &&
+    ['client', 'host'].includes(status?.connection)) notify(t(next.message))
   const replaced = status?.view?.sessionId !== next.view?.sessionId
   status = next
   if ((panel === 'runner' || replaced) && runner) runner.update(status)

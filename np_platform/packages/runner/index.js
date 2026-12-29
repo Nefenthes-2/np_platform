@@ -89,7 +89,9 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
   }
 
   function close(reason) {
+    const transferred = room && reason === 'transferred'
     resetNetwork(reason)
+    if (transferred) message = 'Передача хоста зафиксирована. Дождитесь нового приглашения.'
     engine = gameId = null
     pictures.load()
     gridPolicy = excursion = undefined

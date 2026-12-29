@@ -337,7 +337,7 @@ export function mountRunner(root, api) {
     const interrupted = state.connection === 'disconnected'
     const card = box('rn-welcome-card', icon(interrupted ? 'group' : 'compass', 64),
       el('h1', '', interrupted ? t('Связь потеряна') : 'NP Runner'),
-      note(state.message || (api.web ? t('Откройте кампанию или войдите в комнату на этом компьютере.')
+      note(state.message ? t(state.message) : (api.web ? t('Откройте кампанию или войдите в комнату на этом компьютере.')
         : t('Откройте кампанию для игры за одним столом или войдите к ведущему по сети.'))))
     if (interrupted) {
       card.append(span('rn-address', endpointText(state.endpoint)),
