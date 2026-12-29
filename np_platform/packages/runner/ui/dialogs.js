@@ -728,7 +728,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const form = connectionForm(status(), false, async opts => {
       try {
         const result = await api.join(opts)
-        close()
+        // The first status can arrive before join resolves. Only dismiss
+        // this form, never the pack notice opened by that earlier update.
+        if (active === 'join' && layer.contains(form)) close()
         update(result)
       } catch (error) { report(error.message, true) }
     }, api.web)
