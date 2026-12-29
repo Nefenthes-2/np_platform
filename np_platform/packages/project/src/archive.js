@@ -18,6 +18,7 @@ export function projectSource(manifest, at) {
 }
 
 function rootFile(kind) {
+  if (kind === 'np-save') return 'save.json'
   return kind === 'np-project' ? 'project.json' : 'pack.json'
 }
 
@@ -27,7 +28,13 @@ export function encodeArchive(source, kind) {
   const name = rootFile(kind)
   const { manifest, files } = externalize(source)
   const root = kind === 'np-project' ? projectManifest(manifest) : manifest
-  const entries = new Map([[name, asBytes(root, name)], ...files])
+  return encodeIndexedFiles(kind, asBytes(root, name), files)
+}
+
+// Save metadata has a separate, bounded JSON scope for exploration and brush
+// events. Share the byte index and ZIP validation without reparsing the save.
+export function encodeIndexedFiles(kind, contents, files) {
+  const entries = new Map([[rootFile(kind), contents], ...files])
   const index = { format: storageFormat, kind, files: {} }
   for (const [path, bytes] of entries) {
     index.files[path] = { size: bytes.length, sha256: sha256(bytes) }
@@ -56,17 +63,23 @@ function checkIndex(entries, kind, label) {
   }
 }
 
-export function decodeArchive(bytes, kind, label) {
-  const entries = readZip(bytes, label)
-  checkIndex(entries, kind, label)
+export function decodeIndexedFiles(bytes, kind, label) {
+  const files = readZip(bytes, label)
+  checkIndex(files, kind, label)
   const name = rootFile(kind)
-  ensure(entries.has(name), 'FORMAT', label, 'нет манифеста ' + name)
-  const root = record(parseJson(entries.get(name), name), name)
-  entries.delete(name)
+  ensure(files.has(name), 'FORMAT', label, 'нет манифеста ' + name)
+  const contents = files.get(name)
+  files.delete(name)
+  return { name, contents, files }
+}
+
+export function decodeArchive(bytes, kind, label) {
+  const { name, contents, files } = decodeIndexedFiles(bytes, kind, label)
+  const root = record(parseJson(contents, name), name)
   const manifest = kind === 'np-project' ? projectSource(root, name) : root
   const refs = references(manifest)
-  for (const path of entries.keys()) {
+  for (const path of files.keys()) {
     ensure(refs.has(path), 'FORMAT', path, 'лишний файл в архиве')
   }
-  return hydrate(manifest, refs, entries)
+  return hydrate(manifest, refs, files)
 }

@@ -8,6 +8,7 @@ import { decodeArchive, encodeArchive, projectSource } from './src/archive.js'
 import { hydrate, references } from './src/resources.js'
 import { isZip } from './src/zip.js'
 import { openFolder, requireNewLocation } from './src/workspace.js'
+import { decodeSnapshot, encodeSnapshot } from './src/save-resources.js'
 
 export { writeProject } from './src/workspace.js'
 
@@ -136,7 +137,7 @@ function checkState(buildId, state) {
 }
 
 function saved(bytes, file, buildId) {
-  return checkState(buildId, payload(parseJson(bytes, file, 'save'), 'np-save', file))
+  return checkState(buildId, decodeSnapshot(bytes, file))
 }
 
 export function decodeSave(bytes, build) {
@@ -145,7 +146,7 @@ export function decodeSave(bytes, build) {
 
 export function encodeSave(build, state, label = 'game.npsave') {
   checkState(build?.id, checkJson(state, 'state', 'snapshot'))
-  return asBytes(envelope('np-save', state), label, { scope: 'save' })
+  return encodeSnapshot(state, label)
 }
 
 export async function writeSave(path, build, state) {

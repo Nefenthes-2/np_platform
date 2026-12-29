@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { gameController } from '../desktop/game.js'
 import { example } from '../desktop/examples.js'
 import { generateLocation, presetGenerator } from '../packages/engine/wilderness.js'
 import { buildProject, decodeSave, encodeSave, encodeProject, decodeProject } from '../packages/project/index.js'
+import { readZip } from '../packages/project/src/zip.js'
 import { createRunnerService } from '../packages/runner/index.js'
 
 const portrait = async name => ({
@@ -121,7 +122,16 @@ test('Личный фон остаётся в открытой вылазке п
   act('excursion', travel(template))
   const first = status().excursion
   assert.equal(first.background, image.id)
-  assert.equal(game.download().toString().split(art.data).length, 2)
+  const savedTrip = game.download()
+  const raw = Buffer.from(art.data, 'base64')
+  const sha256 = createHash('sha256').update(raw).digest('hex')
+  const path = 'assets/' + sha256 + '.png'
+  assert.ok(!savedTrip.includes(art.data))
+  const files = readZip(savedTrip, 'forest.npsave')
+  assert.deepEqual([...files.keys()].filter(name => name.startsWith('assets/')), [path])
+  assert.deepEqual(files.get(path), raw)
+  assert.deepEqual(JSON.parse(files.get('index.json')).files[path], { size: raw.length, sha256 })
+  assert.equal(JSON.parse(files.get('save.json')).value.generatorLibrary.assets[image.id].path, path)
   write([{ ...template, name: 'Затопленный лес', backgrounds: [] }])
   assert.deepEqual(status().excursion, first)
   game.generators('reset', catalog())

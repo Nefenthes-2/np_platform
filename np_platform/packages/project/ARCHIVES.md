@@ -22,6 +22,16 @@
 
 Если байты под существующим именем изменились, проверка целостности остановит чтение. Восстановите файл из копии. Для возврата к предыдущему тексту подходит `project.json.bak` из той же папки. При сохранении программа сохраняет старые бинарные файлы для прежних ссылок и не очищает каталог автора. Чтобы собрать чистую папку, откройте нужную редакцию и сохраните её в новое место.
 
+### Сохранения ведущего
+
+Для продолжения игры возьмите `.npsave` и исходный `.npprj` той же сборки. Изображения базового проекта остаются в проекте. Сохранение добавляет только собственные материалы библиотеки ведущего и активной вылазки.
+
+- Пока в `state.generatorLibrary.assets` нет изображений, запись побайтно сохраняет прежний формат JSON. Это относится и к изменениям шаблонов без своих картинок.
+- С появлением хотя бы одного изображения запись автоматически использует ZIP с тем же расширением `.npsave`. В `save.json` остаётся снимок партии с путями по хешу. У `index.json` значение `kind` равно `np-save`. Две ссылки на одинаковый фон занимают один бинарный файл.
+- При сбросе библиотеки фон открытой вылазки сохраняется до возвращения. После удаления последнего локального изображения следующая запись снова использует JSON.
+- Прежние JSON-сохранения с картинками читаются напрямую. При перезаписи исправного файла другим содержимым прежняя версия сохраняется в `.bak`. При ошибке целостности или несовпадении сборки текущая партия остаётся на месте.
+- `encodeSave(build, state)`, `decodeSave(bytes, build)`, `await writeSave(path, build, state)` и `await readSave(path, build)` выбирают формат автоматически. Порядок полей, изменения ведущего и выбранные параметры пакетов сохраняются. Оба формата используют одинаковую проверку журналов и памяти разведки.
+
 ## API
 
 ESM, Node.js 20+. [Пакет](index.js) · [Справка](README.md) · [English reference](README.en.md)
@@ -56,7 +66,7 @@ console.log(info.legacy, buildProject(copy).id === buildProject(original).id)
 - В исходнике остаётся `format: 1`. Настройки пакетов второго формата отмечены `pack_format: 2`. Отдельный маркер `$storage: 2` существует только в манифесте проекта на диске и в архиве.
 - В памяти обычный ресурс имеет `name`, `mime`, `data`. В манифесте место `data` занимает `path`. При чтении возвращается прежний порядок ключей. Имя автора и ID не вычисляют путь к файлу.
 - Пути имеют вид `assets/<sha256>.<ext>`. Расширения — `png`, `jpg`, `gif`, `webp`. Несколько ID в разных слоях могут указывать на один набор байтов. При замене под одним ID остальные ссылки сохраняются.
-- В ZIP32 находятся `project.json` либо `pack.json`, изображения и `index.json`. У индекса поля `format` (2), `kind` (`np-project` или `np-pack`) и `files`. Для каждого файла, кроме самого индекса, записаны `size` в байтах и `sha256` исходных байтов. Индекс проверяет целостность. Происхождение файла получатель оценивает отдельно.
+- В ZIP32 находятся один манифест (`project.json`, `pack.json` или `save.json`), изображения и `index.json`. У индекса поля `format` (2), `kind` (`np-project`, `np-pack` или `np-save`) и `files`. Для каждого файла, кроме самого индекса, записаны `size` в байтах и `sha256` исходных байтов. Индекс проверяет целостность. Происхождение файла получатель оценивает отдельно.
 - Запись использует метод Store и фиксированную дату. Чтение принимает также DEFLATE с известными размерами. Поддерживается строгий профиль без шифрования, ZIP64, описателей после данных, ссылок, комментариев и дополнительных полей. Для пересборки используйте экспорт NP Project.
 - До 512 объявлений материалов во всех слоях, до 8 МиБ каждое и 24 МиБ вместе с повторными ссылками. Сторона изображения до 8192 пикселей, площадь до 16 777 216. У архива и суммы распакованных записей предел 48 МиБ, у индекса 256 КиБ. При восстановлении проверяются также ограничения JSON.
 - При записи сначала проверяются и добавляются необходимые файлы. Публикация манифеста идёт последней через временный файл, синхронизацию, контрольное чтение и переименование. При прерывании до замены возможны новые невостребованные файлы изображений. Старый манифест продолжает ссылаться на свои данные.
@@ -73,12 +83,19 @@ Send a trusted GM the exported `.npprj` and the matching `.npsave` if needed. Th
 
 The [API table](#api) lists synchronous byte conversions and asynchronous file operations. Only `readProject` resolves external images next to a manifest. Byte-only decoding never accesses the filesystem. Use `encodeLegacyProject` for historical fixtures only.
 
-The storage profile uses ZIP32 with `project.json` or `pack.json`, `index.json` and content-addressed PNG, JPEG, GIF or WebP files. The index records byte lengths and SHA-256 for each other entry. Import checks names, membership, headers, sizes, CRC, hashes and image types in memory. The writer uses Store and also accepts DEFLATE on read. Limits are 512 image references, 8 MiB each, 24 MiB combined, 8192 pixels per side, 16,777,216 pixels per image, 48 MiB for the archive and its expanded contents, and 256 KiB for the index.
+The storage profile uses ZIP32 with `project.json`, `pack.json` or `save.json`, `index.json` and content-addressed PNG, JPEG, GIF or WebP files. The index records byte lengths and SHA-256 for each other entry. Import checks names, membership, headers, sizes, CRC, hashes and image types in memory. The writer uses Store and also accepts DEFLATE on read. Limits are 512 image references, 8 MiB each, 24 MiB combined, 8192 pixels per side, 16,777,216 pixels per image, 48 MiB for the archive and its expanded contents, and 256 KiB for the index.
+
+### Saved sessions
+
+Use the matching campaign and its `.npsave`. A table with no images in `state.generatorLibrary.assets` keeps the exact previous JSON encoding. Local images from the GM's library or an open excursion switch the same extension to ZIP. The archive holds `save.json`, an `np-save` index and one binary per unique image. Base project resources remain in the campaign. Closing an excursion after clearing the library can switch the next save back to JSON.
+
+The existing `encodeSave`, `decodeSave`, `writeSave` and `readSave` functions select the format automatically. They also read earlier JSON files with inline images. An update keeps the previous file as `.bak`. All formats preserve field order, build checks and the bounded journal allowance.
 
 ## Проверки · Tests
 
 ```sh
 node --preserve-symlinks --test packages/project/spec/workspace.test.js packages/project/spec/archive.test.js packages/project/spec/zip.test.js packages/project/spec/storage.test.js
+node --preserve-symlinks --test packages/project/spec/save-resources.test.js test/generator-library.test.js
 ```
 
-[PK-27 и PK-28](spec/workspace.test.js) · [PK-29 и перенос пакетов](spec/archive.test.js) · [PK-30 и ограничения ZIP](spec/zip.test.js) · [Резервные копии](spec/storage.test.js)
+[PK-27 и PK-28](spec/workspace.test.js) · [PK-29 и перенос пакетов](spec/archive.test.js) · [PK-30 и ограничения ZIP](spec/zip.test.js) · [Резервные копии](spec/storage.test.js) · [Сохранения с ресурсами](spec/save-resources.test.js)

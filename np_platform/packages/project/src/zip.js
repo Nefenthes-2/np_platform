@@ -25,7 +25,7 @@ export function isZip(bytes) {
 
 function memberLimit(name) {
   if (name === 'index.json') return 256 * 1024
-  if (name === 'project.json' || name === 'pack.json') return limits.fileBytes
+  if (name === 'project.json' || name === 'pack.json' || name === 'save.json') return limits.fileBytes
   ensure(assetPath.test(name), 'PATH', name, 'в архиве допустимы только манифест, индекс и файлы ресурсов')
   return limits.assetBytes
 }
