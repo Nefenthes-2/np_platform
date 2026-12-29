@@ -1,3 +1,4 @@
+import { playable } from './playable.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { buildForParty, encodePack, encodeSave } from '../packages/project/index.js'
@@ -26,7 +27,7 @@ export function prepareParty({ source, basis, state, sample, seed }) {
   if (state && basis.packManifest && packChoices === undefined)
     throw Error('В сохранении отсутствует состав пакетов. Откройте исходную сборку.')
   const { build, choices } = settings(source, basis, packChoices)
-  if (!build.scene.participants.length) throw Error('В кампании нет участников. Добавьте их в NP Maker.')
+  if (!playable(build.scene)) throw Error('В кампании нет участников. Добавьте их в NP Maker.')
   const startSeed = seed ?? randomBytes(4).readUInt32LE()
   const session = createSession(build, state === undefined
     ? { seed: startSeed } : { state: { ...base, buildId: build.id } })

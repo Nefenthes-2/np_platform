@@ -1,3 +1,4 @@
+import { playable } from './playable.js'
 import { compileProject, describeProject, parseLambda } from '../script.js'
 import { buildProject } from '../packages/project/index.js'
 
@@ -21,7 +22,7 @@ export function inspect(source) {
       const fields = Object.fromEntries(Object.keys(schema.types[type].fields).map(k => [k, world.get(id, k)]))
       return [id, { type, fields }]
     }))
-    result.playable = build.scene.participants.length > 0
+    result.playable = playable(build.scene)
   } catch (error) {
     result.errors.push(diagnostic(error))
     try {
