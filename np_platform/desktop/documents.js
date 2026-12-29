@@ -30,9 +30,10 @@ export function documentActions(dialogs, game, portrait) {
   async function choose() {
     const file = await dialogs.choose('Открыть project.json, проект или правила', projectTypes)
     if (!file) return null
-    const source = await readProject(file)
+    const info = {}
+    const source = await readProject(file, info)
     const folder = basename(file).toLowerCase() === 'project.json' ? dirname(file) : null
-    return { source, folder }
+    return { source, folder, legacy: !!info.legacy }
   }
 
   async function canReplace() {
@@ -52,6 +53,44 @@ export function documentActions(dialogs, game, portrait) {
         now.view?.revision !== before.view?.revision)
       throw Error('Пока был открыт диалог, партия изменилась. Проверьте стол перед сменой игры.')
     return true
+  }
+
+  function copyResult(source, path) {
+    const resources = [source, ...(source.packs ?? [])].reduce((n, layer) =>
+      n + Object.keys(layer.assets ?? {}).length, 0)
+    return { path, migrated: true, resources }
+  }
+
+  async function verifiedCopy(source, path) {
+    // Includes raw bytes in the original order, and works for unfinished rules.
+    // Do not change the active document before the read from its new home succeeds.
+    if (stamp(await readProject(path)) !== stamp(source))
+      throw Error('Копия отличается от исходника. Прежний проект остаётся открытым.')
+    return copyResult(source, path)
+  }
+
+  async function anotherLocation(folder) {
+    return dialogs.confirm('Сохранить копию проекта?',
+      'Это прежний формат NP. Исходный файл останется на месте. ' +
+      (folder ? 'Выберите другую папку. Изображения будут храниться рядом с project.json в папке assets.'
+        : 'Выберите новое имя. Проект и его изображения будут в одном архиве .npprj.'),
+      folder ? 'Выбрать папку' : 'Выбрать имя', folder ? { section: 'NP Maker' } : undefined)
+  }
+
+  async function archive(source, title, name, migrating = false) {
+    let path = await dialogs.destination(title, name, 'npprj')
+    if (!path) return null
+    try {
+      await exportProject(path, source)
+    } catch (error) {
+      if (error.code !== 'MIGRATION_REQUIRED') throw error
+      if (!await anotherLocation(false)) return null
+      path = await dialogs.destination('Новый архив проекта', name + ' — копия', 'npprj')
+      if (!path) return null
+      await exportProject(path, source)
+      migrating = true
+    }
+    return migrating ? verifiedCopy(source, path) : { path }
   }
 
   async function saveGenerator(name, bytes) {
@@ -105,37 +144,51 @@ export function documentActions(dialogs, game, portrait) {
     async open() {
       const selection = await choose()
       if (!selection) return null
-      const { source, folder } = selection
-      document = folder ? { id: source.id, folder, saved: stamp(source) } : null
+      const { source, folder, legacy } = selection
+      document = { id: source.id, folder, legacy, saved: stamp(source) }
       return source
     },
     async saveDraft(source, asCopy = false) {
-      const same = !asCopy && document && document.id === source.id
-      const folder = same ? document.folder : await dialogs.directory()
+      const same = !asCopy && document?.folder && document.id === source.id
+      let folder = same ? document.folder : await dialogs.directory()
       if (!folder) return null
-      const path = join(folder, 'project.json')
       if (same) {
         const latest = await readProject(folder)
         if (stamp(latest) !== document.saved)
           throw Error('Файл проекта изменился на диске. Сохраните копию в другую папку или откройте изменённый файл.')
-      } else {
-        const exists = await stat(path).then(() => true, error => {
-          if (error.code !== 'ENOENT') throw error
-          return false
-        })
-        if (exists && !await dialogs.confirm('Заменить project.json?',
-          'В выбранной папке уже есть проект. При сохранении его содержимое изменится.\n\n' + path,
-          'Заменить', { section: 'NP Maker' })) return null
       }
-      await writeProject(folder, source)
-      document = { id: source.id, folder, saved: stamp(source) }
-      return { path }
-    },
-    async exportProject(source) {
-      const path = await dialogs.destination('Экспорт проекта', source.name, 'npprj')
+      async function write(copy) {
+        const path = join(folder, 'project.json')
+        if (copy) {
+          const exists = await stat(path).then(() => true, error => {
+            if (error.code !== 'ENOENT') throw error
+            return false
+          })
+          if (exists && !await dialogs.confirm('Заменить project.json?',
+            'В выбранной папке уже есть проект. При сохранении его содержимое изменится.\n\n' + path,
+            'Заменить', { section: 'NP Maker' })) return null
+        }
+        await writeProject(folder, source)
+        return path
+      }
+      let path, migrating = !!document?.legacy
+      try {
+        path = await write(!same)
+      } catch (error) {
+        if (error.code !== 'MIGRATION_REQUIRED') throw error
+        if (!await anotherLocation(true)) return null
+        folder = await dialogs.directory()
+        if (!folder) return null
+        path = await write(true)
+        migrating = true
+      }
       if (!path) return null
-      await exportProject(path, source)
-      return { path }
+      const result = migrating ? await verifiedCopy(source, path) : { path }
+      document = { id: source.id, folder, saved: stamp(source) }
+      return result
+    },
+    exportProject(source) {
+      return archive(source, 'Экспорт проекта', source.name, document?.legacy)
     },
     async exportEntity(source, id) {
       const label = source.campaign?.ui?.entities?.[id]?.label || id
@@ -179,10 +232,7 @@ export function documentActions(dialogs, game, portrait) {
     async saveEdition() {
       const source = game.project()
       const name = game.editionId + ' ' + source.name
-      const path = await dialogs.destination('Сохранить текущие правила и кампанию', name, 'npprj')
-      if (!path) return null
-      await exportProject(path, source)
-      return { path }
+      return archive(source, 'Сохранить текущие правила и кампанию', name)
     },
     async openGame() {
       const selection = await choose()
