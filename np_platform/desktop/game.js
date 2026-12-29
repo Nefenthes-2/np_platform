@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { readSave, writeSave, buildProject, decodeSave } from '../packages/project/index.js'
+import { readSave, writeSave, buildProject, decodeSave, decodeProject } from '../packages/project/index.js'
 import { prepareParty, partyBytes, partySnapshot } from './party-state.js'
 import { createRunnerService } from '../packages/runner/index.js'
+import { options as roomOptions } from '../packages/runner/src/channel.js'
+import { exchangeRequest } from '../packages/runner/src/exchange.js'
+import { roomServices } from './room-services.js'
+import { readRoomReport } from './priority-desk.js'
+import { receiveTransfer } from './host-transfer.js'
+import { receiveCopy } from './material-files.js'
 import { openPractice } from './practice.js'
 import { editions } from './edition.js'
 import { excursion } from './excursion.js'
@@ -9,28 +15,43 @@ import { generatorAssets, manageGenerators } from './generator-library.js'
 
 // У сессии есть одна неизменная сборка. Смена выделенной игры в библиотеке
 // и любые правки в Maker не могут изменить идентификатор активного сохранения.
-export function gameController({ onChange, runner = createRunnerService } = {}) {
+export function gameController({ onChange, runner = createRunnerService, storage = {} } = {}) {
   let practice = null, current = null, away = null, generation = 0
-  const extensions = {
-    accepted(seat, command, result, before) {
-      if (!current || !seat.gm || away || command.kind !== 'set') return
-      current.changes.record({ user: 'gm', author: seat.name, command, result, before })
+  const writes = new Set()
+  let receiving = false
+  const services = roomServices({
+    storage, table: () => table, home: () => current, away: () => away,
+    flush: () => Promise.all([...writes]), stop: close,
+    resetLibrary(home, author) {
+      const { stamp } = manageGenerators(home, away, 'catalog', {})
+      return editLibrary(home, 'reset', { stamp, reuseAssets: true }, author)
     },
-  }
-  const table = runner({ extensions, onChange: status => { if (!practice) onChange?.(status) } })
+    install(next) {
+      table.replace(next.session, next.build, () => {
+        editing.clear()
+        changeEdition(next)
+      }, { keepLeader: true, notice: 'Приоритеты пакетов изменены. Подтвердите назначения персонажей.' })
+    },
+  })
+  const table = runner({ extensions: services.extensions, onChange: status => { if (!practice) onChange?.(status) } })
   const controls = { ...table, dispatch: command => {
     if (['excursion', 'replaceTrip', 'returnTrip'].includes(command?.kind)) return changeLocation(command)
     return table.dispatch(command)
   } }
   let storedRevision = 0
+  function changeEdition(next) {
+    current = next
+    storedRevision = -1
+    generation++
+    services.publish()
+  }
+
   const editing = editions(() => {
+    services.requireActive()
     const host = requireHost()
     if (away) throw Error('Для смены правил вернитесь к кампании.')
     return host
-  }, table, next => {
-    current = next
-    storedRevision = -1
-  })
+  }, table, changeEdition)
 
   function stopPractice() {
     editing.clear()
@@ -40,14 +61,16 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     practice = null
   }
 
-  function close() {
+  function close(reason) {
     stopPractice()
     current = null
     storedRevision = 0
-    return table.close()
+    services.dispose()
+    return table.close(reason)
   }
 
   async function train(source, options = {}) {
+    available()
     const turn = ++generation
     const active = practice?.table ?? table
     const before = active.status()
@@ -61,7 +84,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
       })
     } finally { resume?.() }
     const after = active.status()
-    if (turn !== generation || before.connection !== after.connection ||
+    if (turn !== generation || services.extensions.frozen() || receiving || before.connection !== after.connection ||
         before.view?.sessionId !== after.view?.sessionId || before.view?.revision !== after.view?.revision) {
       next.close()
       throw Error('Стол изменился. Проверьте партию перед запуском тренировки.')
@@ -69,19 +92,35 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     stopPractice()
     practice = next
     current = null
+    services.dispose()
     table.close()
     const status = practice.table.status()
     onChange?.(status)
     return status
   }
 
+  function available() {
+    services.requireActive()
+    if (receiving) throw Error('Дождитесь окончания передачи партии.')
+  }
+
+  function compile(source) {
+    try { return buildProject(source) }
+    catch (error) { services.failed(error); throw error }
+  }
+
   function start(basis, state, seed, source = current?.source, sample) {
-    const { home, trip } = prepareParty({ source, basis, state, seed, sample })
+    available()
+    return activate(prepareParty({ source, basis, state, seed, sample }))
+  }
+
+  function activate({ home, trip }) {
     // Publish the new metadata together with the first world update. In
     // particular an autosave observer must never see the previous project.
     stopPractice()
     current = home
     away = trip
+    services.begin()
     const status = trip ? table.open(trip.session, trip.build, { excursion: trip.details }) :
       table.open(home.session, home.build)
     storedRevision = revision()
@@ -99,12 +138,18 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     const { view, me, members } = table.status()
     if (view?.role !== 'gm') throw Error('Библиотекой вылазок управляет действующий ведущий.')
     const author = members.find(member => member.id === me)?.name ?? 'Ведущий'
+    return editLibrary(home, op, payload, author)
+  }
+
+  function editLibrary(home, op, payload, author) {
+    available()
     return manageGenerators(home, away, op, payload, next => {
       next.changes = home.changes.fork()
       next.changes.library({ templates: next.library?.templates ?? next.build.generators ?? [], author })
       partyBytes(next, away)
       current = next
       generation++
+      services.publish()
       if (table.refreshExtras) table.refreshExtras()
       else onChange?.(table.status())
     })
@@ -120,6 +165,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
         typeof cmd.requestId !== 'string' || !cmd.requestId)
       return { ok: false, code: 'STALE', message: 'Стол изменился. Проверьте состав и повторите выбор.', view }
     try {
+      available()
       if (cmd.kind === 'excursion' || cmd.kind === 'replaceTrip') {
         if (away && cmd.kind !== 'replaceTrip') throw Error('Сначала вернитесь к кампании.')
         if (!away && cmd.kind === 'replaceTrip') throw Error('Вылазка уже завершена.')
@@ -151,9 +197,75 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     return current
   }
 
+  async function takeOver({ id, host }, sessionId) {
+    if (receiving || !services.extensions.canHost()) throw Error('Передача хоста недоступна на этом компьютере.')
+    const config = roomOptions(host, true)
+    const turn = generation
+    const expected = () => {
+      const status = table.status()
+      if (generation !== turn || status.connection !== 'client' || status.view?.sessionId !== sessionId ||
+          status.extras?.move?.id !== id || status.extras.move.to !== status.me)
+        throw Error('Предложение о передаче недоступно.')
+    }
+    expected()
+    receiving = true
+    try {
+      const address = await table.probeHost(config)
+      expected()
+      let next
+      await receiveTransfer({
+        root: storage.root, id,
+        exchange: (op, payload) => table.exchange('move.' + op, payload, sessionId),
+        async verify({ project, save }) {
+          expected()
+          const source = decodeProject(project, 'campaign.npprj')
+          const basis = buildProject(source)
+          next = prepareParty({ source, basis, state: decodeSave(save, basis) })
+          await table.probeHost(address)
+          expected()
+        },
+      })
+      // The reply itself closes the old connection. Its disappearance after
+      // receipt is normal. An explicit local close still cancels auto-start.
+      if (generation !== turn) throw Error('Партия передана. Загрузите копию из папки transfers.')
+      activate(next)
+      try { await table.host({ ...config, ...address }) }
+      catch { throw Error('Партия передана и открыта локально. Откройте комнату заново на свободном порту.') }
+      return { ok: true }
+    } finally { receiving = false }
+  }
+
+  // UI operations never expose the low-level block or handshake methods.
+  // Local downloads return bytes directly to the trusted file/HTTP adapter.
+  async function exchange(op, payload = {}, sessionId) {
+    if (practice) throw Error('В тренировке материалы комнаты недоступны.')
+    const status = table.status()
+    const { payload: data } = exchangeRequest(op, payload, sessionId, status.view?.sessionId)
+    const guest = status.connection === 'client'
+    const send = (method, body) => table.exchange(method, body, sessionId)
+    if (op === 'move.receive') return takeOver(data, sessionId)
+    if (op === 'copy.receive') {
+      if (!guest) throw Error('Для получения копии нужно подключиться к комнате.')
+      return receiveCopy({ id: data.id, exchange: (method, body) => send('copy.' + method, body) })
+    }
+    if (guest && ['report.open', 'report.read'].includes(op)) return readRoomReport(send)
+    // Local confirmation intentionally changes the command session. Do not
+    // consider its success a stale response or pass a file through JSON RPC.
+    if (!guest && ['changes.open', 'changes.export', 'packs.confirm', 'packs.answer'].includes(op)) {
+      const seat = table.members().find(row => row.host)
+      if (!seat || seat.id !== status.me) throw Error('Сначала откройте кампанию.')
+      return services.extensions.exchange({ ...seat, sessionId }, op, data)
+    }
+    if (!/^(?:copy\.(?:selection|request|preview|grant|revoke|decline)|move\.(?:offer|cancel)|packs\.(?:list|preview|proposal|confirm|answer)|changes\.(?:list|undo|exclude|capture|preview|checkpoint|answer)|report\.(?:open|read|retry))$/.test(op))
+      throw Error('Неизвестная операция с материалами комнаты.')
+    return send(op, data)
+  }
+
   return {
     get table() { return practice?.table ?? controls },
-    train, generators,
+    train, generators, exchange,
+    get transferring() { return receiving || services.extensions.frozen() },
+    flush: () => Promise.all([...writes, services.wait()]),
     get libraryStamp() { return current?.libraryStamp },
     get changesStamp() {
       if (!current?.changes.revision) return current?.libraryStamp
@@ -167,7 +279,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     get buildId() { return requireHost().basis.id },
     get id() { return current?.build.projectId },
     play(source, options = {}) {
-      return start(buildProject(source), undefined, options.seed, structuredClone(source), options.sample)
+      return start(compile(source), undefined, options.seed, structuredClone(source), options.sample)
     },
     project() { return structuredClone(requireHost().source) },
     editionInfo: editing.info,
@@ -184,7 +296,7 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
     // Validate the archived project, state and any excursion together before
     // opening the table. The previous session remains intact on any failure.
     recover(source, bytes) {
-      const build = buildProject(source)
+      const build = compile(source)
       return start(build, decodeSave(bytes, build), undefined, structuredClone(source))
     },
     restore(bytes) {
@@ -195,7 +307,10 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
       const base = requireHost()
       const state = partySnapshot(base, away)
       const stamp = revision()
-      await writeSave(path, base.basis, state)
+      available()
+      const write = writeSave(path, base.basis, state)
+      writes.add(write)
+      try { await write } finally { writes.delete(write) }
       if (base === current) storedRevision = stamp
       return { path }
     },
