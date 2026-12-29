@@ -48,3 +48,26 @@ export function t(source, vars) {
 }
 
 setTemplateTranslator(t)
+
+// Only built-in captions are interface strings. The same words can be chosen
+// as an explicit name in a campaign and should then appear on every client.
+export function modeLabel(mode) {
+  return mode?.defaultLabel ? t(mode.label) : mode?.label
+}
+
+export function roomNotice({ notice, members, gmId }) {
+  if (!notice) return ''
+  const gm = members?.find(person => person.id === gmId)
+  if (gm && notice === 'Ведущий теперь ' + gm.name + '.')
+    return t('Ведущий теперь {name}.', { name: gm.name })
+  switch (notice) {
+    case 'Запрошенный персонаж больше недоступен.':
+    case 'Ведущий отклонил запрос. Можно выбрать другого персонажа или написать в чат.':
+    case 'Ведущий сменил карту вылазки.':
+    case 'Ведущий открыл вылазку. Основная партия приостановлена.':
+    case 'Ведущий вернул группу к кампании.':
+    case 'Ведущий обновил правила. Дождитесь подтверждения управления.':
+      return t(notice)
+    default: return notice
+  }
+}

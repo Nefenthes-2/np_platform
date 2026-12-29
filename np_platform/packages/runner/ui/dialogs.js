@@ -1,4 +1,4 @@
-import { t } from '../locale.js'
+import { modeLabel, roomNotice, t } from '../locale.js'
 import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
@@ -64,10 +64,33 @@ function travelRow(group, view, full, members, opened, turns) {
   return row
 }
 
+// Use only the command supplied in this viewer's journal. Project messages
+// and filtered player entries must never be treated as translation keys.
+export function journalText(entry) {
+  const cmd = entry.command
+  if (!cmd || cmd.kind !== entry.kind) return entry.text
+  if (cmd.kind === 'paint') {
+    const cost = cmd.cost === undefined ? '' : t(' · цена {cost}', { cost: cmd.cost })
+    const material = cmd.material === undefined ? '' : t(' · материал {material}', { material: cmd.material })
+    return t('Ведущий изменил клетки · {count}', { count: cmd.cells.length }) + cost + material
+  }
+  if (cmd.kind === 'stamp')
+    return t('Ведущий создал копии «{source}» · {count}', { source: cmd.source, count: cmd.count ?? cmd.cells.length })
+  if (cmd.kind === 'undoBrush') return t('Ведущий отменил последний штрих')
+  if (cmd.kind === 'batch') {
+    const count = cmd.actors.length
+    if (cmd.op === 'hide') return t('Ведущий скрыл объекты · {count}', { count })
+    if (cmd.op === 'show') return t('Ведущий открыл объекты · {count}', { count })
+    if (cmd.op === 'erase') return t('Ведущий удалил копии · {count}', { count })
+    if (cmd.op === 'set') return t('Ведущий изменил поле «{field}» · {count}', { field: cmd.field, count })
+  }
+  return entry.text
+}
+
 export function journalRow(entry, view, full = false, members = [], opened = new Map(), turns) {
   if (entry.kind === 'travelGroup') return travelRow(entry, view, full, members, opened, turns)
   const name = id => turns?.name(view, id) ?? view.entities[id]?.label ?? ''
-  let text = entry.text
+  let text = journalText(entry)
   const player = entry.command?.player
   if (entry.kind === 'assign' && player) {
     const name = members.find(m => m.id === player)?.name ?? (player.startsWith('local:') ? player.slice(6) : t('прежний игрок'))
@@ -526,7 +549,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const actor = acting()
     const choices = view.modes?.filter(m => m.id !== view.mode?.id) ?? []
     if ((!choices.length && !(gm && typeof view.paused === 'boolean')) || (!gm && !actor)) return
-    const current = view.mode?.label ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
+    const current = modeLabel(view.mode) ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
     const parts = [note(t('Сейчас · {value}', { value: current }) + (gm ? '' : ' · ' + actor.label))]
     if (gm && typeof view.paused === 'boolean') {
       const pause = button(view.paused ? t('Снять паузу') : t('Пауза для игроков'), 'time', async () => {
@@ -544,8 +567,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         : t('Пауза остановит игроков и позволит вам действовать за любую фигуру. Переходы игроков ограничены правилами кампании.')))
     }
     for (const mode of choices) {
-      const b = button(mode.label, mode.flow === 'turns' ? 'aim' : 'compass', () => selectMode(mode),
-        'rn-mode-option', mode.label)
+      const b = button(modeLabel(mode), mode.flow === 'turns' ? 'aim' : 'compass', () => selectMode(mode),
+        'rn-mode-option', modeLabel(mode))
       b.dataset.modeId = mode.id
       b.append(span('rn-push rn-muted', mode.flow === 'turns' ? t('По очереди') : t('Без очереди')))
       parts.push(b)
@@ -565,7 +588,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         : t('Персонажи смогут действовать без очереди. Положение фигур на карте сохранится.'))]
       if (turns && view.map?.stacks?.length) parts.push(note(
         t('В общих клетках первый пришедший останется на месте. Остальные займут ближайшие свободные клетки без платы за шаг.')))
-      const confirm = button(t('Перейти · {mode}', { mode: mode.label }), 'check', () => send(cmd), 'rn-primary')
+      const confirm = button(t('Перейти · {mode}', { mode: modeLabel(mode) }), 'check', () => send(cmd), 'rn-primary')
       confirm.dataset.runner = 'confirmMode'
       if (gm && turns) {
         const list = box('rn-choice-list')
@@ -596,7 +619,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         parts.push(note(t('Участники · {names}', { names: mode.participants.map(id => view.entities[id].label).join(', ') })))
       }
       parts.push(box('rn-line', button(t('Назад'), 'back', modes), confirm))
-      show('modes', mode.label, ...parts)
+      show('modes', modeLabel(mode), ...parts)
       live = check
     }
   }
@@ -611,7 +634,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     amount.required = true
     const free = turns.mode === 'free'
     const order = free ? t('без очереди') : turns.current ? t('раунд {round}', { round: turns.round }) : t('очередь пуста')
-    const parts = [head((mode?.label ?? '') + ' · ' + order),
+    const parts = [head((modeLabel(mode) ?? '') + ' · ' + order),
       box('rn-line rn-wrap', mode ? button(t('Сменить режим'), 'compass', modes)
         : button(free ? t('Начать ходы') : t('Свободный режим'), 'load',
           () => send({ kind: 'mode', mode: free ? 'turns' : 'free' })),
@@ -940,7 +963,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           content.push(head(t('Попросить персонажа')), note(t('Запрос увидит ведущий. Управление появится после его согласия.')),
             box('rn-line rn-wrap', ...available.map(id => submit(id, view.entities[id].label))))
         }
-        if (notice) content.push(note(notice))
+        if (notice) content.push(note(roomNotice(current)))
         if (!practice) content.push(button(t('Написать в чат'), 'chat', () => { close(); chat() }))
       }
       if (view.description) content.push(head(t('Цель партии')), note(view.description))

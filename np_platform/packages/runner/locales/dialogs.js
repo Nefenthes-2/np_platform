@@ -1,5 +1,14 @@
 // Переводятся только подписи Runner. Имена и значения из проекта передаются в параметрах.
 export default {
+  'Ведущий изменил клетки · {count}': 'GM painted cells · {count}',
+  ' · цена {cost}': ' · cost {cost}',
+  ' · материал {material}': ' · material {material}',
+  'Ведущий создал копии «{source}» · {count}': 'GM copied “{source}” · {count}',
+  'Ведущий отменил последний штрих': 'GM undid the last stroke',
+  'Ведущий скрыл объекты · {count}': 'GM hid objects · {count}',
+  'Ведущий открыл объекты · {count}': 'GM revealed objects · {count}',
+  'Ведущий удалил копии · {count}': 'GM removed copies · {count}',
+  'Ведущий изменил поле «{field}» · {count}': 'GM changed “{field}” · {count}',
   // Параметры партии
   'от {min} до {max}': 'from {min} to {max}',
   'от {min}': 'at least {min}',

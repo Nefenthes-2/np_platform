@@ -1,4 +1,4 @@
-import { t } from './locale.js'
+import { modeLabel, roomNotice, t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
 import { worldPalette } from './ui/world-palette.js'
 import { worldStrokes } from './ui/world-strokes.js'
@@ -414,7 +414,7 @@ export function mountRunner(root, api) {
     const actor = acting(), player = view.role === 'player'
     toolbar.dataset.flow = view.turns.mode
     const canSwitch = (!player && typeof view.paused === 'boolean') || (view.modes?.length && (!player || actor))
-    const mode = view.mode?.label ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
+    const mode = modeLabel(view.mode) ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
     const tag = canSwitch ? tool('mode', mode, 'compass', modal.modes, 'rn-mode', t('Сменить режим · ') + mode)
       : span('rn-mode rn-line', icon('compass', 18), mode)
     tag.dataset.mode = view.mode?.id ?? view.turns.mode
@@ -425,7 +425,7 @@ export function mountRunner(root, api) {
       : inspecting(view, actor) ? t('Осмотр · ') + view.entities[selected]?.label
       : view.turns.mode === 'turns' && view.turns.current === actor.id ? t('Ваш ход') : t('Вы · ') + actor.label
     const clock = timer.control(view)
-    const goal = view.description && tool('goal', t('Цель'), 'aim', modal.help, 'rn-flat rn-goal', t('Открыть описание партии'))
+    const goal = view.description && tool('goal', t('Цель игры'), 'aim', modal.help, 'rn-flat rn-goal', t('Открыть описание партии'))
     toolbar.replaceChildren(tag, span('rn-turn-name', finished ? t('Тренировка завершена') : turnText(view)),
       ...(whose ? [span('rn-good rn-whose', whose)] : []), clock,
       ...(goal ? [goal] : []),
@@ -1315,7 +1315,7 @@ export function mountRunner(root, api) {
         report(t('Вам передано управление · ') + gained.label)
       else if (!replacement && player && !own && acting(previous) && !Object.values(view.entities).some(e => e.assigned))
         report(t('Управление изменилось. Откройте комнату.'))
-      else if (!replacement && modeChanged) report(t('Режим · ') + (view.mode?.label ?? turnText(view)))
+      else if (!replacement && modeChanged) report(t('Режим · ') + (modeLabel(view.mode) ?? turnText(view)))
       journal.render()
     } else if (roster) {
       renderParty()
@@ -1335,7 +1335,7 @@ export function mountRunner(root, api) {
     if (personalDraft) {
       spareDraft = personalDraft
       report(t('Ведущий сменился. В чате нажмите «Ведущему» и проверьте черновик перед отправкой.'), true)
-    } else if (state.notice && state.notice !== old.notice) report(state.notice)
+    } else if (state.notice && state.notice !== old.notice) report(roomNotice(state))
     if (connection || replacement || state.chat.at(-1)?.id !== old.chat.at(-1)?.id) {
       if (!connection && !replacement && chat.hidden && state.chat.at(-1)?.from !== state.me) unread++
       tabs.chatCount(unread)

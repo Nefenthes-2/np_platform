@@ -72,6 +72,7 @@ export function configureModes(build) {
     const teams = teamIndex(raw.teams, flow, roster, members)
     modes.set(id, { id, label, flow, participants: members, turnStart, stepStart, stepEnd, actions, movement,
       initiative, blockPieces, teams,
+      defaultLabel: !!base && (raw === base || raw.label === undefined),
       to: to.map(modeId), enterWhen, exitWhen, after: after.map(rule => ({ ...rule, to: modeId(rule.to) })) })
   }
   for (const mode of modes.values()) {
@@ -210,6 +211,6 @@ export function zoneAt(build, state, gm, from, to, world) {
       (!world || allowed(build, world, state, target))) return key
 }
 
-export function describeMode({ id, label, flow }) {
-  return { id, label, flow }
+export function describeMode({ id, label, flow, defaultLabel }) {
+  return { id, label, flow, ...(defaultLabel && { defaultLabel: true }) }
 }

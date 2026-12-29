@@ -2,12 +2,12 @@ import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSession } from '../../engine/index.js'
 import { createRunnerService } from '../index.js'
-import { readLanguage, setLanguage, t } from '../locale.js'
+import { modeLabel, roomNotice, readLanguage, setLanguage, t } from '../locale.js'
 import messages from '../locales/dialogs.js'
 import { gameBuild } from '../qa/fixture.js'
 import { actionKey, assignKey, defaults, profileKey, profileName } from '../ui/bindings.js'
 import { gameTime } from '../ui/clock.js'
-import { compareRoll } from '../ui/dialogs.js'
+import { compareRoll, journalText } from '../ui/dialogs.js'
 import { parameterAt, parameterError } from '../ui/parameters.js'
 import { rowArguments } from '../ui/sheets.js'
 
@@ -95,4 +95,46 @@ test('Окна Runner · перевод проверки ведущего не �
   await service.sendChat(en.publication)
   assert.equal(service.status().chat[0].text, 'Проверка ведущего · успех. Бросок 1d1 → 1')
   assert.deepEqual(service.save(), before)
+})
+
+test('Окна Runner · встроенный режим переводится, явно заданный автором и имя ведущего сохраняются', () => {
+  setLanguage('en')
+  const build = gameBuild()
+  const view = createSession(build).view('gm')
+  assert.equal(modeLabel(view.mode), 'Combat')
+  assert.equal(modeLabel(view.modes.find(mode => mode.id === 'Travel')), 'Travel')
+  build.scene.modes = { Fight: { flow: 'turns', label: 'Бой' }, Travel: { flow: 'free' } }
+  const named = createSession(build).view('gm')
+  assert.equal(modeLabel(named.mode), 'Бой')
+  assert.equal(modeLabel(named.modes.find(mode => mode.id === 'Travel')), 'Travel')
+  const room = { gmId: 'player', members: [{ id: 'player', name: 'Бой {name}' }] }
+  assert.equal(roomNotice({ ...room, notice: 'Ведущий теперь Бой {name}.' }), 'The GM is now Бой {name}.')
+  assert.equal(roomNotice({ ...room, notice: 'Запрошенный персонаж больше недоступен.' }),
+    'The requested character is no longer available.')
+  assert.equal(roomNotice({ ...room, notice: 'Бой' }), 'Бой')
+  assert.equal(t('Цель игры'), 'Goal')
+  assert.equal(t('Цель'), 'Target')
+})
+
+test('Окна Runner · перевод кистей не меняет сохранённый журнал и не раскрывает закрытые команды', () => {
+  const game = createSession(gameBuild())
+  function run(command, english) {
+    const { sessionId, revision } = game.view('gm')
+    const reply = game.dispatch('gm', { ...command, sessionId, revision, requestId: revision + 1 })
+    assert.ok(reply.ok, reply.message)
+    const entry = reply.view.journal.at(-1)
+    setLanguage('ru')
+    assert.equal(journalText(entry), entry.text)
+    setLanguage('en')
+    assert.equal(journalText(entry), english)
+    assert.equal(journalText({ kind: entry.kind, text: entry.text }), entry.text)
+    assert.equal(game.view('gm').journal.at(-1).text, entry.text)
+    return entry
+  }
+  run({ kind: 'paint', cost: 4, cells: [{ x: 0, y: 0 }] }, 'GM painted cells · 1 · cost 4')
+  run({ kind: 'undoBrush' }, 'GM undid the last stroke')
+  const { created: actors } = run({ kind: 'stamp', source: 'ира', count: 2 }, 'GM copied “ира” · 2')
+  run({ kind: 'batch', actors, op: 'hide' }, 'GM hid objects · 2')
+  run({ kind: 'batch', actors, op: 'show' }, 'GM revealed objects · 2')
+  run({ kind: 'batch', actors, op: 'erase' }, 'GM removed copies · 2')
 })
