@@ -1,3 +1,4 @@
+import platform from './platform.js'
 import dialogs from './dialogs.js'
 import play from './play.js'
 import palette from './palette.js'
@@ -13,7 +14,7 @@ import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
+  ...platform, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
   ...packs, ...changes, ...files, ...hub,
   'Настройки': 'Settings',
   'Закрыть': 'Close',

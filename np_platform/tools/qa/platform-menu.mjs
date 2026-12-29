@@ -1,0 +1,94 @@
+// Isolate layout, keyboard access and navigation requests from Electron.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { platformPage } from '../../desktop/protocol.js'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const browser = await chromium.launch({ headless:true, executablePath:process.env.BROWSER_PATH })
+try {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/*', async route => {
+    const location = new URL(route.request().url())
+    assert.equal(location.origin, 'http://desktop')
+    const r = await platformPage(new Request('np://desktop' + location.pathname))
+    if (r.status !== 200) errors.push('Not found ' + location.pathname)
+    await route.fulfill({ status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer()) })
+  })
+  await page.addInitScript(() => {
+    const active = []
+    const opened = new Date(2026,11,29,18,35).getTime()
+    const play = ['Ворота прилива','Северный тракт','Маяк · цена настройки','Склад у причала'].map((name,i) =>
+      ({id:'p'+i, name,key:['tidegate','expedition',null,'parcel'][i], recentAt:opened, updatedAt:opened-i*86400000}))
+    const edit = [{ ...play[1],id:'e3',name:'Новый проект',key:null,missing:true }]
+    window.active = active
+    window.npMenu = {
+      async state() {return {version:'0.9.0',play,edit}},
+      async open(value) {active.push(value)}, onShow() {}, onQuestion() {},
+      async forget(section, id) {const rows=section==='play'?play:edit; rows.splice(rows.findIndex(i=>i.id===id),1)},
+      async clear(group) {(group==='play'?play:edit).length=0},
+    }
+  })
+  page.setDefaultTimeout(4500)
+  await page.goto('http://desktop/desktop/platform.html')
+  await page.waitForSelector('body[data-ready]')
+  const click = id => page.locator('[data-action="'+id+'"]').click()
+  const shot = async key => {
+    await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())))
+    if (process.env.NP_SCREENSHOTS) await page.screenshot({path:join(process.env.NP_SCREENSHOTS,key+'.png'),animations:'disabled'})
+  }
+  for(const [width,height] of [[1440,900],[1024,680],[1366,768],[1920,1080]]){
+    await page.setViewportSize({width,height})
+    const card = await page.locator('.compass').boundingBox()
+    const side = await page.locator('#recents').boundingBox()
+    assert.ok(card.x>side.x+side.width && card.y>42 && card.y+card.height<height-34)
+    assert.ok(Math.abs(card.x+card.width/2-width/2)<1)
+    assert.ok(await page.locator('#choices').evaluate(el=>el.clientHeight>=el.scrollHeight))
+    await shot('menu-'+width)
+  }
+  await page.setViewportSize({width:1024,height:680})
+  await click('maker')
+  await click('runner'); await click('new'); await click('online'); await click('player')
+  await click('host'); await shot('host-menu'); await click('blank')
+  for(let i=0;i<2;i++) await page.keyboard.press('Escape')
+  await click('local');await click('open')
+  for(let i=0;i<3;i++) await page.keyboard.press('Escape')
+  await page.click('#edit')
+  assert.ok(await page.locator('[data-recent=e3]').isDisabled())
+  await page.click('#play')
+  await page.click('[data-remove=p1]')
+  assert.equal(await page.locator('[data-recent]').count(),3)
+  await page.click('[data-recent=p0]')
+  assert.deepEqual(await page.evaluate(()=>window.active),[
+    {target:'maker',action:'resume'}, {target:'runner',action:'join'},
+    {target:'runner',action:'blank',online:true},{target:'runner',action:'open',online:false},
+    {target:'runner',action:'recent',id:'p0'}])
+  await page.click('#minimize')
+  await page.click('#recent-toggle')
+  const box=await page.locator('#recent-heading').boundingBox()
+  await page.mouse.move(box.x+4,box.y+3)
+  await page.mouse.down()
+  await page.mouse.move(440,177,{steps:10})
+  await page.mouse.up()
+  assert.ok(await page.locator('#recents[data-moved]').isVisible())
+  await page.click('#pin')
+  await click('settings')
+  assert.equal(await page.locator('#np-preferences-title').innerText(),'Настройки NP Platform')
+  await shot('platform-settings')
+  await page.keyboard.press('Escape')
+  await page.click('#language')
+  await page.click('[data-language=en]')
+  await page.waitForSelector('html[lang=en] body[data-ready]')
+  await shot('platform-en')
+  assert.equal(await page.locator('[data-action=settings]').innerText(),'Settings')
+  await page.click('#clear');await page.keyboard.press('Escape')
+  assert.equal(await page.locator('[data-recent]').count(),4)
+  await page.click('#clear');await page.locator('.np-question button[value=agree]').click()
+  await page.waitForSelector('.empty')
+  await shot('platform-empty')
+  await page.click('#classic')
+  assert.deepEqual(await page.evaluate(()=>active.at(-1)),{target:'runner',action:'resume',classic:true})
+  assert.deepEqual(errors,[])
+  console.log('Menu centered at 4 sizes, history, local/network, roles, preferences, classic UI, locale and cancellation OK')
+} finally { await browser.close() }

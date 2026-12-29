@@ -1,0 +1,153 @@
+body[data-component=platform] {
+  --edge: clamp(20px, 2.4vw, 46px);
+  --card: clamp(350px, min(30vw, 49vh), 438px);
+  --dark: color-mix(in srgb, var(--np-bg) 96%, black);
+  --line: color-mix(in srgb, var(--np-gold) 42%, var(--dark));
+  --glass: color-mix(in srgb, var(--np-panel) 92%, transparent);
+  grid-template-rows: 1fr;
+  isolation: isolate;
+  user-select: none;
+  background: var(--dark);
+}
+.sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(ellipse at 68% 46%, transparent 20%, #07121445 80%, #07121482),
+    url(./shore.svg) center 51% / 100% 100% no-repeat;
+}
+:root[data-np-theme=night] .sky { filter: hue-rotate(35deg) saturate(.8) }
+:root[data-np-theme=garnet] .sky { filter: hue-rotate(160deg) saturate(.6) }
+.sky::after {
+  content: '';
+  position: absolute; inset: 10px;
+  border: 1px solid #e8c37836;
+  mask: linear-gradient(90deg, black, transparent 17%, transparent 83%, black);
+}
+#utilities, #bottom {
+  position: absolute; left: var(--edge); right: var(--edge); z-index: 4;
+  display: flex; align-items: center; gap: 12px; pointer-events: none;
+}
+#utilities { top: 24px; justify-content: space-between }
+#bottom { bottom: 24px; justify-content: flex-end }
+#bottom > *, #utilities > * { pointer-events: auto }
+#release { color: #b7c8b9; margin-right: auto; font-size: 13px; letter-spacing: .04em }
+.tools { margin-left: auto; display: flex; gap: 9px }
+#utilities button, #bottom button, #recents button, #choices button {
+  display: inline-flex; gap: 9px; align-items: center;
+  font: inherit; background: none; border: 0; color: var(--np-ink);
+  padding: 6px 10px; min-height: 34px;
+}
+#utilities button, #bottom button {
+  background: color-mix(in srgb, var(--dark) 77%, transparent);
+  border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px;
+}
+#utilities button:hover, #bottom button:hover, #recents button:hover { color: var(--np-gold); background: var(--np-surface) }
+#utilities #full { padding: 7px }
+.np-glyph {
+  width: 18px; height: 18px; stroke: var(--np-gold); fill: none; flex: none;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65;
+}
+#languages {
+  position: absolute; bottom: calc(100% + 8px); right: 0;
+  padding: 5px; background: var(--dark); border: 1px solid var(--line);
+  display: grid; min-width: 156px; max-width: 320px; border-radius: 4px;
+  box-shadow: 0 12px 30px #0007;
+}
+#languages button { border-color: transparent; background: transparent; overflow-wrap: anywhere }
+#languages [aria-current=true] { color: var(--np-accent); background: var(--np-panel) }
+body[data-component=platform] > main { display: grid; place-items: center }
+body[data-component=platform] main > .compass {
+  width: var(--card); padding: clamp(42px, 6.1vh, 60px) clamp(24px, 2.2vw, 34px) 25px;
+  height: auto; position: relative; margin-top: 20px;
+  background: radial-gradient(ellipse at 50% -5%, var(--np-surface), transparent 62%),
+    linear-gradient(var(--glass),var(--dark));
+  border: 1px solid var(--np-gold); border-radius: 6px;
+  box-shadow: inset 0 0 0 4px var(--dark), inset 0 0 0 5px var(--line),
+    0 14px 30px #05111168, 0 30px 80px #05111188;
+}
+.compass::after, .compass::before {
+  content: ''; width: 9px; height: 9px; border: 1px solid var(--np-gold);
+  position: absolute; bottom: 8px; background: var(--dark); transform: rotate(45deg);
+}
+.compass::after { left: 8px }
+.compass::before { right: 8px }
+.crest { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%);
+  border-radius: 50%; background: var(--dark); width: clamp(70px,9vh,92px); aspect-ratio: 1;
+  box-shadow: 0 0 0 1px var(--np-gold),0 0 0 5px var(--dark),0 0 0 6px var(--line),0 8px 18px #091212a0;
+}
+.crest img { display: block; width: 100%; height: 100% }
+.brand { text-align: center; font: bold clamp(35px, 4.7vh, 48px)/1.18 var(--np-serif);
+  color: var(--np-gold); letter-spacing: -.03em; text-shadow: 0 2px 6px #0008 }
+.brand span { color: var(--np-ink); font-weight: normal }
+#heading { display: flex; align-items: center; gap: 12px; margin: 11px 0 20px; font: 600 12px/1.35 var(--np-sans);
+  text-align: center; text-transform: uppercase; letter-spacing: .16em; color: var(--np-accent); outline: none }
+#heading::before, #heading::after { content: ''; height: 1px; background: var(--line); flex: 1 }
+#choices { display: grid; gap: clamp(7px, 1.1vh, 12px); overflow: auto; max-height: calc(100dvh - 267px); padding: 4px }
+#choices button {
+  width: 100%; position: relative; text-align: left; padding: 12px 17px;
+  border: 1px solid var(--line); border-radius: 4px;
+  font: 17px/1.3 var(--np-sans); min-height: clamp(48px, 6.25vh, 64px);
+  background: linear-gradient(171deg, color-mix(in srgb,var(--np-surface), white 4%),var(--np-panel));
+  box-shadow: inset 0 1px 0 #fffffe10, inset 0 -3px 0 #0003, 0 3px 5px #0004; gap: 15px;
+}
+#choices button:is([data-action=maker],[data-action=runner]) { font: bold 22px/1.3 var(--np-serif); min-height: clamp(59px,7.8vh,78px) }
+#choices .np-glyph { width: 23px; height: 23px; stroke-width: 1.5 }
+#choices button .arrow { margin-left: auto; width: 16px; height: 16px; stroke: var(--np-muted) }
+#choices button:is([data-action=back],[data-action=exit]) { min-height: 38px; background: none; padding-block: 7px;
+  color: var(--np-muted); border-color: transparent; box-shadow: none; font-size: 15px }
+#choices button:is([data-action=back],[data-action=exit]) .np-glyph { stroke: currentColor; width: 19px }
+#choices button:not(:disabled):is(:hover,:focus-visible) {
+  border-color: var(--np-gold); color: var(--np-ink);
+  background: linear-gradient(110deg,color-mix(in srgb, var(--np-accent) 15%, var(--np-panel)), var(--np-surface));
+}
+#choices button:active { transform: translateY(1px) }
+#choices button .copy { display: grid; min-width: 0; flex: 1 }
+#choices .copy small { font: 13px/1.45 var(--np-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--np-muted) }
+#notice { margin: 8px 4px; font-size: 14px; color: var(--np-danger); max-height: 56px; overflow: auto; user-select: text }
+#recents {
+  width: min(328px, calc((100vw - var(--card))/2 - 2*var(--edge)));
+  position: fixed; top: 50%; transform: translateY(-50%); left: var(--edge);
+  z-index: 2; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto;
+  max-height: calc(100dvh - 154px); background: var(--glass); user-select: none;
+  border-radius: 5px; border: 1px solid var(--line); box-shadow: 0 12px 32px #05111577;
+}
+#recents[data-moved] { transform: none }
+#recents > header { cursor: move; touch-action: none; display: flex; align-items: center;
+  padding: 6px 6px 5px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(var(--np-surface), var(--np-panel)) }
+#recent-heading { margin: 0 auto 0 0; font: 21px/1.25 var(--np-serif); color: var(--np-ink) }
+#recents > header button { padding: 6px; min-width: 32px; justify-content: center }
+#recents #tabs { display: flex; align-items: center; margin-inline: 12px; border-bottom: 1px solid var(--line) }
+#recents #tabs button { flex: 1; justify-content: center; color: var(--np-muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; min-height: 42px }
+#recents #tabs [aria-selected=true] { color: var(--np-gold); border-color: var(--np-gold) }
+#recent-list { max-height: min(400px, 47vh); overflow: auto; padding: 6px 12px 0 }
+#recent-list .empty { color: var(--np-muted); margin: 0; padding: 23px 4px 25px; line-height: 1.6 }
+#recent-list .row { display: flex; align-items: center; gap: 2px; min-height: 60px }
+#recent-list .row + .row { border-top: 1px solid color-mix(in srgb,var(--line),transparent 50%) }
+#recents .entry { display: flex; flex: 1; min-width: 0; text-align: left; padding: 10px 4px; border-radius: 3px }
+.entry .copy { display: grid; min-width: 0; gap: 3px }
+.entry img, .entry .stamp { flex: none; width: 36px; height: 36px; border-radius: 3px; object-fit: cover; background: var(--dark) }
+.entry .stamp { display: grid; place-items: center }
+.entry .copy strong, .entry .copy time { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.entry .copy strong { font-weight: 500; font-size: 15px }
+.entry .copy time { color: var(--np-muted); font-size: 12px }
+#recents .entry:disabled { color: var(--np-danger) }
+#recents .row [data-remove] { padding: 6px; opacity: .66 }
+#recents .row [data-remove] svg { width: 15px }
+#recents #clear { font-size: 13px; margin: 0 15px 6px; color: var(--np-muted); padding: 0 4px }
+#recents #clear:hover { color: var(--np-ink) }
+#options #np-preferences { display: none }
+#np-preferences-panel .rn-icon, #options svg { width: 20px; height: 20px }
+@media (max-height:730px) {
+  .brand { font-size: 34px }
+  #heading { margin: 8px 0 11px }
+  #choices button { min-height: 44px; padding-block: 9px }
+  .compass { margin-top: 0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes reveal { from { opacity: 0; translate: 0 6px } to { opacity: 1; translate: none } }
+  #choices { animation: reveal .24s ease-out }
+  #choices button { transition: color .12s, border-color .12s }
+}

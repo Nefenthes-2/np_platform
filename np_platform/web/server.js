@@ -15,7 +15,7 @@ const files = new Set([
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
-  ...['en', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['en', 'platform', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',

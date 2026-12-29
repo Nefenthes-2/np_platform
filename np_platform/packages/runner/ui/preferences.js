@@ -95,10 +95,10 @@ function preview() {
   return sample
 }
 
-export function mountPreferences(parent, { sound, language = 'ru', onLanguage } = {}) {
+export function mountPreferences(parent, { sound, language = 'ru', onLanguage, heading = text.title } = {}) {
   const trigger = action('open', '', open)
   trigger.id = 'np-preferences'
-  trigger.title = t(text.title)
+  trigger.title = t(heading)
   trigger.setAttribute('aria-label', trigger.title)
   trigger.setAttribute('aria-haspopup', 'dialog')
   trigger.setAttribute('aria-controls', 'np-preferences-panel')
@@ -246,8 +246,10 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
     const value = target === mute ? target.checked : target.type === 'range' ? target.valueAsNumber : target.value
     fill({ ...draft, [field]: value }, locale.value)
   })
+  let origin
   function open() {
     if (panel.open) return
+    origin = document.activeElement
     setPack(languagePack())
     files.open = false
     fill(saved, language)
@@ -258,7 +260,8 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
     if (!panel.open) return
     display(saved)
     panel.close()
-    trigger.focus({ preventScroll: true })
+    const restore = origin?.isConnected && origin !== document.body ? origin : trigger
+    restore.focus({ preventScroll: true })
   }
   function commit() {
     if (!panel.open) return
@@ -285,5 +288,10 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
       next.focus()
     }
   })
-  return { open, close }
+  function refresh() {
+    if (panel.open) return
+    try { saved = readPreferences(localStorage.getItem(key)) } catch { return }
+    display(saved)
+  }
+  return { open, close, refresh }
 }

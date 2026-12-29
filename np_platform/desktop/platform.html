@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>NP Platform</title>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./panels.css">
+  <link rel="stylesheet" href="../packages/runner/ui/preferences.css">
+  <link rel="stylesheet" href="./platform.css">
+  <script type="module" src="./platform.js"></script>
+</head>
+<body data-component="platform">
+  <div class="sky" aria-hidden="true"></div>
+  <header id="utilities">
+    <button id="recent-toggle" aria-controls="recents"></button>
+    <div class="tools">
+      <button id="classic"></button>
+      <button id="full"></button>
+    </div>
+  </header>
+  <main>
+    <section class="compass" aria-labelledby="heading">
+      <div class="crest" aria-hidden="true"><img src="./mark.svg" alt=""></div>
+      <div class="brand">NP <span>Platform</span></div>
+      <h1 id="heading" tabindex="-1"></h1>
+      <nav id="choices" aria-labelledby="heading"></nav>
+      <div id="options" hidden></div>
+      <div id="notice" role="status" hidden></div>
+    </section>
+    <aside id="recents" aria-labelledby="recent-heading">
+      <header>
+        <h2 id="recent-heading"></h2>
+        <button id="pin"></button>
+        <button id="minimize"></button>
+      </header>
+      <div id="tabs" role="tablist">
+        <button type="button" id="play" role="tab" aria-controls="recent-list"></button>
+        <button type="button" id="edit" role="tab" aria-controls="recent-list"></button>
+      </div>
+      <div id="recent-list" role="tabpanel"></div>
+      <footer><button id="clear" hidden></button></footer>
+    </aside>
+  </main>
+  <footer id="bottom">
+    <span id="release"></span>
+    <button id="guides"></button>
+    <button id="language" aria-controls="languages" aria-expanded="false"></button>
+    <div id="languages" hidden></div>
+  </footer>
+</body>
+</html>

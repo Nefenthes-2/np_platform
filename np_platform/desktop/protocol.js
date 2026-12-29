@@ -10,20 +10,29 @@ const types = new Map([
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
 const covers = new Set(library.map(({ cover }) => '/examples/art/' + cover))
 const screens = [
-  /^\/packages\/project\/(?:generators|src\/checks)\.js$/,
+  /^\/packages\/project\/(?:generators|blank-type|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
   /^\/desktop\/(?:shell\.js|question\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
   /^\/packages\/shared\/(?:game-symbols\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
 ]
 const makerScreens = [
   /^\/desktop\/(?:maker\.html|maker-app\.js)$/,
-  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
+  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|entity-library|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
 ]
 const runnerScreens = [
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js)$/,
   /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
   /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion|preferences|world-palette|room-files|room-hub|session-dialogs|pack-dialogs)\.css|src\/sketches\.js)$/,
 ]
+
+export const platformHome = 'np://desktop/desktop/platform.html'
+const platformScreens = [
+  /^\/desktop\/(?:platform\.(?:html|css|js)|shore\.svg|launch-icons\.js)$/,
+  ...makerScreens, ...runnerScreens,
+]
+// The integrated desktop can load the three public renderer trees. Only
+// a verified frame of the matching component gets that component's IPC.
+export const platformPage = request => resource(request, platformScreens)
 
 export const makerHome = 'np://desktop/desktop/maker.html'
 export const makerPage = request => resource(request, makerScreens)
