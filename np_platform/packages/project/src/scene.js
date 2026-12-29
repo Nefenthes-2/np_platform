@@ -70,11 +70,11 @@ function checkArea(area, path) {
     'укажите целый радиус области от 1 до 32 клеток')
 }
 
-function checkInput(input, path, params, types, map) {
+function checkInput(input, path, params, types, allowCells) {
   record(input, path)
   if (input.kind === 'cell') {
     record(input, path, ['kind', 'x', 'y', 'area'])
-    ensure(map, 'INPUT', path, 'для выбора клетки нужна карта')
+    ensure(allowCells, 'INPUT', path, 'для выбора клетки нужна карта')
     if (input.area !== undefined) checkArea(input.area, path + '.area')
     ensure(input.x !== input.y, 'INPUT', path, 'нужны разные имена параметров')
     for (const k of ['x', 'y']) {
@@ -114,7 +114,7 @@ function inheritedFields(fields, types) {
   return Object.fromEntries([...inherited].filter(([, group]) => Object.keys(group).length))
 }
 
-function checkOwners(meta, entities, types, scene, world) {
+function checkOwners(meta, scene, world) {
   const participants = new Set(scene.participants)
   const onMap = new Set()
   for (const map of sceneMaps(scene)) {
@@ -127,10 +127,6 @@ function checkOwners(meta, entities, types, scene, world) {
     ensure(!participants.has(id), 'INPUT', path, 'участник сцены не может быть личным предметом')
     ensure(!onMap.has(id), 'INPUT', path,
       'личный предмет должен находиться вне карты и не может задавать её клетки')
-    const fields = types[entities[id].type].fields
-    const field = reference(fields, info.ownerField, path)
-    ensure(field.relation && Object.hasOwn(types, field.type.replace(/\?$/, '')), 'INPUT', path,
-      'для владельца нужна одиночная связь типа T или T?')
     const owner = world.get(id, info.ownerField)
     if (owner === null) continue
     ensure(!Object.hasOwn(meta, owner) || meta[owner].ownerField === undefined,
@@ -178,6 +174,21 @@ function checkParameters(parameters, entities, types, scene) {
   })
 }
 
+// Templates share all presentation fields with live objects. Only live
+// objects can be checked against the current map and assigned owners.
+export function checkEntityUI(meta, path, type, types, assets) {
+  presentation(meta, path, ['portrait', 'ownerField', 'icon', 'greeting'])
+  checkIcon(meta.icon, path + '.icon')
+  if (meta.greeting !== undefined) checkGreeting(meta.greeting, path + '.greeting', type.fields)
+  if (meta.portrait !== undefined) reference(assets, meta.portrait, path + '.portrait')
+  if (meta.ownerField !== undefined) {
+    const at = path + '.ownerField'
+    const field = reference(type.fields, meta.ownerField, at)
+    ensure(field.relation && Object.hasOwn(types, field.type.replace(/\?$/, '')), 'INPUT', at,
+      'для владельца нужна одиночная связь типа T или T?')
+  }
+}
+
 function checkedUI(source, { entities, assets, types, scene, params, world }) {
   const root = 'campaign.ui'
   record(source, root, ['entities', 'fields', 'actions', 'panels', 'parameters'])
@@ -186,12 +197,9 @@ function checkedUI(source, { entities, assets, types, scene, params, world }) {
   for (const [id, meta] of Object.entries(record(ui.entities, root + '.entities'))) {
     const path = root + '.entities.' + id
     const { type } = reference(entities, id, path)
-    presentation(meta, path, ['portrait', 'ownerField', 'icon', 'greeting'])
-    checkIcon(meta.icon, path + '.icon')
-    if (meta.greeting !== undefined) checkGreeting(meta.greeting, path + '.greeting', types[type].fields)
-    if (meta.portrait !== undefined) reference(assets, meta.portrait, path + '.portrait')
+    checkEntityUI(meta, path, types[type], types, assets)
   }
-  checkOwners(ui.entities, entities, types, scene, world)
+  checkOwners(ui.entities, scene, world)
   for (const [name, group] of Object.entries(record(ui.fields, root + '.fields'))) {
     const path = root + '.fields.' + name
     const { fields } = reference(types, name, path)
@@ -210,13 +218,16 @@ function checkedUI(source, { entities, assets, types, scene, params, world }) {
       }
     }
   }
+  // Keep cell targeting available while drawing the first map. Parameter
+  // and area declarations still need checking, even on a vacant table.
+  const allowCells = scene.map !== null || !scene.participants.length
   for (const [name, meta] of Object.entries(record(ui.actions, root + '.actions'))) {
     const path = root + '.actions.' + name
     ensure(params.has(name), 'MISSING_REF', path, 'не найдено действие «' + name + '»')
     presentation(meta, path, ['input', 'visibility', 'panelOnly', 'hint', 'icon'])
     checkIcon(meta.icon, path + '.icon')
     if (meta.hint !== undefined) text(meta.hint, path + '.hint', 2048)
-    if (meta.input != null) checkInput(meta.input, path + '.input', params.get(name), types, scene.map)
+    if (meta.input != null) checkInput(meta.input, path + '.input', params.get(name), types, allowCells)
   }
   if (ui.panels !== undefined) checkPanels(ui.panels, types, params)
   ui.fields = inheritedFields(ui.fields, types)

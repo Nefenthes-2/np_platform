@@ -31,6 +31,8 @@ All exports are available from [index.js](index.js). File operations take a path
 
 | Call | Purpose |
 |---|---|
+| `blankProject(input?, options?)` | Create a validated, independent empty table from a complete project, an NP Script object with `types`, or no input |
+| `blankTypeName(rules)` | Choose a name for a type without fields or behavior. Also available from [blank-type.js](blank-type.js) without Node dependencies |
 | `fromScript(script)` | Convert an NP Script object to an independent project. By default all initial entities participate in a free scene without a map |
 | `buildProject(source)` | Validate the combined project synchronously. Return an independent build for NP Engine |
 | `readProject(path)` | Read a directory containing `project.json`, a JSON source file, `.npscript`, a legacy JSON rules file or a `.npprj` edition |
@@ -51,6 +53,34 @@ All exports are available from [index.js](index.js). File operations take a path
 | `importEntity(source, template, options)` | Return a new validated source. Pass an unused `id` in `options` plus optional `links` and `fields` dictionaries |
 
 Errors have `code`, `path` and `message`. A `ProjectError` also has `detail`, optional `trace` and `position`, and a `toJSON()` method. A path such as `packs[0].entities.letter.relations.owner` identifies the source layer to edit.
+
+## Empty tables and campaign templates
+
+Call `blankProject()` for a free session without a map, turn queue, participants or hidden helper objects. The initial rules contain only the empty type `NPBlank`. If an author already uses that name for a type with fields or behavior, `blankTypeName(rules)` tries `NPBlank_1`, `NPBlank_2` and so on. It can reuse a neutral type.
+
+Pass existing rules as the first argument to start a new campaign. This example gives the host a guide template and leaves all 96 cells free.
+
+```js
+import { blankProject, buildProject } from './packages/project/index.js'
+
+const source = blankProject({
+  types: { Guide: { fields: { x: 1, y: 1 } } },
+  entities: { guide: { type: 'Guide' } },
+}, { id: 'shore', name: 'Coast', map: true, grid: 'hex', width: 12, height: 8 })
+const build = buildProject(source)
+console.log(build.scene.participants, build.scene.map.pieces) // [] []
+console.log(build.templates[0].id) // guide
+```
+
+The same input and options give a stable ID. Supply different `id` values for separate campaigns. The default `name` is “Новая кампания”. Supply `map: true`, `width` or `height` for a flat map with a cost of 1 in every cell. The default size is 24 × 16, up to 490,000 cells within the overall project limits. Explicit `map: false` takes precedence over dimensions. Choose `grid: 'square'` or `'hex'`. By default the grid is hexagonal for hex-only rules and square otherwise. Actions targeting cells can retain their input hints without a map until the first participant joins.
+
+For a complete source, the function takes the effective rules after layer resolution, including `pack_format: 2`. Functions, actions, formulas, field presentation and inherited overrides survive. Disabled and skipped packs contribute nothing. The result is self-contained with an empty pack list. The original boards, zones, timers, practice roster and participant assignments stay in the old campaign.
+
+Custom templates and the initial entities with their portraits go into `campaign.templates`. This optional ordered array holds `{ id, label, entity, ui? }` entries. Each entry needs a unique catalog ID, a nonempty label and an `entity` with a concrete `type`. Optional entity members are `fields`, `relations`, `constants` and `statuses`. The presentation keys in `ui` match `campaign.ui.entities[id]`. A live object and a template may share an ID. If both go into the new catalog, the existing template keeps its ID and the new copy gets an unused suffix.
+
+Project checks field types, portraits and known link targets. A required relation in a template may stay unbound or suggest a previous external ID. Choose an existing compatible target when creating the live object. Only actual links follow a renamed copy. If a formula compares an ID to a literal string, keep that ID on creation or adjust the rule manually.
+
+The project folder, `.npprj` archive and host build include the catalog. Entries in `build.templates` can contain hidden information. Send players only their views of the table. The full project carries private data. Existing projects without `templates` retain their build IDs.
 
 ## Entity library (.npent)
 

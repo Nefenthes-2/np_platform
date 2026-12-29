@@ -4,6 +4,7 @@ import { ensure, key, ProjectError, record, text, version } from './checks.js'
 import { checkJson, digest } from './json.js'
 import { checkPackInputs } from './pack-inputs.js'
 import { checkedCampaign } from './scene.js'
+import { checkTemplates } from './template-catalog.js'
 import { checkAssets } from './assets.js'
 import { packKeys, ruleSections, configurePacks } from './packs.js'
 import { emptyReport, resolveLayers, reportError, withOrigin } from './overlays.js'
@@ -23,7 +24,7 @@ export function checkDraft(source) {
   record(source, 'source', modern ? [...projectKeys, 'pack_format', 'pack_settings'] : projectKeys)
   key(source.id, 'id')
   record(source.rules, 'rules', ruleKeys)
-  const campaignKeys = ['entities', 'scene', 'ui', 'generators']
+  const campaignKeys = ['entities', 'scene', 'ui', 'generators', 'templates']
   record(source.campaign, 'campaign', modern ? [...campaignKeys, 'rules', 'maps', 'map_bindings'] : campaignKeys)
   if (modern && source.campaign.rules !== undefined) record(source.campaign.rules, 'campaign.rules', ruleSections)
   if (source.pack_settings !== undefined) record(source.pack_settings, 'pack_settings')
@@ -121,7 +122,7 @@ export function inspectProject(source) {
         ({ id, version, checksum, order, enabled, effective, conflict_policy, skipped: !!skipped }))
     report.buildId = digest(['np-build', 2, build.id, report.layers[0].checksum, manifest, report.layers.at(-1).checksum])
     Object.assign(build, { id: report.buildId, origins, overrides, maps, packReport: report, packManifest: manifest })
-    return { source: data, build, schema }
+    return { source: data, build, schema, authoredUI: resolved.campaign.ui }
   } catch (error) {
     return reportError(report, withOrigin(error, composition?.applied))
   }
@@ -156,9 +157,11 @@ function compile(data, maps, layers) {
     throw new ProjectError(error.code ?? 'SCRIPT', atSource(error.path, origins),
       error.detail ?? error.message, error)
   }
-  const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid, maps })
+  const context = { entities: script.entities, assets, world, types: schema.types, grid, maps }
+  const { scene, ui } = checkedCampaign(campaign, context)
   if (layers) checkPackInputs(layers, data, world, schema)
-  const { generators } = campaign
+  const { generators, templates } = campaign
+  if (templates !== undefined) checkTemplates(templates, context)
   if (generators !== undefined) {
     validateGenerators(generators, { policy: grid ?? 'square', assets, entities: script.entities })
   }
@@ -168,15 +171,19 @@ function compile(data, maps, layers) {
     rules, packs, campaign.entities ?? {}, scene, ui, assets]
   // У прежних проектов не должно появиться даже дополнительного null в метке.
   if (generators !== undefined) inputs.push(generators)
+  if (templates !== undefined) inputs.push(['templates', templates])
   const build = {
     id: digest(inputs), projectId, name, version: release,
     ...(description !== undefined && { description }),
     ...(cover !== undefined && { cover }),
     ...(grid !== undefined && { grid }),
     ...(generators !== undefined && { generators }),
+    ...(templates !== undefined && { templates }),
     script, scene, ui, assets, origins, overrides,
   }
-  return { source: data, build, schema }
+  // Keep the author's overrides separate from expanded inherited fields.
+  // A new campaign must still inherit later edits to its parent types.
+  return { source: data, build, schema, authoredUI: campaign.ui }
 }
 
 export function fromScript(script) {

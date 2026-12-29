@@ -277,6 +277,7 @@ export function resolveLayers(source, report) {
   const resolved = {
     ...source, packs: [], rules: script, assets: data.assets ?? {},
     campaign: { scene, ui: data.ui ?? {},
+      ...(campaign.templates !== undefined && { templates: campaign.templates }),
       ...(data.generators && { generators: Object.values(data.generators) }) },
   }
   return { resolved, origins, overrides, maps, applied }

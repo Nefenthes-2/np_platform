@@ -11,6 +11,8 @@ import { openFolder, requireNewLocation } from './src/workspace.js'
 import { decodeSnapshot, encodeSnapshot } from './src/save-resources.js'
 
 export { writeProject } from './src/workspace.js'
+export { blankProject } from './src/blank-project.js'
+export { blankTypeName } from './blank-type.js'
 
 export { buildProject, fromScript, validatePack }
 export { buildForParty } from './src/build.js'
