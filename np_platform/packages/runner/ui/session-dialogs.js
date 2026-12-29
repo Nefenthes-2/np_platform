@@ -14,6 +14,14 @@ const marked = (node, id) => {
 }
 const pair = (caption, value) => box('rn-sc-pair', span('rn-muted', caption), span('', value))
 const title = item => item.kind === 'library' ? t('Библиотека генераторов') : item.label
+function sourceLabel(item) {
+  if (item.kind === 'library') return t('Библиотека проекта')
+  if (item.sourceKind === 'rules') return t('Исходные правила')
+  if (item.sourceKind === 'campaign') return t('Поправка кампании')
+  if (item.sourceKind === 'pack') return t('Пакет · {id}', { id: item.source })
+  return item.source
+}
+
 const stale = () => t('Список изменился. Обновите его и проверьте выбор заново.')
 
 function identity(s) {
@@ -336,14 +344,14 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
           })
           checks.set(key, check)
           const details = control('details', '', '', () => detail(item))
-          details.append(box('', el('strong', '', title(item)), span('rn-muted', item.author, ' · ', item.source),
+          details.append(box('', el('strong', '', title(item)), span('rn-muted', item.author, ' · ', sourceLabel(item)),
             excluded && span('rn-sc-tag', t('Исключено из экспорта'))),
             span('rn-sc-delta', item.kind !== 'entity' && span('', valueText(item.before), ' → '),
               span('rn-good', valueText(item.after))), icon('next', 16))
           if (focusKey === key) focus = details
           const row = box('rn-sc-row', !away && check, details)
           row.dataset.changeKey = key
-          const text = [title(item), item.author, item.source, item.id, item.field].join(' ').toLocaleLowerCase()
+          const text = [title(item), item.author, sourceLabel(item), item.source, item.id, item.field].join(' ').toLocaleLowerCase()
           rowsByKey.set(key, { row, text })
           section.append(row)
         }
@@ -372,7 +380,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
       const undo = control('undo', t('Отменить правку'), 'back', () => confirmUndo(item))
       const editable = !away || kind === 'library'
       page('detail', line(back(() => list(key)), head(title(item))),
-        box('rn-sc-meta', pair(t('Источник'), item.source), pair(t('Автор правки'), item.author),
+        box('rn-sc-meta', pair(t('Источник'), sourceLabel(item)), pair(t('Автор правки'), item.author),
           id && pair(t('ID объекта'), id), field && pair(t('Поле'), field)),
         comparison(item), dependencies(item.assetIds, kind === 'entity' ? { [id]: after } : {}),
         warnings(item.warnings),

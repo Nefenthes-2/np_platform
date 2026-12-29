@@ -793,6 +793,26 @@ test('PK-27 и PK-31 со стороны Engine. Фоны и портреты в
   assert.throws(() => createSession(incomplete), { code: 'MAP' })
 })
 
+test('Источник параметра определяется по полю или его умолчанию, даже если у пакета ID rules', () => {
+  const p = bridge()
+  p.pack_format = 2
+  p.packs = [{ format: 2, id: 'rules', version: '1', entities: { ira: { fields: { силы: 3 } } } }]
+  const { model, send } = setup(p)
+  send(set('ira', 'урон', 4))
+  const origin = m => {
+    const [item] = m.list()
+    return [item.before, item.sourceKind, item.source]
+  }
+  assert.deepEqual(origin(model), [2, 'rules', '$rules'])
+  p.campaign.rules = { types: { Путник: { fields: { урон: { default: 3 } } } } }
+  assert.deepEqual(origin(model.rebase(buildProject(p))), [3, 'campaign', 'campaign'])
+  p.packs[0].entities.ira.fields.урон = 1
+  // The field's lower bound is 2. Clamping does not change who supplied it.
+  assert.deepEqual(origin(model.rebase(buildProject(p))), [2, 'pack', 'rules'])
+  p.campaign.entities.ira.fields.урон = 2
+  assert.deepEqual(origin(model.rebase(buildProject(p))), [2, 'campaign', 'campaign'])
+})
+
 test('Смена приоритета у пакетов меняет источник именно поля, даже если координаты задала кампания', () => {
   const p = bridge()
   p.pack_format = 2

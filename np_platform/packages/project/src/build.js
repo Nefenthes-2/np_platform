@@ -101,6 +101,18 @@ export function inspectProject(source) {
     composition = resolveLayers(data, report)
     const { resolved, origins, overrides, maps } = composition
     const { build, schema } = compile(resolved, maps)
+    // An entity can come from the campaign while its exposed parameters
+    // inherit defaults from several other layers. Keep only the selected IDs.
+    if (build.ui.parameters?.length) {
+      build.parameterOrigins = build.ui.parameters.map(({ id, field }) => {
+        const { type } = build.script.entities[id]
+        const base = schema.types[type].fields[field].declaredIn
+        const direct = ['entities', id, 'fields', field]
+        const inherited = ['rules', 'types', base, 'fields', field, 'default']
+        const origin = composition.applied.get(JSON.stringify(direct)) ?? composition.applied.get(JSON.stringify(inherited))
+        return { id, field, source: origin?.layer ?? report.layers[0].id }
+      })
+    }
     // Keep source checksums even for disabled and skipped layers. An edit that
     // happened to lose today's conflict must not silently change a saved build.
     const manifest = report.layers.filter(layer => layer.kind === 'pack')

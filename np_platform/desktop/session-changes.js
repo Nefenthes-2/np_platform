@@ -68,6 +68,8 @@ function context(build) {
   const pieces = new Set(maps.flatMap(m => m.pieces))
   const terrains = new Set(maps.map(m => m.terrain.id).filter(Boolean))
   const params = new Map((ui?.parameters ?? []).map(p => [parameterKey(p.id, p.field), p]))
+  const parameterSources = new Map((build.parameterOrigins ?? []).map(
+    ({ id, field, source }) => [parameterKey(id, field), source]))
   const winners = new Map()
   for (const { path, winner } of build.packReport?.entries ?? []) {
     if (!winner) continue
@@ -84,7 +86,7 @@ function context(build) {
     }
     return base
   }
-  return { build, scene, script, ui, generators, pieces, terrains, params, winners, initial }
+  return { build, scene, script, ui, generators, pieces, terrains, params, winners, parameterSources, initial }
 }
 
 function scalar(type, value) {
@@ -305,7 +307,9 @@ function details(ctx, address, item) {
     // У слоя координат и у слоя урона может быть один и тот же ID героя.
     const path = own(ctx.script.entities[id].fields, field) ? ['entities', id, 'fields', field]
       : ['rules', 'types', def.declaredIn, 'fields', field, 'default']
-    const source = ctx.winners.get(JSON.stringify(path)) ?? fallback
+    const source = ctx.parameterSources.get(parameterKey(id, field)) ?? ctx.winners.get(JSON.stringify(path)) ?? fallback
+    const layer = ctx.build.packReport?.layers.find(row => row.id === source)
+    if (layer) info.sourceKind = layer.kind
     if (!publicSource(ctx, id) || !publicField(ctx.build, type, field) || privateId(ctx, item.value))
       info.warnings.push('Параметр «' + label + '» закрыт от части игроков. Проверьте значение перед выдачей.')
     return { ...info, label, id, field, source, before, after: item.value }
