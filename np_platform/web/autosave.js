@@ -64,7 +64,7 @@ export function autosaves({ store, options = defaults, configure = () => {}, sec
         return result
       } catch {
         const message = 'Не удалось создать автосохранение. Проверьте свободное место и права на папку. Скачайте .npsave вручную.'
-        if (lastWrite === write && !disposed && previous?.sessionId === basis.sessionId) {
+        if (lastWrite === write && !disposed && previous?.gameId === basis.gameId) {
           changed = true
           alert(message)
           schedule()
@@ -78,6 +78,9 @@ export function autosaves({ store, options = defaults, configure = () => {}, sec
     // its source. Its journal belongs to the loaded game and must not be replayed.
     function observe({ view, connection, practice }) {
       if (disposed) return
+      // Only this server-side observer needs the unfiltered end-of-turn entry.
+      // Never replace the public host status when a guest is leading the game.
+      if (!practice && connection === 'host' && view?.role === 'player') view = game.table.ownerView()
       const before = previous
       if (practice || view?.role !== 'gm' || !['host', 'local'].includes(connection)) {
         previous = null
@@ -86,11 +89,14 @@ export function autosaves({ store, options = defaults, configure = () => {}, sec
         cancel()
         return
       }
-      const { sessionId, revision, mode, turns } = view
+      const { revision, mode, turns } = view
+      // The command session rotates on handoff. A pending Travel interval or
+      // a failed write still belongs to the same game until open/replace.
+      const gameId = game.table?.ownerGameId?.() ?? view.sessionId
       const library = game.libraryStamp
       const flow = mode?.flow ?? turns?.mode
-      previous = { sessionId, revision, flow, turns, library, room: connection === 'host' }
-      if (!before || sessionId !== before.sessionId) {
+      previous = { gameId, revision, flow, turns, library, room: connection === 'host' }
+      if (!before || gameId !== before.gameId) {
         const baseline = previous
         queueMicrotask(() => { if (previous === baseline) baseline.library = game.libraryStamp })
         changed = false

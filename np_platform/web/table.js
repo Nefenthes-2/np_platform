@@ -44,7 +44,7 @@ export function browserTable({ joinPort, canJoin, backups }) {
   autosave = backups?.follow(game, message => {
     if (message !== warning) { warning = message; publish() }
   })
-  const canSave = () => !current.practice && ['local', 'host'].includes(current.connection) && current.view?.role === 'gm'
+  const canSave = () => !joinPort && !current.practice && !!current.view && ['local', 'host'].includes(current.connection)
 
   function currentMarker() {
     return marker(current) + (game.libraryStamp ? ':' + game.libraryStamp : '')

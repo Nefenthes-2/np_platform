@@ -87,8 +87,9 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
   }
 
   function revision() {
-    const { sessionId, revision } = (away ?? current).session.view('gm')
-    return (current.libraryStamp ?? '') + '/' + (away ? sessionId + '/' : '') + revision
+    // A handoff rotates the command session even when the saved game is unchanged.
+    const { revision } = (away ?? current).session.view('gm')
+    return (current.libraryStamp ?? '') + '/' + (away ? (table.ownerGameId?.() ?? away.session.view('gm').sessionId) + '/' : '') + revision
   }
 
   function snapshot(home = current, trip = away) {
@@ -110,8 +111,9 @@ export function gameController({ onChange, runner = createRunnerService } = {}) 
   // Host-only, outside the rules protocol. Remote commands go directly to
   // the active Engine and cannot create, replace or inspect side sessions.
   function changeLocation(cmd) {
-    const { view } = table.status()
-    if (!current || view?.role !== 'gm') return { ok: false, code: 'FORBIDDEN', message: 'Только для ведущего.' }
+    const { view, connection } = table.status()
+    if (!current || !['host', 'local'].includes(connection) || view?.role !== 'gm')
+      return { ok: false, code: 'FORBIDDEN', message: 'Только для ведущего на компьютере владельца.' }
     if (cmd.sessionId !== view.sessionId || cmd.revision !== view.revision ||
         typeof cmd.requestId !== 'string' || !cmd.requestId)
       return { ok: false, code: 'STALE', message: 'Стол изменился. Проверьте состав и повторите выбор.', view }
