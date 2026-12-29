@@ -1,7 +1,7 @@
 // Grid policy belongs to the project. Effective geometry is a view, never a
 // reason to annotate every legacy map when opening a project.
 import { gridKind } from '../engine/grid.js'
-import { check, get, list, own, record, sceneBoards, set } from './model.js'
+import { assetOf, check, list, own, record, sceneBoards, set } from './model.js'
 
 export const shapes = [['square', 'Квадраты'], ['hex', 'Шестиугольники']]
 export const policies = [
@@ -77,7 +77,7 @@ export function mapSettingsErrors(source, map) {
   const errors = []
   const shape = shapeProblem(source.rules.grid, map)
   if (shape) errors.push({ code: 'MAP', path: 'campaign.scene.map.grid', message: shape })
-  if (own(map, 'background') && (typeof map.background !== 'string' || !get(source.assets, map.background))) {
+  if (own(map, 'background') && (typeof map.background !== 'string' || !assetOf(source, map.background))) {
     errors.push({ code: 'MAP', path: 'campaign.scene.map.background',
       message: 'Изображение подложки не найдено. Выберите другое или уберите подложку в параметрах карты.' })
   }

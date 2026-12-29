@@ -1,10 +1,23 @@
 // Authoring operations. The active document always contains the original layers.
 // Never write inspected (computed) values back to the source.
+// The manifest is returned by Project only for a valid format-2 composition.
+// Keep it out of the draft, its JSON and the data sent back over IPC.
+const manifests = new WeakMap()
+export function bindPackManifest(source, manifest) {
+  if (source.pack_format !== 2 || !Array.isArray(source.packs)) return
+  if (Array.isArray(manifest)) manifests.set(source.packs, manifest)
+  else manifests.delete(source.packs)
+}
+
 // Clone the small JSON containers while reusing immutable strings. Repeated
 // structuredClone of a 24 MiB gallery would otherwise bloat the undo history.
 export function copy(value) {
   if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map(copy)
+  if (Array.isArray(value)) {
+    const result = value.map(copy)
+    if (manifests.has(value)) manifests.set(result, manifests.get(value))
+    return result
+  }
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, copy(v)]))
 }
 export const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -135,21 +148,38 @@ export class Draft {
 }
 
 export function layers(source) {
+  let packs = list(source.packs).map((pack, i) => ({
+    key: 'packs[' + i + ']', title: pack?.name || pack?.id || 'Пакет ' + (i + 1), data: pack,
+  }))
+  if (source.pack_format === 2) {
+    const manifest = manifests.get(source.packs)
+    if (manifest && manifest.length === packs.length && manifest.every(row => packs[row.order]?.data?.id === row.id))
+      packs = manifest.filter(row => row.enabled && !row.skipped).map(row => packs[row.order])
+    else packs = packs.filter(layer => get(source.pack_settings, layer.data?.id)?.enabled !== false)
+  }
   return [
     { key: 'rules', title: 'Правила', data: source.rules },
-    ...list(source.packs).map((pack, i) => ({
-      key: 'packs[' + i + ']', title: pack?.name || pack?.id || 'Пакет ' + (i + 1), data: pack,
-    })),
+    ...packs,
     { key: 'campaign', title: 'Кампания', data: source.campaign },
   ]
 }
 
-// Last definition wins as a whole. Map.set preserves the original iteration order.
+// Display the explicit fields in the order already decided by Project. Never
+// write this projection back to a source layer when changing a single field.
+function visibleEntity(previous, patch) {
+  const view = { ...previous, ...patch }
+  for (const key of ['fields', 'relations', 'constants'])
+    if (record(previous?.[key]) && record(patch?.[key])) view[key] = { ...previous[key], ...patch[key] }
+  return view
+}
+
 export function catalogue(source) {
   const result = new Map()
   for (const layer of layers(source)) {
-    for (const [id, entity] of entries(layer.data?.entities)) {
-      result.set(id, { entity, layer, below: result.get(id) })
+    for (const [id, raw] of entries(layer.data?.entities)) {
+      const below = result.get(id)
+      const entity = source.pack_format === 2 && below ? visibleEntity(below.entity, raw) : raw
+      result.set(id, { entity, layer, below })
     }
   }
   return result
@@ -160,7 +190,7 @@ export function inCampaign(source, id) {
   if (!own(entities, id)) {
     const entity = catalogue(source).get(id)?.entity
     check(record(entity), 'Нет сущности «' + id + '».')
-    set(entities, id, copy(entity))
+    set(entities, id, source.pack_format === 2 ? {} : copy(entity))
   }
   return entities[id]
 }
@@ -173,22 +203,59 @@ export function editableEntity(source, id, key) {
   return entity
 }
 
+export function visibleAssets(source) {
+  if (source.pack_format !== 2) return source.assets ?? {}
+  const result = { ...source.assets }
+  for (const layer of layers(source)) {
+    if (!layer.key.startsWith('packs[')) continue
+    for (const [id, file] of entries(layer.data?.assets)) set(result, id, file)
+  }
+  return result
+}
+
+export function assetOf(source, id) {
+  if (id == null) return
+  let value = get(source.assets, id)
+  if (source.pack_format === 2) for (const { key, data } of layers(source))
+    if (key.startsWith('packs[') && own(data?.assets, id)) value = data.assets[id]
+  return value
+}
+
+export function entityInfo(source, id) {
+  const local = get(source.campaign?.ui?.entities, id)
+  if (source.pack_format !== 2) return local
+  let info
+  for (const { data } of layers(source)) {
+    const meta = get(data?.ui?.entities, id)
+    if (meta) info = { ...info, ...meta }
+  }
+  return info
+}
+
 export function entityLabel(source, id) {
-  return get(source.campaign?.ui?.entities, id)?.label || id
+  return entityInfo(source, id)?.label || id
 }
 
 export function ancestry(source, type) {
   const chain = []
-  while (type && !chain.includes(type) && own(source.rules?.types, type)) {
+  const definitions = [source.rules?.types]
+  if (source.pack_format === 2) {
+    for (const { data } of layers(source)) if (data?.rules?.types) definitions.push(data.rules.types)
+  }
+  while (type && !chain.includes(type) && definitions.some(types => own(types, type))) {
     chain.push(type)
-    type = get(source.rules.types, type)?.extends
+    const declared = definitions.findLast(types => own(get(types, type), 'extends'))
+    type = get(declared, type)?.extends
   }
   return chain
 }
 
 export function fieldUI(source, type, field) {
-  const ui = source.campaign?.ui?.fields
-  return Object.assign({}, ...ancestry(source, type).reverse().map(t => get(get(ui, t), field)))
+  const groups = source.pack_format === 2 ? layers(source).map(layer => layer.data?.ui?.fields) : [source.campaign?.ui?.fields]
+  const result = {}
+  for (const t of ancestry(source, type).reverse())
+    for (const ui of groups) Object.assign(result, get(get(ui, t), field))
+  return result
 }
 
 export function fieldSpec(raw) {

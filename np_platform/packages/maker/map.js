@@ -12,11 +12,12 @@ import { chart } from './chart.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
 import { numberLayer } from './numbers.js'
+import { openPacks } from './pack-editor.js'
 import { brushPanel, cellDescription, fogDialog, presenceDialog, sightPicker } from './map-forms.js'
 import { typeDialog } from './rule-forms.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, empty, heading, hint, icon, input, labeled,
-  mini, pair, portrait, row, select, spacer, span, stack, title, toggle,
+  mini, pair, portrait, row, section, select, spacer, span, stack, title, toggle,
 } from './ui.js'
 
 export const tools = [
@@ -187,6 +188,11 @@ function inspector(ctx, tiles, { pieces, markers, reserve }, errors) {
 export function mapPage(ctx) {
   const { source, inspection, state } = ctx
   const map = source.campaign.scene?.map
+  const id = source.campaign.scene?.id
+  const binding = source.pack_format === 2 && get(source.campaign.map_bindings, id)
+  const bound = binding && section('Карта из каталога', hint('В игре используется «' + binding +
+    '». Здесь видна исходная доска. Для правки карты из пакета скопируйте её в сцену.'),
+  button('Управлять привязкой', 'link', () => openPacks(ctx.world || ctx, { tab: 'maps', board: id })))
   const tiles = terrainOf(source, inspection)
   if (!map || !rectangular(tiles)) {
     const create = button(map ? 'Исправить сетку' : 'Создать карту', 'grid', () => mapDialog(ctx), 'mk-primary')
@@ -195,7 +201,7 @@ export function mapPage(ctx) {
       main: empty('map', map ? 'Проверьте сетку' : 'Стартовая карта',
         map ? 'Нет прямоугольной матрицы цен. Проверьте источник или создайте сетку в сцене.' :
           'Выберите размер, нарисуйте проходы и стены, затем расставьте фигуры.', create),
-      side: stack(title('Сцена'), hint('Игра может идти без карты. Выбор клетки в действии требует сетку.'),
+      side: stack(bound, title('Сцена'), hint('Игра может идти без карты. Выбор клетки в действии требует сетку.'),
         source.campaign.scene?.atlas && button('Карты мира', 'link', () => atlasDialog(ctx)),
         button('К кампании', 'flag', () => ctx.go({ page: 'campaign' }))),
     }
@@ -252,7 +258,7 @@ export function mapPage(ctx) {
     brushFor(map, state) ? brushPanel(ctx, tiles, layer, () => mapDialog(ctx)) : inspector(ctx, tiles, placement, errors)
   const preview = !layer && map.fog && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
     sightPicker(ctx, reserve.size ? new Map([...pieces].filter(([key]) => !reserve.has(key))) : pieces)
-  return { left, main, side: stack(nav, preview, props) }
+  return { left, main, side: stack(bound, nav, preview, props) }
 }
 
 export function partyStrip(ctx) {

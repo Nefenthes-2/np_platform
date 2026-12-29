@@ -1,6 +1,6 @@
 import {
-  catalogue, check, compatible, copy, editableEntity, entityLabel, entries, fieldUI, fieldsOf,
-  get, group, hasSpecificMembership, layers, list, onMap, own, projectKey, record, referencesTo, removeEntity,
+  catalogue, check, compatible, copy, editableEntity, entityInfo, entityLabel, entries, fieldUI, fieldsOf,
+  get, group, hasSpecificMembership, layers, list, names, onMap, own, projectKey, record, referencesTo, removeEntity,
   same, sceneBoards, set, setHidden, setMembership, updateList, valuesOf,
 } from './model.js'
 import { ownerFields, ownerLists, writeOwnership } from './items.js'
@@ -15,6 +15,7 @@ import {
 } from './ui.js'
 import { valueControl } from './script-controls.js'
 import { fieldDialog, presentationDialog, typeDialog } from './rule-forms.js'
+import { openPacks } from './pack-editor.js'
 
 function relationControl(source, type, value, self) {
   const ids = compatible(source, type)
@@ -60,9 +61,14 @@ function writeValue(entity, name, field, value) {
   else if (own(entity[key], name)) delete entity[key][name]
 }
 
+function creatableTypes({ source, inspection }) {
+  const types = source.pack_format === 2 && inspection?.schema?.types || source.rules.types
+  return entries(types).filter(([, t]) => t && !t.abstract).map(([k]) => k)
+}
+
 export function entityDialog(ctx, preferred, duplicate) {
   const { source, inspection } = ctx
-  const types = entries(source.rules.types).filter(([, t]) => t && !t.abstract).map(([k]) => k)
+  const types = creatableTypes(ctx)
   if (!types.length) return typeDialog(ctx)
   const type = select(types, types.includes(preferred) ? preferred : types[0])
   type.disabled = !!duplicate
@@ -109,7 +115,7 @@ export function entityDialog(ctx, preferred, duplicate) {
       ctx.edit('Создана сущность · ' + id, s => {
         const layer = layers(s).find(l => l.key === target.value)
         set(group(layer.data, 'entities'), id, entity)
-        const meta = duplicate ? copy(get(s.campaign.ui?.entities, duplicate) || {}) : {}
+        const meta = duplicate ? copy(entityInfo(s, duplicate) || {}) : {}
         meta.label = label.value.trim() || id
         set(group(s.campaign, 'ui', 'entities'), id, meta)
         const scene = group(s.campaign, 'scene')
@@ -210,7 +216,8 @@ function greetingControls(ctx, id, previous) {
 }
 
 export function appearanceDialog(ctx, id) {
-  const meta = get(ctx.source.campaign.ui?.entities, id) || {}
+  const local = get(ctx.source.campaign.ui?.entities, id) || {}
+  const meta = entityInfo(ctx.source, id) || local
   const name = input(meta.label || id)
   const image = chooseImage(ctx, meta.portrait)
   const symbol = iconPicker(meta.icon)
@@ -230,6 +237,7 @@ export function appearanceDialog(ctx, id) {
   }
   dialog(ctx, 'Карточка · ' + id,
     stack(pair(labeled('Подпись', name), symbol.node), image.node, hint('Портрет имеет приоритет над значком.'),
+      !same(meta, local) && hint('Показана итоговая карточка. Кампания сохранит только ваши правки. Снятие местной правки вернёт значение пакета.'),
       participant.node, teams.node, notice, hidden.node, owner.node, greeting?.node), () => {
     ctx.edit('Карточка · ' + id, s => {
       const info = copy(meta)
@@ -242,7 +250,13 @@ export function appearanceDialog(ctx, id) {
       setHidden(scene, id, hidden.value)
       owner.write(s, info)
       greeting?.write(info)
-      if (!same(meta, info)) set(group(s.campaign, 'ui', 'entities'), id, info)
+      if (!same(meta, info)) {
+        const changed = copy(local)
+        for (const key of new Set([...names(meta), ...names(info)]))
+          if (!same(get(meta, key), get(info, key))) set(changed, key, get(info, key))
+        if (!same(local, changed))
+          set(group(s.campaign, 'ui', 'entities'), id, names(changed).length || s.pack_format !== 2 ? changed : undefined)
+      }
     })
   })
 }
@@ -253,11 +267,12 @@ function editValue(ctx, id, layer, entity, name, field, effective) {
   const value = explicit ? raw[name] : effective
   const editor = valueEditor(ctx, field, value, id)
   editor.control?.setAttribute('aria-label', name)
-  const inherited = toggle('Использовать значение типа', false)
+  const modern = ctx.source.pack_format === 2
+  const inherited = toggle(modern ? 'Снять значение этого слоя' : 'Использовать значение типа', false)
   inherited.control.onchange = () => { editor.node.hidden = inherited.value }
   const meta = fieldUI(ctx.source, entity.type, name)
   dialog(ctx, entityLabel(ctx.source, id) + ' · ' + (meta.label || name),
-    stack(hint(name + ' · ' + field.type + ' · ' + (explicit ? 'Задано у сущности' : 'Значение типа')),
+    stack(hint(name + ' · ' + field.type + ' · ' + (explicit ? 'Задано у сущности' : modern ? 'Итоговое значение' : 'Значение типа')),
       explicit && inherited.node, editor.node,
       field.required && hint('Обязательное поле. Без значения запуск будет недоступен.')),
     () => {
@@ -302,7 +317,7 @@ export function entitiesPage(ctx) {
     return b
   }), button('Новая сущность', 'plus', add), importButton(ctx))
   if (!all.has(id)) {
-    const ready = entries(source.rules.types).some(([, type]) => type && !type.abstract)
+    const ready = creatableTypes(ctx).length > 0
     return { left, main: empty('people', 'Кого добавить в кампанию?', ready ? 'Создайте экземпляр одного из типов.' :
       'Сначала создайте тип без признака «Абстрактный».',
     button(ready ? 'Создать сущность' : 'Создать тип', 'plus', add, 'mk-primary')),
@@ -311,28 +326,41 @@ export function entitiesPage(ctx) {
   const { entity: effective, layer: origin, below } = all.get(id)
   const available = layers(source).filter(l => own(l.data?.entities, id) || l.key === 'campaign')
   const layer = available.find(l => l.key === state.layer) || available.at(-1)
-  const entity = get(layer.data?.entities, id) ?? effective
+  const modern = source.pack_format === 2
+  const recordHere = get(layer.data?.entities, id) ?? (modern ? {} : effective)
+  const entity = modern ? { type: effective.type, ...recordHere } : recordHere
   const selected = layer.key
   const fresh = !own(layer.data.entities, id)
   const writeLayer = select(available.map(l =>
-    [l.key, l.title + (!own(l.data.entities, id) ? ' · создать замену' : '')]), selected)
+    [l.key, l.title + (!own(l.data.entities, id) ? modern ? ' · создать поправку' : ' · создать замену' : '')]), selected)
   writeLayer.onchange = () => ctx.go({ layer: writeLayer.value })
-  const values = valuesOf(source, entity === effective ? inspection : null, id, entity)
+  const values = modern ? valuesOf(source, inspection, id, effective) :
+    valuesOf(source, entity === effective ? inspection : null, id, entity)
   const fields = fieldsOf(source, inspection, entity?.type)
   const scene = source.campaign.scene
-  const raw = () => jsonDialog(ctx, 'Сущность · ' + id, entity, value => {
-    check(record(value) && typeof value.type === 'string', 'Нужно описание с полем type.')
+  const raw = () => jsonDialog(ctx, 'Сущность · ' + id, recordHere, value => {
+    check(record(value) && (typeof value.type === 'string' || modern && (fresh || below) && !own(value, 'type')),
+      'Нужно описание с полем type.')
+    if (fresh && !names(value).length) return
     ctx.edit('Исходник · ' + id, s => set(group(layers(s).find(l => l.key === selected).data, 'entities'), id, value))
-  }, 'Полная запись в слое «' + layer.title + '». Заменяет нижние слои целиком.')
+  }, modern ? 'Запись слоя «' + layer.title + '». Укажите только изменённые свойства.' :
+    'Полная запись в слое «' + layer.title + '». Заменяет нижние слои целиком.')
   const rows = entries(fields).map(([name, def]) => {
     const ownValue = own(def.relation ? entity?.relations : entity?.fields, name)
-    const value = get(values, name)
+    const value = modern && ownValue ? get(def.relation ? entity.relations : entity.fields, name) : get(values, name)
     const meta = fieldUI(source, entity?.type, name)
     const detail = [def.type, def.computed ? 'формула' : ownValue ? 'задано здесь' :
-      def.required && value === undefined ? 'нужно заполнить' : 'из типа', def.declaredIn !== entity?.type &&
+      def.required && value === undefined ? 'нужно заполнить' : modern ? 'итоговое значение' : 'из типа', def.declaredIn !== entity?.type &&
       def.declaredIn].filter(Boolean).join(' · ')
-    const edit = () => def.computed ? fieldDialog(ctx, def.declaredIn || entity.type, name, 'formula') :
-      editValue(ctx, id, selected, entity, name, def, value)
+    const edit = () => {
+      if (!def.computed) return editValue(ctx, id, selected, entity, name, def, value)
+      const type = def.declaredIn || entity.type
+      if (modern && layers(source).some(l => l.key.startsWith('packs[') &&
+        own(get(get(l.data.rules?.types, type)?.fields, name), 'calc')))
+        return openPacks(ctx, { tab: 'entries', path: ['rules', 'types', type, 'fields', name, 'calc'] })
+      if (!own(source.rules.types, type)) return ctx.sourceJSON()
+      return fieldDialog(ctx, type, name, 'formula')
+    }
     const b = recordRow(meta.label || name, detail,
       def.computed ? 'formula' : def.relation ? 'link' : ownValue ? 'edit' : 'cube', edit,
       button(display(value), '', edit, 'mk-value', 'Изменить · ' + name),
@@ -343,7 +371,7 @@ export function entitiesPage(ctx) {
   })
   const participant = list(scene?.participants).includes(id)
   const hidden = list(scene?.hidden).includes(id)
-  const ownerField = get(source.campaign.ui?.entities, id)?.ownerField
+  const ownerField = entityInfo(source, id)?.ownerField
   const owner = ownerField && get(valuesOf(source, inspection, id, effective), ownerField)
   const boards = sceneBoards(scene).filter(([, b]) => list(b?.map?.pieces).includes(id))
   const placed = boards.length > 0
@@ -354,7 +382,10 @@ export function entitiesPage(ctx) {
       mini('Дублировать', 'copy', () => entityDialog(ctx, entity.type, id)), mini('Исходник сущности', 'code', raw),
       mini('Удалить из слоя', 'trash', () => removeDialog(ctx, id, fresh ? origin.key : selected))),
     row(labeled('Править слой', writeLayer), button('Тип · ' + entity?.type, 'book',
-      () => ctx.go({ page: 'rules', type: entity?.type }))),
+      () => modern && !own(source.rules.types, entity.type)
+        ? openPacks(ctx, { tab: 'entries', path: ['rules', 'types', entity.type] })
+        : ctx.go({ page: 'rules', type: entity?.type }))),
+    modern ? hint('Сохранится только правка выбранного слоя. Справа показан итог всех включённых пакетов и кампании.') :
     fresh ? hint('Исходник в слое «' + origin.title + '». Первая правка создаст полную копию в кампании.') :
       entity !== effective ? hint('Этот слой перекрыт слоем «' + origin.title + '». Расчёт справа относится к итоговой сущности.') :
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
@@ -369,7 +400,7 @@ export function entitiesPage(ctx) {
       !ownerField && placeable(source, inspection, effective?.type) && button(placed ? 'Переместить' : 'Разместить', 'place',
         () => ctx.go({ ...boardPatch(ctx.state, placeOn ? placeOn[0] : ctx.state.boardKey),
           page: 'map', tool: 'place', id, layer: null })),
-      !fresh && origin.key !== 'campaign' && button('Скопировать в кампанию из «' + layer.title + '»', 'copy', () =>
+      !modern && !fresh && origin.key !== 'campaign' && button('Скопировать в кампанию из «' + layer.title + '»', 'copy', () =>
         ctx.edit('Замена · ' + id, s => set(group(s.campaign, 'entities'), id, copy(entity)), { layer: 'campaign' })),
       exportButton(ctx, id), heading('Итоговые значения'), stats(ctx, id, effective),
       !get(inspection?.entities, id) && hint('До успешной проверки видны только исходные значения.')),

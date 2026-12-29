@@ -3,16 +3,17 @@
 import { gridKind } from '../engine/grid.js'
 import { presetGenerator } from '../engine/wilderness.js'
 import { validateGenerator } from '../project/generators.js'
-import { catalogue, check, entries, get, group, list, own, record, sceneBoards, set, valuesOf } from './model.js'
+import { catalogue, check, entityInfo, entries, get, group, list, own, record, sceneBoards, set, valuesOf, visibleAssets } from './model.js'
 import { badge, box, button, confirmEdit, dialog, el, heading, hint, input, mini, recordRow, row, section, stack } from './ui.js'
 import { generatorEditor } from '../shared/generator-editor.js'
 import { freeName, generatorAssets, groups, layouts } from '../shared/generator-model.js'
+import { uniqueId } from './pack-model.js'
 
 const presets = [['forest', 'Лес', 'leaf'], ['ruins', 'Руины', 'wall'], ['cave', 'Пещера', 'stairs'], ['blank', 'С нуля', 'plus']]
 const limit = 24
 
 export function generatorContext(source, inspection, key) {
-  const { scene, ui } = source.campaign
+  const { scene } = source.campaign
   const policy = source.rules.grid || 'square'
   const board = key == null ? scene : get(scene?.atlas?.boards, key) ?? scene
   const hidden = new Set(list(scene?.hidden))
@@ -27,14 +28,14 @@ export function generatorContext(source, inspection, key) {
     if (get(valuesOf(source, inspection, id, all.get(id)?.entity), field) !== true) hidden.add(id)
   }
   const entities = Object.fromEntries([...all.keys()].map(id => {
-    const meta = get(ui?.entities, id)
+    const meta = entityInfo(source, id)
     // Keep an existing reference valid when its source becomes private.
     // No label, portrait or icon from such a source is offered for reuse.
     if (hidden.has(id) || meta?.ownerField) return [id, { hidden: true }]
     const { label = id, portrait, icon } = meta || {}
     return [id, { label, ...(portrait && { portrait }), ...(icon && { icon }) }]
   }))
-  return { policy, grid: gridKind(policy, board?.map), assets: source.assets || {}, entities }
+  return { policy, grid: gridKind(policy, board?.map), assets: visibleAssets(source), entities }
 }
 
 function nameIssue(library, name, index) {
@@ -48,9 +49,16 @@ export function storeGenerator(source, value, index, added, context) {
   const library = campaign.generators ?? []
   check(Array.isArray(library), 'Проверьте список шаблонов вылазок в исходнике.')
   check(index < 0 ? library.length < limit : !!library[index], 'В одной кампании может быть до 24 шаблонов.')
+  if (source.pack_format === 2) {
+    const ids = [...library, ...list(source.packs).flatMap(p => list(p?.generators))].map(g => g?.id)
+    const current = index < 0 ? value.id : library[index].id
+    const id = !current || index < 0 && ids.includes(current) ? uniqueId(ids, 'generator-') : current
+    value = { ...value, id }
+  }
   const needed = [...generatorAssets(value)].filter(id => own(added, id))
-  for (const id of needed) check(!own(source.assets, id), 'Изображение с таким ID уже есть в проекте.')
-  validateGenerator(value, { ...context, assets: { ...source.assets, ...added } })
+  const assets = visibleAssets(source)
+  for (const id of needed) check(!own(assets, id), 'Изображение с таким ID уже есть в проекте.')
+  validateGenerator(value, { ...context, assets: { ...assets, ...added } })
   const duplicate = nameIssue(library, value.name, index)
   check(!duplicate, duplicate)
   for (const id of needed) set(group(source, 'assets'), id, added[id])
@@ -161,7 +169,7 @@ export function generatorPage(ctx) {
     return b
   })
   const load = api.importGenerator && operation(ctx, 'import', 'Импорт .npgen', 'open', async () => {
-    const incoming = await api.importGenerator(source.assets || {})
+    const incoming = await api.importGenerator(visibleAssets(source))
     if (incoming && source === ctx.source && ctx.state.page === 'campaign' && ctx.state.tab === 'generators')
       generatorDialog(ctx, -1, incoming)
   }, true)
@@ -178,7 +186,7 @@ export function generatorPage(ctx) {
     const remove = operation(ctx, 'delete', 'Удалить шаблон', 'trash', () =>
       confirmEdit(ctx, 'Удалить шаблон?', '«' + name + '» исчезнет из библиотеки кампании. Изображения останутся в проекте.',
         'Удалить', () => ctx.edit('Удалён шаблон · ' + name, s => s.campaign.generators.splice(index, 1))))
-    const item = recordRow(name, type + ' · Точек ' + (template?.siteCount ?? '—') + ' · Объектов ' +
+    const item = recordRow(name, (template?.id ? template.id + ' · ' : '') + type + ' · Точек ' + (template?.siteCount ?? '—') + ' · Объектов ' +
       (template?.entityCount ?? '—'), 'map', () => generatorDialog(ctx, index), copy, download, remove)
     item.dataset.generatorIndex = index
     item.querySelector('.mk-item').dataset.generatorAction = 'edit'

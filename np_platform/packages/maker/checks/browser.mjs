@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect, parse } from '../../../desktop/inspect.js'
+import { inspectPacks } from '../../../desktop/pack-inspector.js'
 import { tryAction } from '../../../desktop/try-action.js'
 import { example } from '../../../desktop/examples.js'
 import { encodeGenerator, readGenerator, writeGenerator } from '../../../desktop/generator-file.js'
@@ -32,6 +33,7 @@ import { checkFunctions } from './function-editor.mjs'
 import { checkDataTypes } from './data-type-editor.mjs'
 import { checkPriorities } from './priority-editor.mjs'
 import { checkResources } from './resources.mjs'
+import { checkPacks } from './packs.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
@@ -71,6 +73,7 @@ await page.exposeFunction('bridge', async (method, ...args) => {
       return true
     case 'importEntity': return (await import('../../project/index.js')).importEntity(...args)
     case 'inspect': return inspect(source)
+    case 'inspectPacks': return inspectPacks(...args)
     case 'tryAction': return tryAction(...args)
     case 'parse': return parse(...args)
     case 'format': return formatLambda(source)
@@ -147,7 +150,7 @@ try {
     const { mountMaker } = await import('/packages/maker/view.js')
     const api = window.api = { changed() { window.changed = (window.changed || 0) + 1 } }
     for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'tryAction', 'pickImage',
-      'pickEntity', 'importEntity', 'exportEntity'])
+      'pickEntity', 'importEntity', 'exportEntity', 'inspectPacks'])
       api[key] = (...args) => window.bridge(key, ...args)
     const { quickTest } = await import('/packages/maker/quick-test.js')
     api.preview = async source => {
@@ -249,6 +252,12 @@ try {
     exported = join(scratch, 'generators.npprj')
     await checkGenerators({ page, $, press, field, modal, button, source, tick,
       submit, dirty, load, viewportCheck, library, exports, screenshot, serve, csp })
+  }
+  if (run('packs')) {
+    opened = null
+    exported = join(scratch, 'packs.npprj')
+    await checkPacks({ page, $, press, modal, field, source, tick, dirty, load, viewportCheck, exports, scratch,
+      switchExport() { exported = join(scratch, 'destination-packs.npprj') } })
   }
   if (run('resources')) {
     opened = null
@@ -551,14 +560,28 @@ async function checkPreviousScenarios() {
   assert.equal(createSession(buildProject(exports.at(-1))).view('gm').entities.капитан.fields.запас, 4)
   await press('campaign')
   await $('.mk-left').getByText('Правила и пакеты').click()
+  folder = join(scratch, 'blank-packs')
+  const ready = () => $('[data-pack=manager][data-ready=true]').waitFor()
+  await $('[data-pack=upgrade]').click()
+  await ready()
+  await $('[data-pack=continue]').click()
+  await tick()
+  assert.equal((await source()).pack_format, 2)
+  assert.equal(saves.at(-1), true)
+  await $('[data-pack=open]').click()
+  await ready()
   await button('Новый пакет').click()
   await field('ID пакета').fill('islands')
-  await submit()
+  await modal().locator('button[type=submit]').click()
+  await ready()
   await button('Новый пакет').click()
   await field('ID пакета').fill('crew')
-  await submit()
+  await modal().locator('button[type=submit]').click()
+  await ready()
   await button('Выше').last().click()
-  await tick()
+  await ready()
+  await $('[data-pack=continue]').click()
+  await submit()
   assert.deepEqual((await source()).packs.map(p => p.id), ['crew', 'islands'])
   await $('.mk-left').getByText('Доступ').click()
   await $('.mk-main').getByRole('button', { name: 'Всем' }).last().click()

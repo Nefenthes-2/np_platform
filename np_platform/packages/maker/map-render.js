@@ -1,4 +1,4 @@
-import { catalogue, entityLabel, get, list, valuesOf } from './model.js'
+import { assetOf, catalogue, entityLabel, get, list, valuesOf } from './model.js'
 import { backgroundImage } from './asset-registry.js'
 import { visibilityMask } from '../engine/vision.js'
 import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
@@ -343,7 +343,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
   const visible = !layer && !reserve.has(state.visionId) && previewMask(ctx, tiles, map)
   const notice = !visible && map.background && span('mk-background-status')
   if (notice) notice.setAttribute('role', 'status')
-  const image = notice && loadBackdrop(ctx, viewport, get(source.assets, map.background), redraw, notice)
+  const image = notice && loadBackdrop(ctx, viewport, assetOf(source, map.background), redraw, notice)
   let paint, wallsOnly
   const ground = el('canvas', 'mk-ground')
   const actors = box('mk-board')

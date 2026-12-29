@@ -207,9 +207,15 @@ export class AssetRegistry {
     this.#previews.delete(path)
   }
 
-  collect(draft) {
+  collect(draft, protectedDraft) {
     const retained = filesIn(draft.value)
     if (retained.size === this.#files.size) return
+    // A package proposal uses the document's registry. Evicting old steps in
+    // that dialog must never invalidate the parent document, undo or redo.
+    if (protectedDraft) {
+      for (const step of [protectedDraft, ...protectedDraft.past, ...protectedDraft.future])
+        for (const path of filesIn(step.value)) retained.add(path)
+    }
     // The normal 50-entry text history is unchanged. For very large media
     // replacements preserve the latest undo and evict only the oldest tail.
     let bytes = 0
@@ -323,6 +329,22 @@ export function resourceAPI(api, current) {
     if (!result || current() !== registry) return null
     return registry.ingest(result)
   })
+  adapt('inspectPacks', async (registry, run, source, options = {}) => {
+    const request = { ...options }
+    if (request.base) request.base = registry.restore(request.base)
+    const result = await run(registry.restore(source), request)
+    if (!result || current() !== registry) return null
+    return result.upgraded ? { ...result, upgraded: await registry.ingest(result.upgraded) } : result
+  })
+  adapt('importPack', async (registry, run) => {
+    const pack = await run()
+    return pack && current() === registry ? registry.ingest(pack) : null
+  })
+  adapt('makePack', async (registry, run, source, options) => {
+    const pack = await run(registry.restore(source), options)
+    return pack && current() === registry ? registry.ingest(pack) : null
+  })
+  adapt('exportPack', (registry, run, pack) => run(registry.restore(pack)))
   adapt('pickImage', async (registry, run, ...rest) => {
     const file = await run(...rest)
     if (!file || current() !== registry) return null

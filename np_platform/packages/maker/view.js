@@ -1,8 +1,9 @@
 import {
-  catalogue, check, entries, list, names, newProject, own, record,
+  bindPackManifest, catalogue, check, entries, list, names, newProject, own, record,
 } from './model.js'
 import { assetGroups, ResourceDraft, resourceAPI } from './asset-registry.js'
 import { resourceErrors } from './resources.js'
+import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
@@ -13,7 +14,8 @@ import { checkPolicy } from './grid-settings.js'
 import { gridRules } from './grid-forms.js'
 import { actionDialog, advancedType, fieldDialog, presentationDialog } from './rule-forms.js'
 import { appearanceDialog, entitiesPage, entityDialog } from './entities.js'
-import { campaignPage, packJSON, projectDialog, sceneDialog } from './campaign.js'
+import { campaignPage, projectDialog, sceneDialog } from './campaign.js'
+import { openPacks } from './pack-editor.js'
 import { modeErrors } from './modes.js'
 import { modeDialog } from './mode-forms.js'
 import { zoneDialog } from './zones.js'
@@ -119,6 +121,11 @@ function jump(ctx, error) {
     resourceQuery: '', resourceFilter: 'all' })
   let path = String(error.path || '').replace(/^\$\.?/, '')
   const { source } = ctx
+  if (source.pack_format === 2 && /^(?:packs(?:\[|\.|$)|pack_settings|pack_format|campaign\.(?:rules|maps|map_bindings))/.test(path)) {
+    ctx.go({ page: 'campaign', tab: 'packs' })
+    return openPacks(ctx, { index: Number(/^packs\[(\d+)\]/.exec(path)?.[1] ?? 0),
+      tab: /^campaign\.map/.test(path) ? 'maps' : 'list' })
+  }
   const all = catalogue(source)
   let boardKey = null
   const atlas = /^(?:campaign\.)?scene\.atlas(?:\.(.*))?$/.exec(path)
@@ -266,7 +273,7 @@ function jump(ctx, error) {
     }
   }
   const pack = /^packs\[(\d+)\]/.exec(path)
-  if (pack) { ctx.go({ page: 'campaign', tab: 'packs' }); return packJSON(ctx, Number(pack[1])) }
+  if (pack) { ctx.go({ page: 'campaign', tab: 'packs' }); return ctx.sourceJSON() }
   if (/scene\.(participants|hidden)/.test(path))
     return ctx.go({ page: 'campaign', tab: path.includes('hidden') ? 'privacy' : 'cast' })
   if (/scene/.test(path)) return sceneDialog(ctx)
@@ -289,7 +296,7 @@ export function mountMaker(root, bridge) {
   const ctx = {
     root, api, draft, get source() { return this.draft.value }, state: initialState(draft.value),
     inspection: null, errors: [], history: [], dispose: [], checking: false,
-    go, edit, render, travel, message, save, validate,
+    go, edit, render, travel, message, save, savePackCopy, validate,
     jump: error => jump(ctx, error),
     newEntity: type => entityDialog(ctx, type || ctx.state.type),
     fileMenu, rulesJSON, sourceJSON, help,
@@ -395,7 +402,12 @@ export function mountMaker(root, bridge) {
       if (destroyed || current !== token) return false
       ctx.inspection = result
       ctx.checking = false
-      const extra = [...resourceErrors(snapshot), ...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
+      bindPackManifest(snapshot, result.packManifest)
+      // The local validators see the editable board and base rules. A bound
+      // map, added mode or new type can make those layers valid only together.
+      const extra = snapshot.pack_format === 2
+        ? (result.errors.length ? resourceErrors(snapshot) : [])
+        : [...resourceErrors(snapshot), ...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
         ...modeErrors(snapshot, result), ...timerErrors(snapshot, result), ...parameterErrors(snapshot, result)]
       try { checkPolicy(snapshot.rules) }
       catch (e) { extra.unshift({ code: 'MAP', path: 'rules.grid', message: e.message }) }
@@ -480,6 +492,26 @@ export function mountMaker(root, bridge) {
       refresh()
     })
   }
+  // Change documents only after desktop has checked and saved a separate copy.
+  // Its undo history must never cross back into a legacy folder.
+  async function savePackCopy(before, candidate) {
+    check(!busy && !destroyed && before === ctx.source, 'Проект изменился. Откройте настройки заново.')
+    check(before.pack_format === undefined && candidate.pack_format === 2, 'Проверьте формат пакетов.')
+    busy = true
+    try {
+      const next = new ResourceDraft(candidate, true, ctx.draft.registry)
+      const saved = await api.saveDraft(next.value, true)
+      if (!saved) return false
+      check(!destroyed && before === ctx.source, 'Пока сохранялась копия, проект изменился. Откройте копию отдельно.')
+      ctx.draft = next
+      needsPath = false
+      ctx.history.length = 0
+      const text = savedText(saved, 'Открыта копия с объединением по свойствам')
+      await changed(text, { page: 'campaign', tab: 'packs', layer: null, resource: null })
+      message(text)
+      return true
+    } finally { busy = false }
+  }
   async function validate() {
     ctx.state.log = 'errors'
     const draft = ctx.source
@@ -551,6 +583,7 @@ export function mountMaker(root, bridge) {
   function sourceJSON() {
     jsonDialog(ctx, 'NP Project · исходник', ctx.source, next => {
       validateShape(next)
+      validateSourceTransition(ctx.source, next)
       edit('Изменён исходник', s => {
         for (const key of names(s)) delete s[key]
         Object.assign(s, next)

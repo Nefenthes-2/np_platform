@@ -1,4 +1,4 @@
-import { check, get, own, readJSON } from './model.js'
+import { assetOf, check, entityInfo, get, own, readJSON, visibleAssets } from './model.js'
 import { formatSource } from './matrix-json.js'
 import { hasImageData, previewURL } from './asset-registry.js'
 import { gameIcons, gamePaths, lineIcon } from '../shared/game-symbols.js'
@@ -177,9 +177,9 @@ export function iconPicker(current) {
 }
 
 export function portrait(source, id, label) {
-  const info = get(source.campaign?.ui?.entities, id)
+  const info = entityInfo(source, id)
   const fallback = source.campaign?.scene?.participants?.includes?.(id) ? 'user' : 'cube'
-  return picture(get(source.assets, info?.portrait), label, info?.icon || fallback, true)
+  return picture(assetOf(source, info?.portrait), label, info?.icon || fallback, true)
 }
 
 const waiting = new WeakMap()
@@ -330,7 +330,7 @@ export function jsonDialog(ctx, caption, value, apply, note, allowFile = false) 
 }
 
 export function chooseImage(ctx, key, background = false) {
-  const assets = ctx.source.assets
+  const assets = visibleAssets(ctx.source)
   const selectImage = select([['', background ? 'Без подложки' : 'Без изображения'], ...Object.entries(assets ?? {}).map(
     ([id, asset]) => [id, asset?.name || id])], key || '')
   if (background) selectImage.dataset.maker = 'map-background'

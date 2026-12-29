@@ -111,7 +111,7 @@ function writeTerrain(source, tiles, inspection) {
   else {
     const { id, field } = map.terrain
     const entity = inCampaign(source, id)
-    const def = get(fieldsOf(source, inspection, entity.type), field)
+    const def = get(fieldsOf(source, inspection, entity.type ?? catalogue(source).get(id)?.entity?.type), field)
     check(def?.writable && def.type === 'List<List<Number>>',
       'Для кисти нужен записываемый список строк чисел. Можно выбрать сетку в сцене.')
     set(group(entity, 'fields'), field, tiles)
@@ -168,7 +168,7 @@ export function place(source, inspection, id, x, y) {
     check(!blocker, 'Клетка занята · ' + entityLabel(source, blocker) + '. Выберите свободное место.')
   }
   const entity = inCampaign(source, id)
-  check(placeable(source, inspection, entity.type),
+  check(placeable(source, inspection, entity.type ?? catalogue(source).get(id)?.entity?.type),
     'Типу нужны изменяемые числовые поля ' + map.x + ' и ' + map.y + '.')
   const fields = group(entity, 'fields')
   set(fields, map.x, x)

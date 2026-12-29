@@ -1,6 +1,6 @@
 import {
-  catalogue, check, entityLabel, get, group, hasSpecificMembership, identifier, list, move, names,
-  own, projectKey, record, sceneBoards, set, setHidden, setMembership,
+  assetOf, catalogue, check, entityLabel, get, group, hasSpecificMembership, identifier, list, move, names,
+  own, projectKey, sceneBoards, set, setHidden, setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
 import { mapDialog } from './map.js'
@@ -15,9 +15,10 @@ import { timerInspector, timersPage } from './timer-forms.js'
 import { parameterInspector, parametersPage } from './parameter-forms.js'
 import { generatorInspector, generatorPage } from './generator-library.js'
 import { resourcesPage } from './resources.js'
+import { packSection } from './pack-editor.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
-  jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
+  labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
 } from './ui.js'
 
 export function projectDialog(ctx) {
@@ -70,50 +71,11 @@ export function sceneDialog(ctx) {
   }))
 }
 
-function packDialog(ctx, index) {
-  const current = list(ctx.source.packs)[index]
-  const id = input(current?.id, 'Например, equipment')
-  const version = input(current?.version || '1.0.0')
-  const name = input(current?.name)
-  dialog(ctx, current ? 'Свойства пакета' : 'Новый пакет',
-    stack(labeled('Название пакета', name), pair(labeled('ID пакета', id), labeled('Версия', version))),
-    () => {
-      const key = projectKey(id.value.trim())
-      check(version.value.trim(), 'Укажите версию пакета.')
-      check(!list(ctx.source.packs).some((p, i) => p.id === key && i !== index), 'Такой пакет уже есть.')
-      ctx.edit('Пакет · ' + key, s => {
-        const pack = current ? s.packs[index] : { entities: {} }
-        pack.id = key
-        pack.version = version.value.trim()
-        set(pack, 'name', name.value.trim() || undefined)
-        if (!current) (s.packs ??= []).push(pack)
-      }, { layer: null })
-    })
-}
-
-export function packJSON(ctx, i) {
-  const pack = list(ctx.source.packs)[i]
-  jsonDialog(ctx, pack ? 'Содержимое пакета' : 'Подключить пакет', pack || { id: '', version: '1.0.0', entities: {} },
-    value => {
-      check(record(value) && record(value.entities) && value.version && projectKey(value.id),
-        'Пакету нужны id, version и entities.')
-      check(names(value).every(key => ['id', 'name', 'version', 'entities'].includes(key)),
-        'В пакет входят только id, name, version и entities.')
-      check(!list(ctx.source.packs).some((p, index) => p.id === value.id && index !== i), 'Такой пакет уже есть.')
-      ctx.edit('Подключён пакет · ' + value.id, s => {
-        if (pack) s.packs[i] = value
-        else (s.packs ??= []).push(value)
-      }, { layer: null })
-    }, 'Выберите JSON-файл пакета или вставьте его содержимое. Механики остаются в правилах.', true)
-}
-
-function movement(ctx, listName, index) {
-  const packs = listName === 'packs'
-  const values = packs ? ctx.source.packs : ctx.source.campaign.scene.participants
+function movement(ctx, index) {
+  const values = ctx.source.campaign.scene.participants
   return [-1, 1].map(offset => {
     const control = mini(offset === -1 ? 'Выше' : 'Ниже', offset === -1 ? 'up' : 'down', () =>
-      ctx.edit(packs ? 'Порядок пакетов' : 'Порядок участников',
-        s => move(packs ? s.packs : s.campaign.scene.participants, index, offset), { layer: null }))
+      ctx.edit('Порядок участников', s => move(s.campaign.scene.participants, index, offset), { layer: null }))
     control.disabled = !values[index + offset]
     return control
   })
@@ -121,23 +83,13 @@ function movement(ctx, listName, index) {
 
 function packages(ctx) {
   const { source } = ctx
-  const packs = list(source.packs)
-  const layers = packs.map((pack, i) =>
-    recordRow((i + 1) + '. ' + (pack.name || pack.id), pack.id + ' · ' + pack.version + ' · Сущности · ' +
-      names(pack.entities).length, 'cube', () => packDialog(ctx, i),
-    movement(ctx, 'packs', i), mini('Содержимое пакета', 'code', () => packJSON(ctx, i)),
-    mini('Отключить пакет', 'trash', () => confirmEdit(ctx, 'Отключить пакет?', 'Проверьте связи с объектами пакета «' +
-      pack.id + '». Число сущностей — ' + names(pack.entities).length + '.', 'Отключить',
-    () => ctx.edit('Отключён пакет · ' + pack.id, s => s.packs.splice(i, 1), { layer: null })))))
   const overrides = [...catalogue(source)].filter(([, info]) => info.below)
   return stack(heading('Правила и пакеты'),
     section('Правила', recordRow(source.rules.name || 'NP Script', source.rules.version || 'Без версии', 'book',
       () => ctx.go({ page: 'rules' })), row(button('Выбрать .npscript', 'open', ctx.rulesJSON),
       button('Свойства', 'settings', () => projectDialog(ctx)))),
-    section('Пакеты по порядку', hint('После правил применяются пакеты сверху вниз, затем кампания. Совпадающий ID заменяет всю сущность.'),
-      layers, row(button('Новый пакет', 'plus', () => packDialog(ctx)),
-        button('Подключить JSON', 'open', () => packJSON(ctx)))),
-    section('Замены сущностей', overrides.length ? overrides.map(([id, info]) => {
+    packSection(ctx),
+    section(source.pack_format === 2 ? 'Слои сущностей' : 'Замены сущностей', overrides.length ? overrides.map(([id, info]) => {
       const parts = []
       for (let it = info; it; it = it.below) parts.unshift(it.layer.title)
       return recordRow(entityLabel(source, id), parts.join(' → '), 'copy',
@@ -170,7 +122,7 @@ function cast(ctx) {
   const queue = participant.map((id, i) =>
     recordRow((i + 1) + '. ' + entityLabel(source, id), all.get(id)?.entity?.type || 'Сущность не найдена',
       portrait(source, id), () => ctx.go({ page: 'entities', id, layer: null }),
-      movement(ctx, 'participants', i), mini('Исключить из состава', 'minus', () => membership(id, false))))
+      movement(ctx, i), mini('Исключить из состава', 'minus', () => membership(id, false))))
   const rest = [...all].filter(([id]) => !participant.includes(id)).map(([id, { entity }]) =>
     recordRow(entityLabel(source, id), entity?.type, portrait(source, id), () => membership(id, true),
       mini('Включить в состав', 'plus', () => membership(id, true))))
@@ -251,7 +203,7 @@ export function campaignPage(ctx) {
     side: current[0] === 'assets' ? content.side : current[0] === 'generators' ? generatorInspector() :
       current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
       current[0] === 'parameters' ? parameterInspector(ctx) : current[0] === 'panels' ? sheetInspector(ctx) :
-      stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),
+      stack(assetOf(source, source.cover) && box('mk-cover', picture(assetOf(source, source.cover))),
       heading('Сводка'), ...[
         ['Типов', names(source.rules.types).length], ['Сущностей', catalogue(source).size],
         ['Пакетов', list(source.packs).length], ['Участников', list(source.campaign.scene?.participants).length],
