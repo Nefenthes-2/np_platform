@@ -116,6 +116,28 @@ function putMembers(campaign, script, stock, work) {
   }
 }
 
+// A second edit replaces the expression in its original slot. An earlier slot
+// can therefore depend on a later edit that removes a dependency from stock.
+// Retry only cycles, on the validated copy, without reordering the saved layer.
+function applyFormulas(script, pending) {
+  while (pending.length) {
+    const deferred = []
+    let cycle
+    for (const formula of pending) {
+      try {
+        script = applyFormula(script, formula)
+      } catch (error) {
+        if (error.code !== 'CYCLE') throw error
+        cycle ??= error
+        deferred.push(formula)
+      }
+    }
+    if (deferred.length === pending.length) throw cycle
+    pending = deferred
+  }
+  return script
+}
+
 // Recompile only the effective authoring data. The original source, report,
 // priorities and media stay bound to the exact stock build in the outer save.
 export function workshopBuild(stock, source, choices, layer) {
@@ -136,7 +158,7 @@ export function workshopBuild(stock, source, choices, layer) {
       }
     }
   }
-  for (const formula of layer.formulas) script = applyFormula(script, formula)
+  script = applyFormulas(script, layer.formulas)
   if (stock.grid !== undefined) script.grid = stock.grid
   delete campaign.entities
   if (layer.templates.length) campaign.templates = [...(stock.templates ?? []), ...structuredClone(layer.templates)]
