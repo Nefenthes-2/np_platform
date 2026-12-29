@@ -4,9 +4,10 @@ import { fieldMeta } from './fields.js'
 import { describeCommand } from './actions.js'
 import { copyMeta } from './brush-objects.js'
 import { isBrush } from './brushes.js'
-import { open, sessionBuild } from './state.js'
+import { open, refreshSight, sessionBuild } from './state.js'
 import { requireThat } from './protocol.js'
 import { gridKind } from '../grid.js'
+import { checkPlacements, workshopConflict, workshopPlan, workshopState } from './workshop.js'
 
 function compatible(ok, why) {
   requireThat(ok, 'INCOMPATIBLE', why)
@@ -58,11 +59,12 @@ function sameFields(before, after, type, oldFields, newFields) {
   }
 }
 
-function checkRows(from, to, rows, left, right) {
+function checkRows(from, to, rows, left, right, replaced) {
   const checked = new Set()
   for (const [id, { type }] of Object.entries(rows)) {
     compatible(Object.hasOwn(from.script.entities, id) && from.script.entities[id].type === type,
       'Объект «' + id + '» не подтверждён исходной сборкой и журналом.')
+    if (replaced?.has(id)) continue
     compatible(Object.hasOwn(to.script.entities, id) && to.script.entities[id].type === type,
       'Объект «' + id + '» удалён или изменил тип «' + type + '».')
     compatible(from.ui?.entities?.[id]?.ownerField === to.ui?.entities?.[id]?.ownerField,
@@ -85,8 +87,9 @@ function newInputs(row, start) {
   return result
 }
 
-function compareInputs(rows, updated) {
+function compareInputs(rows, updated, replaced) {
   for (const [id, row] of Object.entries(rows)) {
+    if (replaced?.has(id)) continue
     for (const part of ['fields', 'relations', 'constants', 'statuses']) {
       for (const [name, value] of Object.entries(row[part] ?? {})) {
         compatible(same(updated[id][part]?.[name], value),
@@ -133,13 +136,14 @@ function withCopies(build, issued, live) {
   return { ...build, script: { ...build.script, entities }, ui: { ...build.ui, entities: labels } }
 }
 
-function placements(build, before, after) {
+function placements(build, before, after, replaced) {
   // Общая фигура может сейчас находиться за границами другой доски.
   // Сверяем её действительные координаты и условия появления, включая
   // эффекты статусов и вычисления на временно неактивных досках.
   for (const { scene: { map } } of build.atlas?.areas.values() ?? [build]) {
     if (!map) continue
     for (const id of map.pieces) {
+      if (replaced?.has(id)) continue
       const gate = map.presence && Object.hasOwn(map.presence, id) && map.presence[id]
       compatible(before.get(id, map.x) === after.get(id, map.x) && before.get(id, map.y) === after.get(id, map.y) &&
         (!gate || before.get(id, gate) === after.get(id, gate)),
@@ -160,7 +164,7 @@ function brief(value) {
 // Подписи хранятся и в журнале, и в его публичной части. Обычная
 // загрузка проверяет их по текущему проекту. Меняем только представление
 // проверенной команды, без повторного исполнения и выдачи новых прав.
-function relabelHistory(from, to, history) {
+function relabelHistory(from, to, history, plan) {
   return history.map(entry => {
     const cmd = entry.command
     // Режимы и их названия уже сверены в checkScene.
@@ -168,20 +172,30 @@ function relabelHistory(from, to, history) {
     const text = describeCommand(to, cmd)
     const privateAction = entry.public && (cmd.kind === 'action' || cmd.kind === 'route') &&
       to.ui?.actions?.[cmd.action]?.visibility === 'gm'
-    if (text === entry.text && !privateAction) return entry
+    // После замены листа одинаковое имя поля может означать другой
+    // ресурс. Не публикуем старые значения под новыми правами.
+    const privateTarget = plan && entry.public && entry.refs.some(id => plan.replaced.has(id))
+    const noSight = plan?.firstMap && to.scene.map.fog && entry.public && !entry.witnesses
+    if (text === entry.text && !privateAction && !privateTarget && !noSight) return entry
     compatible(entry.text === describeCommand(from, cmd) && (!entry.public || entry.public.text === entry.text),
       'Не удалось проверить подпись записи ' + entry.revision + ' в исходном журнале.')
     const copy = { ...entry, text }
-    if (privateAction) {
+    if (privateAction || privateTarget) {
       delete copy.public
       delete copy.witnesses
       delete copy.disclosed
-    } else if (entry.public) copy.public = { ...entry.public, text }
+    } else if (entry.public) {
+      copy.public = { ...entry.public, text }
+      if (noSight) {
+        copy.witnesses = []
+        delete copy.disclosed
+      }
+    }
     return copy
   })
 }
 
-function describeChanges(before, after, next, schema) {
+function describeChanges(before, after, next, schema, replaced) {
   const values = []
   let affected = 0, added = 0
   for (const id of after.ids) {
@@ -190,6 +204,10 @@ function describeChanges(before, after, next, schema) {
     if (!Object.hasOwn(before.rows, id)) {
       if (values.length < 24) values.push(label + ' · новый объект «' + type + '»')
       added++
+      continue
+    }
+    if (replaced?.has(id)) {
+      if (values.length < 24) values.push(label + ' · заготовка заменена на «' + type + '»')
       continue
     }
     const old = before.schema.types[type].fields
@@ -204,10 +222,11 @@ function describeChanges(before, after, next, schema) {
         (known ? brief(was) + ' → ' + brief(now) : 'новое поле · ' + brief(now)))
     }
   }
-  return { values, affected, added }
+  return { values, affected, added, ...(replaced && { replaced: replaced.size }) }
 }
 
-function migrate(from, to, saved, previous) {
+function migrate(from, to, saved, previous, plan) {
+  const replaced = plan?.replaced
   const { entities: rows, seed, entityOrder } = saved.world
   const old = previous?.world ?? compileProject(from.script, { state: saved.world })
   const left = old.schema(), right = describeProject(to.script)
@@ -216,18 +235,27 @@ function migrate(from, to, saved, previous) {
     from = withCopies(from, issued, previous.build.created)
     to = withCopies(to, issued, previous.build.created)
   }
-  checkRows(from, to, rows, left, right)
+  checkRows(from, to, rows, left, right, replaced)
   const ids = [...(entityOrder ?? Object.keys(rows)), ...Object.keys(to.script.entities).filter(id => !Object.hasOwn(rows, id))]
-  const entities = Object.fromEntries(ids.map(id => [id, Object.hasOwn(rows, id)
+  const entities = Object.fromEntries(ids.map(id => [id, Object.hasOwn(rows, id) && !replaced?.has(id)
     ? newInputs(rows[id], to.script.entities[id]) : to.script.entities[id]]))
   const next = compileProject({ ...to.script, entities }, { seed })
   const world = next.save()
   if (!same(ids, next.ids)) world.entityOrder = ids
-  compareInputs(rows, world.entities)
+  compareInputs(rows, world.entities, replaced)
+  if (plan) {
+    compatible(world.seed === seed, 'Перестройка не должна требовать нового броска.')
+    for (const id of plan.fresh) {
+      for (const [name, value] of Object.entries(to.script.entities[id].fields ?? {})) {
+        if (typeof value === 'number') compatible(world.entities[id].fields?.[name] === value,
+          'Правила ограничивают начальное значение «' + id + '.' + name + '».')
+      }
+    }
+  }
   terrain(from.scene, old, next)
-  if (previous) placements(previous.build, old, next)
-  const changes = describeChanges({ engine: old, schema: left, rows }, next, to, right)
-  const state = { ...saved, buildId: to.id, world, journal: relabelHistory(from, to, saved.journal) }
+  if (previous) placements(previous.build, old, next, replaced)
+  const changes = describeChanges({ engine: old, schema: left, rows }, next, to, right, replaced)
+  const state = { ...saved, buildId: to.id, world, journal: relabelHistory(from, to, saved.journal, plan) }
   return { state, changes }
 }
 
@@ -247,5 +275,43 @@ export function transferState(from, to, saved) {
   } catch (error) {
     if (error.code === 'INCOMPATIBLE') throw error
     compatible(false, 'Не удалось перенести изменения кистей. ' + error.message)
+  }
+}
+
+// Только доверенное приложение после сборки обеих редакций. Ни история,
+// ни параметры из файла не приобретают этим путём полномочий ведущего.
+export function transferWorkshop(from, to, saved, options = {}) {
+  const { state, changes } = prepareWorkshop(from, to, saved, options)
+  return { state, changes }
+}
+
+// Живую ветвь передаёт только метод сессии. Берём уже проверенный мир
+// и его свежий снимок. Новый мир проверяем один раз и передаём напрямую
+// следующей сессии, не восстанавливая заново обе стороны.
+export function prepareWorkshop(from, to, saved, options, current, limits) {
+  let plan
+  try {
+    compatible(saved?.buildId === from.id && from.projectId && to.id && from.id !== to.id,
+      'Для мастерской нужна другая сборка текущей кампании.')
+    const previous = current ?? open(sessionBuild(from), saved)
+    plan = workshopPlan(from, to, previous, options)
+    checkScene(from, { ...to, scene: plan.scene })
+    // Берём нормализованный состав и режим также для ранних снимков.
+    // Исходные pending не подменяем служебной блокировкой после open.
+    const snapshot = current ? saved : { ...structuredClone(saved), mode: previous.state.mode, roster: previous.state.roster }
+    const result = migrate(from, to, snapshot, previous, plan)
+    const build = sessionBuild(to)
+    workshopState(from, to, build, result.state, plan)
+    const live = open(build, result.state, undefined, limits)
+    checkPlacements(live, plan.fresh)
+    if (current) {
+      // Ни опции createSession, ни снимок не могут подтвердить места.
+      live.state.pending = [...current.state.pending]
+      refreshSight(live, live.fog, { retained: current.fog?.sources })
+    }
+    return { ...result, build, live }
+  } catch (error) {
+    if (error.code === 'INCOMPATIBLE') throw error
+    compatible(false, 'Не удалось применить правки мастерской. ' + workshopConflict(error, plan))
   }
 }

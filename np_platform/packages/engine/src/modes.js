@@ -122,11 +122,13 @@ export function membersOf(state, mode, selection, zone = false) {
   return mode.participants.filter(id => roster.has(id))
 }
 
-export function initialFlow(build, world, replay = false, opening) {
+export function initialFlow(build, world, replay = false, opening, initialRoster) {
   const mode = build.modes.get(modeId(build.scene.mode))
-  const { turns, scores } = beginOrder(world, mode, mode.participants, replay, opening)
+  const roster = initialRoster ?? [...build.scene.participants]
+  const members = initialRoster ? membersOf({ roster }, mode) : mode.participants
+  const { turns, scores } = beginOrder(world, mode, members, replay, opening)
   return {
-    mode: mode.id, roster: [...build.scene.participants], paused: false, modeAccess: true,
+    mode: mode.id, roster, paused: false, modeAccess: true,
     turns, ...(scores && { opening: scores }),
   }
 }

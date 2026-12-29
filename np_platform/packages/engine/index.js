@@ -9,8 +9,9 @@ import { isHex } from './grid.js'
 import { recipient } from './src/audience.js'
 import { rememberTravel, revalidateTravel } from './src/travel.js'
 import { applyStroke, isBrush, undoBrush } from './src/brushes.js'
+import { prepareWorkshop } from './src/transfer.js'
 export { lineOfSight, visibilityMask } from './vision.js'
-export { transferState } from './src/transfer.js'
+export { transferState, transferWorkshop } from './src/transfer.js'
 
 function failure(user, error) {
   // Перекрытие после реакции может быть связано с невидимой фигурой.
@@ -23,7 +24,10 @@ function failure(user, error) {
 export function createSession(source, { state, seed, maxSteps, maxEvaluations } = {}) {
   const build = sessionBuild(source)
   const limits = { maxSteps, maxEvaluations }
-  let live = open(build, state, seed, limits)
+  return makeSession(build, open(build, state, seed, limits), limits)
+}
+
+function makeSession(build, live, limits) {
   let sessionId = randomUUID()
   const accepted = new Map()
   const travel = new Map()
@@ -192,5 +196,10 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     return activate({ ...live, undo: undefined })
   }
 
-  return { view, check, dispatch, save: () => snapshot(live), restore, resume }
+  function workshop(from, to, options = {}) {
+    const next = prepareWorkshop(from, to, snapshot(live), options, live, limits)
+    return { session: makeSession(next.build, next.live, limits), changes: next.changes }
+  }
+
+  return { view, check, dispatch, save: () => snapshot(live), restore, resume, workshop }
 }

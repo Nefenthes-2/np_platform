@@ -5,6 +5,7 @@ import { argumentIds, describeCommand, includePrivateRefs, transition } from './
 import { startTurn } from './turns.js'
 import { absent, afterStep, configureMaps, configurePresence, indexMap, validateZones } from './map.js'
 import { flagHistory } from './history.js'
+import { admissions, admit } from './workshop.js'
 import { GM } from './view.js'
 import { configureModes, initialFlow, modeId, validateConditions } from './modes.js'
 import { configureMovement } from './movement.js'
@@ -110,8 +111,9 @@ function validateState(build, world, state, schema) {
     'STATE', 'Нарушена последовательность журнала')
   // Сверяем только управление сессией. Даже событие начала первого хода
   // при проверке снимка вызывать нельзя.
+  const arrivals = admissions(build, state)
   const expected = {
-    ...initialFlow(build, world, true, state.opening),
+    ...initialFlow(build, world, true, state.opening, arrivals?.initial),
     assignments: {}, hidden: [...build.scene.hidden], pending: [], time: 0,
   }
   requireThat(isDeepStrictEqual(expected.opening, state.opening), 'STATE', 'Лишняя начальная инициатива')
@@ -133,6 +135,7 @@ function validateState(build, world, state, schema) {
   const flags = flagHistory(build, world, cancelled.size ? journal.filter((_, i) => !cancelled.has(i)) : journal)
   let undone
   for (const [i, entry] of journal.entries()) {
+    if (arrivals) admit(active, expected, arrivals.at.get(i))
     requireThat(validEntry(active, schema, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
     if (entry.kind === 'undoBrush') {
       verifyUndo(entry, undone)
@@ -209,6 +212,7 @@ function validateState(build, world, state, schema) {
     if (flags && entry.public) requireThat(!entry.refs.some(id => absent(active.scene.map, flags, id)),
       'STATE', 'Запись об исчезнувшей фигуре')
   }
+  if (arrivals) admit(active, expected, arrivals.at.get(revision))
   if (build.atlas) requireThat(active.board.id === state.board && boardKey(build, world) === state.board,
     'STATE', 'Текущая карта не совпадает с миром или журналом')
   requireThat(isDeepStrictEqual(expected.rulings, state.rulings), 'STATE', 'Записи на листах расходятся с журналом')
@@ -308,10 +312,16 @@ export function finish(build, live, before, trail) {
   if (live.build === build) noteTravel(entry, before.state)
   if (live.build !== build)
     previousFog = createFog(live.build.scene.map, live.index, live.memories.get(live.state.board))
-  live.fog = previousFog ? nextFog(live.build, live, previousFog, trail) : null
+  refreshSight(live, previousFog, { trail })
+  recordWitnesses(build, before, live)
+}
+
+// При живой смене сборки права владельцев остаются за теми же местами.
+// Источники обзора нужно вычислить по новому миру даже без нового хода.
+export function refreshSight(live, previousFog, options) {
+  live.fog = previousFog ? nextFog(live.build, live, previousFog, options) : null
   if (live.memories && live.fog?.memory) {
     live.memories = new Map(live.memories)
     live.memories.set(live.state.board, live.fog.memory)
   }
-  recordWitnesses(build, before, live)
 }

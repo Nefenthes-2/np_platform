@@ -100,7 +100,7 @@ export function recordStep(trail, build, live, world, index) {
   trail.landscape = build.scene.map.landscape
 }
 
-export function nextFog(build, live, previousFog, trail) {
+export function nextFog(build, live, previousFog, { trail, retained } = {}) {
   const { state, index, schema, world } = live
   const { map } = build.scene
   const last = trail ?? previousFog
@@ -110,10 +110,12 @@ export function nextFog(build, live, previousFog, trail) {
   if (!state.hidden.includes(map.terrain.id)) {
     for (const [id, player] of Object.entries(state.assignments)) {
       if (!index.positions.has(id) || state.pending.includes(id) || state.hidden.includes(id)) continue
-      const previous = grid === last.grid ? last.sources.get(id) : null
+      const previous = retained?.get(id) ?? (grid === last.grid ? last.sources.get(id) : null)
       const source = observeSource(build, schema, world, id, player, index, grid, previous)
       sources.set(id, source)
-      remember(memory, id, source.cells, index.tiles, state.revision)
+      // Пересборка не была ходом. Прежний неизменный обзор не меняет
+      // дату разведки, но новый радиус или позицию нужно учесть сразу.
+      if (!retained || source !== previous) remember(memory, id, source.cells, index.tiles, state.revision)
     }
   }
   return { grid, tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
