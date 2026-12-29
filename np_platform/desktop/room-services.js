@@ -199,7 +199,11 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     } catch (error) {
       // Only application messages can cross the room boundary. Never relay
       // internal exceptions, RPC details, filesystem locations or stack traces.
-      const expected = error?.constructor === Error || ['CopyError', 'TransferError', 'ProjectError',
+      // Transfer diagnostics may name a private field. Only the GM who
+      // requested a preview can see the reason for an incompatible build.
+      const incompatible = op === 'packs.preview' && seat.gm && error?.code === 'INCOMPATIBLE' &&
+        error.constructor?.name === 'Refusal'
+      const expected = incompatible || error?.constructor === Error || ['CopyError', 'TransferError', 'ProjectError',
         'EngineError'].includes(error?.constructor?.name)
       const message = expected && typeof error.message === 'string' && !/[a-z]:[\\/]|file:\/\//i.test(error.message)
         ? error.message.slice(0, 1000) : 'Операция недоступна. Проверьте состояние комнаты.'

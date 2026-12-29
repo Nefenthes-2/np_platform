@@ -16,7 +16,7 @@ const binary = 'application/octet-stream'
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const set = value => ({ kind: 'set', actor: 'ira', field: 'урон', value })
 
-async function fixture(t) {
+async function fixture(t, configure) {
   const storageRoot = await mkdtemp(join(tmpdir(), 'NP-room-http-'))
   const backups = autosaves({ store: backupStore(join(storageRoot, 'autosaves')) })
   const server = await open(t, { storageRoot, backups })
@@ -30,6 +30,7 @@ async function fixture(t) {
   const portrait = png.toString('base64')
   source.assets = { ...source.assets, sentry: { name: 'goblin.png', mime: 'image/png', data: portrait } }
   source.campaign.ui.entities.goblin.portrait = 'sentry'
+  configure?.(source)
   const project = encodeProject(source)
   async function seat(owner = false, joinPort = null) {
     const client = tab(server, { owner, joinPort })
@@ -195,4 +196,46 @@ test('Web · только локальный владелец принимает
   await newcomer.send('join', { ...target, name: 'Ира' })
   assert.equal(newcomer.view.role, 'player')
   assert.equal(Object.values(newcomer.view.entities).some(entity => entity.controlled), false)
+})
+
+test('PK-39 · несовместимая смена приоритета оставляет мир и правки целыми, причина видна только ГМу', async t => {
+  const { owner, host, seat } = await fixture(t, source => {
+    source.packs = [3, 4].map(max => ({
+      id: 'cap' + max, format: 2, version: '1', priority: 1,
+      rules: { types: { Путник: { fields: { урон: { max } } } } },
+    }))
+    source.campaign.ui.fields.Путник.урон.visibility = 'gm'
+  })
+  const lower = { settings: { cap3: { priority: 2 } } }
+  const reason = /сохранённое значение «ira\.урон».*границы/
+  const unchanged = async gm => {
+    const before = await owner.send('save')
+    const edits = await gm.exchange('changes.list')
+    const { sessionId } = gm.view
+    assert.match(await gm.exchange('packs.preview', lower, 400), reason)
+    assert.deepEqual(await owner.send('save'), before)
+    assert.deepEqual(await gm.exchange('changes.list'), edits)
+    assert.equal(gm.view.sessionId, sessionId)
+    assert.equal(gm.view.entities.ira.fields.урон, 4)
+    assert.equal(owner.last.status.extras.packs.approval, undefined)
+  }
+  assert.ok((await owner.dispatch(set(4))).result.ok)
+  await unchanged(owner)
+  const opts = await host()
+  const gm = await seat(false, opts.port), guest = await seat(false, opts.port)
+  await gm.send('join', { ...opts, name: 'Инна' })
+  await guest.send('join', { ...opts, name: 'Лука' })
+  assert.ok((await owner.dispatch({ kind: 'delegate', player: gm.last.status.me })).result.ok)
+  await gm.poll(status => status.view?.role === 'gm')
+  await unchanged(gm)
+  for (const other of [owner, guest]) {
+    const error = await other.exchange('packs.preview', lower, 400)
+    assert.doesNotMatch(error, /урон|значение|границы/)
+    assert.equal(other.view.entities.ira?.fields.урон, undefined)
+  }
+  // Recover on the same connection once the value fits both versions.
+  assert.ok((await gm.dispatch(set(3))).result.ok)
+  const allowed = await gm.exchange('packs.preview', lower)
+  assert.ok(allowed.id)
+  assert.equal(allowed.warnings, 0)
 })
