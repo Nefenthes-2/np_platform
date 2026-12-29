@@ -15,6 +15,9 @@ export async function examplePacks() {
 
   const { Техник, Ключ } = source.rules.types
   const { ui } = source.campaign
+  ui.parameters = ['ira', 'lev'].map(id => ({
+    id, field: 'подготовка', hint: 'Запас сил в начале хода равен подготовке плюс 2.',
+  }))
   // При переносе живой партии расход и готовность сохраняются в мире.
   // Меняются вычисляемая цена и подпись линзы для следующего действия.
   Техник.fields.ценаНастройки = { type: 'Number', calc: 2 }

@@ -9,7 +9,7 @@ import { inspectPacks } from '../desktop/pack-inspector.js'
 import { createSession, transferState } from '../packages/engine/index.js'
 import { writePatch } from '../packages/maker/pack-model.js'
 import {
-  buildForParty, buildProject, decodeSave, encodeSave, importPack, importProject,
+  buildForParty, buildProject, decodePack, decodeSave, encodeSave, importPack, importProject,
 } from '../packages/project/index.js'
 import { folder } from '../packages/project/spec/sample.js'
 import { examplePacks, packExamples } from '../tools/pack-examples.js'
@@ -211,4 +211,29 @@ test('Смена цены в Runner, сохранение .npsave и завер�
   assert.equal(result.ok, true, result.message)
   assert.equal(result.view.entities.lev.fields.силы, 1)
   assert.equal(result.view.entities.panel.fields.свет, true)
+})
+
+test('Изменения ведущего в учебном проекте дают отдельный переносимый пакет с выбранным параметром', async t => {
+  const { source } = await examplePacks()
+  const game = gameController()
+  t.after(() => game.close())
+  game.play(source)
+  const { view } = game.table.status()
+  const run = (op, data) => game.exchange('changes.' + op, data, view.sessionId)
+  assert.deepEqual(view.parameters.map(item => item.id), ['ira', 'lev'])
+  for (const actor of ['ira', 'lev']) assert.ok((await game.table.dispatch({
+    kind: 'set', actor, field: 'подготовка', value: actor === 'ira' ? 3 : 4,
+  })).ok)
+  const { items, revision } = await run('list')
+  const keys = [items.find(r => r.id === 'ira').key]
+  const { bytes } = await run('export', { keys, revision, name: 'Школа маяка', conflict_policy: 'atomic' })
+  const pack = decodePack(bytes)
+  assert.equal(pack.name, 'Школа маяка')
+  assert.deepEqual(pack.entities, { ira: { fields: { подготовка: 3 } } })
+  const next = createSession(buildProject({ ...source, packs: [...source.packs, pack] })).view('gm')
+  assert.equal(next.entities.ira.fields.лимит, 5)
+  assert.equal(next.entities.lev.fields.лимит, 4)
+  assert.equal(game.table.status().view.entities.lev.fields.лимит, 6)
+  assert.equal(game.table.status().view.revision, 2)
+  assert.deepEqual(game.project(), source)
 })
