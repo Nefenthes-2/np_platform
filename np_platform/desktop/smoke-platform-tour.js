@@ -204,10 +204,34 @@ export async function fullTour({ win, home, table, maker, at, frames, guide }) {
   await home.click('#replace [value="cancel"]')
   assert.ok(!win.isDestroyed())
   if (process.argv.includes('--smoke-guides')) {
-    await home.click('#guides')
-    for (let i = 0; i < 150 && !guide(); i++) await pause(50)
-    assert.ok(guide())
-    assert.equal(await guide().webContents.executeJavaScript('typeof npMenu + typeof np'), 'undefinedundefined')
+    async function readLesson() {
+      const previous = guide()
+      await home.click('#guides')
+      for (let i = 0; i < 150 && guide() === previous; i++) await pause(50)
+      const book = guide()
+      assert.ok(book && book !== previous && !book.isDestroyed())
+      const page = script => book.webContents.executeJavaScript(script)
+      assert.ok(book.webContents.session.storagePath)
+      assert.notEqual(book.webContents.session, win.webContents.session)
+      assert.equal(await page('typeof npMenu + typeof np + typeof require'), 'undefinedundefinedundefined')
+      await page('location.hash = "np9-start"')
+      for (let i = 0; i < 100; i++) {
+        if (await page('!!document.querySelector("#memo") && document.querySelector("#picture img")?.naturalWidth === 1366'))
+          return page
+        await pause(50)
+      }
+      assert.fail('Guide could not open the first illustrated lesson')
+    }
+    const page = await readLesson()
+    await page(`document.querySelector('[data-score="ok"]').click()
+      document.querySelector('#memo').value = 'Проверка меню'
+      document.querySelector('#memo').dispatchEvent(new Event('input'))`)
+    guide().webContents.session.flushStorageData()
     guide().destroy()
+    const again = await readLesson()
+    assert.equal(await again('document.querySelector("#memo").value'), 'Проверка меню')
+    assert.equal(await again('document.querySelector("[data-score=ok]").getAttribute("aria-pressed")'), 'true')
+    guide().destroy()
+    console.log('NP Platform · guide illustration, isolated profile and personal notes passed')
   }
 }

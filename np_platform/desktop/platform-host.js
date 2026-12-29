@@ -125,7 +125,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
       parent: win, width: 1260, height: 830, minWidth: 700, minHeight: 540,
       show: false, title: 'NP · Руководства', backgroundColor: '#0d1b1c',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false,
-        webSecurity: true, partition: 'np-guides' },
+        webSecurity: true, partition: 'persist:np-guides' },
     })
     next.removeMenu()
     next.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
