@@ -91,6 +91,7 @@ export async function run(win, dir, issues, startupError, component) {
   await test.until('document.body.dataset.ready === "true"', 'Инициализация окна')
   assert.deepEqual(await test.js('[...document.styleSheets].map(s=>new URL(s.href).pathname)'), [
     '/desktop/theme.css','/desktop/library.css','/packages/' + component + '/style.css','/desktop/panels.css',
+    '/desktop/top-bar.css', '/desktop/blank-dialog.css', ...(author ? ['/desktop/maker-profile.css'] : []),
   ])
   assert.equal(await test.js('typeof require'), 'undefined')
   const other = author ? 'runner' : 'maker'
