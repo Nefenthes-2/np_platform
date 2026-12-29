@@ -73,5 +73,13 @@ export async function exportPackSamples(root) {
   await mkdir(folder)
   await packExamples(folder)
   const guide = await readFile(new URL('../docs/PACK-EXAMPLES.md', import.meta.url), 'utf8')
-  await writeFile(join(folder, 'Маяк.txt'), guide.split('## Для сборки')[0].trimEnd() + '\n', { flag: 'wx' })
+  const text = guide.split('## Для сборки')[0].trimEnd().split(/\r?\n/).flatMap(line => {
+    if (line.startsWith('| ---')) return []
+    if (!line.startsWith('| ')) return [line]
+    const [file, rank, effect] = line.slice(1, -1).split('|').map(cell => cell.trim())
+    return file === 'Файл' ? ['Пакеты упражнения'] : [`• ${file} · приоритет ${rank}`, '  ' + effect]
+  }).join('\n').replace(/^#{1,2} /gm, '').replace(/\*\*|`/g, '')
+  await writeFile(join(folder, 'Маяк.txt'), text + '\n', { flag: 'wx' })
+  const sample = await readFile(new URL('../docs/samples/lighthouse-conflicts.txt', import.meta.url))
+  await writeFile(join(folder, 'lighthouse-conflicts.txt'), sample, { flag: 'wx' })
 }

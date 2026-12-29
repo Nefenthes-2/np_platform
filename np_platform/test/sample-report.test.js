@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { conflictReports } from '../desktop/conflict-reports.js'
 import { buildForParty, buildProject } from '../packages/project/index.js'
 import { folder } from '../packages/project/spec/sample.js'
-import { examplePacks } from '../tools/pack-examples.js'
+import { examplePacks, exportPackSamples } from '../tools/pack-examples.js'
 
 const sample = new URL('../docs/samples/lighthouse-conflicts.txt', import.meta.url)
 
@@ -46,4 +47,19 @@ test('Маяк · полный отчёт совпадает с образцом
   assert.match(promoted, /Пересечений 1 · Предупреждений 0 · Ошибок 0/)
   assert.match(promoted, /Приоритет 10 · Действующий 20/)
   assert.match(promoted, /light-lens → 1\n   Победитель light-lens · Причина Более высокий приоритет/)
+})
+
+test('Комплект Маяка содержит три пакета, исходную сборку, обычный текст и образец отчёта', async t => {
+  const root = await folder(t)
+  await exportPackSamples(root)
+  const dir = join(root, 'packs')
+  assert.deepEqual((await readdir(dir)).sort(), [
+    'light-lens.nppack', 'lighthouse-conflicts.txt', 'lighthouse-packs.npprj',
+    'power-meter.nppack', 'signal-scale.nppack', 'Маяк.txt',
+  ])
+  const guide = await readFile(join(dir, 'Маяк.txt'), 'utf8')
+  assert.doesNotMatch(guide, /^#|\*\*|`|\||Для сборки|\.test\.js/m)
+  for (const name of (await readdir(dir)).filter(name => name !== 'Маяк.txt')) assert.ok(guide.includes(name), name)
+  assert.equal(guide.match(/• .+ · приоритет \d+/g).length, 3)
+  assert.deepEqual(await readFile(join(dir, 'lighthouse-conflicts.txt')), await readFile(sample))
 })
