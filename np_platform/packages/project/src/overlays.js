@@ -94,12 +94,19 @@ function decide(packs) {
     const { layer, values } = packs[i]
     if (layer.conflict_policy === 'atomic') {
       const conflict = new Set()
+      let strongest
       for (const change of values) {
         const higher = winners.get(change.index)
         if (!higher || matches(change, higher.change)) continue
-        conflict.add(change.index)
-        layer.skipped ??= { path: change.path, winner: higher.layer.id,
-          reason: 'Пакет пропущен целиком. Другое значение у «' + higher.layer.id + '».' }
+        // A strictly higher priority removes the whole pack for every
+        // possible ordering of its peers. Ties inside it cannot decide play.
+        if (strongest === undefined || higher.layer.effective > strongest) {
+          strongest = higher.layer.effective
+          conflict.clear()
+          layer.skipped = { path: change.path, winner: higher.layer.id,
+            reason: 'Пакет пропущен целиком. Другое значение у «' + higher.layer.id + '».' }
+        }
+        if (higher.layer.effective === strongest) conflict.add(change.index)
       }
       if (layer.skipped) {
         packs[i].conflict = conflict
@@ -134,6 +141,23 @@ function summary(path, attempts) {
   return { path, sources, winner, reason, warning, overlap }
 }
 
+// A field on an entity can be inherited. If its only explicit writers
+// were skipped, show the effective type default in the report without
+// materializing an override or entering it in the package competition.
+function inheritedSource(data, all, path) {
+  if (path[0] !== 'entities' || path[2] !== 'fields' || path.length !== 4) return
+  const types = data.rules?.types
+  let type = data.entities?.[path[1]]?.type
+  const visited = new Set()
+  while (types && typeof type === 'string' && owns(types, type) && !visited.has(type)) {
+    visited.add(type)
+    const key = address(['rules', 'types', type, 'fields', path[3], 'default'])
+    const fallback = all.get(key)?.findLast(a => !a.layer.skipped)
+    if (fallback) return { id: fallback.layer.id, value: fallback.change.shown }
+    type = types[type].extends
+  }
+}
+
 function combine(layers, report) {
   const data = {}, origins = new Map(), applied = new Map(), tracked = new Map(), types = new Map()
   const overrides = [], all = new Map()
@@ -146,18 +170,18 @@ function combine(layers, report) {
       const attempts = all.get(index)
       attempts.push({ layer, change, loss: !!conflict?.has(index) })
       if (layer.kind === 'pack') tracked.set(index, attempts)
-      if (layer.skipped) continue
       if (path[0] === 'entities') {
         const id = path[1]
-        entities.add(id)
+        if (!layer.skipped) entities.add(id)
         if (path[2] === 'type') {
           const prior = types.get(id)
           if (prior) ensure(prior.type === change.data, 'TYPE', origin + '.entities.' + id + '.type',
             'нельзя сменить тип объекта «' + id + '» с «' + prior.type + '» (' + prior.layer + ') на «' +
             change.data + '» (' + layer.id + ')')
-          types.set(id, { type: change.data, layer: layer.id })
+          if (!prior) types.set(id, { type: change.data, layer: layer.id })
         }
       }
+      if (layer.skipped) continue
       put(data, path, change.data)
       applied.set(index, { origin, path, layer: layer.id })
     }
@@ -168,6 +192,14 @@ function combine(layers, report) {
   }
   for (const attempts of tracked.values()) {
     const entry = summary(attempts[0].change.path, attempts)
+    if (entry.winner === null) {
+      const fallback = inheritedSource(data, all, entry.path)
+      if (fallback) {
+        entry.winner = fallback.id
+        entry.sources.unshift(fallback)
+        entry.reason = 'Значение поля по умолчанию'
+      }
+    }
     if (entry.warning) report.warnings++
     if (entry.overlap) report.overlaps++
     report.entries.push(entry)

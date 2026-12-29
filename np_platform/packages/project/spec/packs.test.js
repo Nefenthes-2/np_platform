@@ -236,6 +236,56 @@ test('PK-37 · более высокий приоритет скрывает н�
   assert.equal(entry(build).sources.length, 3)
 })
 
+test('PK-37 · проигрыш atomic старшему исключает ложную ничью независимо от порядка ключей и пакетов', () => {
+  for (const fields of [{ damage: 10, weight: 1 }, { weight: 1, damage: 10 }]) {
+    const a = pack('a', undefined, { conflict_policy: 'atomic', entities: { sword: { fields } } })
+    const b = pack('b', 15)
+    const c = pack('c', undefined, { priority: 1, entities: { sword: { fields: { weight: 4 } } } })
+    for (const pair of [[a, b], [b, a]]) {
+      const source = demo(...pair, c)
+      const build = buildProject(source)
+      const lost = build.packReport.layers.find(row => row.id === 'a').skipped
+      assert.equal(lost.winner, 'c')
+      assert.equal(lost.path.at(-1), 'weight')
+      assert.equal(damage(build), 15)
+      assert.equal(play(build).weight, 4)
+      assert.equal(build.packReport.warnings, 0)
+      assert.equal(entry(build).warning, false)
+      source.pack_settings = { c: { enabled: false } }
+      assert.equal(buildProject(source).packReport.warnings, 1)
+    }
+  }
+})
+
+test('У пропущенной правки отчёт восстанавливает источник унаследованного значения, не меняя проект', () => {
+  const a = pack('a', 10, { conflict_policy: 'atomic' })
+  a.entities.sword.fields.weight = 1
+  const b = pack('b', undefined, { priority: 1, entities: { sword: { fields: { weight: 4 } } } })
+  const source = demo(a, b)
+  source.rules.entities.sword = { type: 'Blade' }
+  source.rules.types.Blade = { extends: 'Weapon' }
+  const build = buildProject(source)
+  assert.equal(damage(build), 8)
+  assert.equal(build.script.entities.sword.fields.damage, undefined)
+  assert.equal(entry(build).winner, 'rules')
+  assert.deepEqual(entry(build).sources, [{ id: 'rules', value: 8 }, { id: 'a', value: 10, skipped: true }])
+  b.rules = { types: { Weapon: { fields: { damage: 9 } } } }
+  const changed = buildProject(source)
+  assert.equal(damage(changed), 9)
+  assert.equal(entry(changed).winner, 'b')
+  assert.equal(entry(changed).sources[0].value, 9)
+})
+
+test('PK-07 · atomic не скрывает несовместимую замену типа', () => {
+  const a = pack('a', undefined, { conflict_policy: 'atomic',
+    entities: { sword: { type: 'Shield', fields: { weight: 99 } } } })
+  const b = pack('b', undefined, { priority: 1, entities: { sword: { fields: { weight: 1 } } } })
+  assert.throws(() => buildProject(demo(a, b)), { code: 'TYPE', path: 'packs[0].entities.sword.type' })
+  const source = demo(a, b)
+  source.pack_settings = { a: { enabled: false } }
+  assert.equal(play(buildProject(source)).weight, 1)
+})
+
 test('Карты в каталоге не меняют старт, выбор явный. ID генератора устойчив к переименованию', () => {
   const map = { x: 'x', y: 'y', terrain: [[1, 0], [1, 1]], pieces: [] }
   const g = { id: 'forest', ...presetGenerator('forest') }
