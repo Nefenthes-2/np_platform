@@ -168,7 +168,8 @@ export function mountRunner(root, api) {
   const form = el('form', 'rn-line', draft, send)
   const chatTitle = head('Чат')
   let personal = false, spareDraft = ''
-  const canReply = () => state.connection === 'client' && state.view?.role === 'player' && !state.practice
+  const ownsTable = () => !state.practice && ['host', 'local'].includes(state.connection)
+  const canReply = () => ['client', 'host'].includes(state.connection) && state.view?.role === 'player' && !state.practice
   const replyGM = tool('replyGM', 'Ведущему', 'blind', () => changeRecipient(!personal), 'rn-reply')
   replyGM.hidden = true
 
@@ -353,7 +354,7 @@ export function mountRunner(root, api) {
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
     top.replaceChildren(
       tool('library', '', 'back', () => perform('library'), 'rn-flat', 'В библиотеку'),
-      ...(gm ? [tool('open', 'Открыть', 'open', () => perform('openGame')),
+      ...(ownsTable() ? [tool('open', 'Открыть', 'open', () => perform('openGame')),
         tool('save', 'Сохранить', 'save', () => perform('saveGame'), '', 'Сохранить (Ctrl + S)'),
         tool('load', 'Загрузить', 'load', () => perform('loadGame'))] : []),
       tool('objects', 'Объекты', 'chest', modal.objects, '', withKey('Все объекты', 'objects')),
@@ -1116,7 +1117,7 @@ export function mountRunner(root, api) {
       if (entry.whisper) {
         line.dataset.whisper = 'true'
         const outgoing = entry.from === state.me
-        const label = !outgoing ? 'Лично вам' : entry.whisper.id === 'gm' ? 'Лично → ведущему' : 'Лично → ' + entry.whisper.name
+        const label = !outgoing ? 'Лично вам' : entry.whisper.id === state.gmId ? 'Лично → ведущему' : 'Лично → ' + entry.whisper.name
         const badge = box('rn-private', icon('blind', 15), label)
         if (!outgoing && canReply()) {
           const answer = button('Ответить', '', () => changeRecipient(true), 'rn-flat rn-push', 'Лично ответить ведущему')
@@ -1125,7 +1126,7 @@ export function mountRunner(root, api) {
         }
         line.append(badge)
       }
-      const name = (entry.from === 'gm' && entry.name !== 'Ведущий' ? 'Ведущий · ' : '') + entry.name
+      const name = (entry.from === state.gmId && entry.name !== 'Ведущий' ? 'Ведущий · ' : '') + entry.name
       line.append(el('strong', '', name + '  '))
       if (entry.roll) {
         const { formula, values, bonus, total } = entry.roll
@@ -1155,7 +1156,8 @@ export function mountRunner(root, api) {
   function update(next) {
     if (disposed || !next) return
     const old = state, view = next.view
-    const replacement = view?.sessionId !== old.view?.sessionId || old.me !== next.me
+    const replacement = view?.sessionId !== old.view?.sessionId || old.me !== next.me ||
+      view?.role !== old.view?.role || old.gmId !== next.gmId
     if (!replacement && view && view.revision < old.view.revision) return
     sequence++
     state = next
@@ -1523,7 +1525,7 @@ export function mountRunner(root, api) {
     else if (event.ctrlKey && event.key === 'Enter' && (!editing || event.target.closest?.('.rn-window'))) toggleChat()
     else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === keys.journal && event.target.closest?.('.rn-log')) journal.toggle()
     else if (editing || (event.target !== document && event.target !== document.body && !screen.contains(event.target))) return
-    else if (event.ctrlKey && event.code === 'KeyS' && state.view.role === 'gm') perform('saveGame')
+    else if (event.ctrlKey && event.code === 'KeyS' && ownsTable()) perform('saveGame')
     else if (event.ctrlKey || event.metaKey || event.shiftKey) return
     else if (event.key === 'F1') modal.help()
     else if (event.code === 'Space' && state.view.map) {

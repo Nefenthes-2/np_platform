@@ -1,3 +1,4 @@
+import dialogs from './dialogs.js'
 import play from './play.js'
 import palette from './palette.js'
 import generator from './generator.js'
@@ -5,7 +6,7 @@ import generator from './generator.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...play, ...palette, ...generator,
+  ...dialogs, ...play, ...palette, ...generator,
   'Настройки': 'Settings',
   'Закрыть': 'Close',
   'Отмена': 'Cancel',

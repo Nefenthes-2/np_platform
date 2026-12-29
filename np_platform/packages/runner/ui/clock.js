@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, el, icon, input, label, note, select, span } from './widgets.js'
 
 // Count accepted commands only. Sleep, lag and time spent editing a command
@@ -15,7 +16,7 @@ export function gameTime({ available, advance, change, schedule = setTimeout, ca
   }
   function start(seconds) {
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600)
-      throw Error('Укажите целое число секунд от 1 до 3600.')
+      throw Error(t('Укажите целое число секунд от 1 до 3600.'))
     stop()
     const ticket = generation
     const next = () => { timer = schedule(tick, seconds * 1000) }
@@ -52,8 +53,9 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     const active = loop.seconds
     face.replaceChildren(icon('time', 16), String(current.time))
     face.classList.toggle('np-clock-running', !!active)
-    face.title = 'Игровое время · ' + current.time +
-      (active ? ' · +1 каждые ' + active + ' с · нажмите для остановки' : ' · продвинуть или включить часы')
+    face.title = t('Игровое время · {time}', { time: current.time }) +
+      ' · ' + (active ? t('+1 каждые {seconds} с · нажмите для остановки', { seconds: active })
+        : t('продвинуть или включить часы'))
     face.setAttribute('aria-label', face.title)
   }
 
@@ -71,34 +73,37 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     amount.min = 1
     amount.step = 1
     amount.required = true
-    const rate = select([[1,'1 секунда'],[2,'2 секунды'],[5,'5 секунд'],[10,'10 секунд'],
-      [30,'30 секунд'],[60,'1 минута']], loop.seconds || 5)
-    const go = button('Продвинуть', 'time', async () => {
+    const rate = select([
+      [1, t('1 секунда')], [2, t('2 секунды')], [5, t('5 секунд')],
+      [10, t('10 секунд')], [30, t('30 секунд')], [60, t('1 минута')],
+    ], loop.seconds || 5)
+    const go = button(t('Продвинуть'), 'time', async () => {
       if (!amount.reportValidity()) return
       dismiss()
       await dispatch({ kind:'time', amount:amount.valueAsNumber })
     })
-    const toggle = button(loop.seconds ? 'Остановить часы' : 'Запустить часы','time', () => {
+    const toggle = button(loop.seconds ? t('Остановить часы') : t('Запустить часы'),'time', () => {
       if (loop.seconds) loop.stop()
       else loop.start(Number(rate.value))
       dismiss()
-      report(loop.seconds ? 'Часы запущены. Интервал ' + loop.seconds + ' с.' : 'Часы остановлены.')
+      report(loop.seconds ? t('Часы запущены. Интервал {seconds} с.', { seconds: loop.seconds }) : t('Часы остановлены.'))
     })
     toggle.dataset.clock = loop.seconds ? 'stop' : 'start'
     go.dataset.clock = 'advance'
     go.disabled = toggle.disabled = !!current.paused
     const modeNames = new Map(current.modes.map(m => [m.id, m.label]))
-    const details = current.timers?.map(t => t.event + ' · шаг ' + t.every +
-      (t.modes ? ' · ' + t.modes.map(id => modeNames.get(id) ?? id).join(', ') : '')) ?? []
-    const title = 'Игровое время · ' + current.time
+    const details = current.timers?.map(timer =>
+      t('{event} · шаг {every}', { event: timer.event, every: timer.every }) +
+      (timer.modes ? ' · ' + timer.modes.map(id => modeNames.get(id) ?? id).join(', ') : '')) ?? []
+    const title = t('Игровое время · {time}', { time: current.time })
     dialog = el('dialog', 'np-sheet-dialog np-clock-dialog',
-      box('np-sheet-heading', el('h2','', title), button('Закрыть','close',dismiss,'rn-flat')),
+      box('np-sheet-heading', el('h2','', title), button(t('Закрыть'),'close',dismiss,'rn-flat')),
       box('np-sheet-content',
-        current.paused && note('Сейчас пауза. Чтобы двигать часы, продолжите игру.'),
-        box('np-sheet-row', label('Добавить единиц времени', amount), go),
-        box('np-sheet-row', label('Интервал для шага на 1', rate), toggle,
-          note('Пока идёт выбор действия, открыто окно или стол скрыт, часы ждут. Пауза и загрузка партии останавливают часы.')),
-        details.length > 0 && box('np-sheet-row', el('h3','','События кампании'), ...details.map(note))))
+        current.paused && note(t('Сейчас пауза. Чтобы двигать часы, продолжите игру.')),
+        box('np-sheet-row', label(t('Добавить единиц времени'), amount), go),
+        box('np-sheet-row', label(t('Интервал для шага на 1'), rate), toggle,
+          note(t('Пока идёт выбор действия, открыто окно или стол скрыт, часы ждут. Пауза и загрузка партии останавливают часы.'))),
+        details.length > 0 && box('np-sheet-row', el('h3','',t('События кампании')), ...details.map(note))))
     dialog.dataset.clock = 'panel'
     dialog.setAttribute('aria-label', title)
     dialog.addEventListener('keydown', e => e.stopPropagation())
@@ -115,8 +120,8 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     dismiss()
     face = current = session = null
   }
-  function observe({ view, connection }) {
-    if (view?.role !== 'gm' || !['local','host'].includes(connection)) return close()
+  function observe({ view }) {
+    if (view?.role !== 'gm') return close()
     if (view.sessionId !== session) close()
     if (view.paused) loop.stop()
     if (dialog && view.revision !== current?.revision) dismiss()
@@ -127,7 +132,7 @@ export function tableClock({ screen, dispatch, report, blocked }) {
   function control(view) {
     if (view.role !== 'gm') {
       const field = span('rn-time rn-push', icon('time',16), String(view.time))
-      field.title = 'Игровое время'
+      field.title = t('Игровое время')
       return field
     }
     current = view

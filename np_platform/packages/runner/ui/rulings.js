@@ -1,7 +1,5 @@
+import { t } from '../locale.js'
 import { box, button, el, head, input, label, note, select, span } from './widgets.js'
-
-const kinds = { item: 'Предмет', effect: 'Состояние', note: 'Заметка' }
-const access = { gm: 'Только ведущему', owner: 'Ведущему и владельцу', public: 'Всем, кто видит объект' }
 
 function slotFor(entity) {
   const used = new Set(entity.rulings?.map(item => item.slot))
@@ -14,9 +12,11 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
   const gm = view.role === 'gm'
   const cards = entity.rulings ?? []
   if (!gm && !cards.length) return []
+  const kinds = { item: t('Предмет'), effect: t('Состояние'), note: t('Заметка') }
+  const access = { gm: t('Только ведущему'), owner: t('Ведущему и владельцу'), public: t('Всем, кто видит объект') }
   const actor = entity.id
   const next = slotFor(entity)
-  const parts = [head('Записи ведущего')]
+  const parts = [head(t('Записи ведущего'))]
   const back = () => {
     const current = status().view?.entities[actor]
     return current ? sheet(current) : close()
@@ -25,7 +25,7 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
     const slot = initial?.slot ?? next
     const form = el('form', 'rn-ruling-form')
     const kind = select(Object.entries(kinds), initial?.kind ?? 'item')
-    const title = input(initial?.title, 'text', 'Например, связка ключей')
+    const title = input(initial?.title, 'text', t('Например, связка ключей'))
     const text = el('textarea')
     text.rows = 2
     text.maxLength = 480
@@ -36,28 +36,28 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
     quantity.min = 1
     quantity.max = 99999
     quantity.required = true
-    const count = label('Количество', quantity)
+    const count = label(t('Количество'), quantity)
     const visibility = select(Object.entries(access), initial?.visibility ?? 'gm')
     const numbers = (entity.editable ?? []).filter(name =>
       Number.isFinite(entity.fields[name]) && ['Number', 'Number?'].includes(entity.fieldInfo[name]?.type))
-    const field = select([['', 'Без изменения полей'], ...numbers.map(name =>
+    const field = select([['', t('Без изменения полей')], ...numbers.map(name =>
       [name, entity.fieldInfo[name].label + ' (' + entity.fields[name] + ')'])])
     const by = input(1, 'number')
     by.step = 'any'
-    const delta = label('Прибавить или вычесть', by)
+    const delta = label(t('Прибавить или вычесть'), by)
     const result = note('')
     result.setAttribute('aria-live', 'polite')
     const error = el('p', 'rn-ruling-error')
     error.setAttribute('role', 'alert')
     for (const [name, control] of Object.entries({ kind, title, quantity, visibility, text, field, by }))
       control.dataset.ruling = name
-    const operate = button(initial ? 'Сохранить' : 'Добавить', 'check', null, 'rn-primary')
+    const operate = button(initial ? t('Сохранить') : t('Добавить'), 'check', null, 'rn-primary')
     operate.type = 'submit'
     operate.dataset.ruling = 'save'
-    const footer = box('rn-line rn-wrap', button('Назад', 'back', back), operate)
-    const quantityRow = box('rn-line', label('Вид', kind), count)
-    form.append(quantityRow, label('Название', title), label('Подробности', text), label('Кому показывать запись', visibility))
-    if (!initial && numbers.length) form.append(label('Однократная поправка', field), delta, result)
+    const footer = box('rn-line rn-wrap', button(t('Назад'), 'back', back), operate)
+    const quantityRow = box('rn-line', label(t('Вид'), kind), count)
+    form.append(quantityRow, label(t('Название'), title), label(t('Подробности'), text), label(t('Кому показывать запись'), visibility))
+    if (!initial && numbers.length) form.append(label(t('Однократная поправка'), field), delta, result)
     form.append(error, footer)
     function preview() {
       count.hidden = quantity.disabled = kind.value !== 'item'
@@ -66,9 +66,10 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
       const value = entity.fields[field.value]
       const target = value + by.valueAsNumber
       const valid = by.valueAsNumber && Number.isFinite(target) && target !== value
-      result.textContent = !field.value ? 'Количество и текст учитывает ведущий вручную.' : !valid
-        ? 'Укажите ненулевую поправку со знаком.'
-        : value + ' → ' + target + '. Правила применят изменение один раз. Видимость поля сохранится. Удаление записи поправку не отменит.'
+      result.textContent = !field.value ? t('Количество и текст учитывает ведущий вручную.') : !valid
+        ? t('Укажите ненулевую поправку со знаком.')
+        : t('{value} → {target}. Правила применят изменение один раз. Видимость поля сохранится. Удаление записи поправку не отменит.',
+          { value, target })
       operate.disabled = !!field.value && !valid
     }
     form.addEventListener('input', preview)
@@ -81,8 +82,8 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
       try {
         const response = await send(cmd)
         if (!response?.ok && form.isConnected) error.textContent =
-          response?.code === 'STALE' ? 'Партия изменилась. Вернитесь к листу и проверьте значения.' :
-          response?.message ?? 'Запись не сохранена. Проверьте соединение и повторите.'
+          response?.code === 'STALE' ? t('Партия изменилась. Вернитесь к листу и проверьте значения.') :
+          response?.message ?? t('Запись не сохранена. Проверьте соединение и повторите.')
       } finally { preview() }
     }
     form.addEventListener('submit', event => {
@@ -92,31 +93,31 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
         quantity: kind.value === 'item' ? quantity.valueAsNumber : 1 })
     })
     if (initial) {
-      const remove = button('Убрать', 'minus', () => {
-        const confirm = button('Убрать запись', 'check', () => commit(null), 'rn-primary')
+      const remove = button(t('Убрать'), 'minus', () => {
+        const confirm = button(t('Убрать запись'), 'check', () => commit(null), 'rn-primary')
         confirm.dataset.ruling = 'confirm'
-        show('confirm', 'Убрать «' + initial.title + '»?',
-          note('Поля героя останутся без изменений.'), box('rn-line', button('Отмена', 'back', back), confirm))
+        show('confirm', t('Убрать «{title}»?', { title: initial.title }),
+          note(t('Поля героя останутся без изменений.')), box('rn-line', button(t('Отмена'), 'back', back), confirm))
       })
       remove.dataset.ruling = 'remove'
       footer.insertBefore(remove, operate)
     }
-    show('ruling', (initial ? 'Правка' : 'Новая запись') + ' · ' + entity.label, form)
+    show('ruling', (initial ? t('Правка') : t('Новая запись')) + ' · ' + entity.label, form)
     title.focus()
   }
   for (const card of cards) {
     const mark = card.kind === 'item' ? ' × ' + card.quantity : ''
     const row = box('rn-ruling-card', box('rn-line', el('strong', '', card.title + mark),
-      gm && button('', 'edit', () => edit(card), 'rn-flat rn-push', 'Правка · ' + card.title)),
+      gm && button('', 'edit', () => edit(card), 'rn-flat rn-push', t('Правка · {title}', { title: card.title }))),
     span('rn-note', kinds[card.kind] + (gm ? ' · ' + access[card.visibility] : '')),
     card.text && el('p', '', card.text))
     row.dataset.ruling = 'entry'
     parts.push(row)
   }
   if (gm && next < 32) {
-    const add = button('Добавить запись', 'plus', () => edit())
+    const add = button(t('Добавить запись'), 'plus', () => edit())
     add.dataset.ruling = 'add'
     parts.push(add)
-  } else if (gm) parts.push(note('На листе 32 записи. Для новой уберите одну из старых.'))
+  } else if (gm) parts.push(note(t('На листе 32 записи. Для новой уберите одну из старых.')))
   return parts
 }

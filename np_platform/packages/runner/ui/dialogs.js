@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { sheetRulings } from './rulings.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
@@ -41,7 +42,7 @@ function travelRow(group, view, full, members, opened, turns) {
     render()
   }, 'rn-flat')
   toggle.dataset.travelStart = first
-  const more = button('Ещё', '', () => {
+  const more = button(t('Ещё'), '', () => {
     opened.set(first, opened.get(first) + 40)
     render()
     ;(more.isConnected ? more : toggle).focus({ preventScroll: true })
@@ -51,7 +52,7 @@ function travelRow(group, view, full, members, opened, turns) {
     const n = opened.get(first) ?? 0
     toggle.replaceChildren(n ? '▾ ' : '▸ ', phrase())
     toggle.setAttribute('aria-expanded', String(n > 0))
-    toggle.title = n ? 'Свернуть перемещения' : 'Показать перемещения'
+    toggle.title = n ? t('Свернуть перемещения') : t('Показать перемещения')
     list.hidden = !n
     list.replaceChildren()
     if (!n) return
@@ -69,8 +70,8 @@ export function journalRow(entry, view, full = false, members = [], opened = new
   let text = entry.text
   const player = entry.command?.player
   if (entry.kind === 'assign' && player) {
-    const name = members.find(m => m.id === player)?.name ?? (player.startsWith('local:') ? player.slice(6) : 'прежний игрок')
-    text = (view.entities[entry.command.actor]?.label ?? entry.command.actor) + ' — управляет ' + name
+    const name = members.find(m => m.id === player)?.name ?? (player.startsWith('local:') ? player.slice(6) : t('прежний игрок'))
+    text = t('{actor} — управляет {name}', { actor: view.entities[entry.command.actor]?.label ?? entry.command.actor, name })
   }
   const title = box('rn-log-title', span('rn-rev', entry.revision),
     turns?.phrase(view, text, entry.actor ?? entry.command?.actor) ?? span('', text))
@@ -91,7 +92,7 @@ export function journalRow(entry, view, full = false, members = [], opened = new
         const values = readable(view, change.before ?? change.from) + ' → ' + readable(view, change.after ?? change.to)
         row.append(box('rn-change', name(change.id), ' · ' + label + '  ', turns?.phrase(view, values) ?? values))
       }
-      for (const roll of receipt.rolls ?? []) row.append(box('rn-change', (roll.notation ?? 'Бросок') + ' · ' + roll.total))
+      for (const roll of receipt.rolls ?? []) row.append(box('rn-change', (roll.notation ?? t('Бросок')) + ' · ' + roll.total))
     }
   }
   if (!full && entry.kind === 'action' && entry.receipts?.length) {
@@ -111,48 +112,49 @@ export function endpointText({ host, port }) {
 
 export function connectionForm(status, hosting, accept, web) {
   const fixedPort = !hosting && web?.joinPort != null ? web.joinPort : null
-  const name = input(hosting ? 'Ведущий' : '', 'text', 'Имя за столом')
+  // Значение поля отправляется как имя участника и служит ключом его настроек.
+  const name = input(hosting ? 'Ведущий' : '', 'text', t('Имя за столом'))
   name.maxLength = 32
   const host = hosting ? select((status.addresses ?? ['127.0.0.1']).map(ip =>
-    [ip, ip + (ip === '127.0.0.1' || ip === '::1' ? ' · этот компьютер' : '')])) : input('', 'text', 'IP ведущего')
+    [ip, ip + (ip === '127.0.0.1' || ip === '::1' ? ' · ' + t('этот компьютер') : '')])) : input('', 'text', t('IP ведущего'))
   const port = input(fixedPort ?? 47821, 'number')
   port.min = 1
   port.max = 65535
-  const password = input('', 'password', 'Пароль комнаты')
+  const password = input('', 'password', t('Пароль комнаты'))
   for (const [key, field] of Object.entries({ name, host, port, password })) field.name = key
   password.maxLength = 256
   password.autocomplete = 'new-password'
   for (const field of [host, port, password, name]) field.required = true
-  const submit = button(hosting ? 'Открыть комнату' : 'Подключиться', 'group', null, 'rn-primary')
+  const submit = button(hosting ? t('Открыть комнату') : t('Подключиться'), 'group', null, 'rn-primary')
   submit.dataset.runner = hosting ? 'host' : 'join'
   submit.type = 'submit'
   let endpoint, help
   if (web) {
-    const here = 'Только на этом компьютере · 127.0.0.1'
-    endpoint = fixedPort != null ? note(here + ' · порт ' + fixedPort)
-      : box('rn-endpoint rn-local', note(here), label('Порт', port))
-    help = hosting ? 'Задайте пароль. После открытия комнаты вы сможете пригласить игрока в отдельную вкладку.'
-      : fixedPort != null ? 'Комната выбрана по ссылке. Введите своё имя и пароль от ведущего.'
-        : 'Укажите порт и пароль комнаты ведущего. Каждому игроку нужна своя вкладка.'
+    const here = t('Только на этом компьютере · 127.0.0.1')
+    endpoint = fixedPort != null ? note(here + ' · ' + t('порт {port}', { port: fixedPort }))
+      : box('rn-endpoint rn-local', note(here), label(t('Порт'), port))
+    help = hosting ? t('Задайте пароль. После открытия комнаты вы сможете пригласить игрока в отдельную вкладку.')
+      : fixedPort != null ? t('Комната выбрана по ссылке. Введите своё имя и пароль от ведущего.')
+        : t('Укажите порт и пароль комнаты ведущего. Каждому игроку нужна своя вкладка.')
   } else {
-    endpoint = box('rn-endpoint', label(hosting ? 'Интерфейс ведущего' : 'Адрес ведущего', host), label('Порт', port))
-    help = hosting ? 'Выберите адрес LAN или VPN. Адрес 127.0.0.1 доступен только на этом компьютере. Сообщите игрокам адрес, порт и уникальный длинный пароль.'
-      : 'Введите IP-адрес ведущего в локальной сети или подключённой VPN. Файлы игры не нужны.'
+    endpoint = box('rn-endpoint', label(hosting ? t('Интерфейс ведущего') : t('Адрес ведущего'), host), label(t('Порт'), port))
+    help = hosting ? t('Выберите адрес LAN или VPN. Адрес 127.0.0.1 доступен только на этом компьютере. Сообщите игрокам адрес, порт и уникальный длинный пароль.')
+      : t('Введите IP-адрес ведущего в локальной сети или подключённой VPN. Файлы игры не нужны.')
   }
-  const form = el('form', 'rn-form', label('Ваше имя', name), endpoint, label('Пароль', password), note(help), submit)
+  const form = el('form', 'rn-form', label(t('Ваше имя'), name), endpoint, label(t('Пароль'), password), note(help), submit)
   form.addEventListener('submit', async event => {
     event.preventDefault()
     if (submit.disabled) return
     submit.disabled = true
     form.setAttribute('aria-busy', 'true')
-    submit.querySelector('.rn-caption').textContent = 'Подключение…'
+    submit.querySelector('.rn-caption').textContent = t('Подключение…')
     try {
       await accept({ host: web ? '127.0.0.1' : host.value.trim(), port: fixedPort ?? port.valueAsNumber,
         name: name.value.trim(), password: password.value })
     } finally {
       submit.disabled = false
       form.removeAttribute('aria-busy')
-      submit.querySelector('.rn-caption').textContent = hosting ? 'Открыть комнату' : 'Подключиться'
+      submit.querySelector('.rn-caption').textContent = hosting ? t('Открыть комнату') : t('Подключиться')
       password.value = ''
     }
   })
@@ -161,25 +163,25 @@ export function connectionForm(status, hosting, accept, web) {
 
 function invitation(port) {
   // Не переносим query, hash или путь вкладки ведущего.
-  const link = el('a', 'rn-invite', icon('next'), 'Открыть вкладку игрока')
+  const link = el('a', 'rn-invite', icon('next'), t('Открыть вкладку игрока'))
   link.dataset.runner = 'invite'
   link.href = '/?join=' + encodeURIComponent(port)
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
   const url = input(link.href)
   url.readOnly = true
-  url.setAttribute('aria-label', 'Ссылка для игрока')
+  url.setAttribute('aria-label', t('Ссылка для игрока'))
   url.addEventListener('focus', () => url.select())
-  const feedback = note('Ссылка действует только на этом компьютере. Пароль сообщите отдельно.')
+  const feedback = note(t('Ссылка действует только на этом компьютере. Пароль сообщите отдельно.'))
   feedback.setAttribute('role', 'status')
-  const copy = button('Копировать', 'link', async () => {
+  const copy = button(t('Копировать'), 'link', async () => {
     try {
       await navigator.clipboard.writeText(link.href)
-      feedback.textContent = 'Ссылка скопирована. Она работает только на этом компьютере.'
+      feedback.textContent = t('Ссылка скопирована. Она работает только на этом компьютере.')
     } catch {
       url.focus()
       url.select()
-      feedback.textContent = 'Ссылка только для этого компьютера. Скопируйте её вручную через Ctrl+C.'
+      feedback.textContent = t('Ссылка только для этого компьютера. Скопируйте её вручную через Ctrl+C.')
     }
   })
   copy.dataset.runner = 'copyInvite'
@@ -192,17 +194,20 @@ function adjustment(value) {
 
 export function compareRoll({ value, sign, offset, operator, threshold }, roll) {
   if (![value, offset, threshold, roll?.total].every(Number.isFinite) || !['+', '-'].includes(sign))
-    throw Error('Проверьте значения поля, броска, поправки и порога.')
+    throw Error(t('Проверьте значения поля, броска, поправки и порога.'))
   const sum = value + (sign === '-' ? -roll.total : roll.total) + offset
-  if (!Number.isFinite(sum)) throw Error('Слишком большое значение проверки.')
+  if (!Number.isFinite(sum)) throw Error(t('Слишком большое значение проверки.'))
   const tests = { '≥': sum >= threshold, '>': sum > threshold, '≤': sum <= threshold, '<': sum < threshold, '=': sum === threshold }
-  if (!Object.hasOwn(tests, operator)) throw Error('Выберите сравнение.')
+  if (!Object.hasOwn(tests, operator)) throw Error(t('Выберите сравнение.'))
   const passed = tests[operator]
+  // Общий чат получает прежнюю строку при любом языке окна ведущего.
   const verdict = passed ? 'успех' : 'неудача'
   return {
     math: value + (sign === '-' ? ' − ' : ' + ') + roll.total + ' (' + roll.formula + ')' + adjustment(offset) + ' = ' + sum,
     passed,
-    result: (passed ? 'Успех' : 'Неудача') + ' · проверка ' + sum + ' ' + operator + ' ' + threshold,
+    result: t('{outcome} · проверка {sum} {operator} {threshold}', {
+      outcome: passed ? t('Успех') : t('Неудача'), sum, operator, threshold,
+    }),
     publication: 'Проверка ведущего · ' + verdict + '. Бросок ' + roll.formula + ' → ' + roll.total,
   }
 }
@@ -223,7 +228,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     active = key
     const heading = el('h2', '', title)
     const panel = box('rn-dialog rn-' + key, box('rn-dialog-title', heading,
-      button('', 'close', close, 'rn-flat rn-push', 'Закрыть (Esc)')), box('rn-dialog-body', ...parts))
+      button('', 'close', close, 'rn-flat rn-push', t('Закрыть (Esc)'))), box('rn-dialog-body', ...parts))
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', title)
@@ -265,14 +270,14 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   }
 
   function removeButton(entity, back) {
-    const remove = button('Убрать из очереди', 'minus', () => {
-      const confirm = button('Убрать из очереди', 'check',
+    const remove = button(t('Убрать из очереди'), 'minus', () => {
+      const confirm = button(t('Убрать из очереди'), 'check',
         () => send({ kind: 'remove', actor: entity.id }), 'rn-primary')
       confirm.dataset.runner = 'confirmRemove'
-      show('confirm', 'Убрать из очереди · ' + entity.label + '?',
-        note('Управление персонажем будет отозвано. Фигура останется на карте. Вернуть в очередь можно загрузкой сохранения или началом новой партии.'),
-        box('rn-line', button('Назад', 'back', back), confirm))
-    }, '', 'Убрать из очереди · ' + entity.label)
+      show('confirm', t('Убрать из очереди · {name}?', { name: entity.label }),
+        note(t('Управление персонажем будет отозвано. Фигура останется на карте. Вернуть в очередь можно загрузкой сохранения или началом новой партии.')),
+        box('rn-line', button(t('Назад'), 'back', back), confirm))
+    }, '', t('Убрать из очереди · {name}', { name: entity.label }))
     remove.dataset.runner = 'remove'
     remove.dataset.remove = entity.id
     return remove
@@ -284,7 +289,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     let signature, prompt, pending = false
 
     function duration(effect) {
-      const time = effect.remaining == null ? 'Без таймера' : 'Осталось ' + effect.remaining
+      const time = effect.remaining == null ? t('Без таймера') : t('Осталось {count}', { count: effect.remaining })
       return effect.stacks > 1 ? time + ' · ×' + effect.stacks : time
     }
     function refresh() {
@@ -299,12 +304,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       list.replaceChildren()
       const entries = Object.entries(effects)
       list.hidden = !entries.length
-      if (entries.length) list.append(head('Состояния'))
+      if (entries.length) list.append(head(t('Состояния')))
       for (const [name, effect] of entries) {
         const summary = note(duration(effect))
-        const clear = button('Снять', 'minus', () => ask(name, clear, summary), '', 'Снять · ' + name)
+        const title = t('Снять · {name}', { name })
+        const clear = button(t('Снять'), 'minus', () => ask(name, clear, summary), '', title)
         clear.dataset.clearStatus = name
-        clear.setAttribute('aria-label', 'Снять · ' + name)
+        clear.setAttribute('aria-label', title)
         list.append(box('rn-status-row',
           box('rn-line', box('rn-status-info', span('', name), summary), clear)))
       }
@@ -316,11 +322,11 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       let revision = status().view.revision
       const feedback = box('rn-negative')
       feedback.setAttribute('role', 'status')
-      const confirm = button('Снять состояние', 'check', commit, 'rn-primary')
+      const confirm = button(t('Снять состояние'), 'check', commit, 'rn-primary')
       confirm.dataset.runner = 'confirmClear'
-      const back = button('Отмена', 'back', cancel)
+      const back = button(t('Отмена'), 'back', cancel)
       const details = note('')
-      const panel = box('rn-status-ask', span('', entity.label + ' · Снять состояние «' + name + '»?'),
+      const panel = box('rn-status-ask', span('', t('{actor} · Снять состояние «{name}»?', { actor: entity.label, name })),
         details, feedback, box('rn-line rn-wrap', back, confirm))
       panel.addEventListener('keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); cancel() }
@@ -341,17 +347,17 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         if (!Object.hasOwn(effects, name)) {
           if (document.activeElement === confirm) back.focus()
           confirm.disabled = true
-          summary.textContent = 'Действие завершено'
+          summary.textContent = t('Действие завершено')
           details.hidden = true
-          feedback.textContent = 'Состояние уже снято или истекло.'
+          feedback.textContent = t('Состояние уже снято или истекло.')
           return
         }
         const effect = effects[name]
         summary.textContent = duration(effect)
-        details.textContent = (effect.stacks > 1 ? 'Снимаются все уровни. ' : '') +
-          'Сработают правила завершения состояния.'
+        details.textContent = (effect.stacks > 1 ? t('Снимаются все уровни.') + ' ' : '') +
+          t('Сработают правила завершения состояния.')
         if (now.revision !== revision)
-          feedback.textContent = 'Партия изменилась. Сверьте состояние перед снятием.'
+          feedback.textContent = t('Партия изменилась. Сверьте состояние перед снятием.')
       }
       async function commit() {
         if (pending || confirm.disabled || !panel.isConnected) return
@@ -359,7 +365,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         if (confirm.disabled || !panel.isConnected) return
         if (revision !== status().view.revision) {
           revision = status().view.revision
-          feedback.textContent = 'Проверьте обновлённое состояние и подтвердите снятие ещё раз.'
+          feedback.textContent = t('Проверьте обновлённое состояние и подтвердите снятие ещё раз.')
           return
         }
         pending = true
@@ -369,8 +375,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         pending = false
         if (!panel.isConnected) return
         panel.removeAttribute('aria-busy')
-        feedback.textContent = result?.code === 'STALE' ? 'Партия изменилась. Проверьте состояние и подтвердите снятие ещё раз.'
-          : result?.message || 'Нет подтверждения. Проверьте состояние.'
+        feedback.textContent = result?.code === 'STALE' ? t('Партия изменилась. Проверьте состояние и подтвердите снятие ещё раз.')
+          : result?.message || t('Нет подтверждения. Проверьте состояние.')
         revision = status().view.revision
         refresh()
       }
@@ -391,19 +397,19 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const info = entity.fieldInfo[field]
       if (entity.editable?.includes(field)) {
         const edit = editor(view, info.type, value)
-        parts.push(formRow(info.label, edit.field, 'Изменить', () => ({ kind: 'set', actor, field, value: edit.read() })))
+        parts.push(formRow(info.label, edit.field, t('Изменить'), () => ({ kind: 'set', actor, field, value: edit.read() })))
       } else parts.push(box(info.type === 'String' ? 'rn-detail rn-summary' : 'rn-detail', span('', info.label), span('', readable(view, value))))
     }
     const statuses = Object.entries(entity.statuses ?? {})
     const effects = view.role === 'gm' && statusControls(entity, view)
     if (effects) parts.push(effects.list)
-    else if (statuses.length) parts.push(head('Состояния'), ...statuses.map(([id, s]) =>
-      box('rn-detail', span('', id), span('', s.remaining == null ? 'Постоянно' : 'Осталось ' + s.remaining))))
+    else if (statuses.length) parts.push(head(t('Состояния')), ...statuses.map(([id, s]) =>
+      box('rn-detail', span('', id), span('', s.remaining == null ? t('Постоянно') : t('Осталось {count}', { count: s.remaining })))))
     if (view.role === 'gm') {
-      parts.push(head('Инструменты ведущего'))
-      const actions = box('rn-line rn-wrap', button(entity.hidden ? 'Показать игрокам' : 'Скрыть от игроков',
+      parts.push(head(t('Инструменты ведущего')))
+      const actions = box('rn-line rn-wrap', button(entity.hidden ? t('Показать игрокам') : t('Скрыть от игроков'),
         entity.hidden ? 'eye' : 'blind', () => send({ kind: 'hide', actor, hidden: !entity.hidden })))
-      if (statuses.length) actions.append(button('Тик состояний', 'time', () => send({ kind: 'tick', actor })))
+      if (statuses.length) actions.append(button(t('Тик состояний'), 'time', () => send({ kind: 'tick', actor })))
       if (view.turns.mode === 'turns' && view.turns.participants.includes(actor))
         actions.append(removeButton(entity, () => sheet(entity)))
       parts.push(actions)
@@ -413,7 +419,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         x.max = view.map.tiles[0].length - 1
         y.max = view.map.tiles.length - 1
         x.required = y.required = true
-        const place = button('Переместить', 'route', null)
+        const place = button(t('Переместить'), 'route', null)
         place.type = 'submit'
         const form = el('form', 'rn-form-row', label('X', x), label('Y', y), place)
         form.addEventListener('submit', event => {
@@ -425,7 +431,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       if (entity.availableStatuses?.length) {
         const effect = select(entity.availableStatuses.map(name => [name, name]))
         effect.dataset.runner = 'statusName'
-        const row = formRow('Статус', effect, 'Наложить', () => ({ kind: 'apply', actor, status: effect.value }))
+        const row = formRow(t('Статус'), effect, t('Наложить'), () => ({ kind: 'apply', actor, status: effect.value }))
         row.querySelector('button').dataset.runner = 'applyStatus'
         parts.push(row)
       }
@@ -447,7 +453,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const { view } = status()
     const find = map => map?.marks?.find(m => m.x === x && m.y === y)
     const previous = find(view.map)
-    const title = 'Отметка · (' + x + ', ' + y + ')'
+    const title = t('Отметка · ({x}, {y})', { x, y })
     const gm = view.role === 'gm'
     let pending = false
     const refresh = () => {
@@ -475,19 +481,19 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     shared.dataset.runner = 'markShared'
     const feedback = note('')
     feedback.setAttribute('role','status')
-    const save = button('Сохранить', 'check', null, 'rn-primary rn-push')
+    const save = button(t('Сохранить'), 'check', null, 'rn-primary rn-push')
     save.dataset.runner = 'saveMark'
     save.type = 'submit'
-    const erase = button('Стереть метку', 'close', () => commit(true), 'rn-flat')
+    const erase = button(t('Стереть метку'), 'close', () => commit(true), 'rn-flat')
     erase.dataset.runner = 'eraseMark'
-    const form = el('form', 'rn-mark-editor', label('Текст отметки', field),
-      el('label', 'rn-check', shared, 'Показывать игрокам в поле зрения'), feedback,
+    const form = el('form', 'rn-mark-editor', label(t('Текст отметки'), field),
+      el('label', 'rn-check', shared, t('Показывать игрокам в поле зрения')), feedback,
       box('rn-line rn-wrap', previous && erase, save))
     function assess() {
       const length = [...field.value.trim()].length
       const full = !previous && status().view.map?.marks?.length >= 256
-      feedback.textContent = full ? 'На этой карте уже 256 отметок. Сотрите одну из них.'
-        : (shared.checked ? 'Общая отметка' : 'Только для ведущего') + ' · ' + length + ' из 120'
+      feedback.textContent = full ? t('На этой карте уже 256 отметок. Сотрите одну из них.')
+        : (shared.checked ? t('Общая отметка') : t('Только для ведущего')) + ' · ' + t('{length} из 120', { length })
       feedback.classList.toggle('rn-negative', length > 120 || full)
       save.disabled = pending || full || !length || length > 120
       erase.disabled = pending
@@ -520,30 +526,31 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const actor = acting()
     const choices = view.modes?.filter(m => m.id !== view.mode?.id) ?? []
     if ((!choices.length && !(gm && typeof view.paused === 'boolean')) || (!gm && !actor)) return
-    const parts = [note('Сейчас · ' + (view.mode?.label ?? (view.turns.mode === 'free' ? 'Путешествие' : 'Бой')) + (gm ? '' : ' · ' + actor.label))]
+    const current = view.mode?.label ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
+    const parts = [note(t('Сейчас · {value}', { value: current }) + (gm ? '' : ' · ' + actor.label))]
     if (gm && typeof view.paused === 'boolean') {
-      const pause = button(view.paused ? 'Снять паузу' : 'Пауза для игроков', 'time', async () => {
+      const pause = button(view.paused ? t('Снять паузу') : t('Пауза для игроков'), 'time', async () => {
         const answer = await dispatch({ kind: 'pause', paused: !view.paused })
         if (answer?.ok && active === 'modes') modes()
       })
       pause.dataset.runner = 'pause'
-      const access = button(view.modeAccess ? 'Запретить переходы' : 'Разрешить переходы', 'compass', async () => {
+      const access = button(view.modeAccess ? t('Запретить переходы') : t('Разрешить переходы'), 'compass', async () => {
         const answer = await dispatch({ kind: 'modeAccess', allowed: !view.modeAccess })
         if (answer?.ok && active === 'modes') modes()
       })
       access.dataset.runner = 'modeAccess'
       parts.push(box('rn-line rn-wrap', pause, access), note(view.paused
-        ? 'Игроки на паузе. Вы можете действовать за любую фигуру по правилам или включить расстановку без затрат.'
-        : 'Пауза остановит игроков и позволит вам действовать за любую фигуру. Переходы игроков ограничены правилами кампании.'))
+        ? t('Игроки на паузе. Вы можете действовать за любую фигуру по правилам или включить расстановку без затрат.')
+        : t('Пауза остановит игроков и позволит вам действовать за любую фигуру. Переходы игроков ограничены правилами кампании.')))
     }
     for (const mode of choices) {
       const b = button(mode.label, mode.flow === 'turns' ? 'aim' : 'compass', () => selectMode(mode),
         'rn-mode-option', mode.label)
       b.dataset.modeId = mode.id
-      b.append(span('rn-push rn-muted', mode.flow === 'turns' ? 'По очереди' : 'Без очереди'))
+      b.append(span('rn-push rn-muted', mode.flow === 'turns' ? t('По очереди') : t('Без очереди')))
       parts.push(b)
     }
-    show('modes', 'Сменить режим', ...parts)
+    show('modes', t('Сменить режим'), ...parts)
     const check = () => {
       const next = status().view
       if (next.mode?.id !== view.mode?.id || JSON.stringify(next.modes) !== JSON.stringify(view.modes) ||
@@ -554,11 +561,11 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const cmd = { kind: 'mode', mode: mode.id }
       if (!gm) cmd.actor = actor.id
       const turns = mode.flow === 'turns'
-      const parts = [note(turns ? 'Начнётся первый раунд. Очерёдность определят правила игры.'
-        : 'Персонажи смогут действовать без очереди. Положение фигур на карте сохранится.')]
+      const parts = [note(turns ? t('Начнётся первый раунд. Очерёдность определят правила игры.')
+        : t('Персонажи смогут действовать без очереди. Положение фигур на карте сохранится.'))]
       if (turns && view.map?.stacks?.length) parts.push(note(
-        'В общих клетках первый пришедший останется на месте. Остальные займут ближайшие свободные клетки без платы за шаг.'))
-      const confirm = button('Перейти · ' + mode.label, 'check', () => send(cmd), 'rn-primary')
+        t('В общих клетках первый пришедший останется на месте. Остальные займут ближайшие свободные клетки без платы за шаг.')))
+      const confirm = button(t('Перейти · {mode}', { mode: mode.label }), 'check', () => send(cmd), 'rn-primary')
       confirm.dataset.runner = 'confirmMode'
       if (gm && turns) {
         const list = box('rn-choice-list')
@@ -567,8 +574,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         const count = note('')
         function recount() {
           cmd.participants = controls.filter(b => b.checked).map(b => b.value)
-          count.textContent = cmd.participants.length ? 'В очереди · ' + cmd.participants.length + ' из ' + controls.length
-            : 'Очередь будет пустой. Ходы не начнутся.'
+          count.textContent = cmd.participants.length
+            ? t('В очереди · {count} из {total}', { count: cmd.participants.length, total: controls.length })
+            : t('Очередь будет пустой. Ходы не начнутся.')
         }
         for (const id of roster) {
           const e = view.entities[id]
@@ -578,68 +586,72 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           check.addEventListener('change', recount)
           controls.push(check)
           list.append(el('label', 'rn-check', check, portrait(status(), e), e.label,
-            e.hidden && span('rn-muted', 'Скрыт от игроков')))
+            e.hidden && span('rn-muted', t('Скрыт от игроков'))))
         }
-        const all = button('Все', 'group', () => { for (const c of controls) c.checked = true; recount() })
-        if (roster.length) parts.push(box('rn-line', head('Участники'), all), list)
+        const all = button(t('Все'), 'group', () => { for (const c of controls) c.checked = true; recount() })
+        if (roster.length) parts.push(box('rn-line', head(t('Участники')), all), list)
         parts.push(count)
         recount()
       } else if (gm && mode.participants?.length) {
-        parts.push(note('Участники · ' + mode.participants.map(id => view.entities[id].label).join(', ')))
+        parts.push(note(t('Участники · {names}', { names: mode.participants.map(id => view.entities[id].label).join(', ') })))
       }
-      parts.push(box('rn-line', button('Назад', 'back', modes), confirm))
+      parts.push(box('rn-line', button(t('Назад'), 'back', modes), confirm))
       show('modes', mode.label, ...parts)
       live = check
     }
   }
 
   function tools() {
-    const { turns, time, mode } = status().view
+    const { view, connection, excursion } = status()
+    if (view?.role !== 'gm') return
+    const { turns, time, mode } = view
+    const owner = connection === 'local' || connection === 'host'
     const amount = input(1, 'number')
     amount.min = 1
     amount.required = true
     const free = turns.mode === 'free'
-    const parts = [head((mode?.label ?? '') + (free ? ' · без очереди' : turns.current ? ' · раунд ' + turns.round : ' · очередь пуста')),
-      box('rn-line rn-wrap', mode ? button('Сменить режим', 'compass', modes)
-        : button(free ? 'Начать ходы' : 'Свободный режим', 'load',
+    const order = free ? t('без очереди') : turns.current ? t('раунд {round}', { round: turns.round }) : t('очередь пуста')
+    const parts = [head((mode?.label ?? '') + ' · ' + order),
+      box('rn-line rn-wrap', mode ? button(t('Сменить режим'), 'compass', modes)
+        : button(free ? t('Начать ходы') : t('Свободный режим'), 'load',
           () => send({ kind: 'mode', mode: free ? 'turns' : 'free' })),
-      !free && turns.current && button('Пропустить ход', 'next', () => send({ kind: 'skip' }))),
-      formRow('Добавить время · сейчас ' + time, amount, 'Добавить', () => ({ kind: 'time', amount: amount.valueAsNumber })),
-      button('Назначить персонажей', 'group', room)]
-    if (status().view.role === 'gm') {
-      const activeTrip = !!status().excursion
-      const trip = button(activeTrip ? 'Подсказки и возврат к кампании' : 'Вне плана · создать локацию', 'map', () => {
+      !free && turns.current && button(t('Пропустить ход'), 'next', () => send({ kind: 'skip' }))),
+      formRow(t('Добавить время · сейчас {time}', { time }), amount, t('Добавить'), () => ({ kind: 'time', amount: amount.valueAsNumber })),
+      button(t('Назначить персонажей'), 'group', room)]
+    if (owner) {
+      const activeTrip = !!excursion
+      const trip = button(activeTrip ? t('Подсказки и возврат к кампании') : t('Вне плана · создать локацию'), 'map', () => {
         live = showExcursion({ show, dispatch, status, back: tools, generators: api.generators })
       }, activeTrip ? 'rn-primary' : '')
       trip.dataset.runner = 'excursion'
       parts.splice(activeTrip ? 0 : 2, 0, trip)
     }
-    if (status().view.role === 'gm' && status().view.parameters?.length) {
-      const parameters = button('Параметры партии', 'edit', () => {
+    if (view.parameters?.length) {
+      const parameters = button(t('Параметры партии'), 'edit', () => {
         live = showParameters({ show, close, status, dispatch, back: tools })
       })
       parameters.dataset.runner = 'parameters'
       parts.push(parameters)
     }
-    if (api.editionInfo && !status().excursion) {
-      const rules = button('Правила партии', 'book', () =>
+    if (owner && api.editionInfo && !excursion) {
+      const rules = button(t('Правила партии'), 'book', () =>
         rulesDialog({ api, show, report, update, back: tools, status }))
       rules.dataset.runner = 'editions'
       parts.push(rules)
     }
     if (!free && turns.order.length) {
-      parts.push(head('Очередь хода'))
+      parts.push(head(t('Очередь хода')))
       for (const id of turns.order) {
         const entity = status().view.entities[id]
-        parts.push(box('rn-detail', span('', entity.label + (id === turns.current ? ' · сейчас' : '')),
+        parts.push(box('rn-detail', span('', entity.label + (id === turns.current ? ' · ' + t('сейчас') : '')),
           removeButton(entity, tools)))
       }
-    } else if (!free) parts.push(note('Участников нет. Загрузите более раннее сохранение или начните новую партию.'))
-    show('tools', 'Ведущий', ...parts)
+    } else if (!free) parts.push(note(t('Участников нет. Загрузите более раннее сохранение или начните новую партию.')))
+    show('tools', t('Ведущий'), ...parts)
   }
 
   function objects() {
-    const find = input('', 'search', 'Имя или тип')
+    const find = input('', 'search', t('Имя или тип'))
     const list = box('rn-objects')
     let lastList
     function filter() {
@@ -660,12 +672,12 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         list.append(b)
         if (focus === e.id) b.focus({ preventScroll: true })
       }
-      if (!list.childElementCount) list.append(note('Совпадений нет.'))
+      if (!list.childElementCount) list.append(note(t('Совпадений нет.')))
       if (focus && !list.contains(document.activeElement)) find.focus({ preventScroll: true })
     }
     find.addEventListener('input', filter)
     filter()
-    show('catalog', 'Объекты сцены', label('Поиск', find), list)
+    show('catalog', t('Объекты сцены'), label(t('Поиск'), find), list)
     live = filter
     find.focus()
   }
@@ -680,7 +692,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         update(result)
       } catch (error) { report(error.message, true) }
     }, api.web)
-    show('join', 'Войти в комнату', form)
+    show('join', t('Войти в комнату'), form)
     form.querySelector('input').focus()
   }
 
@@ -697,21 +709,80 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       choices.push(field)
       list.append(el('label', 'rn-check', field, portrait(status(), e), e.label))
     }
-    const apply = button('Готово', 'check', async () => {
+    const apply = button(t('Готово'), 'check', async () => {
       const participants = choices.filter(e => e.checked).map(e => e.value)
       const answer = await dispatch({ kind: 'pool', participants })
       if (answer?.ok && active === 'pool') room()
     }, 'rn-primary')
     apply.dataset.runner = 'savePool'
-    show('pool', 'Кого можно попросить',
-      note('Отметьте свободных персонажей. Игроки увидят список и смогут отправить вам запрос. Управление выдаёте вы.'),
-      choices.length ? list : note('Свободных видимых персонажей нет.'),
-      box('rn-line', button('Назад', 'back', room), apply))
+    show('pool', t('Кого можно попросить'),
+      note(t('Отметьте свободных персонажей. Игроки увидят список и смогут отправить вам запрос. Управление выдаёте вы.')),
+      choices.length ? list : note(t('Свободных видимых персонажей нет.')),
+      box('rn-line', button(t('Назад'), 'back', room), apply))
     live = () => {
       const next = status().view
       if (JSON.stringify([next.roster, next.assignments]) !== JSON.stringify([view.roster, view.assignments]) ||
         choices.some(c => !next.entities[c.value] || next.entities[c.value].hidden)) room()
     }
+  }
+
+  function canDelegate({ connection, practice, view, me, gmId, hostId }, member) {
+    if (practice || !view || !gmId || !hostId || !member?.online || member.id === gmId) return false
+    if (view.role === 'gm') return me === gmId && member.canLead && (connection === 'host' || connection === 'client')
+    return view.role === 'player' && connection === 'host' && me === hostId && member.id === hostId
+  }
+
+  function delegate(player) {
+    const state = status()
+    const { connection, me, hostId, gmId, view, members } = state
+    const target = members.find(m => m.id === player)
+    if (!canDelegate(state, target)) return room()
+    const { name } = target
+    const { sessionId, revision, role } = view
+    const reclaim = role === 'player'
+    const leader = members.find(m => m.id === gmId)?.name
+    // Фиксируем выбор до подтверждения. Смена ведущего не увеличивает revision.
+    const command = { kind: 'delegate', player, sessionId, revision, requestId: crypto.randomUUID() }
+    const error = box('rn-negative')
+    error.setAttribute('role', 'alert')
+    const cancel = button(t('Отмена'), 'back', () => {
+      room()
+      Array.from(layer.querySelectorAll('[data-delegate]')).find(b => b.dataset.delegate === player)?.focus()
+    })
+    const confirm = button(t('Подтвердить'), 'check', async () => {
+      if (!current()) return
+      confirm.disabled = true
+      try {
+        const result = await send(command)
+        if (confirm.isConnected && !result?.ok)
+          error.textContent = result?.message || t('Проверьте, кто ведёт партию, и повторите выбор в комнате.')
+      } catch (reason) {
+        if (confirm.isConnected) error.textContent = reason.message
+      }
+    }, 'rn-primary')
+    confirm.dataset.runner = 'confirmDelegate'
+    cancel.dataset.runner = 'cancelDelegate'
+    function current() {
+      if (confirm.disabled || !confirm.isConnected) return false
+      const next = status()
+      const member = next.members?.find(m => m.id === player)
+      if (next.view && next.view.sessionId === sessionId && next.view.revision === revision && next.view.role === role &&
+          next.connection === connection && next.me === me && next.hostId === hostId && next.gmId === gmId &&
+          member?.name === name && canDelegate(next, member)) return true
+      confirm.disabled = true
+      error.textContent = t('Партия или состав комнаты изменились. Выберите участника заново.')
+      cancel.focus({ preventScroll: true })
+      return false
+    }
+    show('confirm', reclaim ? t('Вернуть роль ведущего?') : t('Передать роль ведущего?'),
+      note(reclaim
+        ? t('Вы снова будете вести партию и увидите её секреты. «{name}» вернётся к роли игрока.', { name: leader })
+        : t('Участник «{name}» получит управление партией и увидит секреты ведущего. Вы станете игроком.', { name })),
+      note(t('Доступ к файлам и право закрыть комнату остаются у владельца. Он может вернуть себе роль в любой момент.')),
+      note(t('Личные сообщения, рисунки и запросы на персонажей будут удалены.')),
+      error, box('rn-line', cancel, confirm))
+    live = current
+    cancel.focus({ preventScroll: true })
   }
 
   function room() {
@@ -732,7 +803,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     if (local) {
       const tabs = box('rn-line')
       const area = box('')
-      const modes = [['host', 'Создать комнату'], ['join', 'Войти к ведущему'], ['table', 'За столом']]
+      const modes = [['host', t('Создать комнату')], ['join', t('Войти к ведущему')], ['table', t('За столом')]]
       function switchMode(method) {
         Array.from(tabs.children).forEach((tab, i) => tab.setAttribute('aria-pressed', modes[i][0] === method))
         area.replaceChildren(method === 'table' ? lobby : connectionForm(state, method === 'host',
@@ -742,13 +813,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       switchMode('host')
       parts.push(tabs, area)
     } else {
-      const address = state.practice ? 'Тренировка' : api.web ? 'Порт комнаты · ' + state.endpoint.port : endpointText(state.endpoint)
+      const address = state.practice ? t('Тренировка') : api.web ? t('Порт комнаты · {port}', { port: state.endpoint.port }) : endpointText(state.endpoint)
       parts.push(box('rn-line', icon('group'), el('strong', 'rn-address', address),
-        button(hosting ? 'Закрыть комнату' : state.practice ? 'Завершить' : 'Выйти', 'back', () => {
-          show('confirm', hosting ? 'Закрыть комнату?' : state.practice ? 'Завершить тренировку?' : 'Выйти из комнаты?',
-            note(hosting ? 'Игроки отключатся. Вы сможете продолжить партию локально.' : state.practice ? 'Текущая тренировка завершится.' :
-              'Для нового входа понадобится пароль и повторное назначение персонажа.'),
-            box('rn-line', button('Назад', 'back', room), button('Подтвердить', 'check', async () => {
+        button(hosting ? t('Закрыть комнату') : state.practice ? t('Завершить') : t('Выйти'), 'back', () => {
+          show('confirm', hosting ? t('Закрыть комнату?') : state.practice ? t('Завершить тренировку?') : t('Выйти из комнаты?'),
+            note(hosting ? t('Игроки отключатся. Вы сможете продолжить партию локально.') : state.practice ? t('Текущая тренировка завершится.') :
+              t('Для нового входа понадобится пароль и повторное назначение персонажа.')),
+            box('rn-line', button(t('Назад'), 'back', room), button(t('Подтвердить'), 'check', async () => {
               try { const result = await api.leave(); close(); update(result) }
               catch (error) { report(error.message, true) }
             }, 'rn-primary')))
@@ -757,79 +828,92 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       parts.push(lobby)
     }
     function refresh() {
-      const { view, me, members, requests = [], pool: available = [], requested, notice, practice } = status()
+      const current = status()
+      const { view, me, gmId, hostId, members, requests = [], pool: available = [], requested, notice, practice } = current
+      const gm = view.role === 'gm'
       const content = []
       const roster = view.roster ?? view.turns.participants
-      if (hosting || local) {
-        const key = JSON.stringify([members, roster, view.assignments, view.pending, requests, available,
-          roster.map(id => view.entities[id].hidden)])
-        if (key === previousRoster) return
-        previousRoster = key
-      } else {
-        const key = JSON.stringify([members, available, requested, notice, Object.values(view.entities)
-          .filter(e => e.controlled || e.assigned).map(e => [e.id, e.controlled])])
-        if (key === previousRoster) return
-        previousRoster = key
-      }
+      const controls = gm ? [roster, view.assignments, view.pending, requests, roster.map(id => view.entities[id].hidden)]
+        : [requested, notice, Object.values(view.entities).filter(e => e.controlled || e.assigned).map(e => [e.id, e.controlled])]
+      const key = JSON.stringify([gm, gmId, me, hostId, members, available, controls])
+      if (key === previousRoster) return
+      previousRoster = key
+      const focusedDelegate = document.activeElement?.dataset.delegate
       const focused = document.activeElement?.closest?.('[data-assign]')?.dataset.assign
       let refocus
       if (!local) {
-        const heading = box('rn-line', head('Участники'))
-        if (hosting) {
-          const manage = button('Кого можно попросить · ' + available.length, 'group', pool, 'rn-flat rn-push')
+        const heading = box('rn-line', head(t('Участники')))
+        if (gm) {
+          const manage = button(t('Кого можно попросить · {count}', { count: available.length }), 'group', pool, 'rn-flat rn-push')
           manage.dataset.runner = 'pool'
           heading.append(manage)
           for (const { actor, player } of requests) {
             const name = members.find(m => m.id === player)?.name
             if (!name || !view.entities[actor]) continue
-            const give = button('Назначить', 'check', () => send({ kind: 'assign', actor, player }), 'rn-primary')
+            const give = button(t('Назначить'), 'check', () => send({ kind: 'assign', actor, player }), 'rn-primary')
             give.dataset.grant = actor
-            const decline = button('Отклонить', 'close', () => send({ kind: 'declineControl', actor, player }))
+            const decline = button(t('Отклонить'), 'close', () => send({ kind: 'declineControl', actor, player }))
             decline.dataset.decline = actor
-            content.push(box('rn-line rn-wrap rn-wish', span('', name + ' просит · ' + view.entities[actor].label), give, decline))
+            content.push(box('rn-line rn-wrap rn-wish', span('', t('{name} просит · {actor}', { name, actor: view.entities[actor].label })), give, decline))
           }
         }
-        content.push(heading, ...members.map(m => box('rn-detail',
-          span('', m.name + (m.id === me ? ' · вы' : '') + (m.id === 'gm' && m.name !== 'Ведущий' ? ' · ведущий' : '')),
-          span(m.online ? 'rn-good' : 'rn-muted', m.online ? 'В сети' : 'Нет связи'))))
-      }
-      if (view.role === 'gm') {
-        let guide = local ? 'Ведущий выполняет команды за всех. Для игры за одним столом можно подписать места игроков.'
-          : 'Новому игроку назначьте персонажа. После загрузки сохранения подтвердите назначения заново.'
-        if (webHost) {
-          guide = members.length === 1 ? 'Когда игрок войдёт в своей вкладке, его имя появится в списке под персонажем.'
-            : 'Выберите игрока и нажмите «Назначить». Крестик вернёт управление вам.'
-          if (view.pending?.length) guide += ' После загрузки назначьте игроков заново.'
+        content.push(heading)
+        for (const m of members) {
+          const tags = [m.name]
+          if (m.id === me) tags.push(t('вы'))
+          if (m.id === gmId && m.name !== t('Ведущий')) tags.push(t('ведущий'))
+          if (m.id === hostId && hostId !== gmId) tags.push(t('владелец комнаты'))
+          const online = span(m.online ? 'rn-good' : 'rn-muted', m.online ? t('В сети') : t('Нет связи'))
+          const row = box('rn-detail rn-wrap', span('', tags.join(' · ')))
+          if (canDelegate(current, m)) {
+            const pass = button(gm ? t('Передать роль') : t('Вернуть роль ведущего'), 'crown', () => {
+              if (pass.isConnected) delegate(m.id)
+            })
+            pass.dataset.delegate = m.id
+            if (gm) pass.setAttribute('aria-label', t('Передать роль · {name}', { name: m.name }))
+            if (focusedDelegate === m.id) refocus = pass
+            row.append(box('rn-line rn-wrap', online, pass))
+          } else row.append(online)
+          content.push(row)
         }
-        content.push(head('Управление персонажами'), note(guide))
+      }
+      if (gm) {
+        let guide = local ? t('Ведущий выполняет команды за всех. Для игры за одним столом можно подписать места игроков.')
+          : t('Новому игроку назначьте персонажа. После загрузки сохранения подтвердите назначения заново.')
+        if (webHost) {
+          guide = members.length === 1 ? t('Когда игрок войдёт в своей вкладке, его имя появится в списке под персонажем.')
+            : t('Выберите игрока и нажмите «Назначить». Крестик вернёт управление вам.')
+          if (view.pending?.length) guide += ' ' + t('После загрузки назначьте игроков заново.')
+        }
+        content.push(head(t('Управление персонажами')), note(guide))
         for (const actor of roster) {
           const owner = view.assignments?.[actor]
           const member = members.find(m => m.id === owner)
           const seat = owner?.startsWith('local:') ? owner.slice(6) : ''
-          const options = [['', 'Ведущий'], ...members.filter(m => m.id !== 'gm').map(m =>
-            [m.id, m.name + (!m.online ? ' · нет связи' : '')])]
-          const field = local ? input(seat, 'text', 'Ведущий') : select(options, member?.id ?? '')
+          const options = [['', t('Ведущий')], ...members.filter(m => m.id !== gmId).map(m =>
+            [m.id, m.name + (!m.online ? ' · ' + t('нет связи') : '')])]
+          const field = local ? input(seat, 'text', t('Ведущий')) : select(options, member && member.id !== gmId ? member.id : '')
           field.maxLength = 32
           const pending = view.pending?.includes(actor)
-          let labelText = view.entities[actor].label + (pending ? ' · подтвердите' : '') +
-            (owner && !member && !seat ? ' · прежний игрок' : '')
-          if (hosting) {
+          let labelText = view.entities[actor].label + (pending ? ' · ' + t('подтвердите') : '') +
+            (owner && !member && !seat ? ' · ' + t('прежний игрок') : '')
+          if (!local) {
             const previous = choices.get(actor)
             if (previous && previous.owner === owner && options.some(([id]) => id === previous.field.value))
               field.value = previous.field.value
             choices.set(actor, { owner, field })
-            const control = pending ? 'нужно назначить заново' : !owner ? 'ведёте вы'
-              : member ? 'управляет ' + member.name + (member.online ? '' : ' · нет связи')
-                : seat ? 'за столом · ' + seat : 'игрок вышел'
-            labelText = view.entities[actor].label + ' · ' + control + (view.entities[actor].hidden ? ' · скрыто от игроков' : '')
+            const control = pending ? t('нужно назначить заново') : !owner ? t('ведёте вы')
+              : member ? t('управляет {name}', { name: member.name }) + (member.online ? '' : ' · ' + t('нет связи'))
+                : seat ? t('за столом · {name}', { name: seat }) : t('игрок вышел')
+            labelText = view.entities[actor].label + ' · ' + control + (view.entities[actor].hidden ? ' · ' + t('скрыто от игроков') : '')
           }
-          const row = formRow(labelText, field, 'Назначить', () => {
+          const row = formRow(labelText, field, t('Назначить'), () => {
             const value = field.value.trim()
             return { kind: 'assign', actor, player: value ? (local ? 'local:' + value : value) : null }
           })
           if (owner) row.append(button('', 'close', () => send({ kind: 'assign', actor, player: null }),
-            'rn-flat', 'Отозвать управление · ' + view.entities[actor].label))
-          if (hosting) {
+            'rn-flat', t('Отозвать управление · {actor}', { actor: view.entities[actor].label })))
+          if (!local) {
             row.dataset.assign = actor
             if (actor === focused) refocus = field
           }
@@ -837,30 +921,31 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         }
       } else {
         const mine = Object.values(view.entities).filter(e => e.controlled || e.assigned)
-          .map(e => e.label + (e.controlled ? '' : ' · вне состава'))
+          .map(e => e.label + (e.controlled ? '' : ' · ' + t('вне состава')))
         const submit = (actor, text) => {
           const b = button(text, 'group', () => send({ kind: 'requestControl', actor }))
           b.dataset.request = actor ?? ''
           return b
         }
         const waiting = view.map?.fog && !available.length
-          ? 'Пока нет обзора. Попросите ведущего назначить персонажа, чтобы открыть карту.'
-          : 'Дождитесь назначения ведущим.'
-        content.push(note(mine.length ? 'Ваши персонажи · ' + mine.join(', ') : waiting))
+          ? t('Пока нет обзора. Попросите ведущего назначить персонажа, чтобы открыть карту.')
+          : t('Дождитесь назначения ведущим.')
+        content.push(note(mine.length ? t('Ваши персонажи · {names}', { names: mine.join(', ') }) : waiting))
         if (requested && view.entities[requested]) {
-          content.push(box('rn-line rn-wrap', note('Запрос отправлен · ' + view.entities[requested].label), submit(null, 'Отозвать запрос')))
+          content.push(box('rn-line rn-wrap', note(t('Запрос отправлен · {actor}', { actor: view.entities[requested].label })),
+            submit(null, t('Отозвать запрос'))))
         } else if (available.length) {
-          content.push(head('Попросить персонажа'), note('Запрос увидит ведущий. Управление появится после его согласия.'),
+          content.push(head(t('Попросить персонажа')), note(t('Запрос увидит ведущий. Управление появится после его согласия.')),
             box('rn-line rn-wrap', ...available.map(id => submit(id, view.entities[id].label))))
         }
         if (notice) content.push(note(notice))
-        if (!practice) content.push(button('Написать в чат', 'chat', () => { close(); chat() }))
+        if (!practice) content.push(button(t('Написать в чат'), 'chat', () => { close(); chat() }))
       }
-      if (view.description) content.push(head('Цель партии'), note(view.description))
+      if (view.description) content.push(head(t('Цель партии')), note(view.description))
       lobby.replaceChildren(...content)
       refocus?.focus({ preventScroll: true })
     }
-    show('room', local ? api.web ? 'Игра на этом компьютере' : 'Игра за столом и по сети' : 'Комната', ...parts)
+    show('room', local ? api.web ? t('Игра на этом компьютере') : t('Игра за столом и по сети') : t('Комната'), ...parts)
     live = refresh
     refresh()
   }
@@ -876,13 +961,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       }, 'rn-stack-choice')
       b.dataset.stackActor = e.id
       const mine = view.role === 'player' && e.controlled
-      b.setAttribute('aria-label', e.label + (mine ? ' · ваш персонаж' : ''))
+      b.setAttribute('aria-label', e.label + (mine ? ' · ' + t('ваш персонаж') : ''))
       b.append(portrait(status(), e), box('rn-identity', head(e.label), span('rn-type', e.type)),
-        span('rn-push rn-good', mine && 'Вы'))
+        span('rn-push rn-good', mine && t('Вы')))
       if (e.id === selected) b.append(icon('check'))
       options.append(b)
     }
-    show('stack', (targeting ? 'Выберите цель' : 'Выберите фигуру') + ' · (' + x + ', ' + y + ')', options)
+    show('stack', (targeting ? t('Выберите цель') : t('Выберите фигуру')) + ' · (' + x + ', ' + y + ')', options)
     live = () => {
       const next = status().view
       const group = next?.map?.stacks?.find(cell => cell.x === x && cell.y === y)
@@ -902,10 +987,10 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const who = select(actors.map(e => [e.id, e.label]), acting()?.id)
     const stat = select([])
     const die = select([4,6,8,10,12,20,100].map(n => ['d' + n, 'd' + n]), 'd20')
-    const sign = select([['+', '+ кубик'], ['-', '− кубик']])
+    const sign = select([['+', t('+ кубик')], ['-', t('− кубик')]])
     const offset = input('0', 'number')
     const op = select(['≥', '>', '≤', '<', '='].map(symbol => [symbol, symbol]))
-    const limit = input('', 'number', 'Порог')
+    const limit = input('', 'number', t('Порог'))
     for (const [field, name] of [[who,'actor'],[stat,'field'],[die,'die'],[sign,'sign'],[offset,'offset'],[op,'comparison'],[limit,'limit']]) {
       field.name = name
       field.required = true
@@ -914,31 +999,31 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const message = box('rn-negative')
     message.setAttribute('role','alert')
     const preview = box('rn-check-preview')
-    const perform = button('Проверить', 'dice', null, 'rn-primary')
+    const perform = button(t('Проверить'), 'dice', null, 'rn-primary')
     perform.type = 'submit'
     perform.dataset.runner = 'checkRoll'
-    const pause = button('Пауза для игроков', 'time', toggle)
+    const pause = button(t('Пауза для игроков'), 'time', toggle)
     pause.removeAttribute('title')
     pause.dataset.runner = 'checkPause'
-    const back = button('Общие кубики', 'dice', dice, 'rn-flat')
+    const back = button(t('Общие кубики'), 'dice', dice, 'rn-flat')
     const result = box('rn-check-outcome')
     const old = el('details', 'rn-check-history')
     const publicText = box('rn-note')
-    const publish = button('Отправить итог в общий чат', 'send', share)
+    const publish = button(t('Отправить итог в общий чат'), 'send', share)
     publish.dataset.runner = 'shareCheck'
     publish.removeAttribute('title')
-    const outcome = input('', 'text', 'Что произошло после проверки?')
+    const outcome = input('', 'text', t('Что произошло после проверки?'))
     outcome.maxLength = 400
     outcome.name = 'note'
-    const resultBlock = box('rn-form rn-check-result', result, label('Заметка только для себя', outcome),
+    const resultBlock = box('rn-form rn-check-result', result, label(t('Заметка только для себя'), outcome),
       publicText, publish)
     resultBlock.dataset.runner = 'checkResult'
     const form = el('form', 'rn-form', box('rn-line rn-wrap', back, span('rn-push'), pause),
-      box('rn-check-fields', label('Персонаж или объект', who), label('Числовое поле', stat)),
-      box('rn-check-roll', label('Знак', sign), label('Кубик', die), label('Поправка ±', offset)),
-      box('rn-check-fields', label('Сравнение', op), label('Порог', limit)), preview, perform)
-    show('gm-check','Разовая проверка', form, message, resultBlock, old,
-      note('До 20 последних проверок и их заметки видите только вы, пока стол открыт. Проверка не меняет персонажа или ход. Пауза действует до снятия.'))
+      box('rn-check-fields', label(t('Персонаж или объект'), who), label(t('Числовое поле'), stat)),
+      box('rn-check-roll', label(t('Знак'), sign), label(t('Кубик'), die), label(t('Поправка ±'), offset)),
+      box('rn-check-fields', label(t('Сравнение'), op), label(t('Порог'), limit)), preview, perform)
+    show('gm-check',t('Разовая проверка'), form, message, resultBlock, old,
+      note(t('До 20 последних проверок и их заметки видите только вы, пока стол открыт. Проверка не меняет персонажа или ход. Пауза действует до снятия.')))
     let waiting = false
     const alive = () => form.isConnected && status().view?.sessionId === sessionId && status().view?.role === 'gm'
     const actor = () => status().view?.entities[who.value]
@@ -956,15 +1041,15 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       stat.disabled = !fields.length
       perform.disabled = waiting || !fields.length
       pause.disabled = waiting
-      pause.querySelector('.rn-caption').textContent = status().view.paused ? 'Снять паузу' : 'Пауза для игроков'
+      pause.querySelector('.rn-caption').textContent = status().view.paused ? t('Снять паузу') : t('Пауза для игроков')
       explain()
     }
     function explain() {
       const field = actor()?.fields[stat.value]
       preview.textContent = Number.isFinite(field)
         ? field + (sign.value === '-' ? ' − ' : ' + ') + die.value + adjustment(offset.valueAsNumber) +
-          ' ' + op.value + ' ' + (limit.value || '?') + ' · закрытый бросок'
-        : 'Числовых полей нет. Выберите другой объект.'
+          ' ' + op.value + ' ' + (limit.value || '?') + ' · ' + t('закрытый бросок')
+        : t('Числовых полей нет. Выберите другой объект.')
     }
     function renderOutcome() {
       const item = row()
@@ -973,11 +1058,11 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       if (!item) return
       result.replaceChildren(head(item.caption), span('', item.math), span(item.passed ? 'rn-good' : 'rn-negative', item.result))
       outcome.value = item.note
-      publicText.textContent = 'В общий чат попадёт только «' + item.publication + '»'
+      publicText.textContent = t('В общий чат попадёт только «{message}»', { message: item.publication })
       publish.disabled = !!item.sent
-      publish.querySelector('.rn-caption').textContent = item.sent === true ? 'Итог отправлен' :
-        item.sent ? 'Отправляем…' : 'Отправить итог в общий чат'
-      old.replaceChildren(el('summary', '', 'Предыдущие проверки · ' + (history.length - 1)),
+      publish.querySelector('.rn-caption').textContent = item.sent === true ? t('Итог отправлен') :
+        item.sent ? t('Отправляем…') : t('Отправить итог в общий чат')
+      old.replaceChildren(el('summary', '', t('Предыдущие проверки · {count}', { count: history.length - 1 })),
         ...history.slice(1).map(item => box('rn-check-outcome', head(item.caption), span('', item.math),
           span(item.passed ? 'rn-good' : 'rn-negative', item.result), item.note && note(item.note))))
     }
@@ -987,7 +1072,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       refresh()
       const answer = await dispatch({ kind:'pause', paused: !status().view.paused })
       waiting = false
-      if (!answer?.ok) message.textContent = answer?.message ?? 'Не удалось изменить паузу.'
+      if (!answer?.ok) message.textContent = answer?.message ?? t('Не удалось изменить паузу.')
       else message.replaceChildren()
       refresh()
     }
@@ -1012,7 +1097,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const e = actor(), field = stat.value, value = e?.fields[field]
       if (!Number.isFinite(value)) return refresh()
       const inputs = { value, sign: sign.value, offset: offset.valueAsNumber, operator: op.value, threshold: limit.valueAsNumber }
-      const caption = e.label + ' · ' + e.fieldInfo[field].label + ' · состояние №' + status().view.revision
+      const caption = t('{actor} · {field} · состояние №{revision}', {
+        actor: e.label, field: e.fieldInfo[field].label, revision: status().view.revision,
+      })
       message.replaceChildren()
       waiting = true
       refresh()
@@ -1043,7 +1130,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     field.required = true
     field.maxLength = 40
     const presets = box('rn-line rn-wrap')
-    const roll = button('Бросить', 'dice', null, 'rn-primary')
+    const roll = button(t('Бросить'), 'dice', null, 'rn-primary')
     roll.dataset.runner = 'roll'
     roll.type = 'submit'
     const error = box('rn-negative')
@@ -1059,12 +1146,12 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     }
     field.addEventListener('input', highlight)
     highlight()
-    const form = el('form', 'rn-form', presets, label('Формула броска', field),
-      note('Пример · 2d6+3. Результат увидят все в чате. Можно отправить /roll d20 прямо в чат.'), error, roll)
+    const form = el('form', 'rn-form', presets, label(t('Формула броска'), field),
+      note(t('Пример · 2d6+3. Результат увидят все в чате. Можно отправить /roll d20 прямо в чат.')), error, roll)
     form.addEventListener('submit', async event => {
       event.preventDefault()
       if (rolling) return
-      if (!field.value.trim()) { error.textContent = 'Введите формулу броска.'; return }
+      if (!field.value.trim()) { error.textContent = t('Введите формулу броска.'); return }
       rolling = roll.disabled = true
       try {
         await api.sendChat('/roll ' + field.value.trim())
@@ -1075,11 +1162,11 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       } finally { rolling = roll.disabled = false }
     })
     if (status().view.role === 'gm') {
-      const check = button('Разовая проверка ведущего', 'list', referee)
+      const check = button(t('Разовая проверка ведущего'), 'list', referee)
       check.dataset.runner = 'referee'
       form.append(check)
     }
-    show('dice', 'Бросить кубики', form)
+    show('dice', t('Бросить кубики'), form)
     field.focus()
     field.select()
   }
@@ -1095,7 +1182,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       close()
       saveBindings(draft)
     }
-    show('key-settings', role === 'gm' ? 'Клавиши ведущего' : 'Клавиши игрока',
+    show('key-settings', role === 'gm' ? t('Клавиши ведущего') : t('Клавиши игрока'),
       bindingPanel(status(), bindings(), actor, actions, apply))
     live = () => {
       if (status().view.role !== role || isHex(view.map) !== isHex(status().view.map) || acting()?.id !== actor?.id ||
@@ -1109,16 +1196,17 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     if (!team?.canEnd || !team.nextActor) return
     const remaining = team.members.slice(team.members.indexOf(current) + 1)
       .map(id => view.entities[id]?.label).filter(Boolean)
-    const cancel = button('Отмена', 'back', close)
-    const agree = button('Завершить ход команды', 'flag', () => {
+    const cancel = button(t('Отмена'), 'back', close)
+    const agree = button(t('Завершить ход команды'), 'flag', () => {
       if (agree.disabled) return
       agree.disabled = true
       send({ kind: 'endTeam', actor: current, sessionId, revision }).finally(() => { agree.disabled = false })
     }, 'rn-primary')
     agree.dataset.runner = 'confirmTeam'
-    show('finish-team', 'Завершить ход команды «' + team.label + '»?',
-      note((remaining.length === 1 ? 'Пропустит' : 'Пропустят') + ' ход в этом раунде — ' + remaining.join(', ') + '.'),
-      note(team.nextLabel ? 'Ход перейдёт к команде «' + team.nextLabel + '».' : 'Игра перейдёт к следующей команде.'),
+    show('finish-team', t('Завершить ход команды «{team}»?', { team: team.label }),
+      note(remaining.length === 1 ? t('Пропустит ход в этом раунде — {name}.', { name: remaining[0] })
+        : t('Пропустят ход в этом раунде — {names}.', { names: remaining.join(', ') })),
+      note(team.nextLabel ? t('Ход перейдёт к команде «{team}».', { team: team.nextLabel }) : t('Игра перейдёт к следующей команде.')),
       box('rn-line rn-wrap', cancel, agree))
     cancel.focus()
     live = () => {
@@ -1130,9 +1218,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   function cellLabels(current, apply) {
     const entries = Object.values(status().view.map?.landscape?.legend ?? {})
     const choices = labelModes.map(([id, title, detail]) => {
-      if (id === 'auto' && status().view.map?.background) detail = 'Поверх иллюстрации остаются подписи автора. При отдалении текст исчезает.'
-      if (id === 'terrain' && !entries.length) detail = 'У известных клеток пока нет названий местности.'
-      if (id === 'badge' && !entries.some(e => e.badge)) detail = 'На известной части карты пока нет авторских подписей.'
+      if (id === 'auto' && status().view.map?.background) detail = t('Поверх иллюстрации остаются подписи автора. При отдалении текст исчезает.')
+      if (id === 'terrain' && !entries.length) detail = t('У известных клеток пока нет названий местности.')
+      if (id === 'badge' && !entries.some(e => e.badge)) detail = t('На известной части карты пока нет авторских подписей.')
       const option = button('', '', () => { close(); apply(id) })
       option.dataset.cellLabels = id
       option.setAttribute('aria-pressed', String(current === id))
@@ -1140,62 +1228,66 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         el('strong', '', title), span('', detail)))
       return option
     })
-    show('cell-labels', 'Подписи на клетках',
-      note('Ваш выбор сохраняется на этом устройстве отдельно для каждого имени и роли.'),
+    show('cell-labels', t('Подписи на клетках'),
+      note(t('Ваш выбор сохраняется на этом устройстве отдельно для каждого имени и роли.')),
       box('rn-label-options', ...choices),
-      note('Расход сил зависит от правил персонажа. Для точной цены проверьте действие. Если текст не помещается, приблизьте карту или наведите на клетку.'))
+      note(t('Расход сил зависит от правил персонажа. Для точной цены проверьте действие. Если текст не помещается, приблизьте карту или наведите на клетку.')))
     layer.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
   }
 
   function help() {
-    const { view } = status()
+    const { view, connection } = status()
     const player = view.role === 'player'
-    show('help', 'Как играть', ...(view.description ? [head(view.name), note(view.description)] : []),
-      note('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для дополнительных параметров откройте «Действия» или используйте панель быстрых действий.'),
-      !player && api.generators && note(status().excursion
-        ? 'Откройте «Вылазка» → «Подсказки и возврат к кампании». «Взять за основу» создаст копию настроек. Правки в «Шаблонах стола» не затронут карту до подтверждения замены. Сначала сохраните партию, если хотите вернуться к этой вылазке.'
-        : 'Если группа свернула с маршрута, откройте «Ведущий» → «Вне плана» → «Шаблоны стола». Настройте место или импортируйте .npgen. Сохраните партию, чтобы оставить изменения. В файле шаблона есть заметки ведущего.'),
-      note('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.'),
-      note('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.'),
-      isHex(view.map) && note('У гекса шесть соседей. Шаги вверх и вниз сохраняют номер столбца. Для второго соседа в ряду используйте диагонали или щёлкните по нему.'),
+    const owner = connection === 'host' || connection === 'local'
+    show('help', t('Как играть'), ...(view.description ? [head(view.name), note(view.description)] : []),
+      note(t('Щёлкните правой кнопкой по цели и выберите действие. Проверьте цену и подтвердите под картой или клавишей Enter. Для дополнительных параметров откройте «Действия» или используйте панель быстрых действий.')),
+      owner && !player && api.generators && note(status().excursion
+        ? t('Откройте «Вылазка» → «Подсказки и возврат к кампании». «Взять за основу» создаст копию настроек. Правки в «Шаблонах стола» не затронут карту до подтверждения замены. Сначала сохраните партию, если хотите вернуться к этой вылазке.')
+        : t('Если группа свернула с маршрута, откройте «Ведущий» → «Вне плана» → «Шаблоны стола». Настройте место или импортируйте .npgen. Сохраните партию, чтобы оставить изменения. В файле шаблона есть заметки ведущего.')),
+      note(t('В путешествии щелчок по соседней клетке выполняет свободный шаг после проверки. Для пути, боя или видимых затрат требуется подтверждение. Перетащите фигуру для предварительного просмотра.')),
+      note(t('В путешествии щёлкните по своей фигуре или портрету и двигайтесь стрелками. Можно сразу выбрать другого своего героя. Удержание повторяет шаги до преграды или роста цены. При выборе цели стрелки перемещают курсор.')),
+      isHex(view.map) && note(t('У гекса шесть соседей. Шаги вверх и вниз сохраняют номер столбца. Для второго соседа в ряду используйте диагонали или щёлкните по нему.')),
       isHex(view.map) && note(hexKeyHint(bindings())
-        ? 'Диагонали · ' + hexKeyHint(bindings()) + '. Их можно изменить в разделе «Диагонали гексов».'
-        : 'Откройте «Настроить клавиши» и назначьте свободные клавиши в разделе «Диагонали гексов».'),
-      view.turns.mode === 'turns' && note('В пошаговом режиме действует участник, чей ход сейчас идёт.' + (bindings().endTurn ? ' Клавиша ' + keyLabel(bindings().endTurn) + ' передаёт ход следующему персонажу.' : '')),
-      view.turns.team && note('«Передать ход» отдаёт очередь следующему персонажу своей команды. «Завершить ход команды» передаёт ход другой стороне. Пропустить остальных можно только с правом управления всеми оставшимися героями или от лица ведущего.'),
-      note('Нажмите «Окна» в верхнем меню, чтобы переместить панели, поменять их местами или вернуть стандартный вид. Раскладка сохраняется на этом устройстве отдельно для каждого имени и роли.'),
-      view.map && note('Кнопка «Aa» под картой меняет подписи клеток. ' +
-        (view.map.background ? 'На иллюстрации по умолчанию видны только пометки автора.' :
-          'По умолчанию видны пометки автора или цена местности, если она отличается от единицы.') +
-        ' При отдалении надписи исчезают. Полные сведения доступны при наведении.'),
-      view.map && note('Карандаш под картой включает общее рисование. Ведите мышью от руки или удерживайте Shift для прямой линии. Цвет назначается каждому игроку отдельно, его можно сменить. Средняя кнопка двигает карту, Esc возвращает управление героями. Рисунки видны только на разведанной территории и остаются до закрытия партии.'),
-      note('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.'),
-      view.map && note('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.'),
-      player && view.turns.mode === 'turns' && note('В чужой ход смотрите на имя над картой. Цветная полоса и надпись «Чужой ход» в журнале выделяют ответ другого участника.'),
-      note('Вкладки «Лист», «Действия», «Журнал» и «Чат» занимают всю панель. У чата и журнала кнопка рядом с крестиком выносит вкладку в окно и возвращает её на место. Перетащите окно за заголовок, измените размер за угол. В журнале раскройте «Путь» для подробностей.'),
-      note('Наведите на действие, чтобы прочитать описание. Нажмите значок информации или правую кнопку мыши, чтобы оставить описание открытым.'),
-      view.map?.fog && note('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.'),
-      view.map && (player ? note('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.')
-        : note('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. На пустой клетке работает правая кнопка мыши. На фигуре удерживайте Shift при щелчке правой кнопкой. Отметку видите только вы, пока не разрешите показ игрокам.')),
-      !player && note('На паузе выберите любую фигуру для действий вне очереди. Проверки и затраты сохраняются. Завершение хода всегда относится к текущему участнику.'),
-      !player && note('В полном листе нажмите «Добавить запись». Выдайте предмет, опишите состояние или оставьте подсказку. Владелец и остальные игроки увидят только то, что вы откроете.'),
-      !player && view.parameters?.length > 0 && note('Откройте «Ведущий» → «Параметры партии». Для каждого значения есть своя кнопка «Применить».'),
-      !player && note('Чтобы снять отдельное состояние, откройте полный лист, нажмите «Снять» рядом с его названием и подтвердите.'),
-      !player && note('Для расстановки без затрат и очереди включите «Ставить» и двигайте выбранную фигуру клавишами или мышью. Можно также удерживать Shift при перетаскивании. Чтобы идти по правилам, выберите ходьбу.'),
-      button('Настроить клавиши', 'keys', keys),
-      player && !status().practice && note('В чате нажмите «Ведущему» для личного ответа. Второе нажатие вернёт общий черновик. Команда /gm текст отправляет одно сообщение только ведущему.'),
-      player ? note('В комнате можно попросить свободного персонажа из списка ведущего. Он решает, кому передать управление.')
-        : note('Для личного сообщения напишите в чат /w Имя текст. Если имя с пробелами, используйте кавычки — /w "Два Слова" текст.'),
-      note('Кнопка «Кубики» находится под панелью вкладок. Команда /roll 2d6+3 публикует бросок в чате.'),
-      !player && note('В «Кубиках» откройте «Разовая проверка ведущего». Выберите поле, знак, кубик, поправку и порог. При необходимости остановите игроков кнопкой паузы. Запишите исход для себя или отправьте краткий итог в чат отдельно.'),
-      note('Тёмная штриховка означает преграду. Золотистая показывает примерную область действия. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.'),
-      ...[[['west','north','south','east'].map(id => keyLabel(bindings()[id], true) || '·').join(' '), 'Шаг влево, вверх, вниз, вправо'],
-        ['Стрелки', 'Перемещение курсора при выборе цели'], ['Enter', 'Выбор или подтверждение'],
-        [view.turns.mode === 'turns' && keyLabel(bindings().endTurn), 'Передать ход следующему'],
-        [view.turns.team && keyLabel(bindings().endTeam), 'Завершить ход команды'],
-        ['Esc', 'Отмена или закрытие'], ['Ctrl + Enter', 'Чат'], [keyLabel(bindings().journal), 'Журнал'],
-        [keyLabel(bindings().objects), 'Объекты'], [keyLabel(bindings().center), 'Вернуться к персонажу'],
-        [keyLabel(bindings().dice), 'Кубики'], ...(!player ? [['Ctrl + S', 'Сохранить']] : []), ['F1', 'Справка']].filter(([key]) => key).map(([key, description]) =>
+        ? t('Диагонали · {keys}. Их можно изменить в разделе «Диагонали гексов».', { keys: hexKeyHint(bindings()) })
+        : t('Откройте «Настроить клавиши» и назначьте свободные клавиши в разделе «Диагонали гексов».')),
+      view.turns.mode === 'turns' && note(t('В пошаговом режиме действует участник, чей ход сейчас идёт.') +
+        (bindings().endTurn ? ' ' + t('Клавиша {key} передаёт ход следующему персонажу.', { key: keyLabel(bindings().endTurn) }) : '')),
+      view.turns.team && note(t('«Передать ход» отдаёт очередь следующему персонажу своей команды. «Завершить ход команды» передаёт ход другой стороне. Пропустить остальных можно только с правом управления всеми оставшимися героями или от лица ведущего.')),
+      note(t('Нажмите «Окна» в верхнем меню, чтобы переместить панели, поменять их местами или вернуть стандартный вид. Раскладка сохраняется на этом устройстве отдельно для каждого имени и роли.')),
+      view.map && note(t('Кнопка «Aa» под картой меняет подписи клеток.') + ' ' +
+        (view.map.background ? t('На иллюстрации по умолчанию видны только пометки автора.') :
+          t('По умолчанию видны пометки автора или цена местности, если она отличается от единицы.')) +
+        ' ' + t('При отдалении надписи исчезают. Полные сведения доступны при наведении.')),
+      view.map && note(t('Карандаш под картой включает общее рисование. Ведите мышью от руки или удерживайте Shift для прямой линии. Цвет назначается каждому игроку отдельно, его можно сменить. Средняя кнопка двигает карту, Esc возвращает управление героями. Рисунки видны только на разведанной территории и остаются до смены ведущего или закрытия партии.')),
+      note(t('Потяните фон, чтобы сдвинуть карту. Пробел с мышью или средняя кнопка двигают карту и за фигуру. Колесо меняет масштаб у указателя. Кнопки под картой возвращают камеру к персонажу и переключают мини-карту.')),
+      view.map && note(t('В путешествии можно встать на клетку видимого участника, если разрешают правила. Число на фишке покажет размер группы. Нажмите на неё и выберите героя. В бою группа разойдётся по ближайшим свободным клеткам.')),
+      player && view.turns.mode === 'turns' && note(t('В чужой ход смотрите на имя над картой. Цветная полоса и надпись «Чужой ход» в журнале выделяют ответ другого участника.')),
+      note(t('Вкладки «Лист», «Действия», «Журнал» и «Чат» занимают всю панель. У чата и журнала кнопка рядом с крестиком выносит вкладку в окно и возвращает её на место. Перетащите окно за заголовок, измените размер за угол. В журнале раскройте «Путь» для подробностей.')),
+      note(t('Наведите на действие, чтобы прочитать описание. Нажмите значок информации или правую кнопку мыши, чтобы оставить описание открытым.')),
+      view.map?.fog && note(t('В тумане видны только открытые участки карты. Затемнённые клетки исследованы, но вы не видите, кто там находится.')),
+      view.map && (player ? note(t('Глаз на клетке обозначает отметку ведущего. Нажмите на глаз, чтобы прочитать её.'))
+        : note(t('Нажмите глаз под картой, затем выберите клетку щелчком или стрелками и Enter. На пустой клетке работает правая кнопка мыши. На фигуре удерживайте Shift при щелчке правой кнопкой. Отметку видите только вы, пока не разрешите показ игрокам.'))),
+      !player && note(t('На паузе выберите любую фигуру для действий вне очереди. Проверки и затраты сохраняются. Завершение хода всегда относится к текущему участнику.')),
+      !player && note(t('В полном листе нажмите «Добавить запись». Выдайте предмет, опишите состояние или оставьте подсказку. Владелец и остальные игроки увидят только то, что вы откроете.')),
+      !player && view.parameters?.length > 0 && note(t('Откройте «Ведущий» → «Параметры партии». Для каждого значения есть своя кнопка «Применить».')),
+      !player && note(t('Чтобы снять отдельное состояние, откройте полный лист, нажмите «Снять» рядом с его названием и подтвердите.')),
+      !player && note(t('Для расстановки без затрат и очереди включите «Ставить» и двигайте выбранную фигуру клавишами или мышью. Можно также удерживать Shift при перетаскивании. Чтобы идти по правилам, выберите ходьбу.')),
+      button(t('Настроить клавиши'), 'keys', keys),
+      !player && connection !== 'local' && note(t('В комнате нажмите «Передать роль» рядом с именем участника. Новый ведущий увидит секреты партии. Доступ к файлам останется у владельца.')),
+      player && owner && note(t('В комнате нажмите «Вернуть роль ведущего» рядом со своим именем, чтобы снова вести партию.')),
+      player && !status().practice && note(t('В чате нажмите «Ведущему» для личного ответа. Второе нажатие вернёт общий черновик. Команда /gm текст отправляет одно сообщение только ведущему.')),
+      player ? note(t('В комнате можно попросить свободного персонажа из списка ведущего. Он решает, кому передать управление.'))
+        : note(t('Для личного сообщения напишите в чат /w Имя текст. Если имя с пробелами, используйте кавычки — /w "Два Слова" текст.')),
+      note(t('Кнопка «Кубики» находится под панелью вкладок. Команда /roll 2d6+3 публикует бросок в чате.')),
+      !player && note(t('В «Кубиках» откройте «Разовая проверка ведущего». Выберите поле, знак, кубик, поправку и порог. При необходимости остановите игроков кнопкой паузы. Запишите исход для себя или отправьте краткий итог в чат отдельно.')),
+      note(t('Тёмная штриховка означает преграду. Золотистая показывает примерную область действия. Число на настиле описывает местность. Затраты появятся после проверки цели. Золотом отмечен выбор, бирюзой — доступная цель.')),
+      ...[[['west','north','south','east'].map(id => keyLabel(bindings()[id], true) || '·').join(' '), t('Шаг влево, вверх, вниз, вправо')],
+        [t('Стрелки'), t('Перемещение курсора при выборе цели')], ['Enter', t('Выбор или подтверждение')],
+        [view.turns.mode === 'turns' && keyLabel(bindings().endTurn), t('Передать ход следующему')],
+        [view.turns.team && keyLabel(bindings().endTeam), t('Завершить ход команды')],
+        ['Esc', t('Отмена или закрытие')], ['Ctrl + Enter', t('Чат')], [keyLabel(bindings().journal), t('Журнал')],
+        [keyLabel(bindings().objects), t('Объекты')], [keyLabel(bindings().center), t('Вернуться к персонажу')],
+        [keyLabel(bindings().dice), t('Кубики')], ...(owner ? [['Ctrl + S', t('Сохранить')]] : []), ['F1', t('Справка')]].filter(([key]) => key).map(([key, description]) =>
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 

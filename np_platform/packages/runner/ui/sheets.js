@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, el, note, portrait, readable, span } from './widgets.js'
 
 // Each table has its own lifecycle. A modal may outlive one repaint of the
@@ -42,11 +43,11 @@ function open(root, trigger, first, initial) {
   const body = box('np-sheet-content')
   const feedback = el('p', 'np-sheet-result')
   feedback.setAttribute('role', 'status')
-  const closeButton = button('Закрыть', 'close', close, 'rn-flat')
+  const closeButton = button(t('Закрыть'), 'close', close, 'rn-flat')
   const dialog = el('dialog', 'np-sheet-dialog',
     box('np-sheet-heading', portrait(ctx.status, ctx.actor), title, closeButton), tabs, body, feedback)
   dialog.dataset.characterPanel = first.actor.id
-  dialog.setAttribute('aria-label', 'Лист персонажа ' + first.actor.label)
+  dialog.setAttribute('aria-label', t('Лист персонажа {name}', { name: first.actor.label }))
   root.append(dialog)
   const watch = new MutationObserver(() => {
     if (!dialog.isConnected || !root.querySelector('[data-panel]') || root.querySelector('.rn-game')?.hidden) close()
@@ -125,7 +126,7 @@ function open(root, trigger, first, initial) {
         if (!Object.hasOwn(target.fields, key)) continue
         const value = target.fields[key]
         const display = Array.isArray(value) && value.length > 50
-          ? 'Значений ' + value.length : readable(view, value)
+          ? t('Значений {count}', { count: value.length }) : readable(view, value)
         const info = target.fieldInfo[key]
         const signed = info.signed && typeof value === 'number'
         const text = signed && value > 0 ? '+' + display : display
@@ -155,7 +156,7 @@ function open(root, trigger, first, initial) {
             if (epoch !== token) return false
             if (!result.ok) {
               b.setAttribute('aria-disabled', 'true')
-              refusal = result.message || 'Действие сейчас недоступно.'
+              refusal = result.message || t('Действие сейчас недоступно.')
               b.setAttribute('aria-description', [refusal, action.hint].filter(Boolean).join(' '))
               if (b.matches(':hover,:focus')) explain()
               return false
@@ -175,7 +176,7 @@ function open(root, trigger, first, initial) {
           if (pending) return
           if (args !== null && !blocked) void validate()
           const message = [blocked || refusal, action.hint].filter(Boolean).join(' ')
-          say(message || (args === null ? 'Выберите цель или укажите параметры.' : 'Выполнить действие.'), !!(blocked || refusal), action.label)
+          say(message || (args === null ? t('Выберите цель или укажите параметры.') : t('Выполнить действие.')), !!(blocked || refusal), action.label)
         }
         b.addEventListener('focus', explain)
         b.addEventListener('pointerenter', explain)
@@ -191,11 +192,11 @@ function open(root, trigger, first, initial) {
           try {
             const ok = await validate()
             if (epoch !== token) return
-            if (!ok) return say(refusal || 'Не удалось проверить действие. Повторите попытку.', true, action.label)
+            if (!ok) return say(refusal || t('Не удалось проверить действие. Повторите попытку.'), true, action.label)
             const result = await ctx.dispatch(command)
             if (opened.get(api) !== controller) return
-            if (!result?.ok) return say(result?.message || 'Стол изменился. Проверьте действие ещё раз.', true)
-            say('Выполнено — ' + action.label)
+            if (!result?.ok) return say(result?.message || t('Стол изменился. Проверьте действие ещё раз.'), true)
+            say(t('Выполнено — {action}', { action: action.label }))
           } catch (error) {
             if (epoch === token) say(error.message, true)
           } finally {
@@ -207,9 +208,9 @@ function open(root, trigger, first, initial) {
       if (commands.childElementCount) section.append(commands)
       if (section.childElementCount) body.append(section)
     }
-    if (!body.childElementCount) body.append(note('Нет записей.'))
+    if (!body.childElementCount) body.append(note(t('Нет записей.')))
     body.scrollTop = top
-    say(blocked || (tasks.length ? 'Наведите на действие, чтобы узнать условия.' : actor.label + ' · ' + active.label))
+    say(blocked || (tasks.length ? t('Наведите на действие, чтобы узнать условия.') : actor.label + ' · ' + active.label))
     if (focus) Array.from(dialog.querySelectorAll('[data-sheet-key]'))
       .find(el => el.dataset.sheetKey === focus)?.focus({ preventScroll: true })
     // Avoid a burst of simultaneous checks on a connected table. Very long

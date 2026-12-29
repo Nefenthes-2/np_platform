@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, editor, el, input, note, span } from './widgets.js'
 
 // Определение приходит с представлением ведущего. Значение и границы
@@ -22,21 +23,23 @@ export function parameterAt(view, index) {
 }
 
 function bounds({ min, max }) {
-  return [min != null && 'от ' + min, max != null && 'до ' + max].filter(Boolean).join(' ')
+  if (min != null && max != null) return t('от {min} до {max}', { min, max })
+  if (min != null) return t('от {min}', { min })
+  return max != null ? t('до {max}', { max }) : ''
 }
 
 export function parameterError(item, value) {
   if (item.type === 'Number') {
-    if (!Number.isFinite(value)) return 'Введите число.'
-    if (value < item.min || value > item.max) return 'Введите число ' + bounds(item) + '.'
+    if (!Number.isFinite(value)) return t('Введите число.')
+    if (value < item.min || value > item.max) return t('Введите число {range}.', { range: bounds(item) })
   }
-  if (item.type === 'Boolean' && typeof value !== 'boolean') return 'Выберите «Да» или «Нет».'
-  if (item.type === 'String' && typeof value !== 'string') return 'Введите текст.'
+  if (item.type === 'Boolean' && typeof value !== 'boolean') return t('Выберите «Да» или «Нет».')
+  if (item.type === 'String' && typeof value !== 'string') return t('Введите текст.')
 }
 
 function display(value) {
-  if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
-  return typeof value === 'string' ? '«' + value + '»' : String(value)
+  if (typeof value === 'boolean') return value ? t('Да') : t('Нет')
+  return typeof value === 'string' ? t('«{value}»', { value }) : String(value)
 }
 
 function control(view, item) {
@@ -54,7 +57,7 @@ function rowFor(index, initial, status, dispatch) {
   const { sessionId } = view
   const { field, read } = control(view, initial)
   const current = span('rn-parameter-value'), range = span('rn-muted')
-  const submit = button('Применить', 'check')
+  const submit = button(t('Применить'), 'check')
   submit.type = 'submit'
   submit.setAttribute('aria-description', initial.owner + ' · ' + initial.label)
   const feedback = box('rn-parameter-feedback')
@@ -76,8 +79,8 @@ function rowFor(index, initial, status, dispatch) {
     feedback.classList.toggle('rn-good', !error)
   }
   function review(stale) {
-    submit.title = submit.querySelector('.rn-caption').textContent = stale ? 'Сверить' : 'Применить'
-    if (stale) message('Партия изменилась. Ввод сохранён. Нажмите «Сверить», чтобы проверить новое значение.', true)
+    submit.title = submit.querySelector('.rn-caption').textContent = stale ? t('Сверить') : t('Применить')
+    if (stale) message(t('Партия изменилась. Ввод сохранён. Нажмите «Сверить», чтобы проверить новое значение.'), true)
   }
   function refresh() {
     const now = status().view
@@ -85,12 +88,12 @@ function rowFor(index, initial, status, dispatch) {
     if (!item || now.sessionId !== sessionId || item.id !== initial.id ||
         item.field !== initial.field || item.type !== initial.type) {
       field.disabled = submit.disabled = true
-      message('Параметр больше недоступен. Откройте список заново.', true)
+      message(t('Параметр больше недоступен. Откройте список заново.'), true)
       return
     }
-    current.textContent = 'Сейчас · ' + display(item.value)
+    current.textContent = t('Сейчас · {value}', { value: display(item.value) })
     const limit = bounds(item)
-    range.textContent = limit ? 'Допустимо ' + limit : ''
+    range.textContent = limit ? t('Допустимо {range}', { range: limit }) : ''
     field.setAttribute('aria-description', [initial.owner, initial.hint, current.textContent, range.textContent].filter(Boolean).join('. '))
     if (item.type === 'Number') {
       for (const key of ['min', 'max']) {
@@ -122,7 +125,7 @@ function rowFor(index, initial, status, dispatch) {
     if (revision !== status().view.revision) {
       revision = status().view.revision
       review(false)
-      message('Сейчас в партии ' + display(item.value) + '. Проверьте ввод и нажмите «Применить».')
+      message(t('Сейчас в партии {value}. Проверьте ввод и нажмите «Применить».', { value: display(item.value) }))
       field.focus()
       return
     }
@@ -135,21 +138,21 @@ function rowFor(index, initial, status, dispatch) {
     }
     if (value === item.value) {
       edited = false
-      return message('Значение не изменилось.')
+      return message(t('Значение не изменилось.'))
     }
     const change = changes
     pending = true
     submit.setAttribute('aria-disabled', 'true')
-    message('Применяем…')
+    message(t('Применяем…'))
     const result = await dispatch({ kind: 'set', actor: item.id, field: item.field, value, sessionId, revision })
     pending = false
     submit.removeAttribute('aria-disabled')
     if (result?.ok && changes === change) edited = false
     const latest = refresh()
     if (!latest) return
-    if (result?.ok && !edited) message('Применено · ' + display(latest.value))
+    if (result?.ok && !edited) message(t('Применено · {value}', { value: display(latest.value) }))
     else if (result?.code === 'STALE') review(true)
-    else if (!result?.ok) message(result?.message || 'Нет подтверждения. Проверьте текущее значение перед повтором.', true)
+    else if (!result?.ok) message(result?.message || t('Нет подтверждения. Проверьте текущее значение перед повтором.'), true)
   })
   refresh()
   return { row, refresh, match: [initial.label, initial.owner, initial.field, initial.hint].join(' ').toLocaleLowerCase() }
@@ -163,21 +166,21 @@ export function showParameters({ show, close, status, dispatch, back }) {
     return item && rowFor(i, item, status, dispatch)
   }).filter(Boolean)
   const list = box('rn-parameter-list', ...rows.map(item => item.row))
-  const parts = [box('rn-line rn-wrap', button('Назад', 'back', back),
-    note('Каждое значение применяется отдельно.'))]
+  const parts = [box('rn-line rn-wrap', button(t('Назад'), 'back', back),
+    note(t('Каждое значение применяется отдельно.')))]
   if (rows.length > 6) {
-    const search = input('', 'search', 'Название, объект или подсказка')
-    search.setAttribute('aria-label', 'Поиск по параметрам')
+    const search = input('', 'search', t('Название, объект или подсказка'))
+    search.setAttribute('aria-label', t('Поиск по параметрам'))
     search.addEventListener('input', () => {
       const term = search.value.toLocaleLowerCase().trim()
       const visible = rows.filter(item => item.match.includes(term))
       list.replaceChildren(...visible.map(item => item.row))
-      if (!visible.length) list.append(note('Ничего не найдено. Измените запрос.'))
+      if (!visible.length) list.append(note(t('Ничего не найдено. Измените запрос.')))
     })
     parts.push(search)
   }
-  if (!rows.length) list.append(note('Доступных параметров нет.'))
-  show('parameters', 'Параметры партии', ...parts, list)
+  if (!rows.length) list.append(note(t('Доступных параметров нет.')))
+  show('parameters', t('Параметры партии'), ...parts, list)
   return () => {
     if (status().view?.role !== 'gm') return close()
     for (const item of rows) item.refresh()

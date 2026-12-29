@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, el, head, note, span } from './widgets.js'
 
 const label = item => item.name + ' · ' + item.version + ' · ' + item.id
@@ -6,7 +7,7 @@ const row = (title, value) => box('rn-detail', span('', title), span('', value))
 function list(title, total, lines) {
   if (!total) return null
   return el('details', 'rn-edition-list', el('summary', '', title + ' · ' + total),
-    ...lines.map(text => el('p', '', text)), total > lines.length && note('Показаны первые ' + lines.length + '.'))
+    ...lines.map(text => el('p', '', text)), total > lines.length && note(t('Показаны первые {count}.', { count: lines.length })))
 }
 
 export function rulesDialog({ api, show, report, update, back, status }) {
@@ -48,34 +49,36 @@ export function rulesDialog({ api, show, report, update, back, status }) {
   function backups() {
     const save = fn => async active => {
       const file = await fn()
-      if (active() && file) notify((api.web ? 'Передано для скачивания · ' : 'Сохранено · ') + file.path)
+      if (active() && file) notify(api.web ? t('Передано для скачивания · {path}', { path: file.path })
+        : t('Сохранено · {path}', { path: file.path }))
     }
     return box('rn-line rn-wrap',
-      control('project', 'Кампания .npprj', 'save', save(api.saveEdition)),
-      control('save', 'Партия .npsave', 'save', save(api.saveGame)))
+      control('project', t('Кампания .npprj'), 'save', save(api.saveEdition)),
+      control('save', t('Партия .npsave'), 'save', save(api.saveGame)))
   }
 
   function compare(plan) {
     const { from, to, edits, changes, undo, assigned } = plan
-    const apply = control('apply', undo ? 'Вернуть прежнюю партию' : 'Применить правила', 'check', async () => {
+    const apply = control('apply', undo ? t('Вернуть прежнюю партию') : t('Применить правила'), 'check', async () => {
       const next = await api.applyEdition(plan.token)
       if (!next?.view) return
       update(next)
-      report((undo ? 'Партия возвращена.' : 'Правила обновлены.') +
-        (assigned ? ' Подтвердите назначения в комнате.' : ' Сохраните партию новым файлом.'))
+      report((undo ? t('Партия возвращена.') : t('Правила обновлены.')) + ' ' +
+        (assigned ? t('Подтвердите назначения в комнате.') : t('Сохраните партию новым файлом.')))
     }, true)
-    display(undo ? 'Возврат к предыдущей партии' : 'Сравнение правил',
-      row('Сейчас · запись\u00a0' + from.revision, label(from)),
-      row('После смены · запись\u00a0' + to.revision, label(to)),
-      undo ? note('Вернутся прежние правила и позиция до смены. Текущая партия останется в памяти для обратного перехода.')
-        : note('Позиции, история и броски сохранятся. У существующих полей останутся значения из партии. Формулы пересчитаются.'),
-      row('После смены', plan.mode + ' · время ' + plan.time + (plan.round ? ' · раунд ' + plan.round : '')),
-      changes && row('Новых объектов', changes.added),
-      changes && list('Что изменится в партии', changes.affected + changes.added, changes.values),
-      list('Изменения проекта', edits.count, edits.names),
-      !!assigned && note('Комната останется открытой. Подтвердите назначения заново в «Комнате».'),
-      note('Сохранить текущую версию на диск до смены'),
-      backups(), box('rn-line rn-wrap', control('cancel', 'Назад', 'back', open), apply))
+    display(undo ? t('Возврат к предыдущей партии') : t('Сравнение правил'),
+      row(t('Сейчас · запись\u00a0{revision}', { revision: from.revision }), label(from)),
+      row(t('После смены · запись\u00a0{revision}', { revision: to.revision }), label(to)),
+      undo ? note(t('Вернутся прежние правила и позиция до смены. Текущая партия останется в памяти для обратного перехода.'))
+        : note(t('Позиции, история и броски сохранятся. У существующих полей останутся значения из партии. Формулы пересчитаются.')),
+      row(t('После смены'), t('{mode} · время {time}', { mode: plan.mode, time: plan.time }) +
+        (plan.round ? ' · ' + t('раунд {round}', { round: plan.round }) : '')),
+      changes && row(t('Новых объектов'), changes.added),
+      changes && list(t('Что изменится в партии'), changes.affected + changes.added, changes.values),
+      list(t('Изменения проекта'), edits.count, edits.names),
+      !!assigned && note(t('Комната останется открытой. Подтвердите назначения заново в «Комнате».')),
+      note(t('Сохранить текущую версию на диск до смены')),
+      backups(), box('rn-line rn-wrap', control('cancel', t('Назад'), 'back', open), apply))
   }
 
   function choose(fn) {
@@ -86,24 +89,24 @@ export function rulesDialog({ api, show, report, update, back, status }) {
   }
 
   async function open() {
-    const anchor = note('Читаю сведения о партии…')
-    display('Правила партии', anchor)
+    const anchor = note(t('Читаю сведения о партии…'))
+    display(t('Правила партии'), anchor)
     try {
       const { current, previous, sample } = await api.editionInfo()
       if (!anchor.isConnected) return
       const draft = api.draftName?.()
-      display('Правила партии',
-        row('За столом', label(current)),
-        note('Сравните версии. До подтверждения партия останется без изменений.'),
+      display(t('Правила партии'),
+        row(t('За столом'), label(current)),
+        note(t('Сравните версии. До подтверждения партия останется без изменений.')),
         !!sample && api.compareSample && control('sample', sample, 'star', choose(api.compareSample)),
-        box('rn-line rn-wrap', control('file', 'Сравнить с файлом', 'open', choose(api.compareFile), !draft),
-          !!draft && control('draft', 'Сравнить с Maker', 'edit', choose(api.compareDraft), true)),
-        !!draft && note('В Maker открыт проект «' + draft + '». Будут учтены изменения черновика.'),
-        previous && head('Вернуться к партии'),
-        previous && note(label(previous) + ' · запись ' + previous.revision),
-        previous && control('previous', 'Проверить возврат', 'back', choose(api.comparePrevious)),
-        note('Одна предыдущая версия хранится в памяти до следующей смены, загрузки или выхода. Для хранения на диске сохраните оба файла.'),
-        backups(), button('Назад', 'back', back))
+        box('rn-line rn-wrap', control('file', t('Сравнить с файлом'), 'open', choose(api.compareFile), !draft),
+          !!draft && control('draft', t('Сравнить с Maker'), 'edit', choose(api.compareDraft), true)),
+        !!draft && note(t('В Maker открыт проект «{name}». Будут учтены изменения черновика.', { name: draft })),
+        previous && head(t('Вернуться к партии')),
+        previous && note(t('{name} · запись {revision}', { name: label(previous), revision: previous.revision })),
+        previous && control('previous', t('Проверить возврат'), 'back', choose(api.comparePrevious)),
+        note(t('Одна предыдущая версия хранится в памяти до следующей смены, загрузки или выхода. Для хранения на диске сохраните оба файла.')),
+        backups(), button(t('Назад'), 'back', back))
     } catch (error) {
       if (anchor.isConnected) {
         anchor.remove()

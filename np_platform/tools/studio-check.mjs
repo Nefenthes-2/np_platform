@@ -24,7 +24,7 @@ const backups = autosaves({ store: {
   write: async data => copies.push(data),
   list: async () => [],
 } })
-const server = await serveRunner({ port: 0, background: true, backups })
+const server = await serveRunner({ port: 0, returnWindowMs: 1800, background: true, backups })
 const errors = []
 const menu = name => '[data-runner="' + name + '"]'
 const tool = (id, value) => '[data-world="' + id + '"]' + (value == null ? '' : '[data-id="' + value + '"]')
@@ -164,10 +164,123 @@ async function paint(p) {
   console.log('OK · wall brush, cancel, undo, stamp, hide and reveal, off-map, batch, erase, undo')
 }
 
+async function host(p) {
+  const local = createServer().listen(0, '127.0.0.1')
+  await once(local, 'listening')
+  const port = String(local.address().port)
+  await new Promise(done => local.close(done))
+  await click(p, menu('room'))
+  await p.locator('.rn-overlay input[name="port"]').fill(port)
+  await p.locator('.rn-overlay input[name="password"]').fill('Demo-3460')
+  await packet(p, 'host', () => click(p, menu('host')))
+  const link = await p.locator(menu('invite')).getAttribute('href')
+  assert.equal(link, '/?join=' + port)
+  return new URL(link, server.url).href
+}
+
+async function joinRoom(url, name) {
+  const guest = await open(url, 1152, 720)
+  await visible(guest, menu('join'))
+  await guest.locator('.rn-overlay input[name=name]').fill(name)
+  await guest.locator('.rn-overlay input[name=password]').fill('Demo-3460')
+  const reply = await packet(guest, 'join', () => click(guest, menu('join')))
+  assert.equal(reply.status.view.role, 'player')
+  await hidden(guest, tool('paint'))
+  return [guest, reply.status.me]
+}
+
+async function pass(p, id) {
+  await click(p, id ? '[data-delegate="' + id + '"]' : '[data-delegate]')
+  await visible(p, menu('confirmDelegate'))
+  const reply = await packet(p, 'dispatch', () => click(p, menu('confirmDelegate')))
+  return reply.status
+}
+
+async function leadership(p) {
+  await campaign(p, 'lighthouse')
+  const link = await host(p)
+  const [gm, first] = await joinRoom(link, 'Лада')
+  const [observer, second] = await joinRoom(link, 'Тихон')
+  assert.notEqual(first, second)
+  const target = '[data-delegate="' + first + '"]'
+  await visible(p, target)
+  await shot(p, '09-room')
+  await click(p, target)
+  await shot(p, '10-pass')
+  await click(p, menu('cancelDelegate'))
+  await visible(p, target)
+  const origin = await pass(p, first)
+  assert.equal(origin.view.role, 'player')
+  assert.equal(origin.me, origin.hostId)
+  assert.equal(origin.gmId, first)
+  assert.equal(origin.view.worldTools, undefined)
+  await hidden(p, tool('paint'))
+  await visible(p, menu('save'))
+  await visible(gm, tool('paint'))
+  await hidden(gm, menu('save'))
+  await hidden(gm, '#np-server')
+  await hidden(observer, tool('paint'))
+  await shot(gm, '11-guest-leading')
+  await click(gm, menu('room'))
+  const form = gm.locator('.rn-lobby form').first()
+  await form.locator('select').selectOption({ value: origin.hostId })
+  await packet(gm, 'dispatch', () => form.getByRole('button', { name: 'Назначить', exact: true }).click())
+  await press(gm, 'Escape')
+  await visible(p, menu('endTurn'))
+  const count = copies.length
+  const player = await dispatch(p, menu('endTurn'))
+  assert.equal(player.turns.current, 'lev')
+  await backups.drain()
+  assert.equal(copies.length, count + 1)
+  assert.equal(copies.at(-1).reason, 'turn')
+  assert.equal(copies.at(-1).revision, player.revision)
+  assert.ok(copies.at(-1).room)
+  await visible(gm, menu('endTurn'))
+  const leader = await dispatch(gm, menu('endTurn'))
+  assert.equal(leader.turns.current, 'ira')
+  await backups.drain()
+  assert.equal(copies.length, count + 2)
+  assert.equal(copies.at(-1).revision, leader.revision)
+  await click(gm, tool('stamp'))
+  await click(gm, tool('outside'))
+  await gm.locator(tool('count')).fill('3')
+  await gm.locator(tool('visibility')).selectOption('hidden')
+  const edited = await dispatch(gm, tool('create'))
+  assert.equal(edited.worldTools.created.length, 3)
+  await press(gm, 'Escape')
+  await click(gm, menu('room'))
+  const back = await pass(gm, second)
+  assert.equal(back.view.role, 'player')
+  assert.ok(!back.view.worldTools)
+  await hidden(gm, tool('paint'))
+  await visible(observer, tool('paint'))
+  await click(p, menu('room'))
+  await visible(p, '[data-delegate]')
+  await shot(p, '12-reclaim')
+  const restored = await pass(p)
+  assert.equal(restored.view.role, 'gm')
+  assert.equal(restored.me, restored.gmId)
+  assert.deepEqual(restored.view.worldTools.created, edited.worldTools.created)
+  await hidden(observer, tool('paint'))
+  await click(p, menu('room'))
+  await pass(p, first)
+  await visible(gm, tool('paint'))
+  await gm.close()
+  await visible(p, tool('paint'))
+  await hidden(observer, tool('paint'))
+  await observer.close()
+  console.log('OK · host → 1 → 2 → host, guest GM disconnect, owner controls, both turn autosaves')
+}
+
 let p
 try {
   p = await open(server.ownerURL())
-  await paint(p)
+  const group = option('only')
+  if (!group || group === 'paint') await paint(p)
+  if (!group || group === 'roles') {
+    if (!group) p = await open(server.ownerURL())
+    await leadership(p)
+  }
   assert.deepEqual(errors, [])
 } catch (error) {
   if (p && !p.isClosed()) {
