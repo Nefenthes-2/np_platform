@@ -170,7 +170,16 @@
     & output { font-variant-numeric: tabular-nums; color: var(--metal); text-align: right }
   }
   & .np-pref-extra { justify-content: space-between; flex-wrap: wrap; margin-top: 12px }
-  & .np-pref-extra label { cursor: pointer }
+  & .np-pref-extra label { cursor: pointer; min-width: 0 }
+  & .np-pref-extra select { max-width: min(185px, 40vw); text-overflow: ellipsis }
+  & .np-pref-languages {
+    font-size: 13px; margin: 10px 0 6px; overflow-wrap: anywhere;
+    & summary { color: var(--metal); cursor: pointer; width: fit-content }
+    & [role=status] { color: var(--np-accent) }
+    & .np-pref-import { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+    & button { min-height: 32px; padding: 5px 9px }
+    & [hidden] { display: none }
+  }
   & .np-pref-extra input { width: 18px; height: 18px }
   & select { min-width: 118px; background: var(--np-bg); padding: 4px 8px }
   & footer { padding: 14px var(--side); border-top: 1px solid var(--hairline); background: #0002 }

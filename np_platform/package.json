@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "node tools/test.js",
+    "studio:check": "node tools/studio-check.mjs",
     "travel:docker": "node tools/travel/docker.mjs",
     "travel:check": "node tools/travel-ui-check.mjs && node packages/runner/qa/travel-controls.mjs && node tools/travel/browser.mjs",
     "windows:check": "node tools/windows-check.mjs",

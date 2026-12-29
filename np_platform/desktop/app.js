@@ -15,8 +15,8 @@ for (const node of document.querySelectorAll('.np-head *, #library *, #np-note *
 const ui = shell(bridge, t)
 const selected = ui.selected
 const sound = mountSound($('.np-context'))
-mountPreferences($('.np-context'), { sound, language: readLanguage(), onLanguage(code) {
-  setLanguage(code)
+mountPreferences($('.np-context'), { sound, language: readLanguage(), onLanguage(code, pack) {
+  if (!setLanguage(code, pack, true)) return false
   // Rebuild every UI module with the same language. The table lives in main.
   location.reload()
 } })

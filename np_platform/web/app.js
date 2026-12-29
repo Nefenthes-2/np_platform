@@ -21,9 +21,8 @@ const parent = $('.np-context')
 const sound = mountSound(parent)
 mountPreferences(parent, {
   sound, language: readLanguage(),
-  onLanguage: next => {
-    if (next === readLanguage()) return
-    setLanguage(next)
+  onLanguage(next, pack) {
+    if (!bridge?.canReload() || !setLanguage(next, pack, true)) return false
     location.reload()
   },
 })

@@ -1,4 +1,5 @@
-import { t } from '../locale.js'
+import { t, languagePack } from '../locale.js'
+import { maxLanguageBytes, parseLanguage } from '../locales/files.js'
 import { box, el, icon, select, span } from './widgets.js'
 
 const key = 'np.runner.preferences.v1'
@@ -123,6 +124,63 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
     slider('volume', text.volume, 0, 100), box('np-pref-extra',
       el('label', '', mute, span('', t(text.muted))), el('label', '', t(text.language), locale)))
   const apply = action('apply', t(text.apply), commit)
+  const files = el('details', 'np-pref-languages', el('summary', '', t('Свой перевод')))
+  const input = el('input')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.hidden = true
+  input.dataset.languageFile = ''
+  const fileHint = el('p')
+  fileHint.setAttribute('role', 'status')
+  const load = action('import-language', t('Загрузить JSON'), () => input.click())
+  const remove = action('remove-language', t('Убрать перевод'), () => {
+    const next = locale.value === pending?.language ? 'ru' : locale.value
+    setPack(null)
+    locale.value = next
+  })
+  let pending = null, reading = 0
+  function setPack(pack) {
+    reading++
+    pending = pack
+    remove.hidden = !pack
+    locale.querySelector('[data-imported]')?.remove()
+    if (pack) {
+      const option = new Option(pack.name, pack.language)
+      option.lang = pack.language
+      option.dataset.imported = ''
+      locale.append(option)
+    }
+    fileHint.textContent = ''
+    load.disabled = apply.disabled = false
+  }
+  input.addEventListener('change', async () => {
+    const file = input.files[0]
+    input.value = ''
+    if (!file) return
+    const id = ++reading
+    load.disabled = apply.disabled = true
+    try {
+      if (file.size > maxLanguageBytes) throw Error('SIZE')
+      const pack = parseLanguage(await file.text())
+      if (!panel.open || id !== reading) return
+      setPack(pack)
+      locale.value = pack.language
+      fileHint.textContent = t('Перевод загружен · {language}', { language: pack.name })
+    } catch (error) {
+      if (id !== reading || !panel.open) return
+      fileHint.textContent = ({
+        SIZE: t('Файл перевода больше 1 МиБ.'),
+        LANGUAGE: t('Укажите код языка, например es или en-GB. Коды ru и en встроены.'),
+        EMPTY: t('В словаре нет знакомых подписей.'),
+        VALUE: t('Проверьте текст и переменные в строке «{source}».', { source: error.source }),
+      })[error.message] || t('Нужен файл перевода NP в формате JSON.')
+      load.disabled = apply.disabled = false
+    }
+  })
+  files.append(el('p', '', t('Образец в папке languages. Новый файл заменит пользовательский перевод после применения.')),
+    box('np-pref-import', load, remove, input), fileHint)
+  const reload = el('p', '', t('Смена языка обновит окно. Партия продолжится.'))
+  body.append(files, reload)
   const footer = el('footer', '', action('reset', t(text.reset), () => fill(defaults, 'ru')),
     action('cancel', t(text.cancel), close), apply)
   const panel = el('dialog', '', header, body, footer)
@@ -190,6 +248,8 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
   })
   function open() {
     if (panel.open) return
+    setPack(languagePack())
+    files.open = false
     fill(saved, language)
     panel.showModal()
     body.scrollTop = 0
@@ -202,13 +262,17 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage } 
   }
   function commit() {
     if (!panel.open) return
+    if (apply.disabled) return
+    if (locale.value !== language || pending !== languagePack()) {
+      if (onLanguage?.(locale.value, pending) === false) {
+        note.textContent = t('Не удалось сохранить выбор языка. Проверьте доступ к локальному хранилищу.')
+        return
+      }
+      language = locale.value
+    }
     saved = draft
     persist()
     close()
-    if (locale.value !== language) {
-      language = locale.value
-      onLanguage?.(language)
-    }
   }
   panel.addEventListener('cancel', e => { e.preventDefault(); close() })
   panel.addEventListener('close', () => { if (!panel.open) display(saved) })

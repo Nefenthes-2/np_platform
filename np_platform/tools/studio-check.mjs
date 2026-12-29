@@ -330,6 +330,59 @@ async function preferences(p) {
   console.log('OK · local shapes, themes, brightness, volume, cancel, EN, RU, same session and revision')
 }
 
+async function importLanguage(p) {
+  const language = p.locator('[data-pref=language]')
+  const submit = () => click(p, '[data-pref-action=apply]')
+  const choose = async data => {
+    const file = p.waitForEvent('filechooser')
+    await click(p, '[data-pref-action=import-language]')
+    await (await file).setFiles({ name: 'Español.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)) })
+  }
+  const translations = { format: 'np-language-1', language: 'es', name: 'Español', base: 'en',
+    strings: { 'Сохранить': 'Guardar', 'Комната': 'Sala', 'Настройки NP Runner': 'Preferencias de NP Runner' } }
+  const { view } = await campaign(p, 'crossing')
+  const settings = async () => {
+    await click(p, '#np-preferences')
+    await click(p, '.np-pref-languages summary')
+  }
+  await settings()
+  await choose({ ...translations, strings: { 'Радиус {n}': 'Radio' } })
+  await p.locator('.np-pref-languages [role=status]').filter({ hasText: 'Радиус {n}' }).waitFor()
+  assert.equal(await language.inputValue(), 'ru')
+  await choose(translations)
+  await p.waitForFunction(() => document.querySelector('[data-pref=language]').value === 'es')
+  await click(p, '[data-pref-action=cancel]')
+  await settings()
+  assert.equal(await language.inputValue(), 'ru')
+  assert.equal(await language.locator('option[value=es]').count(), 0)
+  await choose(translations)
+  await p.waitForFunction(() => document.querySelector('[data-pref=language]').value === 'es')
+  await shot(p, '16-language-file')
+  const status = (await packet(p, 'start', submit)).status
+  assert.deepEqual(status.view, view)
+  await visible(p, 'html[lang=es] body[data-ready=true]')
+  await visible(p, menu('save'))
+  assert.equal(await p.locator(menu('save')).innerText(), 'Guardar')
+  assert.equal(await p.locator(menu('room')).innerText(), 'Sala')
+  assert.equal(await p.locator(menu('open')).innerText(), 'Open')
+  assert.equal(await p.locator('#context').innerText(), view.name)
+  await settings()
+  assert.equal(await p.locator('#np-preferences-title').innerText(), 'Preferencias de NP Runner')
+  await choose({ ...translations, strings: { 'Сохранить': 'Guardar partida' } })
+  await p.locator('.np-pref-languages [role=status]').filter({ hasText: 'Español' }).waitFor()
+  await packet(p, 'start', submit)
+  await visible(p, menu('save'))
+  assert.equal(await p.locator(menu('save')).innerText(), 'Guardar partida')
+  await settings()
+  await click(p, '[data-pref-action=remove-language]')
+  await packet(p, 'start', submit)
+  await visible(p, 'html[lang=ru] body[data-ready=true]')
+  await visible(p, menu('save'))
+  assert.equal(await p.locator(menu('save')).innerText(), 'Сохранить')
+  console.log('OK · local JSON translation, invalid placeholders, cancel, install, replace, base language and removal')
+}
+
 let p
 try {
   p = await open(server.ownerURL())
@@ -342,6 +395,10 @@ try {
   if (!group || group === 'preferences') {
     if (!group) p = await open(server.ownerURL())
     await preferences(p)
+  }
+  if (!group || group === 'language') {
+    if (!group) p = await open(server.ownerURL())
+    await importLanguage(p)
   }
   assert.deepEqual(errors, [])
 } catch (error) {

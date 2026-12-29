@@ -123,5 +123,9 @@ export async function connect({ change, network, notify, stopped }) {
     api[method] = arg => invoke(method, arg)
   const manage = first.owner ? (method, options) => post(method, { ...options, page }) : null
   const recover = first.recovery ? (id, before) => invoke('backupRestore', { id, page }, before) : null
-  return { api, invoke, manage, recover, marker: () => stamp, watch }
+  function canReload() {
+    try { return !!token && sessionStorage.getItem(key) === token }
+    catch { return false }
+  }
+  return { api, invoke, manage, recover, marker: () => stamp, watch, canReload }
 }

@@ -1,5 +1,17 @@
 // Runner UI only. Never look up a campaign, character, line or file name.
 export default {
+  'Свой перевод': 'Custom translation',
+  'Загрузить JSON': 'Import JSON',
+  'Убрать перевод': 'Remove translation',
+  'Образец в папке languages. Новый файл заменит пользовательский перевод после применения.': 'See languages for a sample. Applying a new file replaces the current custom translation.',
+  'Смена языка обновит окно. Партия продолжится.': 'Changing language reloads the window. Your game continues.',
+  'Перевод загружен · {language}': 'Translation loaded · {language}',
+  'Нужен файл перевода NP в формате JSON.': 'Select an NP translation JSON file.',
+  'Файл перевода больше 1 МиБ.': 'Translation file exceeds 1 MiB.',
+  'Укажите код языка, например es или en-GB. Коды ru и en встроены.': 'Use a language tag like es or en-GB. The codes ru and en are built in.',
+  'В словаре нет знакомых подписей.': 'No known interface strings found.',
+  'Проверьте текст и переменные в строке «{source}».': 'Check text and placeholders for “{source}”.',
+  'Не удалось сохранить выбор языка. Проверьте доступ к локальному хранилищу.': 'Could not save your language. Check local storage access.',
   'Настройки NP Runner': 'NP Runner settings',
   'Только на этом устройстве': 'On this device only',
   'Настройки действуют только до закрытия вкладки.': 'These settings will last until you close this tab.',

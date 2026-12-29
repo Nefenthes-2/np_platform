@@ -9,6 +9,7 @@ import { signalEdition } from '../desktop/signal-demo.js'
 import { exportPrevious, exportTabletop } from './travel/previous.mjs'
 import { checkWebModules } from './web-modules.mjs'
 
+import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -74,6 +75,7 @@ for (const file of [
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
+await exportLanguages(dir)
 // The optional update is a file chosen by the GM. Never serve raw campaign files over HTTP.
 const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
 const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { basename, extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -84,6 +85,7 @@ async function assemble(component) {
   await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
   await copyFile(join(root, 'docs', product.replace(' ', '-') + '.txt'), join(dir, 'НАЧАТЬ.txt'))
 
+  if (component === 'runner') await exportLanguages(dir)
   const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), basename(dir)], {
     cwd: root, windowsHide: true, stdio: 'inherit', timeout: 90000,
   })
