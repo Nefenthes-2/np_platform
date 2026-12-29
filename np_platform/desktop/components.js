@@ -5,6 +5,7 @@ import { createSession } from '../packages/engine/index.js'
 // The two windows do not share a game, an editor, or an IPC authority.
 // A project crosses the boundary only as an explicitly chosen file.
 const editor = [
+  'importPack', 'exportPack', 'inspectPacks', 'packReport', 'makePack',
   'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'exportEntity', 'pickEntity',
   'importEntity', 'importGenerator', 'exportGenerator', 'inspect', 'parse', 'readJSON',
   'format', 'tryAction', 'discard',

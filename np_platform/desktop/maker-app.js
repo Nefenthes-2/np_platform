@@ -26,6 +26,8 @@ function show(next) {
 
 const maker = mountMaker($('#maker'), {
   open: bridge.open, saveDraft: bridge.saveDraft, exportProject: bridge.exportProject,
+  importPack: bridge.importPack, exportPack: bridge.exportPack, inspectPacks: bridge.inspectPacks,
+  makePack: bridge.makePack, packReport: bridge.packReport,
   inspect: bridge.inspect, parse: bridge.parse, readJSON: bridge.readJSON, format: bridge.format,
   tryAction: bridge.tryAction,
   importGenerator: bridge.importGenerator, exportGenerator: bridge.exportGenerator,

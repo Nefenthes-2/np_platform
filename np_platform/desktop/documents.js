@@ -4,7 +4,7 @@ import { encodeGenerator, readGenerator, writeGenerator } from './generator-file
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
-import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity } from '../packages/project/index.js'
+import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity, importPack, exportPack } from '../packages/project/index.js'
 import { example, emptyProject, sampleFor } from './examples.js'
 
 const projectTypes = [
@@ -189,6 +189,19 @@ export function documentActions(dialogs, game, portrait) {
     },
     exportProject(source) {
       return archive(source, 'Экспорт проекта', source.name, document?.legacy)
+    },
+    async importPack() {
+      const path = await dialogs.choose('Подключить пакет расширений', [
+        { name: 'Пакет NP', extensions: ['nppack'] },
+        { name: 'Резервная копия NP', extensions: ['bak'] },
+      ])
+      return path ? importPack(path) : null
+    },
+    async exportPack(pack) {
+      const path = await dialogs.destination('Сохранить пакет', pack.name || pack.id, 'nppack')
+      if (!path) return null
+      await exportPack(path, pack)
+      return { path }
     },
     async exportEntity(source, id) {
       const label = source.campaign?.ui?.entities?.[id]?.label || id

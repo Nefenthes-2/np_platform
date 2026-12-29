@@ -15,6 +15,7 @@ export function inspect(source) {
     result.schema = schema
     result.origins = build.origins
     result.overrides = build.overrides
+    if (build.packManifest) result.packManifest = build.packManifest
     result.entities = Object.fromEntries(world.ids.map(id => {
       const type = build.script.entities[id].type
       const fields = Object.fromEntries(Object.keys(schema.types[type].fields).map(k => [k, world.get(id, k)]))

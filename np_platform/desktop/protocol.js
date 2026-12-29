@@ -17,7 +17,7 @@ const screens = [
 ]
 const makerScreens = [
   /^\/desktop\/(?:maker\.html|maker-app\.js)$/,
-  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
+  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
 ]
 const runnerScreens = [
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js)$/,

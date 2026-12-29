@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -110,10 +110,13 @@ async function start() {
   const operations = documentActions(dialogs, game, portrait)
   if (author) {
     const { inspect, parse } = await import('./inspect.js')
+    const { authorPacks } = await import('./pack-inspector.js')
+    const { makePack } = await import('../packages/project/src/make-pack.js')
     const { tryAction } = await import('./try-action.js')
     const { formatLambda } = await import('../script.js')
     const { readJSON } = await import('../packages/project/index.js')
     Object.assign(operations, {
+      ...authorPacks(app.getPath('userData'), testing ? null : file => shell.openPath(file)), makePack,
       inspect, parse, readJSON, format: formatLambda, tryAction,
       discard: () => dialogs.confirm('Открыть другой проект?', 'Несохранённые изменения в NP Maker будут потеряны.',
         'Открыть', { section: 'NP Maker' }),
