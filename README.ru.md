@@ -2,7 +2,7 @@
 
 [English](README.md) · [Как играть](np_platform/README.ru.md) · [Руководство автора](np_platform/docs/AUTHORING.md) · [Проверки](np_platform/docs/TESTING.md)
 
-**NP Platform 0.8.0-preview.1** состоит из двух самостоятельных приложений. Автор работает с правилами в **NP Maker.exe**. Владелец комнаты и игроки запускают **NP Runner.exe** или Runner Web. Для игры достаточно Runner.
+**NP Platform 0.8.0** состоит из двух самостоятельных приложений. Автор работает с правилами в **NP Maker.exe**. Владелец комнаты и игроки запускают **NP Runner.exe** или Runner Web. Для игры достаточно Runner.
 
 - В Maker нажмите **F5** для [пробы на копии черновика](np_platform/packages/maker/PREVIEW.md). Передайте проект через **Экспорт → .npprj**. В Runner выберите **Своя кампания**.
 - Ведущий может [менять клетки, создавать копии и править группы объектов](np_platform/packages/runner/WORLD-PALETTE.md). В комнате [роль ведущего можно передать](np_platform/packages/runner/LEADERSHIP.md) другому участнику. Файлы партии остаются у владельца.
