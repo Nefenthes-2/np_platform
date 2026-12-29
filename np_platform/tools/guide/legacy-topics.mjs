@@ -2,7 +2,7 @@
 // order inside a chapter always comes from the source booklet.
 export const topics = [
   ['start', 'Первые шаги', 'Выберите сторону стола и сыграйте первую партию.',
-    'bridge studio-copy studio-open cargo-save 13-settings'],
+    'np9-start np9-profile bridge studio-copy studio-open cargo-save 13-settings'],
   ['adventure', 'Приключения', 'Маршруты, торговля, посылки и разные исходы заданий.',
     'travel-one travel-two trade travel-three delivery watch cargo-one'],
   ['map', 'Карта и движение', 'Сетка, путь, общая клетка и переход в бой.',
@@ -10,15 +10,15 @@ export const topics = [
   ['combat', 'Бой и очередь', 'Ходите по одному, ведите команду и выбирайте цели на поле.',
     'outpost two-choices round pushed combat-outpost combat-rescue arena-options combat-arena host-duel combat-duel bar relay-shelf'],
   ['table', 'Игровой стол', 'Панели, рисование и совместная работа на карте.',
-    'desk orders pencil free-mode'],
+    'ps9-open desk orders pencil free-mode'],
   ['lead', 'Ведущему', 'Правьте мир, меняйте правила и управляйте видимостью.',
-    '00-play 05-stamp host-scout host-check story grant signal'],
+    'np9-new np9-damage 00-play 05-stamp host-scout host-check story grant signal'],
   ['room', 'Комната и связь', 'Приглашения, роли, совместная игра и восстановление стола.',
-    '08a-host host-room host-chat remote-wait relay-rights server-open server-play server-impact server-disconnected lan travel/for-gm'],
+    'np9-online 08a-host host-room host-chat remote-wait relay-rights server-open server-play server-impact server-disconnected lan travel/for-gm'],
   ['trips', 'Вылазки', 'Создайте место встречи, наполните его и вернитесь к кампании.',
     'tpl-open-sample tpl-shelf tpl-objects tpl-on-map tpl-active tpl-delete tpl-author trip-shelf detour-shelf'],
   ['maker', 'Правила в NP Maker', 'Типы, формулы, эффекты и действия в визуальном редакторе.',
-    'badge ability formula types function priority initiative volley inside'],
+    'pm9-blank pm9-capture badge ability formula types function priority initiative volley inside'],
   ['world', 'Карты в NP Maker', 'Соберите поле, настройте движение и очередь героев.',
     'maker-north maker-gate maker-travel maker-shelf editor-tract editor-bridge editor-beacon travel/modes'],
   ['packs', 'Пакеты и обмен', 'Сравните цены маяка, передайте правки и смените владельца комнаты.',
@@ -53,7 +53,7 @@ function audience(role) {
 }
 
 const migration = {
-  start: 'В NP Runner откройте «Библиотека». Для тренировки выберите «За игрока». Проекты создают в отдельном NP Maker.',
+  start: 'В главном меню NP Platform выберите «NP Runner» → «Библиотека». Для тренировки выберите «За игрока». Проекты создают в разделе NP Maker.',
   adventure: 'Для этих маршрутов откройте «За игрока» в NP Runner. Силы в свободном пути теперь восстанавливаются после шага. Расходники и награды сохраняются.',
   map: 'В свободном путешествии можно остановиться на видимом товарище. Перед боем отряд займёт свободные клетки. Учитывайте запреты прохода в правилах автора.',
   combat: 'Цель на карте теперь можно выбрать правой кнопкой мыши. Ход передаётся по правилам очереди текущей кампании.',
@@ -90,6 +90,9 @@ export function adjustment(chapter, step, version) {
 }
 
 const seeAlso = {
+  'np9-start': 'np9-new', 'np9-profile': 'np9-start', 'np9-online': '08a-host',
+  'np9-new': 'np9-damage', 'np9-damage': 'pm9-blank', 'ps9-open': 'np9-online',
+  'pm9-blank': 'pm9-capture', 'pm9-capture': 'studio-open',
   'travel/library': 'library', 'travel/fight': 'group-start', 'travel/contest': 'share-aim',
   'travel/for-gm': '08a-host', '08a-host': 'pw-owner', 'host-room': '08a-host', lan: 'server-open',
   'travel/modes': 'maker-travel', 'editor-tract': 'maker-north', 'editor-bridge': 'maker-gate',

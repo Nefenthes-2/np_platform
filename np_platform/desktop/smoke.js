@@ -18,7 +18,7 @@ export function testDialogs(dir) {
   }
 }
 
-function ui(win, dir, issues) {
+export function ui(win, dir, issues) {
   const web = win.webContents
   const js = code => web.executeJavaScript('(' + code + ')', true).catch(error => {
     const operation = code.startsWith('window.np[') ? code.split('](')[0] + ']' : code.slice(0, 170)
@@ -72,7 +72,7 @@ function ui(win, dir, issues) {
 }
 
 // Capture the same in-app buttons used by the standalone, annotated tutorial.
-function guidePoints({ js, until, shot }, dir) {
+export function guidePoints({ js, until, shot }, dir) {
   return async function point(id, ...selectors) {
     await until(`(${JSON.stringify(selectors)}).every(s => document.querySelector(s)?.getClientRects().length)`, id)
     await shot(id)
