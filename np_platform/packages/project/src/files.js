@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { ensure, ProjectError } from './checks.js'
@@ -7,6 +8,8 @@ import { limits } from './json.js'
 export async function fileOperation(path, action) {
   ensure(typeof path === 'string' && path.length && !path.includes('\0'), 'PATH', 'path', 'нужен путь')
   try {
+    // Call commit synchronously up to its lock. An asynchronous parent check
+    // here could allow the second of two simultaneous writes to win.
     return await action(resolve(path))
   } catch (error) {
     if (error instanceof ProjectError) throw error
@@ -32,12 +35,31 @@ export async function inspect(path, optional = false) {
   }
 }
 
-export async function readBytes(path, optional = false) {
+// Check parent components before following any local path. In particular,
+// assets/ may be an existing NTFS junction or a symlink outside the project.
+export async function directory(path, create = false) {
+  const parent = dirname(path)
+  if (parent !== path && !await directory(parent, create)) return false
+  let stat = await inspect(path, true)
+  if (!stat && create) {
+    try { await mkdir(path) } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+    stat = await inspect(path)
+  }
+  if (!stat) return false
+  ensure(stat.isDirectory(), 'PATH', path, 'ожидалась папка')
+  return true
+}
+
+export async function readBytes(path, optional = false, max = limits.fileBytes) {
+  await directory(dirname(path))
   const stat = await inspect(path, optional)
   if (!stat) return null
   ensure(stat.isFile(), 'PATH', path, 'ожидался обычный файл')
-  ensure(stat.size <= limits.fileBytes, 'LIMIT', path, 'превышен размер файла')
-  const file = await open(path, 'r')
+  ensure(stat.nlink <= 1, 'LINK', path, 'жёсткие ссылки на файлы не поддерживаются')
+  ensure(stat.size <= max, 'LIMIT', path, 'превышен размер файла')
+  const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     const opened = await file.stat()
     ensure(opened.isFile() && opened.size === stat.size && opened.ino === stat.ino && opened.dev === stat.dev,
@@ -82,26 +104,30 @@ async function replace(path, data, previous) {
 
 const writing = new Set()
 
-// Никогда не используем имена/пути из содержимого документа для выбора файла.
-export async function commit(path, data, checkExisting, keepBackup) {
+// Validate both the current file and its backup before publishing any new
+// resources. The manifest is always written last. A missing resource may
+// need repair even when the manifest itself did not change.
+export async function commit(path, data, checkExisting, keepBackup, prepare) {
   const lock = process.platform === 'win32' ? path.toLowerCase() : path
   ensure(!writing.has(lock), 'BUSY', path, 'запись уже выполняется')
   writing.add(lock)
   try {
-    const directory = dirname(path)
-    await mkdir(directory, { recursive: true })
-    ensure((await inspect(directory)).isDirectory(), 'PATH', directory, 'ожидалась папка')
+    await directory(dirname(path), true)
     const previous = await readBytes(path, true)
-    if (previous !== null) {
-      if (previous.equals(data)) return
-      const old = checkExisting(previous, path)
-      const backup = path + '.bak'
-      const older = await readBytes(backup, true)
-      if (older !== null) checkExisting(older, backup)
-      if (older === null || (!older.equals(previous) && !keepBackup?.(old))) {
-        await replace(backup, previous, older)
-      }
+    if (previous?.equals(data)) {
+      if (prepare) await prepare()
+      return
     }
+    const backup = path + '.bak'
+    let older, updateBackup = false
+    if (previous !== null) {
+      const old = await checkExisting(previous, path)
+      older = await readBytes(backup, true)
+      if (older !== null) await checkExisting(older, backup)
+      updateBackup = older === null || (!older.equals(previous) && !await keepBackup?.(old))
+    }
+    if (prepare) await prepare()
+    if (updateBackup) await replace(backup, previous, older)
     await replace(path, data, previous)
   } finally {
     writing.delete(lock)

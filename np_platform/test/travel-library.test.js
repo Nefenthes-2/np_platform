@@ -7,7 +7,9 @@ import { previousCampaign } from '../tools/travel/previous.mjs'
 import { createSession } from '../packages/engine/index.js'
 import { sameTravel, travelAction } from '../packages/runner/ui/actions.js'
 import { travelLog } from '../packages/runner/ui/travel-log.js'
-import { buildProject, encodeProject, decodeProject, encodeSave, decodeSave } from '../packages/project/index.js'
+import {
+  buildProject, encodeLegacyProject, encodeProject, decodeProject, encodeSave, decodeSave,
+} from '../packages/project/index.js'
 
 const command = (game, data) => {
   const { sessionId, revision } = game.view('gm')
@@ -53,7 +55,7 @@ for (const key of ['crossing','expedition']) {
   })
 }
 
-test('Previous illustrated campaign editions open with the same .42b build IDs and save data', async () => {
+test('.42b · после переноса архивов с портретами сохраняются ID сборок и цена следующего шага', async () => {
   const expected = {
     crossing: '291b890db1889260df96e74901fc50e6591178d510fbd307a64fdc2be2023e45',
     expedition: '3bf8dcb5d431c7477ef0bbe6800ee347252dfe7e6a7e63c8315449cde4b2d8d8',
@@ -64,7 +66,8 @@ test('Previous illustrated campaign editions open with the same .42b build IDs a
     const source = await example(key === 'signal' ? 'expedition' : key, portrait, new URL('../web/portraits/',import.meta.url))
     const old = previousCampaign(source)
     const prior = key === 'signal' ? signalEdition(old) : old
-    const build = buildProject(decodeProject(encodeProject(prior)))
+    const source42b = decodeProject(encodeLegacyProject(prior))
+    const build = buildProject(source42b)
     assert.equal(build.id,expected[key])
     const current = buildProject(key === 'signal' ? signalEdition(source) : source)
     assert.notEqual(current.id,build.id)
@@ -74,8 +77,21 @@ test('Previous illustrated campaign editions open with the same .42b build IDs a
     assert.ok(answer.ok,answer.message)
     const bytes = encodeSave(build,game.save())
     assert.throws(() => decodeSave(bytes,current), { code:'BUILD_MISMATCH' })
-    const restored = createSession(build,{ state:decodeSave(bytes,build) })
+    const copy = buildProject(decodeProject(encodeProject(source42b)))
+    assert.equal(copy.id,expected[key])
+    const restored = createSession(copy,{ state:decodeSave(bytes,copy) })
     assert.deepEqual(restored.view('gm').entities.ira.position,data.args)
+    const next = key === 'crossing' ? walk('ira',3,2) : walk('ira',14,47)
+    const request = command(restored,next)
+    const forecast = restored.check('gm',request)
+    assert.ok(forecast.ok,forecast.message)
+    assert.deepEqual(forecast.path,[next.args])
+    assert.deepEqual(forecast.costs,key === 'crossing' ? [] : [{ id:'ira', field:'силы', amount:1 }])
+    assert.deepEqual(restored.save(),game.save())
+    const moved = restored.dispatch('gm',request)
+    assert.ok(moved.ok,moved.message)
+    assert.deepEqual(moved.view.entities.ira.position,next.args)
+    if (key !== 'crossing') assert.equal(moved.view.entities.ira.fields.шаги,2)
   }
 })
 

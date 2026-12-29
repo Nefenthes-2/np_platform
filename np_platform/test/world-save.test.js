@@ -5,7 +5,7 @@ import { gameController } from '../desktop/game.js'
 import { createSession } from '../packages/engine/index.js'
 import { presetGenerator } from '../packages/engine/wilderness.js'
 import {
-  buildProject, decodeProject, decodeSave, encodeProject, encodeSave, exportProject,
+  buildProject, decodeProject, decodeSave, encodeLegacyProject, encodeProject, encodeSave, exportProject,
   importProject, readSave, writeSave,
 } from '../packages/project/index.js'
 import { folder } from '../packages/project/spec/sample.js'
@@ -140,18 +140,24 @@ test('Версия 0.7.0 · кампания без карты с сыгранн
   const project = Buffer.from(JSON.stringify(watch) + '\n')
   const save = Buffer.from(JSON.stringify(watchSave) + '\n')
   const source = decodeProject(project, 'Дозор.npprj')
-  const build = buildProject(source)
-  assert.equal(build.id, watchSave.value.buildId)
-  assert.deepEqual(encodeProject(source), project)
+  const original = buildProject(source)
+  assert.equal(original.id, watchSave.value.buildId)
+  assert.deepEqual(encodeLegacyProject(source), project)
+  const direct = createSession(original, { state: decodeSave(save, original) })
+  assert.equal(direct.view('gm').entities.ник.fields.силы, 2)
+  assert.deepEqual(encodeSave(original, direct.save()), save)
+
+  const copy = decodeProject(encodeProject(source), 'Копия дозора.npprj')
+  const build = buildProject(copy)
+  assert.equal(build.id, original.id)
   const session = createSession(build, { state: decodeSave(save, build) })
-  assert.equal(session.view('gm').entities.ник.fields.силы, 2)
-  assert.deepEqual(encodeSave(build, session.save()), save)
+  assert.deepEqual(session.save(), direct.save())
   assert.equal(play(session, { kind: 'set', actor: 'ник', field: 'силы', value: 1 }).revision, 2)
   const [guard] = stamp(session, 'ник', { count: 1 })
   const resumed = reopen(build, session).view('gm')
   assert.equal(resumed.entities[guard].fields.силы, 1)
   assert.equal(resumed.entities[guard].position, undefined)
-  assert.deepEqual(encodeProject(source), project)
+  assert.deepEqual(encodeLegacyProject(copy), project)
 })
 
 test('Атлас · статичная и связанная сетки, общая фигура и местные копии проходят через .npprj и .npsave', async t => {

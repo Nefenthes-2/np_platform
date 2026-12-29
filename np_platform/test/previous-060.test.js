@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { library } from '../desktop/catalog.js'
@@ -45,6 +45,14 @@ const actions = {
   'travel-five': ['p1', 'Walk', { x: 3, y: 2 }],
 }
 
+const nextTravelAction = {
+  crossing: ['Идти', { x: 3, y: 2 }],
+  expedition: ['Идти', { x: 14, y: 47 }],
+  'expedition-signal': ['Идти', { x: 13, y: 47 }],
+  parcel: ['Наблюдение'],
+  'travel-five': ['Walk', { x: 4, y: 2 }],
+}
+
 function illustrated(key) {
   const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
   return example(key, portrait, new URL('../web/portraits/', import.meta.url))
@@ -56,7 +64,22 @@ async function folder(t) {
   return dir
 }
 
-async function playAndResume(build, key, slot) {
+function nextTurn(game, key, actor) {
+  const { sessionId, revision, turns } = game.view('gm')
+  const [action, args = {}] = nextTravelAction[key] ?? []
+  const command = turns.current ? { kind: 'endTurn' } : { kind: 'action', action, args }
+  const answer = game.dispatch('gm', { sessionId, revision, requestId: 2, actor, ...command })
+  assert.ok(answer.ok, key + ' · ' + answer.message)
+  const after = game.save()
+  assert.equal(after.revision, 2, key)
+  // В новой партии отличается только ID сессии следующей команды.
+  const recorded = after.journal.at(-1).command
+  assert.equal(recorded.sessionId, sessionId)
+  delete recorded.sessionId
+  return after
+}
+
+async function playAndResume(build, key, slot, copy = build) {
   const game = createSession(build, { seed: 808 })
   const before = game.view('gm')
   const [actor, action, args = {}] = actions[key]
@@ -66,9 +89,10 @@ async function playAndResume(build, key, slot) {
   assert.ok(answer.ok, key + ' · ' + answer.message)
   assert.notDeepEqual(answer.view.entities[actor].fields, before.entities[actor].fields, key)
   await writeSave(slot, build, game.save())
-  const restored = createSession(build, { state: await readSave(slot, build) })
+  const restored = createSession(copy, { state: await readSave(slot, copy) })
   assert.deepEqual(restored.view('gm').entities[actor].fields, answer.view.entities[actor].fields, key)
-  assert.deepEqual(restored.save().journal, game.save().journal, key)
+  assert.deepEqual(restored.save(), game.save(), key)
+  assert.deepEqual(nextTurn(restored, key, actor), nextTurn(game, key, actor), key)
 }
 
 test('Ведущий открывает все десять кампаний 0.6.0 и три прежних архива .42b после обновления библиотеки', async t => {
@@ -87,9 +111,18 @@ test('Ведущий открывает все десять кампаний 0.6
   assert.deepEqual((await readdir(tabletop)).sort(), names(ids060))
   for (const [dir, ids] of [[tabletop, ids060], [legacy, ids42b]]) {
     for (const [key, id] of Object.entries(ids)) {
-      const build = buildProject(await importProject(join(dir, key + '.npprj')))
+      const file = join(dir, key + '.npprj')
+      const original = await readFile(file)
+      const source = await importProject(file)
+      const build = buildProject(source)
       assert.equal(build.id, id, key)
-      await playAndResume(build, key, join(out, id + '.npsave'))
+      const target = join(out, id + '.npprj')
+      await exportProject(target, source)
+      assert.equal((await readFile(target)).readUInt32LE(0), 0x04034b50, key + ' · ожидается ZIP')
+      const copy = buildProject(await importProject(target))
+      assert.equal(copy.id, id, key)
+      await playAndResume(build, key, join(out, id + '.npsave'), copy)
+      assert.ok(original.equals(await readFile(file)), key + ' · исходный архив изменился')
     }
   }
 })

@@ -94,7 +94,7 @@ export function inspectProject(source) {
     ensure(typeof description === 'string' && description.length <= 16384, 'TEXT', 'description',
       'описание должно быть строкой до 16384 символов')
   }
-  checkAssets(assets, cover)
+  checkAssets(assets, cover, 'assets', data)
   const { script, origins, overrides } = compose({ rules: scriptRules, packs, campaign })
   let world, schema
   try {

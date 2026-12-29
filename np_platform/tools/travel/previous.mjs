@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { encodeProject } from '../../packages/project/index.js'
+import { encodeLegacyProject } from '../../packages/project/index.js'
 import { signalEdition } from '../../desktop/signal-demo.js'
 
 // SHA-256 of the entire shipped .npprj, including the envelope. Build IDs
@@ -65,7 +65,7 @@ async function exportEditions(dir, prior, checksums) {
   const editions = [[prior.id, prior]]
   if (prior.id === 'expedition') editions.push(['expedition-signal', signalEdition(prior)])
   const files = editions.map(([name, project]) => {
-    const bytes = encodeProject(project)
+    const bytes = encodeLegacyProject(project)
     const hash = createHash('sha256').update(bytes).digest('hex')
     assert.equal(hash, checksums[name], 'Unexpected legacy archive for ' + name)
     return [name, bytes]

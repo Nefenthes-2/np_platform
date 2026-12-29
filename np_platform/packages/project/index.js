@@ -3,6 +3,12 @@ import { buildProject, checkDraft, fromScript } from './src/build.js'
 import { checkJson, asBytes, parseJson, envelope, payload, limits } from './src/json.js'
 import { ensure, record, text, version } from './src/checks.js'
 import { commit, fileOperation, inspect, readBytes } from './src/files.js'
+import { decodeArchive, encodeArchive, projectSource } from './src/archive.js'
+import { hydrate, references } from './src/resources.js'
+import { isZip } from './src/zip.js'
+import { openFolder, requireNewLocation } from './src/workspace.js'
+
+export { writeProject } from './src/workspace.js'
 
 export { buildProject, fromScript }
 export { encodeEntity, decodeEntity, importEntity, readEntity, exportEntity } from './src/entity.js'
@@ -16,71 +22,112 @@ export function readJSON(input) {
   return parseJson(Buffer.from(input, 'utf8'), '$')
 }
 
-// The browser supplies bytes. The label selects a format and is never opened as a path.
-export function decodeProject(bytes, label = 'project.json') {
-  const data = parseJson(bytes, label)
-  if (data?.kind !== undefined || /\.npprj(\.bak)?$/i.test(label)) return unpack(data, label)
-  if (/\.npscript$/i.test(label) || (data?.types && data?.format === undefined)) return fromScript(data)
-  return checkDraft(data)
-}
-
-export async function readProject(path) {
-  return fileOperation(path, async input => {
-    const folder = (await inspect(input)).isDirectory()
-    const file = folder ? join(input, 'project.json') : input
-    const bytes = await readBytes(file)
-    return folder ? checkDraft(parseJson(bytes, file)) : decodeProject(bytes, file)
-  })
-}
-
-function needsRepair(draft) {
-  // Если автор сохранил ошибку дважды, оставляем последнюю рабочую копию.
-  try {
-    buildProject(draft)
-    return false
-  } catch {
-    return true
-  }
-}
-
-export async function writeProject(path, source) {
-  const snapshot = structuredClone(checkDraft(source))
-  return fileOperation(path, async directory => {
-    const file = join(directory, 'project.json')
-    await commit(file, asBytes(snapshot, file, { pretty: true }), (bytes, at) => {
-      const old = checkDraft(parseJson(bytes, at))
-      ensure(old.id === snapshot.id, 'CONFLICT', at, 'здесь другой проект. Выберите отдельную папку')
-      return old
-    }, needsRepair)
-  })
-}
-
-function unpack(data, file) {
-  const source = payload(data, 'np-project', file)
+function checkedProject(source) {
   buildProject(source)
   return source
 }
 
-// Скачивание кампании в браузере использует ту же оболочку, что и запись на диск.
-export function encodeProject(source) {
+function openDocument(bytes, label, archiveOnly = false) {
+  ensure(bytes instanceof Uint8Array, 'FORMAT', label, 'ожидались байты проекта')
+  if (isZip(bytes)) {
+    return { source: checkedProject(decodeArchive(bytes, 'np-project', label)), legacy: false }
+  }
+  const data = parseJson(bytes, label)
+  if (archiveOnly || data?.kind !== undefined || /\.npprj(\.bak)?$/i.test(label)) {
+    return { source: checkedProject(payload(data, 'np-project', label)), legacy: true }
+  }
+  if (/\.npscript$/i.test(label) || (data?.types && data?.format === undefined)) {
+    return { source: fromScript(data), legacy: false }
+  }
+  if (data?.$storage !== undefined) return { manifest: data, legacy: false }
+  return { source: checkDraft(data), legacy: true }
+}
+
+// A browser can open the manifest alone for repair. Its label is never used
+// as a path. Only readProject() is allowed to read companion asset files.
+export function decodeProject(bytes, label = 'project.json') {
+  const { source, manifest } = openDocument(bytes, label)
+  if (!manifest) return source
+  const draft = projectSource(manifest, label)
+  return checkDraft(hydrate(draft, references(draft), new Map(), true))
+}
+
+export async function readProject(path, info = {}) {
+  return fileOperation(path, async input => {
+    const file = (await inspect(input)).isDirectory() ? join(input, 'project.json') : input
+    const doc = openDocument(await readBytes(file), file)
+    const source = doc.manifest ? await openFolder(doc.manifest, file) : doc.source
+    // Also called through Promise.all(paths.map(readProject)).
+    if (info && typeof info === 'object') info.legacy = doc.legacy
+    return source
+  })
+}
+
+// Historical fixtures only. Normal exports always use the portable ZIP.
+export function encodeLegacyProject(source) {
   buildProject(source)
   return asBytes(envelope('np-project', source), 'project.npprj')
 }
 
+export function encodeProject(source) {
+  return encodeArchive(checkedProject(source), 'np-project')
+}
+
+function sameEdition(old, id, release, at) {
+  ensure(old.id === id && old.version === release, 'CONFLICT', at,
+    'другой документ или версия. Выберите новое имя экспорта')
+}
+
 export async function exportProject(path, source) {
-  const build = buildProject(source)
-  return fileOperation(path, async file => {
-    const data = asBytes(envelope('np-project', source), file)
-    await commit(file, data, (bytes, at) => {
-      const old = unpack(parseJson(bytes, at), at)
-      ensure(old.id === build.projectId && old.version === build.version, 'CONFLICT', at,
-        'другой проект или версия. Выберите новое имя экспорта')
-    })
-  })
+  const data = encodeProject(source)
+  const { id, version } = source
+  return fileOperation(path, file => commit(file, data, (bytes, at) => {
+    const old = openDocument(bytes, at, true)
+    if (old.legacy) requireNewLocation(at)
+    sameEdition(old.source, id, version, at)
+  }))
 }
 
 export async function importProject(path) {
-  return fileOperation(path, async file => unpack(parseJson(await readBytes(file), file), file))
+  return fileOperation(path, async file => openDocument(await readBytes(file), file, true).source)
+}
+
+// Session edits share the portable resource format. The session controller
+// validates its own command types and permissions separately from mod packs.
+export function encodeSessionPack(pack) {
+  return encodeArchive(record(checkJson(pack, 'pack'), 'pack'), 'np-pack')
+}
+
+export function decodeSessionPack(bytes) {
+  return decodeArchive(bytes, 'np-pack', 'session.nppack')
+}
+
+function checkedPack(pack) {
+  record(checkJson(pack, 'pack'), 'pack')
+  ensure(pack.format === 2, 'VERSION', 'pack.format', 'нужен формат пакета 2')
+  text(pack.id, 'pack.id')
+  text(pack.version, 'pack.version')
+  return pack
+}
+
+export function encodePack(pack) {
+  return encodeArchive(checkedPack(pack), 'np-pack')
+}
+
+export function decodePack(bytes) {
+  return checkedPack(decodeArchive(bytes, 'np-pack', 'pack.nppack'))
+}
+
+export async function exportPack(path, pack) {
+  const data = encodePack(pack)
+  const { id, version } = pack
+  return fileOperation(path, file => commit(file, data, (bytes, at) => {
+    sameEdition(decodePack(bytes), id, version, at)
+  }))
+}
+
+export async function importPack(path) {
+  return fileOperation(path, async file => decodePack(await readBytes(file)))
 }
 
 function checkState(buildId, state) {

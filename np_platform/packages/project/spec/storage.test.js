@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import {
-  buildProject, exportProject, importProject, readProject, writeProject, writeSave,
+  buildProject, encodeLegacyProject, exportProject, importProject, readProject, writeProject, writeSave,
 } from '../index.js'
 import { folder, sample } from './sample.js'
 
@@ -19,7 +19,8 @@ test('Слои, подписи и изображения переносятся 
   await writeFile(join(author, 'заметки.txt'), 'текст из закрытой папки')
   await writeSave(join(author, 'слот.npsave'), build, { version: 1, buildId: build.id, time: 12345 })
   await exportProject(file, await readProject(author))
-  const portable = await readFile(file, 'utf8')
+  const portable = await readFile(file)
+  assert.equal(portable.toString('ascii', 0, 2), 'PK')
   assert.ok(!portable.includes('текст из закрытой папки') && !portable.includes('"time":12345'))
   await rename(author, join(parent, 'архив автора'))
   const copy = await importProject(file)
@@ -88,8 +89,7 @@ test('Загрузка .npscript сохраняет ID с кириллицей �
 test('Импорт проверяет версию, целостность, размер вложенности и кодировку без записи файлов', async t => {
   const dir = await folder(t)
   const file = join(dir, 'тест.npprj')
-  await exportProject(file, sample())
-  const data = JSON.parse(await readFile(file, 'utf8'))
+  const data = JSON.parse(encodeLegacyProject(sample()))
   for (const [bytes, code] of [
     [JSON.stringify({ ...data, format: 2 }), 'VERSION'],
     [JSON.stringify({ ...data, value: { ...data.value, name: 'изменено' } }), 'DAMAGED'],
