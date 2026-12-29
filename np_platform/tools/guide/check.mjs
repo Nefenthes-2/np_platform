@@ -58,8 +58,8 @@ try {
       })
       assert.deepEqual(state,{over:false,empty:false,size:[1366,768],marks:row.actions.length,within:true},row.id+' at '+w+' '+JSON.stringify(state))
       if (process.env.NP_SCREENSHOTS && (
-        w===1366 && ['pm-price','pm-matrix','pr-step','pr-session','pr-export','studio-move','02-bridge','07-list','11a-assign','13-settings','16-language-file','server-open','server-mode','server-price','server-policy','server-select','server-back','tpl-sample','tpl-heat','tpl-author-bg','tpl-objects','tpl-look','tpl-receive','tpl-plan','tpl-update','outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu','gate-d','gate-keys','trip-c','trip-point','maker-art','gate-a'].includes(row.id)
-        || w===390 && ['pm-priority','pr-compare','wait-simple','studio-export'].includes(row.id)))
+        w===1366 && ['pw-download','pw-consent','pm-price','pm-matrix','pr-step','pr-session','pr-export','studio-move','02-bridge','07-list','11a-assign','13-settings','16-language-file','server-open','server-mode','server-price','server-policy','server-select','server-back','tpl-sample','tpl-heat','tpl-author-bg','tpl-objects','tpl-look','tpl-receive','tpl-plan','tpl-update','outpost','response-simple','both-targets','on-scout','action','group-fight','open-chat','stack','maker-sign','two-choices','free-paths','relay-ink','map-far','map-choice','maker-teams','layout-menu','gate-d','gate-keys','trip-c','trip-point','maker-art','gate-a'].includes(row.id)
+        || w===390 && ['pw-offer','pm-priority','pr-compare','wait-simple','studio-export'].includes(row.id)))
         await p.screenshot({path:join(process.env.NP_SCREENSHOTS,'guide-'+w+'-'+row.id+'.png')})
     }
     console.log(w,'all steps and marks in bounds')

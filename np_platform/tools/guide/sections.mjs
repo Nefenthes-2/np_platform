@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 export function sections(flag) {
   if (flag === '--packs') return {
     title: 'Пакеты, правки ведущего и обмен в комнате',
-    chapters: ['packs-maker.json', 'packs-runner.json'].flatMap(file =>
+    chapters: ['packs-maker.json', 'packs-runner.json', 'packs-web.json'].flatMap(file =>
       JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))),
   }
   if (flag === '--studio') return {
