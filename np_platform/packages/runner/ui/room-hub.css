@@ -1,0 +1,31 @@
+.np-runner {
+  & .rn-menu [data-runner=room] { position: relative }
+  & .rn-menu .rn-room-badge {
+    position: absolute; top: -5px; right: -5px; pointer-events: none;
+    min-width: 17px; padding: 1px 4px; border-radius: 10px;
+    font: bold 12px/15px var(--sans); background: var(--gold); color: var(--bg);
+    box-shadow: 0 0 0 1px var(--bg);
+  }
+  & .rn-dialog.rn-room:has(.rn-room-hub:not([hidden]), .rn-files-actions) {
+    width: min(660px, 100%);
+    & .rn-dialog-body > * + * { margin-top: 10px }
+  }
+  & .rn-room .rn-room-hub[hidden]:first-child + * { margin-top: 0 }
+  & .rn-room-hub { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) }
+  & .rn-room-tools, & .rn-room-proposal { gap: 6px }
+  & .rn-room-hub button, & [data-runner=captureTemplate] {
+    min-height: 30px; padding: 4px 9px; font-size: 13px; max-width: 100%;
+    & .rn-caption { white-space: normal; overflow-wrap: anywhere }
+  }
+  & .rn-room-tools .rn-room-warning { color: var(--gold) }
+  & .rn-room-proposal {
+    background: var(--bg); border-left: 3px solid var(--gold); padding: 7px 10px;
+    & > span:first-child { flex: 1 1 185px; overflow-wrap: anywhere }
+  }
+  & .rn-room .rn-lobby .rn-detail:has(.rn-files-actions) {
+    align-items: center; gap: 6px;
+    & > :first-child { flex: 1; min-width: min(100%, 125px); max-width: 100% }
+    & .rn-files-actions { gap: 6px }
+    & [data-delegate] { padding: 4px 8px; font-size: 13px; min-height: 28px }
+  }
+}

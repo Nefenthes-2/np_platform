@@ -302,7 +302,13 @@ export function mountRunner(root, api) {
       }
       const result = await api.dispatch({ sessionId, revision, requestId: crypto.randomUUID(), ...cmd })
       if (busy !== pending || disposed) return
-      if (result.view && result.view.revision > state.view.revision) update(await api.status())
+      if (result.view && result.view.revision > state.view.revision) {
+        const frame = sequence
+        const latest = await api.status()
+        // A pushed status wins a tie (it can carry a newer approval), but
+        // a push for the old turn must not hide a later world revision.
+        if (busy === pending && (sequence === frame || latest?.view?.revision > state.view.revision)) update(latest)
+      }
       if (busy !== pending || disposed) return
       if (!result.ok) report(travel ? refusal(result, true) : result.message || t('Команда отклонена.'), true)
       else if (result.duplicate) report(t('Этот запрос уже выполнен.'))
@@ -350,7 +356,7 @@ export function mountRunner(root, api) {
     const requests = state.requests?.length ?? 0
     const title = requests ? t('Запросы · ') + requests : state.connection === 'local' ? t('Комната') : t('В сети · ') + state.members.filter(m => m.online).length
     const key = [gm, title, unread, state.connection, !!state.excursion].join('/')
-    if (menuKey === key) return
+    if (menuKey === key) return modal.roomBadge(top.querySelector('[data-runner=room]'), title)
     menuKey = key
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
     top.replaceChildren(
@@ -369,6 +375,7 @@ export function mountRunner(root, api) {
       tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey(t('Настроить клавиши'), 'bindings')),
       tool('help', '', 'help', modal.help, 'rn-flat', t('Справка (F1)')))
     journal.sync()
+    modal.roomBadge(top.querySelector('[data-runner=room]'), title)
     top.querySelector('[data-runner="chat"]').setAttribute('aria-expanded', String(!chat.hidden))
     if (focus) top.querySelector('[data-runner="' + focus + '"]')?.focus({ preventScroll: true })
   }
@@ -1158,7 +1165,8 @@ export function mountRunner(root, api) {
     if (disposed || !next) return
     const old = state, view = next.view
     const replacement = view?.sessionId !== old.view?.sessionId || old.me !== next.me ||
-      view?.role !== old.view?.role || old.gmId !== next.gmId
+      view?.role !== old.view?.role || old.gmId !== next.gmId || old.hostId !== next.hostId ||
+      old.connectionId !== next.connectionId
     if (!replacement && view && view.revision < old.view.revision) return
     sequence++
     state = next
@@ -1192,6 +1200,7 @@ export function mountRunner(root, api) {
     const roster = JSON.stringify([old.members, old.pool, old.requested, old.requests, old.notice]) !==
       JSON.stringify([state.members, state.pool, state.requested, state.requests, state.notice])
     if (replacement || connection || !view) {
+      modal.resetHub()
       ink.cancel()
       arrange.close()
       stopDirection()
@@ -1328,10 +1337,10 @@ export function mountRunner(root, api) {
       if (!change) board.art(next)
       completePortraits(root, next)
     }
-    if (connection || change || roster) {
-      renderFooter()
-      modal.refresh()
-    }
+    // A grant, a host transfer or an approval can arrive between two
+    // commands with the same Engine revision and the same member list.
+    if (change || roster) renderFooter()
+    if (change || roster || old.extras || next.extras) modal.refresh(!change && !roster)
     if (personalDraft) {
       spareDraft = personalDraft
       report(t('Ведущий сменился. В чате нажмите «Ведущему» и проверьте черновик перед отправкой.'), true)
@@ -1342,6 +1351,7 @@ export function mountRunner(root, api) {
       renderChat()
     }
     renderMenu()
+    modal.updateHub()
     ink.update(next)
     if (state.message && state.message !== old.message) report(state.message)
     if (state.recovery && state.recovery.requestId !== lastRecovery) {
@@ -1627,6 +1637,7 @@ export function mountRunner(root, api) {
     showRoom: modal.room,
     destroy() {
       disposed = true
+      modal.resetHub()
       timer.close()
       clearTimeout(dismiss)
       modal.close()

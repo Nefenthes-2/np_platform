@@ -122,6 +122,7 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
       key, count, warning: !!ties.length, enabled: seat.gm && !away(),
       ...(seat.gm && { overlaps: report.overlaps, hasReport: !!report.overlaps,
         written: !!file?.written, ...(file?.error && { error: file.error }) }),
+      ...(seat.gm && plan?.sent && plan.user === seat.id && { pending: true }),
       ...(seat.host && plan?.sent && { approval: { ...plan.request } }),
     }
   }

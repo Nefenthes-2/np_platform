@@ -4,6 +4,10 @@
 @import './ui/excursion.css';
 @import './ui/world-palette.css';
 @import './ui/preferences.css';
+@import './ui/pack-dialogs.css';
+@import './ui/session-dialogs.css';
+@import './ui/room-files.css';
+@import './ui/room-hub.css';
 
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);

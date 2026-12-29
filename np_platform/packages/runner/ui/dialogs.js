@@ -1,5 +1,6 @@
 import { modeLabel, roomNotice, t } from '../locale.js'
 import { sheetRulings } from './rulings.js'
+import { roomHub } from './room-hub.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
 import { showExcursion } from './excursion.js'
@@ -237,17 +238,27 @@ export function compareRoll({ value, sign, offset, operator, threshold }, roll) 
 
 export function dialogs({ layer, body, status, api, update, report, dispatch, choose, acting, quickActions, bindings, saveBindings, chat }) {
   let active, restore, live, records, rolling = false
-  function close() {
+  const hub = roomHub({ layer, status, api, show, close, room, report, connectionForm, setLive(fn) { live = fn },
+    refreshRoom() { if (active === 'room') live?.() } })
+  const servicePage = () => ['packs', 'changes', 'copies'].includes(active)
+  function detach() {
+    // Let each exchange page retire its detached content immediately, even
+    // when an old request will not settle until after another GM takes over.
+    const retire = servicePage() && live
     active = live = null
+    layer.replaceChildren()
+    if (retire) retire()
+  }
+  function close() {
+    detach()
     layer.hidden = true
     body.inert = false
-    layer.replaceChildren()
     if (restore?.isConnected) restore.focus({ preventScroll: true })
     restore = null
   }
   function show(key, title, ...parts) {
     if (!active) restore = document.activeElement
-    live = null
+    detach()
     active = key
     const heading = el('h2', '', title)
     const panel = box('rn-dialog rn-' + key, box('rn-dialog-title', heading,
@@ -263,7 +274,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   layer.addEventListener('click', event => { if (event.target === layer) close() })
   layer.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return
-    const items = layer.querySelectorAll('button:enabled,input:enabled,select:enabled,textarea:enabled,a[href]')
+    const items = [...layer.querySelectorAll('button:enabled,input:enabled,select:enabled,textarea:enabled,a[href],summary')]
+      .filter(node => node.getClientRects().length)
     const first = items[0], last = items[items.length - 1]
     if ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
       event.preventDefault()
@@ -414,7 +426,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   function sheet(entity) {
     const state = status(), { view } = state
     const actor = entity.id
-    const parts = [box('rn-line', portrait(state, entity), box('', head(entity.type), note(actor)))]
+    const heading = box('rn-line rn-wrap', portrait(state, entity), box('', head(entity.type), note(actor)))
+    const parts = [heading]
     parts.push(...sheetRulings(entity, view, { show, close, send, status, sheet }))
     for (const [field, value] of Object.entries(entity.fields)) {
       const info = entity.fieldInfo[field]
@@ -429,6 +442,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     else if (statuses.length) parts.push(head(t('Состояния')), ...statuses.map(([id, s]) =>
       box('rn-detail', span('', id), span('', s.remaining == null ? t('Постоянно') : t('Осталось {count}', { count: s.remaining })))))
     if (view.role === 'gm') {
+      hub.capture(heading, actor)
       parts.push(head(t('Инструменты ведущего')))
       const actions = box('rn-line rn-wrap', button(entity.hidden ? t('Показать игрокам') : t('Скрыть от игроков'),
         entity.hidden ? 'eye' : 'blind', () => send({ kind: 'hide', actor, hidden: !entity.hidden })))
@@ -460,7 +474,10 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       }
     }
     show('sheet', entity.label, ...parts)
-    if (effects) live = effects.refresh
+    if (effects) live = () => {
+      effects.refresh()
+      if (heading.isConnected) hub.capture(heading, actor)
+    }
     if (view.role === 'player') live = () => {
       const current = status().view.entities[actor]
       if (!current) return close()
@@ -810,7 +827,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
 
   function room() {
     const state = status(), local = state.connection === 'local', hosting = state.connection === 'host'
+    if (!state.view || !['local', 'host', 'client'].includes(state.connection)) return
     const lobby = box('rn-lobby')
+    const tools = hub.section()
     const webHost = hosting && api.web
     let previousRoster
     const choices = new Map()
@@ -834,7 +853,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       }
       for (const [key, title] of modes) tabs.append(button(title, '', () => switchMode(key)))
       switchMode('host')
-      parts.push(tabs, area)
+      parts.push(tools.node, tabs, area)
     } else {
       const address = state.practice ? t('Тренировка') : api.web ? t('Порт комнаты · {port}', { port: state.endpoint.port }) : endpointText(state.endpoint)
       parts.push(box('rn-line', icon('group'), el('strong', 'rn-address', address),
@@ -847,6 +866,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
               catch (error) { report(error.message, true) }
             }, 'rn-primary')))
         }, 'rn-push')))
+      parts.push(tools.node)
       if (hosting && api.web) parts.push(invitation(state.endpoint.port))
       parts.push(lobby)
     }
@@ -856,14 +876,18 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       const seatName = member => member.name +
         (member.id === hostId && hostId !== gmId ? ' · ' + t('владелец комнаты') : '')
       const gm = view.role === 'gm'
+      const materials = !practice && !!(current.extras?.copies || current.extras?.move)
       const content = []
       const roster = view.roster ?? view.turns.participants
       const controls = gm ? [roster, view.assignments, view.pending, requests, roster.map(id => view.entities[id].hidden)]
         : [requested, notice, Object.values(view.entities).filter(e => e.controlled || e.assigned).map(e => [e.id, e.controlled])]
-      const key = JSON.stringify([gm, gmId, me, hostId, members, available, controls])
+      const actions = tools.refresh()
+      const key = JSON.stringify([gm, gmId, me, hostId, members, available, controls, materials, actions])
       if (key === previousRoster) return
       previousRoster = key
       const focusedDelegate = document.activeElement?.dataset.delegate
+      const focusedFile = document.activeElement?.dataset.roomFiles
+      const focusedMember = document.activeElement?.dataset.member
       const focused = document.activeElement?.closest?.('[data-assign]')?.dataset.assign
       let refocus
       if (!local) {
@@ -887,18 +911,33 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           const tags = [m.name]
           if (m.id === me) tags.push(t('вы'))
           if (m.id === gmId && m.name !== t('Ведущий')) tags.push(t('ведущий'))
-          if (m.id === hostId && hostId !== gmId) tags.push(t('владелец комнаты'))
+          if (m.id === hostId && (hostId !== gmId || materials)) tags.push(t('владелец комнаты'))
           const online = span(m.online ? 'rn-good' : 'rn-muted', m.online ? t('В сети') : t('Нет связи'))
           const row = box('rn-detail rn-wrap', span('', tags.join(' · ')))
+          const files = m.online && hub.actions(m)
+          const buttons = files ? box('rn-line rn-wrap rn-member-actions', online) : null
           if (canDelegate(current, m)) {
-            const pass = button(gm ? t('Передать роль') : t('Вернуть роль ведущего'), 'crown', () => {
+            const title = materials ? t('Передать роль ведущего') : t('Передать роль')
+            const pass = button(gm ? title : t('Вернуть роль ведущего'), 'crown', () => {
               if (pass.isConnected) delegate(m.id)
             })
             pass.dataset.delegate = m.id
             if (gm) pass.setAttribute('aria-label', t('Передать роль · {name}', { name: m.name }))
+            if (gm && materials) {
+              const description = t('Файлы останутся у владельца комнаты.')
+              pass.title = title + '. ' + description
+              pass.setAttribute('aria-description', description)
+            }
             if (focusedDelegate === m.id) refocus = pass
-            row.append(box('rn-line rn-wrap', online, pass))
-          } else row.append(online)
+            if (buttons) buttons.append(pass)
+            else row.append(box('rn-line rn-wrap', online, pass))
+          } else if (!buttons) row.append(online)
+          if (files) {
+            buttons.append(files)
+            row.append(buttons)
+            if (focusedFile && focusedMember === m.id)
+              refocus = Array.from(files.children).find(b => b.dataset.roomFiles === focusedFile && !b.disabled)
+          }
           content.push(row)
         }
       }
@@ -1317,5 +1356,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, cellLabels, help, finishTeam, showJoin, active: () => active, refresh: () => live?.() }
+  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, cellLabels, help, finishTeam, showJoin,
+    active: () => active, roomBadge: hub.badge, updateHub: hub.update, resetHub: hub.reset,
+    refresh(extrasOnly = false) {
+      if (!extrasOnly || active === 'room' || active === 'sheet' || servicePage()) live?.()
+    } }
 }

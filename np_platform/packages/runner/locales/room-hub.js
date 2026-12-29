@@ -1,0 +1,17 @@
+export default {
+  'Передать роль ведущего': 'Pass the GM role',
+  'Файлы останутся у владельца комнаты.': 'Files stay with the room owner.',
+  'Запросы на копии · {count}': 'Copy requests · {count}',
+  'Доступные копии · {count}': 'Available copies · {count}',
+  'Вам предлагают принять хост': 'You have been invited to host',
+  'Запрос на сохранение': 'Checkpoint request',
+  'Ведущий «{name}» просит сохранить партию.': 'GM “{name}” requests a checkpoint.',
+  'Запрос поступил на ревизии {from}. Сохранится текущая ревизия {to}.': 'Requested at revision {from}. The current revision {to} will be saved.',
+  'Решение отправлено.': 'Decision sent.',
+  'Не удалось передать решение. Проверьте запрос и повторите попытку.': 'Could not send your decision. Review the request and try again.',
+  'Предложение ведущего': 'GM proposal',
+  'Ведущий предлагает изменить приоритеты пакетов.': 'The GM proposes changing pack priorities.',
+  'Владелец рассматривает предложенные приоритеты.': 'The owner is reviewing your proposed priorities.',
+  'Изменения ГМа · {count}': 'GM changes · {count}',
+  'Конфликт пакетов · {count}': 'Pack conflicts · {count}',
+}

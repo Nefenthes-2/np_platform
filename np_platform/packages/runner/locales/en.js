@@ -6,10 +6,15 @@ import table from './table.js'
 import library from './library.js'
 import web from './web.js'
 import preferences from './preferences.js'
+import packs from './pack-dialogs.js'
+import changes from './session-dialogs.js'
+import files from './room-files.js'
+import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
   ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
+  ...packs, ...changes, ...files, ...hub,
   'Настройки': 'Settings',
   'Закрыть': 'Close',
   'Отмена': 'Cancel',
