@@ -8,6 +8,12 @@ import { readFile } from 'node:fs/promises'
 import { decodeGenerator } from '../desktop/generator-file.js'
 import { mediaType, mediaVersion, decodeMedia } from '../web/media.js'
 import { open } from './web-client.js'
+import { example } from '../desktop/examples.js'
+import { gameController } from '../desktop/game.js'
+import { buildProject, decodeSave, encodeLegacyProject } from '../packages/project/index.js'
+import { asBytes, envelope } from '../packages/project/src/json.js'
+import { presetGenerator } from '../packages/engine/wilderness.js'
+import { sourceType, decodeImport } from '../web/import-media.js'
 
 const enabled = process.env.PLAYWRIGHT_PATH && /[\\/]msedge\.exe$/i.test(process.env.BROWSER_PATH ?? '')
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -42,9 +48,11 @@ test('PK-41 · Edge, реальная вкладка, загрузка, пред
     const body = request.postDataBuffer()
     const input = name === 'generatorImport' ? null : examine(body, outgoing['content-type'])
     if (name === 'generatorImport') {
-      assert.equal(outgoing['content-type'], 'application/octet-stream')
+      assert.equal(outgoing['content-type'], sourceType)
       assert.equal(hash(body), outgoing['x-np-sha256'])
-      assert.ok(body.equals(exported))
+      assert.equal(body.includes(upload.toString('base64')), false)
+      assert.ok(body.includes(upload))
+      assert.ok(exported.equals(await decodeImport(body)))
     }
     if (outgoing['content-type'] === mediaType) {
       assert.equal(hash(body), outgoing['x-np-sha256'])
@@ -189,5 +197,55 @@ test('PK-31 · Edge, квадратная карта → гексы 4K → во�
   await background(1672)
   assert.deepEqual(requests.filter(r => ['riverArt', 'courtArt'].includes(r.id)).map(r => r.id), ['riverArt', 'courtArt'])
   assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('PK-41 · Edge отделяет картинки старого проекта и сохранения до первого HTTP-запроса', {
+  skip: !enabled && 'Укажите PLAYWRIGHT_PATH и BROWSER_PATH для изолированного Edge',
+  timeout: 90000,
+}, async t => {
+  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH)
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true })
+  t.after(() => browser.close())
+  const app = await open(t)
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU' })
+  page.setDefaultTimeout(16000)
+  const portraits = new URL('../web/portraits/', import.meta.url)
+  const picture = (name, bytes) => ({ name, mime: 'image/png', data: bytes.toString('base64') })
+  const source = await example('crossing', picture, portraits)
+  const build = buildProject(source), game = gameController()
+  t.after(() => game.close())
+  game.play(source, { seed: 414 })
+  const file = await readFile(new URL('bartender.png', portraits))
+  const { id, asset } = game.generators('image', { asset: picture('Фон.png', file) })
+  const template = { ...presetGenerator('forest'), fog: false, backgrounds: [{ asset: id, weight: 85 }] }
+  game.generators('write', { stamp: game.generators('catalog').stamp, templates: [template], assets: { [id]: asset } })
+  const state = decodeSave(game.download(), build)
+  const oldSave = asBytes(envelope('np-save', state), 'game.npsave')
+  const visit = async (selector, op, name, buffer, images) => {
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.locator(selector).first().click()])
+    const [response] = await Promise.all([page.waitForResponse(app.url + 'api/' + op),
+      picker.setFiles({ name, mimeType: 'application/octet-stream', buffer })])
+    assert.equal(response.status(), 200)
+    const request = response.request(), raw = request.postDataBuffer()
+    assert.equal(request.headers()['content-type'], sourceType)
+    assert.equal(request.headers()['x-np-sha256'], hash(raw))
+    assert.ok(images.length > 0)
+    for (const img of images) {
+      assert.equal(raw.includes(img.data), false)
+      assert.ok(raw.includes(Buffer.from(img.data, 'base64')))
+    }
+    assert.ok(buffer.equals(await decodeImport(raw)))
+    await response.finished()
+  }
+  await page.goto(app.url)
+  await visit('[data-operation=local]', 'npprj', 'Мост.npprj', encodeLegacyProject(source), Object.values(source.assets))
+  await page.locator('.rn-game').waitFor({ state: 'visible' })
+  await visit('[data-runner=load]', 'restore', 'Партия.npsave', oldSave, [asset])
+  const [response] = await Promise.all([page.waitForResponse(app.url + 'api/save'), page.locator('[data-runner=save]').first().click()])
+  const copy = await response.body()
+  assert.equal(response.status(), 200)
+  assert.ok(copy.includes(file) && !copy.includes(asset.data))
+  assert.deepEqual(decodeSave(copy, build).generatorLibrary, state.generatorLibrary)
   await page.close()
 })

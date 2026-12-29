@@ -5,11 +5,12 @@ import { extname } from 'node:path'
 import { limits, readJSON } from '../packages/project/index.js'
 import { loopback } from './table.js'
 import { mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia } from './media.js'
+import { sourceType, sourceLimit, decodeImport, verifyPlainImport } from './import-media.js'
 import { library } from '../desktop/catalog.js'
 
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/controls.js', '/web/recovery.js', '/web/recovery.css', '/web/style.css',
-  '/web/media.js', '/web/media-client.js',
+  '/web/media.js', '/web/media-client.js', '/web/import-media.js',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
@@ -120,12 +121,13 @@ export async function serveRunner({
     const framed = mediaRequest(method)
     const generator = framed || method === 'generatorImport'
     const exchange = method === 'exchange'
-    const media = generator || method === 'image' || exchange
+    const upload = uploads.has(method)
+    const source = upload && req.headers['content-type'] === sourceType
+    const media = generator || method === 'image' || exchange || source
     if ((media || req.headers['x-np-media'] !== undefined) && req.headers['x-np-media'] !== mediaVersion)
       return send(res, 415, { error: 'Обновите NP Runner Web для двоичной передачи изображений.' })
-    const upload = uploads.has(method)
-    if (req.headers['content-type'] !== (framed ? mediaType : upload ? binary : json) ||
-        media && req.headers['content-encoding'])
+    if ((!source && req.headers['content-type'] !== (framed ? mediaType : upload ? binary : json)) ||
+        (media || upload) && req.headers['content-encoding'])
       return send(res, 415, { error: 'Неверный формат запроса.' })
     if (stopping) return send(res, 200, { stopped: true })
     const token = req.headers['x-np-session']
@@ -140,12 +142,15 @@ export async function serveRunner({
     const generatorAccess = () => currentPage() && tab.table.canReadGenerators(before)
     if (media && !currentPage()) return send(res, 410, { error: 'Сеанс документа завершён.' })
     if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
-    const data = await bodyOf(req, upload || generator ? limits.fileBytes : 128 * 1024, generator && generatorAccess)
-    if (generator && (Number(req.headers['content-length']) !== data.length ||
-        req.headers['x-np-sha256'] !== await sha256(data)))
-      return send(res, 400, { error: 'Данные шаблона изменились при передаче.' })
+    const limit = source ? sourceLimit : upload || generator ? limits.fileBytes : 128 * 1024
+    const data = await bodyOf(req, limit, generator && generatorAccess)
+    if ((generator || source || upload && req.headers['x-np-sha256'] !== undefined) &&
+        (Number(req.headers['content-length']) !== data.length || req.headers['x-np-sha256'] !== await sha256(data)))
+      return send(res, 400, { error: generator ? 'Данные шаблона изменились при передаче.' : 'Файл изменился при передаче.' })
     const known = method === 'generators' ? new Set() : undefined
-    const arg = framed ? await decodeMedia(method, data, readJSON, known) : upload ? data : readJSON(data.toString('utf8'))
+    const arg = framed ? await decodeMedia(method, data, readJSON, known)
+      : source ? Buffer.from(await decodeImport(data, readJSON))
+      : upload ? verifyPlainImport(data) : readJSON(data.toString('utf8'))
     if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
     if ((method === 'dispatch' || method === 'check') && arg?.assets !== undefined)
       return send(res, 415, { error: 'Изображения вылазки передаются отдельно от игровых команд.' })

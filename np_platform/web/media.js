@@ -62,6 +62,10 @@ export async function verifiedData(bytes, ref) {
   checkRef(ref)
   requireMedia(bytes instanceof Uint8Array && bytes.length === ref.size && matches(bytes, ref.mime) &&
     await sha256(bytes) === ref.sha256)
+  return localData(bytes)
+}
+
+function localData(bytes) {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString('base64')
   if (bytes.toBase64) return bytes.toBase64()
   const parts = []
@@ -74,7 +78,8 @@ export async function verifiedData(bytes, ref) {
 // for the checksum of a .npgen, including assets authored with data first.
 function slots(method, value) {
   const key = method === 'generators' ? 'payload' : method === 'result' ? 'result' : method === 'npgen' ? 'value' : null
-  requireMedia(object(value) && (key || method === 'generatorExport' || method === 'detour'))
+  requireMedia(object(value) && (key || method === 'generatorExport' || method === 'detour' || method === 'source'))
+  if (method === 'source') requireMedia(Object.keys(value).length === 1 && object(value.assets))
   const body = { ...value }, images = []
   if (key && body[key] === undefined) return { body, images }
   if (key) requireMedia(object(body[key]))
@@ -109,6 +114,8 @@ export async function encodeMedia(method, value, known) {
   for (const image of images) {
     const bytes = bytesOf(image.data)
     requireMedia(bytes.length > 0 && bytes.length <= single && (size += bytes.length) <= total && matches(bytes, image.mime))
+    // Never repair noncanonical input while converting a legacy document.
+    if (method === 'source') requireMedia(localData(bytes) === image.data)
     const hash = await sha256(bytes)
     const reuse = method === 'result' && known?.has(hash)
     refs.push({ mime: image.mime, size: bytes.length, sha256: hash, ...(reuse && { reuse: true }) })

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { example } from '../desktop/examples.js'
 import { encodeGenerator } from '../desktop/generator-file.js'
 import { presetGenerator } from '../packages/engine/wilderness.js'
+import { encodeImport, sourceType } from '../web/import-media.js'
 import { encodeLegacyProject, encodeProject } from '../packages/project/index.js'
 import { browserTable } from '../web/table.js'
 import { mediaVersion, mediaType, encodeMedia, decodeMedia } from '../web/media.js'
@@ -154,7 +155,19 @@ test('PK-41 · HTTP, MIME, новая вкладка, F5, старый номе�
   const court = await gm.dispatch(enter)
   await denied(await gm.post('image', river), 410)
   await exact(await gm.post('image', query(court, 'courtArt')), jpeg, 'image/jpeg')
-  const legacy = await gm.send('npprj', encodeLegacyProject(await gate()))
+  const source = encodeLegacyProject(await gate())
+  const upload = Buffer.from(await encodeImport(source))
+  assert.ok(upload.includes(png) && upload.includes(jpeg))
+  assert.equal(upload.includes(png.toString('base64')), false)
+  await denied(await gm.post('npprj', source), 400)
+  const framed = { 'Content-Type': sourceType }
+  await denied(await gm.post('npprj', upload, { ...framed, 'X-NP-Media': null }), 415)
+  await denied(await gm.post('npprj', upload, { ...framed, 'X-NP-SHA256': hash(png) }), 400)
+  const changed = Buffer.from(upload)
+  changed[changed.indexOf(jpeg) + 32] ^= 32
+  await denied(await gm.post('npprj', changed, framed), 400)
+  assert.equal((await gm.send('status')).status.view.sessionId, court.status.view.sessionId)
+  const legacy = await gm.send('npprj', upload, framed)
   await denied(await gm.post('image', { ...river, art: legacy.art }))
   await exact(await gm.post('image', query(legacy, 'riverArt')), png, 'image/png')
   for (const path of ['web/portraits/ira.png', 'examples/art/tidegate-court.jpg', 'api/image'])
@@ -228,7 +241,7 @@ test('PK-41/43 · каталог и экспорт без текстовых м�
   const payload = { template, assets: { own: { name: 'Фон.jpg', mime: 'image/jpeg', data: jpeg.toString('base64') } } }
   const exported = await read(await send('generatorExport', await encodeMedia('generatorExport', payload)), 'npgen')
   assert.ok(encodeGenerator(payload).equals(exported))
-  assert.deepEqual((await read(await gm.post('generatorImport', exported), 'result')).result, payload)
+  assert.deepEqual((await read(await gm.post('generatorImport', await encodeImport(exported), { 'Content-Type': sourceType }), 'result')).result, payload)
   const write = await encodeMedia('generators', { op: 'write', payload: {
     stamp: before.stamp, assets: payload.assets, templates: [template],
   } })

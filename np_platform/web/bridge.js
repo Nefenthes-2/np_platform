@@ -1,3 +1,4 @@
+import { encodeImport, sourceType } from './import-media.js'
 import { t } from '../packages/runner/locale.js'
 import { mediaLimit, mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia, viewerScope } from './media.js'
 import { imageLoader, mediaBytes } from './media-client.js'
@@ -59,15 +60,20 @@ export async function connect({ change, network, notify, stopped }) {
     if (page) headers['X-NP-Page'] = String(page)
     if (before) headers['X-NP-Before'] = before
     let body
-    if (media || name === 'generatorImport') {
-      if (!media && (!file || arg.size > mediaLimit)) throw Error(t('Выберите шаблон размером до 48 МиБ.'))
-      body = media ? await encodeMedia(name, arg, known) : new Uint8Array(await arg.arrayBuffer())
+    if (file) {
+      if (arg.size > mediaLimit) throw Error(t('Выберите файл до 48 МиБ.'))
+      const bytes = new Uint8Array(await arg.arrayBuffer())
+      const packet = await encodeImport(bytes).catch(error => { throw Error(t(error.message)) })
+      if (packet) headers['Content-Type'] = sourceType
+      body = packet ?? bytes
+    } else if (media) body = await encodeMedia(name, arg, known)
+    if (media || file) {
       headers['X-NP-SHA256'] = await sha256(body)
       if (template) checkViewer()
     } else {
       if ((name === 'dispatch' || name === 'check') && arg?.assets !== undefined)
         throw Error(t('Нет такого действия с шаблонами.'))
-      body = file ? arg : JSON.stringify(arg)
+      body = JSON.stringify(arg)
     }
     const timeout = AbortSignal.timeout(exchange ? 180000 : file || media ? 90000 : 30000)
     let response

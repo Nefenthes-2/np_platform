@@ -9,6 +9,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { presetGenerator } from '../packages/engine/wilderness.js'
 import { decodeGenerator } from '../desktop/generator-file.js'
 import { serveRunner } from '../web/server.js'
+import { encodeImport, sourceType } from '../web/import-media.js'
 import { mediaRequest, mediaType, mediaVersion, sha256, encodeMedia, decodeMedia } from '../web/media.js'
 import { example } from '../desktop/examples.js'
 import { gameController } from '../desktop/game.js'
@@ -36,14 +37,15 @@ function tab(url, joinPort = null) {
   async function send(method, value = null, extra = {}) {
     const file = Buffer.isBuffer(value)
     const framed = mediaRequest(method)
-    const body = framed ? await encodeMedia(method, value) : file ? value : JSON.stringify(value)
+    const source = file && await encodeImport(value)
+    const body = framed ? await encodeMedia(method, value) : file ? source || value : JSON.stringify(value)
     const headers = {
       Origin: new URL(url).origin,
       'X-NP-Client': 'runner-v1',
-      'Content-Type': framed ? mediaType : file ? 'application/octet-stream' : 'application/json',
+      'Content-Type': framed ? mediaType : source ? sourceType : file ? 'application/octet-stream' : 'application/json',
       'X-NP-Media': mediaVersion,
       ...(page ? { 'X-NP-Page': page } : {}),
-      ...(framed || method === 'generatorImport' ? { 'X-NP-SHA256': await sha256(body) } : {}),
+      ...(framed || file ? { 'X-NP-SHA256': await sha256(body) } : {}),
       ...(token ? { 'X-NP-Session': token, 'X-NP-Before': marker, 'X-NP-Art': art } : {}), ...extra,
     }
     const result = await fetch(url + 'api/' + method, { method: 'POST', headers, body, signal: AbortSignal.timeout(6000) })
