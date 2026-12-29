@@ -17,8 +17,10 @@
 
 ```powershell
 node tools/guide/platform-capture.mjs qa/platform
-.\node_modules\electron\dist\electron.exe . --smoke --smoke-platform --smoke-platform-full --smoke-fullscreen --smoke-guides
+.\node_modules\electron\dist\electron.exe . --smoke --smoke-platform --smoke-platform-full --smoke-fullscreen --smoke-pair --smoke-guides
 ```
+
+Параметр `--smoke-pair` проверяет, как Runner работает с сохранением, если исходный файл кампании исчез. Проверка использует временную копию. При попытке выйти Runner должен предложить сохранить подходящий проект. После отмены партия остаётся открытой.
 
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
