@@ -175,6 +175,11 @@ export async function serveRunner({
     if (method !== 'sync') lastInput = tab.seen
     const { table } = tab
     if (method === 'image') {
+      // The next TLS picture set may arrive before the browser sees its
+      // notification. Retire that request without showing a permissions
+      // error or testing whether its ID is still visible to the new seat.
+      if (Number.isSafeInteger(arg?.art) && arg.art >= 0 && arg.art < table.art)
+        return send(res, 410, { error: 'Список изображений уже обновлён.' })
       const image = table.readImage(arg)
       if (!image || req.headers['x-np-art'] !== undefined && arg.art !== art)
         return send(res, 403, { error: 'Изображение недоступно.' })
