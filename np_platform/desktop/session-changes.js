@@ -361,9 +361,9 @@ function compatible(previous, ctx, row) {
   }
 }
 
-function model(ctx, saved, previous) {
+function model(ctx, saved, previous, emptyRevision = 0) {
   const { build } = ctx
-  let revision = 0, changes = new Map()
+  let revision = emptyRevision, changes = new Map()
   if (saved !== undefined) {
     budget(saved)
     record(saved, path, ['version', 'buildId', 'revision', 'changes'])
@@ -451,6 +451,8 @@ function model(ctx, saved, previous) {
 
   return {
     get revision() { return revision },
+    get count() { return changes.size },
+    fork: () => model(ctx, save(), undefined, revision),
     record(event) {
       const row = accepted(ctx, event)
       return row ? put(row, event.author) : false
