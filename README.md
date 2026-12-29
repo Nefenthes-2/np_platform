@@ -2,17 +2,21 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**NP Platform 0.8.5** has two standalone Windows apps. Authors use **NP Maker.exe** to build their rules. Hosts and players use **NP Runner.exe** or Runner Web. Each app runs independently.
+**NP Platform 0.9.0** opens with a main menu. Start **NP Maker** to write a campaign, or choose **NP Runner → New game** to play locally, host a room or join a group. The NP button brings you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
+
+- In the [GM workshop](np_platform/docs/WORKSHOP.md), start with a ruleset and an empty table. Turn an `empty_0` placeholder into a character, keep a custom template for this save, and preview a new damage formula. To continue elsewhere, take the base `.npprj` and its matching `.npsave`.
+- Open the [Sketchbook](np_platform/packages/runner/PAPER.md) for a shared map, private notes or a drawing for selected seats. Drawings stay in the current room.
+- Use [Guides](np_platform/docs/GUIDES.md) or `guides/index.html` in the packaged app for a searchable illustrated collection. The 0.9.0 walkthrough starts at `#np9-start`.
 
 - Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
 - The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.
 - [Personal settings](np_platform/packages/runner/PREFERENCES.md) cover token shape, theme, brightness, audio and interface language. The `languages` folder contains sample JSON dictionaries.
-- [Try the lighthouse exercise](np_platform/docs/PACK-EXAMPLES.md) in **NP-Packs-guide.html**. Change one priority and compare the cost of the same action before and after the change. The demo and three packs ship in `packs/`.
+- [Try the lighthouse exercise](np_platform/docs/PACK-EXAMPLES.md) in the **Пакеты и обмен** section of Guides. Change one priority and compare the cost of the same action before and after the change. The demo and three packs ship in `packs/`.
 - [Maker](np_platform/packages/maker/PACKS.md) exports self-contained `.npprj` and `.nppack` archives. Use [Runner](np_platform/packages/runner/RUNNER-PACKS.md) to reuse GM edits, grant individual copies or [transfer a live game](np_platform/docs/HOST-TRANSFER.md). [Acceptance scenarios](np_platform/docs/PACKS-CHECK.md) cover the project and both clients.
 
-The previous public release is available separately.
+Earlier source versions are available separately.
 
-[0.7.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Download the source ZIP](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
+[0.8.5 source](https://github.com/Nefenthes-2/np_platform/tree/v0.8.5) · [0.8.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.8.0) · [0.7.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [0.8.5 source ZIP](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.8.5.zip)
 
 To play on Windows, install Node.js 20 or later, extract the entire source ZIP and open [`np_platform/NP-Runner-Web.cmd`](np_platform/NP-Runner-Web.cmd). The browser version needs no extra packages. [Start the editor](#edit-or-play-over-a-lan).
 
@@ -47,7 +51,7 @@ Open the local address printed in the terminal. Start with **Северный т
 
 ## Edit or play over a LAN
 
-From `np_platform`, run `npm ci` once. Launch the editor with `npm run maker`. Use `npm run runner` or `npm start` to host or join a table. Runner for Windows supports a LAN or an existing VPN.
+From `np_platform`, run `npm ci` once. Use `npm start` for the main menu. Run `npm run maker` or `npm run runner` for the standalone apps. Runner for Windows supports a LAN or an existing VPN.
 
 ## Repository layout
 
