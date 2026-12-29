@@ -9,11 +9,12 @@ import { setTimeout as pause } from 'node:timers/promises'
 export function testDialogs(dir) {
   return {
     directory: async () => join(dir, 'Черновик'),
-    destination: async (_title, _name, ext) => join(dir, 'Партия.' + ext),
+    destination: async (_title, name, ext) => process.argv.includes('--smoke-packs') &&
+      ext === 'nppack' && name === 'panel-kit' ? join(dir, 'panel-kit.nppack') : join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
       _title === 'Подложка карты' && (process.argv.includes('--smoke-frontier') || process.argv.includes('--smoke-templates')) ?
         fileURLToPath(new URL('../examples/art/tidegate-court.jpg', import.meta.url)) :
-      join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent','npgen'].includes(ext)) || 'npprj')),
+      join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent','npgen','nppack'].includes(ext)) || 'npprj')),
   }
 }
 
@@ -100,25 +101,32 @@ export async function run(win, dir, issues, startupError, component) {
   const from = process.argv.find(arg => arg.startsWith('--smoke-open='))?.split('=')[1]
   const point = guidePoints(test, dir)
   const studio = process.argv.includes('--smoke-studio')
-  if (studio) {
+  const packs = process.argv.includes('--smoke-packs')
+  if (studio || packs) {
     win.setContentSize(1366, 768)
     await test.until('innerWidth === 1366 && innerHeight === 768', 'Размер окна руководства')
-    if (!author) await point('studio-open', '[data-operation="local"]')
+    if (studio && !author) await point('studio-open', '[data-operation="local"]')
   }
   if (from) {
-    assert.ok(!author)
+    assert.ok(packs || !author)
     assert.match(from, /^NP-smoke-[a-zA-Z0-9]{6}$/)
-    for (const ext of process.argv.includes('--smoke-templates') ? ['npprj','npgen'] : ['npprj']) {
+    for (const ext of packs && author ? ['npprj', 'nppack'] : process.argv.includes('--smoke-templates') ? ['npprj','npgen'] : ['npprj']) {
       const file = 'Партия.' + ext
       await copyFile(join(tmpdir(), from, file), join(dir, file))
     }
-    await test.click('[data-operation="local"]')
-    await test.until('!document.querySelector("#runner").hidden && (await window.np.status()).view')
+    if (!packs) {
+      await test.click('[data-operation="local"]')
+      await test.until('!document.querySelector("#runner").hidden && (await window.np.status()).view')
+    }
   }
   if (!author && (peer || resume)) {
     const { client, restore } = await import('./smoke-runner.js')
     if (peer) await client(test, Number(peer.split('=')[1]))
     else await restore(test, resume.split('=')[1], dir)
+  } else if (packs) {
+    assert.ok(from)
+    const { packTour } = author ? await import('./smoke-packs-maker.js') : await import('./smoke-packs-runner.js')
+    await packTour(test, point, dir, win)
   } else if (studio) {
     if (author) {
       const { studioMaker } = await import('./smoke-maker.js')

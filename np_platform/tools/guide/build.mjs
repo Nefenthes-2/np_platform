@@ -9,7 +9,7 @@ import { sections } from './sections.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const [input, output] = process.argv.slice(2)
-assert.ok(input && output, 'node tools/guide/build.mjs <screens> <output.html> [--studio | --prefix=tpl-]')
+assert.ok(input && output, 'node tools/guide/build.mjs <screens> <output.html> [--studio | --packs | --prefix=tpl-]')
 const { version } = JSON.parse(read(join(root, '../../package.json')))
 assert.match(version, /^[\w.-]+$/)
 const { title, chapters } = sections(process.argv[4])
