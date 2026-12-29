@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs'
 
 // The same steps power the full manual and smaller, self-contained booklets.
 export function sections(flag) {
+  if (flag === '--studio') return {
+    title: 'От черновика к игре',
+    chapters: JSON.parse(readFileSync(new URL('./studio.json', import.meta.url), 'utf8')),
+  }
   const chapters = JSON.parse(readFileSync(new URL('./chapters.json', import.meta.url), 'utf8'))
   if (!flag) return { title: 'Восстановление, карты, шаблоны и ходы', chapters }
   const prefix = /^--prefix=([a-z0-9-]+)$/.exec(flag)?.[1]
-  if (!prefix) throw Error('Expected --prefix=<step ID prefix>')
+  if (!prefix) throw Error('Expected --studio or --prefix=<step ID prefix>')
   const selected = chapters.map(c => ({ ...c, steps: c.steps.filter(([id]) => id.startsWith(prefix)) }))
     .filter(c => c.steps.length)
   if (!selected.length) throw Error('No steps matching ' + prefix)

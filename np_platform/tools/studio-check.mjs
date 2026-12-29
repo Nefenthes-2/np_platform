@@ -2,11 +2,12 @@
 // Pass --shots=folder to keep screenshots of the walkthrough.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
+import { spanishSample } from './language-samples.mjs'
 import { example } from '../desktop/examples.js'
 import { encodeProject } from '../packages/project/index.js'
 import { autosaves } from '../web/autosave.js'
@@ -47,9 +48,21 @@ async function packet(p, method, operation) {
   }
   return data
 }
-async function shot(p, file) {
+async function shot(p, file, ...selectors) {
   if (!shots) return
-  await p.screenshot({ path: join(shots, file + '.png'), animations: 'disabled' })
+  if (file !== 'error') await p.evaluate(() => document.fonts.ready.then(() => true))
+  const path = join(shots, file)
+  await p.screenshot({ path: path + '.png', animations: 'disabled' })
+  if (!selectors.length) return
+  const rectangles = []
+  for (const selector of selectors) {
+    const control = p.locator(selector).first()
+    const r = await control.boundingBox()
+    assert.ok(r && r.x >= 0 && r.y >= 0 && r.width && r.height &&
+      r.x + r.width <= 1367 && r.y + r.height <= 769, file + ' ' + selector + ' ' + JSON.stringify(r))
+    rectangles.push(r)
+  }
+  await writeFile(path + '.json', JSON.stringify(rectangles))
 }
 async function open(url, width = 1366, height = 768) {
   const p = await browser.newPage({ viewport: { width, height }, locale: 'ru-RU', serviceWorkers: 'block' })
@@ -86,19 +99,21 @@ const dispatch = (p, selector) => packet(p, 'dispatch', () => click(p, selector)
 const drop = p => packet(p, 'dispatch', () => p.mouse.up()).then(reply => reply.status.view)
 
 async function paint(p) {
+  await click(p, '[data-story="crossing"]')
+  await shot(p, '00-play', '[data-story="crossing"]', '[data-operation="play"]')
   const origin = await campaign(p, 'crossing')
   const { map } = origin.view
   const requests = []
   p.on('request', r => { if (r.url().endsWith('/api/dispatch')) requests.push(r.postDataJSON()) })
-  await shot(p, '01-table')
+  await shot(p, '01-table', tool('paint'))
   await click(p, tool('paint'))
   await click(p, tool('material', 'b'))
   await p.locator(tool('change-cost')).check()
   await p.locator(tool('cost')).fill('1')
-  await shot(p, '02-bridge')
+  await shot(p, '02-bridge', tool('material', 'b'), tool('change-cost'), tool('cost'), tool('arm'))
   await click(p, tool('arm'))
   await stroke(p, [3, 0], [6, 0])
-  await shot(p, '03-stroke')
+  await shot(p, '03-stroke', cell(3, 0), cell(6, 0))
   await press(p, 'Escape')
   await p.mouse.up()
   assert.equal(requests.length, 0, 'Escape submitted a stroke')
@@ -109,17 +124,18 @@ async function paint(p) {
   assert.equal(requests.length, 1)
   assert.deepEqual(view.map.tiles[0].slice(3, 7), [1, 1, 1, 1])
   assert.equal(view.map.landscape.rows[0].slice(3, 7), 'bbbb')
-  await shot(p, '04-new-bridge')
+  await shot(p, '04-new-bridge', tool('undo'), tool('stamp'))
   view = await dispatch(p, tool('undo'))
   assert.deepEqual(view.map.tiles, map.tiles)
   assert.deepEqual(view.map.landscape, map.landscape)
   await click(p, tool('stamp'))
   await p.locator(tool('source')).selectOption('ira')
   await p.locator(tool('visibility')).selectOption('hidden')
-  await shot(p, '05-stamp')
+  await shot(p, '05-stamp', tool('source'), tool('visibility'), tool('arm'))
   await click(p, tool('arm'))
   await stroke(p, [2, 3], [4, 3])
   view = await drop(p)
+  await shot(p, '05a-placed', cell(2, 3), cell(4, 3), tool('pieces'))
   const copies = view.worldTools.created
   assert.equal(copies.length, 3)
   for (const [i, id] of copies.entries()) {
@@ -129,6 +145,7 @@ async function paint(p) {
   await press(p, 'Escape')
   await click(p, tool('pieces'))
   await p.locator(tool('operation')).selectOption('show')
+  await shot(p, '05b-reveal', tool('operation'), tool('arm'))
   await click(p, tool('arm'))
   await stroke(p, [4, 3], [2, 3])
   view = await drop(p)
@@ -136,28 +153,30 @@ async function paint(p) {
   await click(p, tool('stamp'))
   await click(p, tool('outside'))
   await p.locator(tool('count')).fill('4')
-  await shot(p, '06-outside')
+  await shot(p, '06-outside', tool('outside'), tool('count'), tool('create'))
   view = await dispatch(p, tool('create'))
   assert.equal(view.worldTools.created.length, 7)
   const outside = view.worldTools.created.filter(id => !view.entities[id].position)
   assert.equal(outside.length, 4)
   await click(p, tool('list'))
   await p.locator(tool('filter')).selectOption('copies')
+  await shot(p, '06a-select', tool('list'), tool('filter'), tool('all'))
   await click(p, tool('all'))
   await p.locator(tool('operation')).selectOption('set')
   const option = p.locator(tool('field') + ' option').filter({ hasText: /силы/i }).first()
   await p.locator(tool('field')).selectOption(await option.getAttribute('value'))
   await p.locator(tool('value')).fill('2')
-  await shot(p, '07-list')
+  await shot(p, '07-list', tool('operation'), tool('field'), tool('value'), tool('batch'))
   view = await dispatch(p, tool('batch'))
   for (const id of view.worldTools.created) assert.equal(view.entities[id].fields.силы, 2)
   await click(p, tool('pieces'))
   await p.locator(tool('operation')).selectOption('erase')
+  await shot(p, '07a-erase', tool('pieces'), tool('operation'), tool('arm'))
   await click(p, tool('arm'))
   await stroke(p, [2, 3], [4, 3])
   await p.mouse.up()
   await visible(p, tool('confirm'))
-  await shot(p, '08-erase')
+  await shot(p, '08-erase', tool('confirm'), tool('undo'))
   view = await dispatch(p, tool('confirm'))
   assert.deepEqual(view.worldTools.created, outside)
   view = await dispatch(p, tool('undo'))
@@ -209,7 +228,7 @@ async function hexBrush(p) {
   console.log('OK · real hex gestures, even row, odd row, corner clipping and undo')
 }
 
-async function host(p) {
+async function host(p, illustrate = true) {
   const local = createServer().listen(0, '127.0.0.1')
   await once(local, 'listening')
   const port = String(local.address().port)
@@ -217,6 +236,7 @@ async function host(p) {
   await click(p, menu('room'))
   await p.locator('.rn-overlay input[name="port"]').fill(port)
   await p.locator('.rn-overlay input[name="password"]').fill('Demo-3460')
+  if (illustrate) await shot(p, '08a-host', '.rn-overlay input[name="port"]', '.rn-overlay input[name="password"]', menu('host'))
   await packet(p, 'host', () => click(p, menu('host')))
   const link = await p.locator(menu('invite')).getAttribute('href')
   assert.equal(link, '/?join=' + port)
@@ -224,10 +244,11 @@ async function host(p) {
 }
 
 async function joinRoom(url, name) {
-  const guest = await open(url, 1152, 720)
+  const guest = await open(url, shots ? 1366 : 1152, shots ? 768 : 720)
   await visible(guest, menu('join'))
   await guest.locator('.rn-overlay input[name=name]').fill(name)
   await guest.locator('.rn-overlay input[name=password]').fill('Demo-3460')
+  if (name === 'Лада') await shot(guest, '08c-join', '.rn-overlay input[name=name]', '.rn-overlay input[name=password]', menu('join'))
   const reply = await packet(guest, 'join', () => click(guest, menu('join')))
   assert.equal(reply.status.view.role, 'player')
   await hidden(guest, tool('paint'))
@@ -244,14 +265,15 @@ async function pass(p, id) {
 async function leadership(p) {
   await campaign(p, 'lighthouse')
   const link = await host(p)
+  await shot(p, '08b-invite', menu('invite'))
   const [gm, first] = await joinRoom(link, 'Лада')
   const [observer, second] = await joinRoom(link, 'Тихон')
   assert.notEqual(first, second)
   const target = '[data-delegate="' + first + '"]'
   await visible(p, target)
-  await shot(p, '09-room')
+  await shot(p, '09-room', target)
   await click(p, target)
-  await shot(p, '10-pass')
+  await shot(p, '10-pass', menu('confirmDelegate'))
   await click(p, menu('cancelDelegate'))
   await visible(p, target)
   const origin = await pass(p, first)
@@ -271,13 +293,14 @@ async function leadership(p) {
     const img = document.querySelector(s + ' .rn-portrait img')
     return img?.complete && img.naturalWidth > 0
   }))
-  await shot(gm, '11-guest-leading')
+  await shot(gm, '11-guest-leading', tool('paint'), menu('room'))
   await click(gm, menu('room'))
   const form = gm.locator('.rn-lobby form').first()
   const seats = form.locator('select')
   assert.deepEqual(await seats.locator('option').allTextContents(), ['Ведущий', 'Ведущий · владелец комнаты', 'Тихон'])
   await seats.selectOption({ label: 'Ведущий · владелец комнаты' })
   assert.equal(await seats.inputValue(), origin.hostId)
+  await shot(gm, '11a-assign', '.rn-lobby form select', '.rn-lobby form button:has-text("Назначить")')
   await packet(gm, 'dispatch', () => form.getByRole('button', { name: 'Назначить', exact: true }).click())
   await press(gm, 'Escape')
   await visible(p, menu('endTurn'))
@@ -310,7 +333,7 @@ async function leadership(p) {
   await visible(observer, tool('paint'))
   await click(p, menu('room'))
   await visible(p, '[data-delegate]')
-  await shot(p, '12-reclaim')
+  await shot(p, '12-reclaim', '[data-delegate]')
   const restored = await pass(p)
   assert.equal(restored.view.role, 'gm')
   assert.equal(restored.me, restored.gmId)
@@ -330,7 +353,7 @@ async function leadership(p) {
 // Both tabs have seen the new GM when the Web adapter receives the old whisper.
 async function delayedWhisper(p) {
   await campaign(p, 'lighthouse')
-  const link = await host(p)
+  const link = await host(p, false)
   const [next, id] = await joinRoom(link, 'Лидия')
   const [player] = await joinRoom(link, 'Павел')
   const draft = player.locator('.rn-chat input')
@@ -391,7 +414,7 @@ async function largeArt(p) {
     return art?.complete && art.naturalWidth === 4096
   }, backdrop, { timeout: 24000 })
   await decoded(p)
-  const [guest, id] = await joinRoom(await host(p), 'Марина')
+  const [guest, id] = await joinRoom(await host(p, false), 'Марина')
   assert.equal(await guest.locator(backdrop).count(), 0)
   const owner = await pass(p, id)
   assert.equal(owner.view.map.background, undefined)
@@ -439,7 +462,8 @@ async function preferences(p) {
   assert.ok(+brightness < 100 && +volume > 0)
   assert.deepEqual(await style(), ['0px', '0px', true, 'none'])
   await ui('language').selectOption('en')
-  await shot(p, '13-settings')
+  await shot(p, '13a-levels', '[data-pref=brightness]', '[data-pref=volume]', '[data-pref=muted]')
+  await shot(p, '13-settings', '[data-pref-option=hex]', '[data-pref-option=garnet]', '[data-pref=language]', '[data-pref-action=apply]')
   const fresh = await packet(p, 'start', () => act('apply'))
   assert.equal(fresh.status.view.sessionId, view.sessionId)
   assert.equal(fresh.status.view.revision, view.revision)
@@ -451,12 +475,12 @@ async function preferences(p) {
   assert.equal(await p.locator(menu('save')).innerText(), 'Save')
   assert.equal(await p.locator('#context').innerText(), view.name)
   await click(p, tool('paint'))
-  await shot(p, '14-en')
+  await shot(p, '14-en', tool('paint'), menu('save'), '#np-preferences')
   await press(p, 'Escape')
   await click(p, '#np-preferences')
   assert.equal(await ui('volume').inputValue(), volume)
   assert.equal(await ui('language').inputValue(), 'en')
-  await shot(p, '15-settings-en')
+  await shot(p, '15-settings-en', '[data-pref-action=reset]', '[data-pref-action=apply]')
   await act('reset')
   const restored = await packet(p, 'start', () => act('apply'))
   assert.equal(restored.status.view.sessionId, view.sessionId)
@@ -475,8 +499,9 @@ async function importLanguage(p) {
     await (await file).setFiles({ name: 'Español.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(data)) })
   }
-  const translations = { format: 'np-language-1', language: 'es', name: 'Español', base: 'en',
-    strings: { 'Сохранить': 'Guardar', 'Комната': 'Sala', 'Настройки NP Runner': 'Preferencias de NP Runner' } }
+  const translations = dist
+    ? JSON.parse(await readFile(join(dist, 'languages', 'Español-demo.json'), 'utf8')) : spanishSample
+  assert.deepEqual(translations, spanishSample)
   const { view } = await campaign(p, 'crossing')
   const settings = async () => {
     await click(p, '#np-preferences')
@@ -494,22 +519,24 @@ async function importLanguage(p) {
   assert.equal(await language.locator('option[value=es]').count(), 0)
   await choose(translations)
   await p.waitForFunction(() => document.querySelector('[data-pref=language]').value === 'es')
-  await shot(p, '16-language-file')
+  await shot(p, '16-language-file', '[data-pref-action=import-language]', '[data-pref=language]', '[data-pref-action=apply]')
   const status = (await packet(p, 'start', submit)).status
   assert.deepEqual(status.view, view)
   await visible(p, 'html[lang=es] body[data-ready=true]')
   await visible(p, menu('save'))
   assert.equal(await p.locator(menu('save')).innerText(), 'Guardar')
   assert.equal(await p.locator(menu('room')).innerText(), 'Sala')
-  assert.equal(await p.locator(menu('open')).innerText(), 'Open')
+  assert.equal(await p.locator(menu('open')).innerText(), 'Abrir')
   assert.equal(await p.locator('#context').innerText(), view.name)
   await settings()
   assert.equal(await p.locator('#np-preferences-title').innerText(), 'Preferencias de NP Runner')
+  await shot(p, '17-remove', '[data-pref-action=remove-language]', '[data-pref-action=apply]')
   await choose({ ...translations, strings: { 'Сохранить': 'Guardar partida' } })
   await p.locator('.np-pref-languages [role=status]').filter({ hasText: 'Español' }).waitFor()
   await packet(p, 'start', submit)
   await visible(p, menu('save'))
   assert.equal(await p.locator(menu('save')).innerText(), 'Guardar partida')
+  assert.equal(await p.locator(menu('open')).innerText(), 'Open')
   await settings()
   await click(p, '[data-pref-action=remove-language]')
   await packet(p, 'start', submit)
