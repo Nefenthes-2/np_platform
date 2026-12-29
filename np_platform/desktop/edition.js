@@ -1,3 +1,4 @@
+import { workshopBuild } from './workshop-layer.js'
 import { randomUUID } from 'node:crypto'
 import { buildProject, encodeProject } from '../packages/project/index.js'
 import { createSession, transferState } from '../packages/engine/index.js'
@@ -62,14 +63,15 @@ export function editions(requireHost, table, activate) {
     if (undo && !standby) throw Error('Нет предыдущей версии в этой партии.')
     const before = table.save()
     const source = undo ? standby.source : structuredClone(input)
-    const build = undo ? standby.build : buildProject(source)
+    const stock = undo ? standby.previous.stock : buildProject(source)
+    const build = undo ? standby.build : workshopBuild(stock, source, undefined, base.workshop)
     const { state, changes } = undo ? { state: standby.state, changes: null } :
       transferState(base.build, build, before)
     // Проверяем переносимость и весь журнал до любой перемены на столе.
     encodeProject(source)
     const session = createSession(build, { state })
     const restored = session.save()
-    const next = undo ? { ...standby.previous, session } : proposedParty(base, { build, session, source })
+    const next = undo ? { ...standby.previous, session } : proposedParty(base, { stock, basis: stock, build, workshop: base.workshop, session, source })
     if (undo) partyBytes(next)
     const view = session.view('gm')
     const { connection, members } = table.status()

@@ -1,0 +1,235 @@
+import { groupInstances, planEntityGroup } from '../packages/shared/entity-group.js'
+import { blankTypeName } from '../packages/project/blank-type.js'
+import { record, text, scriptName } from '../packages/project/src/checks.js'
+import { emptyLayer, firstMap } from './workshop-layer.js'
+import { uniqueId } from './workshop-catalog.js'
+
+const has = Object.hasOwn
+const entries = obj => Object.entries(obj ?? {})
+function requireValue(ok, message) { if (!ok) throw Error(message) }
+function replace(rows, entry) {
+  const offset = rows.findIndex(row => row.id === entry.id)
+  if (offset >= 0) rows[offset] = entry
+  else rows.push(entry)
+}
+function checkedName(name) {
+  text(name, 'Название')
+  requireValue(!/[\u0000-\u001f]/u.test(name), 'Уберите переносы из названия.')
+  return name.trim()
+}
+
+function newBlank(work, build, id, fields = []) {
+  requireValue(Array.isArray(fields), 'Добавьте поля по одному.')
+  const names = {}, values = {}
+  for (const field of fields) {
+    record(field, 'Поле', ['name','type','value'])
+    const { name, type, value } = field
+    scriptName(name, 'Поле', 'FIELD', 'Введите имя из букв, цифр и подчёркиваний.')
+    requireValue(!has(names, name), 'Поле «' + name + '» указано два раза.')
+    requireValue((type === 'Boolean' && typeof value === 'boolean') ||
+      (type === 'Number' && Number.isFinite(value)) || (type === 'String' && typeof value === 'string'),
+    'Проверьте значение поля «' + name + '».')
+    names[name] = type
+    values[name] = value
+  }
+  let type
+  if (fields.length) {
+    const taken = new Set([build.script.types, build.script.structs, build.script.enums].flatMap(o => Object.keys(o ?? {})))
+    const known = work.types.find(row => JSON.stringify(row.fields) === JSON.stringify(names))
+    type = known?.id ?? uniqueId(taken, 'NPBlank_field_')()
+  } else type = blankTypeName(build.script)
+  if (!has(build.script.types, type)) work.types.push({ id: type, fields: names })
+  return { type, ...(fields.length && { fields: values }) }
+}
+
+function typed(specimen, edit, env, id) {
+  const { item } = specimen
+  const fields = edit.fields ?? {}
+  record(fields, 'Значения', item.fields.map(field => field.name))
+  const { map } = env.catalog
+  const result = { type: item.type }
+  const definition = env.schema.types[item.type]
+  const target = ref => ref === env.self ? id : ref
+  for (const row of item.fields) {
+    const { name } = row
+    if (edit.position && (name === map?.x || name === map?.y)) continue
+    const def = definition.fields[name]
+    let value = has(fields, name) ? fields[name] : row.value
+    if (value === undefined) {
+      requireValue(!row.required, 'Заполните поле «' + row.label + '».')
+      continue
+    }
+    const group = def.relation ? 'relations' : def.constant ? 'constants' : 'fields'
+    if (def.relation) {
+      const known = new Set(row.options.map(option => option.id))
+      const list = Array.isArray(value) ? value : value === null ? [] : [value]
+      requireValue(list.every(ref => known.has(ref)), 'Проверьте связь «' + row.label + '».')
+      value = Array.isArray(value) ? value.map(target) : target(value)
+    }
+    ;(result[group] ??= {})[name] = value
+  }
+  if (specimen.entity.statuses) result.statuses = structuredClone(specimen.entity.statuses)
+  if (edit.position) {
+    requireValue(map && item.canPlace, 'Образцу нужны числовые координаты активной карты.')
+    record(edit.position, 'Клетка', ['x','y'])
+    const { x, y } = edit.position
+    requireValue(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height,
+      'Выберите клетку внутри карты.')
+    requireValue(env.view.map.tiles[y][x] > 0, 'Клетка непроходима. Выберите пол или освободите клетку кистью.')
+    const coords = (result.fields ??= {})
+    coords[map.x] = x
+    coords[map.y] = y
+  }
+  return result
+}
+
+function member(work, home, edit, env) {
+  const replacing = edit.kind === 'convert'
+  record(edit, 'Объект', ['kind','source','fields','custom','label','participant','hidden','position', ...(replacing ? ['id'] : [])])
+  const id = replacing ? edit.id : env.catalog.nextId
+  const old = replacing && env.catalog.entities.find(row => row.id === id)
+  requireValue(!replacing || old?.blank, 'Преобразовать можно только заготовку.')
+  for (const flag of ['hidden','participant']) {
+    requireValue(edit[flag] === undefined || typeof edit[flag] === 'boolean', 'Проверьте параметры доступа.')
+  }
+  const specimen = env.entriesById.get(edit.source)
+  requireValue(edit.source === null || specimen, 'Выберите тип или шаблон из текущей партии.')
+  requireValue(specimen ? edit.custom === undefined : edit.fields === undefined && edit.position === undefined,
+    'Для пустого объекта задайте свои поля. Для образца выберите его значения.')
+  const entity = specimen ? typed(specimen, edit, env, id) : newBlank(work, home.build, id, edit.custom)
+  const label = checkedName(edit.label ?? (old && old.label !== id ? old.label : specimen?.item.label ?? id))
+  const ui = { ...specimen?.ui, label }
+  const stock = home.stock ?? home.build
+  const row = { id, entity, ui, participant: edit.participant ?? old?.participant ?? false,
+    concealed: edit.hidden ?? old?.hidden ?? false }
+  if (edit.position) row.board = env.view.map.board?.id ?? null
+  const prior = work.objects.find(value => value.id === id)
+  if (has(stock.script.entities, id)) row.replaces = stock.script.entities[id].type
+  if (replacing) {
+    requireValue(!old.participant || row.participant, 'Сначала освободите место в составе. При замене участника оставьте его в составе.')
+    requireValue(!old.hidden || row.concealed, 'Снимите скрытие заготовки на столе отдельно.')
+    requireValue(!old.position || edit.position, 'При замене фигуры сохраните размещение на карте.')
+    if (prior?.board !== undefined) requireValue(prior.board === row.board, 'Выберите прежнюю доску заготовки.')
+    work.labels = work.labels.filter(r => r.id !== id)
+  }
+  replace(work.objects, row)
+  const lines = [id + ' · ' + label + ' · ' + entity.type,
+    edit.position ? 'Клетка (' + edit.position.x + ', ' + edit.position.y + ')' : 'Вне карты',
+    row.participant ? 'В составе. Управление выдаётся отдельно.' : 'В списке объектов, вне очереди.',
+    row.concealed ? 'Скрыт от игроков.' : 'Видимость определяется правилами стола.']
+  if (replacing) lines.push('Прежние поля заготовки заменятся. ID сохранится.')
+  return { title: replacing ? 'Преобразовать объект' : 'Создать объект', id, lines, replace: replacing ? [id] : [] }
+}
+
+function capture(work, home, id, label) {
+  const saved = home.session.save().world.entities
+  requireValue(has(saved, id), 'На столе нет этого объекта.')
+  const { type, fields, relations, constants } = saved[id]
+  const used = new Set([...Object.keys(saved), ...(home.build.templates ?? []).map(row => row.id)])
+  const template = uniqueId(used, 'sample_')()
+  const entity = { type, ...(fields && { fields }), ...(constants && { constants }) }
+  const resolve = value => value === id ? template : value
+  if (relations) entity.relations = Object.fromEntries(entries(relations)
+    .map(([name,value]) => [name, Array.isArray(value) ? value.map(resolve) : resolve(value)]))
+  const ui = { ...home.build.ui.entities[id], label }
+  work.templates.push({ id: template, label, entity, ui })
+  return { title: 'Добавить в шаблоны', id, lines: [label + ' · ' + type,
+    'Сохранятся исходные значения полей без временных статусов и прав управления.',
+    'Шаблон будет доступен ведущему в этой партии и её сохранении.'] }
+}
+
+export function editLayer(home, edit, env) {
+  const work = home.workshop ? structuredClone(home.workshop) : emptyLayer()
+  const { catalog } = env
+  const { kind, id } = record(edit, 'Правка')
+  let result
+  switch (kind) {
+    case 'create':
+    case 'convert':
+      result = member(work, home, edit, env)
+      break
+    case 'capture':
+    case 'rename': {
+      record(edit, 'Правка', ['kind','id','label'])
+      const label = checkedName(edit.label)
+      const live = catalog.entities.find(item => item.id === id)
+      requireValue(live, 'Объект больше не доступен.')
+      if (kind === 'capture') result = capture(work, home, id, label)
+      else {
+        requireValue(live.authored, 'Сохраните копию кисти как шаблон, чтобы дать ей новое имя.')
+        requireValue(live.label !== label, 'Введите новое название.')
+        replace(work.labels, { id, label })
+        result = { title: 'Переименовать объект', id, lines: [id, live.label + ' → ' + label] }
+      }
+      break
+    }
+    case 'forget': {
+      record(edit, 'Шаблон', ['kind','source'])
+      const row = env.entriesById.get(edit.source)
+      requireValue(row?.item.kind === 'personal', 'Удалить можно только шаблон этой партии.')
+      work.templates = work.templates.filter(r => r.id !== row.origin)
+      result = { title: 'Удалить шаблон', lines: [row.item.label, 'Созданные объекты сохранятся.'] }
+      break
+    }
+    case 'map': {
+      record(edit, 'Карта', ['kind','width','height','grid'])
+      requireValue(catalog.canAddMap, 'Для первой карты нужен пустой стол в свободном режиме.')
+      work.map = { width: edit.width, height: edit.height, grid: edit.grid }
+      firstMap(work.map, home.build.grid)
+      result = { title: 'Добавить карту', lines: [(edit.grid === 'hex' ? 'Гексы' : 'Квадраты') +
+        ' · ' + edit.width + ' × ' + edit.height, 'Измените проходимость клеток кистью.'] }
+      break
+    }
+    case 'group': {
+      record(edit, 'Образцы', ['kind','source','id'])
+      let group = env.group
+      const old = id === undefined ? null : catalog.entities.find(row => row.id === id)
+      if (edit.source !== undefined) {
+        const root = env.entriesById.get(edit.source)
+        requireValue(root?.item.linked, 'Выберите связанный шаблон из этой кампании.')
+        if (id !== undefined) requireValue(old?.blank && !old.position,
+          'Для группы выберите заготовку вне карты.')
+        group = planEntityGroup({
+          templates: home.stock.templates, schema: env.schema, root: root.origin,
+          existing: Object.keys(home.build.script.entities), participants: home.build.scene.participants,
+          target: id,
+        })
+      } else requireValue(id === undefined, 'Для замены заготовки выберите образец.')
+      requireValue(group && group.members.length > 1, 'В этом проекте сейчас нет доступной группы.')
+      requireValue(!group.missing.length, 'Сначала заполните обязательные связи образца или назначьте владельца.')
+      const ids = new Map(group.members.map(({ id: source }, index) =>
+        [source, index ? env.next() : id ?? catalog.nextId]))
+      const rows = groupInstances(group, ids)
+      for (const row of rows) {
+        const target = old && row.id === id
+        const base = target && home.stock.script.entities[id]
+        replace(work.objects, { id: row.id, entity: row.entity, ui: { ...row.ui, label: row.label },
+          concealed: target ? old.hidden : false, participant: target ? old.participant : false,
+          ...(base && { replaces: base.type }) })
+      }
+      if (old) work.labels = work.labels.filter(row => row.id !== id)
+      result = { title: 'Добавить связанные образцы', id: rows[0].id, replace: old ? [id] : [],
+        group: { labels: rows.map(row => row.label) },
+        lines: [old ? 'Поля и название заготовки заменятся. Её ID, участие и видимость сохранятся.'
+          : 'Вне карты, без управления и очереди. Видимость определяется правилами стола.',
+          ...rows.map(row => row.id + ' · ' + row.label),
+          ...(group.omitted.length ? ['Без необязательных ссылок на ' + group.omitted.join(', ')] : [])] }
+      break
+    }
+    case 'formula': {
+      record(edit, 'Формула', ['kind','id','expression'])
+      const formula = catalog.formulas.find(row => row.id === id)
+      requireValue(formula, 'Выберите формулу действующих правил.')
+      text(edit.expression, 'Выражение', 65536)
+      const expression = edit.expression.trim()
+      requireValue(formula.expression !== expression, 'Введите новое выражение.')
+      if (formula.original === expression) work.formulas = work.formulas.filter(row => row.id !== id)
+      else replace(work.formulas, { id, expression })
+      result = { title: 'Изменить формулу', lines: [formula.group + ' · ' + formula.label,
+        'Правила изменятся для всех подходящих объектов. Уже выполненные действия не переигрываются.'] }
+      break
+    }
+    default: throw Error('Выберите действие мастерской.')
+  }
+  return { ...result, work }
+}

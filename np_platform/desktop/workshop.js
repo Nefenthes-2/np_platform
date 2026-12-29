@@ -1,0 +1,68 @@
+import { randomUUID } from 'node:crypto'
+import { digest } from '../packages/project/src/json.js'
+import { record } from '../packages/project/src/checks.js'
+import { proposedParty } from './party-state.js'
+import { workshopCatalog } from './workshop-catalog.js'
+import { editLayer } from './workshop-edits.js'
+import { workshopBuild } from './workshop-layer.js'
+
+const stale = () => { throw Error('Партия изменилась. Обновите список и проверьте правку заново.') }
+
+function prepare(current, stamp, edit, people) {
+  const env = workshopCatalog(current, stamp)
+  const { work, title, id, lines, replace, group } = editLayer(current, edit, env)
+  const { stock, source, choices, basis, sample, startSeed } = current
+  const build = workshopBuild(stock, source, choices, work)
+  if (build.id === current.build.id) throw Error('Правка не меняет партию.')
+  const { session } = current.session.workshop(current.build, build, { replace: replace ?? [] })
+  for (const seat of people()) session.view(seat.gm ? 'gm' : seat.id)
+  const next = proposedParty(current, { build, stock, source, choices, basis, sample, startSeed, session, workshop: work })
+  return { next, preview: { title, lines, ...(group && { group }), ...(id && { id }) } }
+}
+
+export function gameWorkshop({ home, away, people, install }) {
+  let plan, generation = randomUUID()
+  function clear() { plan = undefined; generation = randomUUID() }
+  function stamp(view) {
+    const current = home()
+    return digest([generation, view.sessionId, view.revision, current.build.id,
+      current.libraryStamp ?? null, current.changes.revision])
+  }
+  function command(seat, op, data) {
+    if (!seat.gm || !people().some(row => row.gm && row.id === seat.id))
+      throw Error('Мастерская доступна только действующему ведущему.')
+    if (away()) throw Error('Вернитесь из вылазки, чтобы изменить кампанию.')
+    const current = home()
+    const view = current.session.view('gm')
+    if (seat.sessionId !== view.sessionId) stale()
+    const tag = stamp(view)
+    if (op === 'workshop.list') {
+      record(data, 'Мастерская', [])
+      return workshopCatalog(current, tag).catalog
+    }
+    if (op === 'workshop.preview') {
+      plan = undefined
+      record(data, 'Предпросмотр', ['edit','stamp'])
+      if (data.stamp !== tag) stale()
+      const { next, preview } = prepare(current, tag, data.edit, people)
+      const token = randomUUID()
+      // Keep the command and expected result, not a second live game.
+      plan = { token, tag, seat: seat.id, edit: structuredClone(data.edit), buildId: next.build.id }
+      return { token, ...preview }
+    }
+    if (op === 'workshop.apply') {
+      record(data, 'Подтверждение', ['token'])
+      const row = plan
+      if (!row || row.seat !== seat.id || row.tag !== tag || data.token !== row.token) stale()
+      plan = undefined
+      const { next, preview } = prepare(current, tag, row.edit, people)
+      if (row.buildId !== next.build.id) stale()
+      const sessionId = next.session.view('gm').sessionId
+      // Only a freshly validated, synchronous transition may preserve control.
+      install(next, seat)
+      return { ok: true, sessionId, ...(preview.id && { id: preview.id }) }
+    }
+    throw Error('Неизвестное действие мастерской.')
+  }
+  return { command, clear, summary: view => ({ stamp: stamp(view) }) }
+}

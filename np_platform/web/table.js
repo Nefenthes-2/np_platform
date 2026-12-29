@@ -121,7 +121,7 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
         return result
       }
       const result = await game.exchange(op, payload, sessionId)
-      if ((op === 'packs.answer' || op === 'packs.confirm') && sessionId !== current.view?.sessionId && canSave())
+      if ((op === 'packs.answer' || op === 'packs.confirm' || op === 'workshop.apply') && sessionId !== current.view?.sessionId && canSave())
         autosave?.moved()
       return result
     }

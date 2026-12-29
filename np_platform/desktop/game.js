@@ -26,11 +26,12 @@ export function gameController({ onChange, runner = createRunnerService, storage
       const { stamp } = manageGenerators(home, away, 'catalog', {})
       return editLibrary(home, 'reset', { stamp, reuseAssets: true }, author)
     },
-    install(next) {
+    install(next, workshopSeat) {
       table.replace(next.session, next.build, () => {
         editing.clear()
         changeEdition(next)
-      }, { keepLeader: true, notice: 'Приоритеты пакетов изменены. Подтвердите назначения персонажей.' })
+      }, workshopSeat ? { keepLeader: true, notice: '', ...(workshopSeat.host ? { workshop: true } : { workshopSeat }) }
+        : { keepLeader: true, notice: 'Приоритеты пакетов изменены. Подтвердите назначения персонажей.' })
     },
   })
   const table = runner({ extensions: services.extensions, onChange: status => { if (!practice) onChange?.(status) } })
@@ -251,12 +252,12 @@ export function gameController({ onChange, runner = createRunnerService, storage
     if (guest && ['report.open', 'report.read'].includes(op)) return readRoomReport(send)
     // Local confirmation intentionally changes the command session. Do not
     // consider its success a stale response or pass a file through JSON RPC.
-    if (!guest && ['changes.open', 'changes.export', 'packs.confirm', 'packs.answer'].includes(op)) {
+    if (!guest && ['changes.open', 'changes.export', 'workshop.apply', 'packs.confirm', 'packs.answer'].includes(op)) {
       const seat = table.members().find(row => row.host)
       if (!seat || seat.id !== status.me) throw Error('Сначала откройте кампанию.')
       return services.extensions.exchange({ ...seat, sessionId }, op, data)
     }
-    if (!/^(?:copy\.(?:selection|request|preview|grant|revoke|decline)|move\.(?:offer|cancel)|packs\.(?:list|preview|proposal|confirm|answer)|changes\.(?:list|undo|exclude|capture|preview|checkpoint|answer)|report\.(?:open|read|retry))$/.test(op))
+    if (!/^(?:workshop\.(?:list|preview|apply)|copy\.(?:selection|request|preview|grant|revoke|decline)|move\.(?:offer|cancel)|packs\.(?:list|preview|proposal|confirm|answer)|changes\.(?:list|undo|exclude|capture|preview|checkpoint|answer)|report\.(?:open|read|retry))$/.test(op))
       throw Error('Неизвестная операция с материалами комнаты.')
     return send(op, data)
   }
@@ -268,6 +269,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
     flush: () => Promise.all([...writes, services.wait()]),
     get libraryStamp() { return current?.libraryStamp },
     get changesStamp() {
+      if (current?.workshop) return current.build.id + '/' + (current.libraryStamp ?? '') + '/' + current.changes.revision
       if (!current?.changes.revision) return current?.libraryStamp
       return (current.libraryStamp ?? '') + '/' + current.changes.revision
     },

@@ -1,3 +1,4 @@
+import { gameWorkshop } from './workshop.js'
 import { randomUUID } from 'node:crypto'
 import { copyDesk } from '../packages/runner/src/copy-desk.js'
 import { encodeProject } from '../packages/project/index.js'
@@ -17,6 +18,7 @@ const title = value => String(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim
 export function roomServices({ storage, table, home, away, install, resetLibrary, stop, flush }) {
   const people = () => table().members?.() ?? []
   const notify = () => table().refreshExtras?.()
+  const workshop = gameWorkshop({ home, away, people, install })
   const piles = priorityDesk({ root: storage.root, openPath: storage.openPath, home, away, people, install, notify })
   let copies, move, request, writing, checkpoint, game, closed
   const canHost = () => !!storage.root && storage.canHost !== false
@@ -45,6 +47,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
   }
 
   function reset() {
+    workshop.clear()
     request = undefined
     piles.clear()
     copies?.clear()
@@ -52,6 +55,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
   }
 
   function dispose() {
+    workshop.clear()
     copies?.dispose()
     move?.dispose()
     piles.release()
@@ -86,6 +90,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     const packs = piles.summary(seat, view)
     if (packs) extras.packs = packs
     if (seat.gm) {
+      if (!away()) extras.workshop = workshop.summary(view)
       const { count, revision } = home().changes
       extras.changes = { count, revision, away: !!away(), ...(checkpoint && { checkpoint: { ...checkpoint } }) }
     }
@@ -188,6 +193,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     try {
       if (op.startsWith('move.')) return await move.command(seat.id, op.slice(5), data)
       requireActive()
+      if (op.startsWith('workshop.')) return workshop.command(seat, op, data)
       if (op === 'copy.selection') {
         if (!seat.host) forbidden()
         return home().changes.list().map(({ key, label, excluded }) => ({ key, label, excluded }))
@@ -201,9 +207,11 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
       // internal exceptions, RPC details, filesystem locations or stack traces.
       // Transfer diagnostics may name a private field. Only the GM who
       // requested a preview can see the reason for an incompatible build.
-      const incompatible = op === 'packs.preview' && seat.gm && error?.code === 'INCOMPATIBLE' &&
+      const incompatible = ['packs.preview','workshop.preview','workshop.apply'].includes(op) && seat.gm && error?.code === 'INCOMPATIBLE' &&
         error.constructor?.name === 'Refusal'
-      const expected = incompatible || error?.constructor === Error || ['CopyError', 'TransferError', 'ProjectError',
+      const formulaError = op.startsWith('workshop.') && seat.gm &&
+        ['ScriptSyntaxError', 'NPScriptError'].includes(error?.constructor?.name)
+      const expected = incompatible || formulaError || error?.constructor === Error || ['CopyError', 'TransferError', 'ProjectError',
         'EngineError'].includes(error?.constructor?.name)
       const message = expected && typeof error.message === 'string' && !/[a-z]:[\\/]|file:\/\//i.test(error.message)
         ? error.message.slice(0, 1000) : 'Операция недоступна. Проверьте состояние комнаты.'
@@ -223,6 +231,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
         copies?.disconnect(id)
         move?.disconnect(id)
         piles.clear()
+        workshop.clear()
       },
       accepted(seat, command, result, before) {
         const current = home()

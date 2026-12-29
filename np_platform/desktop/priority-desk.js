@@ -1,3 +1,4 @@
+import { workshopBuild } from './workshop-layer.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { buildForParty } from '../packages/project/index.js'
@@ -59,7 +60,8 @@ function known(view, [root, id, prop, field]) {
 function planChoice(home, input) {
   const choices = structuredClone(input)
   const { basis, source, sample } = home
-  const build = buildForParty(source, choices)
+  const stock = buildForParty(source, choices)
+  const build = workshopBuild(stock, source, choices, home.workshop)
   if (home.build.id === build.id) throw Error('Порядок и действующие приоритеты не изменились.')
   const previous = home.session.save()
   const fresh = home.startSeed !== undefined && previous.revision === 0 && !home.changes.count
@@ -67,7 +69,7 @@ function planChoice(home, input) {
   // values. Once play starts, never replay the first turn or overwrite actors.
   const session = fresh ? createSession(build, { seed: home.startSeed })
     : createSession(build, { state: transferState(home.build, build, previous).state })
-  return proposedParty(home, { source, basis, build, choices, sample, session,
+  return proposedParty(home, { source, basis, build, stock, workshop: home.workshop, choices, sample, session,
     ...(fresh && { startSeed: home.startSeed }) })
 }
 
