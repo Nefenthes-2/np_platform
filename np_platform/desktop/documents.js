@@ -48,7 +48,7 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
 
   // History is best effort. A failure in a private profile must never turn a
   // successful save or opening into an apparent failure of the document.
-  async function remember(section, name, ref, save) {
+  async function remember(section, name, ref, save, replaces) {
     if (!recent || !ref) return
     try {
       const item = { section, name: typeof name === 'string' ? name : '', ...ref }
@@ -57,7 +57,7 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
         const file = ref.key === 'guard' ? 'guard.json' : library.find(row => row.key === ref.key)?.file
         if (file) item.updatedAt = Math.trunc((await stat(new URL('../examples/' + file, import.meta.url))).mtimeMs)
       }
-      await recent.remember(item)
+      await recent.remember(item, { replaces })
     } catch { /* The active document and game remain authoritative. */ }
   }
 
@@ -81,7 +81,7 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
   }
 
   function currentGame() {
-    if (!recent && playing?.ref?.mode !== personal) return
+    if (!trackGames) return
     // The full ID of the distributed basis is also the ID in the save.
     // The short edition label may refer to a different set of pack choices.
     const buildId = game.buildId
@@ -105,15 +105,20 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
     return true
   }
 
-  async function rememberEdition(current) {
-    if (!recent || !current.ref) return
+  async function rememberEdition(current, replaces) {
+    if (!current.ref) return
     // A save may precede the export of its new rules, or have been
     // overwritten since. Never attach another edition's progress.
     if (current.save) {
-      try { await readSave(current.save, { id: current.buildId }) }
-      catch { current.save = undefined }
+      if (game.needsProject) {
+        const bytes = await readBytes(current.save).catch(() => null)
+        if (!game.confirmProject(current.save, bytes)) current.save = undefined
+      } else {
+        try { await readSave(current.save, { id: current.buildId }) }
+        catch { current.save = undefined }
+      }
     }
-    await remember('play', current.name, current.ref, current.save)
+    await remember('play', current.name, current.ref, current.save, replaces)
   }
 
   function unchanged(before, changes) {
@@ -133,7 +138,8 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
       : await dialogs.confirm('Сменить партию?', [
         before.connection === 'host' ? 'Комната закроется. Игроки отключатся.' :
           online ? 'Текущее соединение будет закрыто.' : '',
-        game.dirty ? 'Несохранённые действия будут потеряны. Чтобы сохранить партию, нажмите «Отмена» и вернитесь к столу.' : '',
+        game.needsProject ? 'Для продолжения нужен проект .npprj. Вернитесь к столу и сохраните его в «Правилах партии».' :
+          game.dirty ? 'Несохранённые действия будут потеряны. Чтобы сохранить партию, нажмите «Отмена» и вернитесь к столу.' : '',
       ].filter(Boolean).join('\n'), 'Продолжить')
     if (!answer) return false
     unchanged(before, changes)
@@ -364,8 +370,11 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
       const current = currentGame()
       const result = await archive(source, 'Сохранить текущие правила и кампанию', name)
       if (result && current) {
+        const pending = game.needsProject
+        const replaces = pending ? current.ref?.path : undefined
         current.ref = { path: result.path }
-        await rememberEdition(current)
+        await rememberEdition(current, replaces)
+        if (pending && !current.save) return { ...result, needsSave: true }
       }
       return result
     },
@@ -380,9 +389,8 @@ export function documentActions(dialogs, game, portrait, { recent, blankSource }
       const path = await dialogs.destination('Сохранить партию', game.editionId + ' ' + game.name, 'npsave')
       if (!path) return null
       const current = currentGame()
-      const result = await game.save(path)
-      if (!current) return result
-      if (!await trackSave(current, path)) return { ...result, needsProject: true }
+      const result = await game.save(path, current && (() => trackSave(current, path)))
+      if (!current || result.needsProject) return result
       return current.ref.mode === personal ? { ...result, profileProject: true } : result
     },
     async loadGame() {

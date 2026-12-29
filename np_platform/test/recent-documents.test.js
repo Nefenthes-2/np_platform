@@ -8,6 +8,7 @@ import { example } from '../desktop/examples.js'
 import { gameController } from '../desktop/game.js'
 import { documentActions } from '../desktop/documents.js'
 import { recentStore } from '../desktop/recent.js'
+import { exitState } from '../desktop/question-bridge.js'
 
 const workspace = dirname(fileURLToPath(new URL('../package.json', import.meta.url)))
 const examples = ['lighthouse', 'crossing', 'guard', 'expedition', 'arena', 'outpost', 'workshop']
@@ -511,6 +512,77 @@ test('Внешняя правка открытого проекта и удал�
   const [pair] = await recent.list('play')
   assert.ok(pair.hasSave)
   assert.equal((await docs.recentGame(pair.id)).view.entities.ira.position.x, 1)
+})
+
+test('Повторная правка в Maker требует сохранить подходящий проект перед закрытием Runner', async t => {
+  const { dir, actions, recent, game, controller } = await setup(t)
+  const folder = join(dir, 'Мир'), path = join(folder, 'project.json')
+  const source = blankProject()
+  await writeProject(folder, source)
+  const save = join(dir, 'Вечер.npsave'), copy = join(dir, 'Как было.npprj')
+  let confirm = '', cancel = true
+  const docs = actions({ choose: () => path, destination: (_t, _name, ext) => ext === 'npprj' ? cancel ? null : copy : save,
+    confirm: (title, detail) => { confirm = detail; return false } })
+  await docs.openGame()
+  assert.ok(game.table.dispatch({ kind: 'time', amount: 1 }).ok)
+  await docs.saveGame()
+  assert.equal(game.dirty, false)
+  const [first] = await recent.list('play')
+  assert.ok(first.hasSave)
+  await writeProject(folder, { ...source, description: 'Вторая редакция' })
+  await writeProject(folder, { ...source, description: 'Третья редакция' })
+  assert.ok(game.table.dispatch({ kind: 'time', amount: 2 }).ok)
+  const actual = game.download()
+  assert.deepEqual(await docs.saveGame(), { path: save, needsProject: true })
+  assert.equal(game.dirty, true)
+  assert.match(exitState(game, false).detail, /\.npprj/)
+  assert.equal(await docs.example('arena', 'play'), null)
+  assert.match(confirm, /\.npprj/)
+  assert.equal(await docs.saveEdition(), null)
+  assert.equal(game.dirty, true)
+  assert.deepEqual(game.download(), actual)
+  cancel = false
+  assert.deepEqual(await docs.saveEdition(), { path: copy })
+  assert.equal(game.dirty, false)
+  assert.equal(exitState(game, false).detail, '')
+  const attempts = (await recent.list('play')).filter(row => row.hasSave)
+  assert.equal(attempts.length, 1)
+  const item = await recent.resolve('play', attempts[0].id)
+  assert.equal(item.path, copy)
+  assert.equal(item.save, save)
+  const second = controller()
+  await actions({}, second).recentGame(attempts[0].id)
+  assert.deepEqual(second.download(), actual)
+  assert.equal((await readProject(path)).description, 'Третья редакция')
+})
+
+test('Экспорт проекта не подтверждает чужой снимок той же сборки или более поздние ходы', async t => {
+  const { dir, actions, game, recent } = await setup(t)
+  const source = await example('lighthouse')
+  const folder = join(dir, 'Стол'), path = join(folder, 'project.json')
+  const save = join(dir, 'Вчера.npsave'), copy = join(dir, 'Исходный.npprj')
+  await writeProject(folder, source)
+  const docs = actions({ choose: () => path, destination: (_t, _name, ext) => ext === 'npprj' ? copy : save })
+  await docs.openGame()
+  const before = game.download()
+  step(game)
+  await writeProject(folder, { ...source, description: 'Новые правила' })
+  await docs.saveGame()
+  assert.equal(game.dirty, true)
+  await writeFile(save, before)
+  assert.ok((await docs.saveEdition()).needsSave)
+  assert.equal(game.dirty, true)
+  assert.equal((await recent.list('play')).some(row => row.hasSave), false)
+  await docs.saveGame()
+  assert.equal(game.dirty, false)
+  await rename(copy, copy + '.old')
+  assert.ok((await docs.saveGame()).needsProject)
+  step(game, 2)
+  assert.ok((await docs.saveEdition()).path)
+  assert.equal(game.dirty, true)
+  assert.equal(game.needsProject, false)
+  await docs.saveGame()
+  assert.equal(game.dirty, false)
 })
 
 test('Набор пакетов в партии меняется без подмены ID исходного проекта', async t => {

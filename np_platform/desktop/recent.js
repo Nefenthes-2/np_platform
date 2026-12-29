@@ -344,7 +344,7 @@ export function recentStore(root, { examples = [] } = {}) {
     }
   }
 
-  async function remember(value) {
+  async function remember(value, { replaces } = {}) {
     const row = input(value)
     if (row.key) requireInput(allowed.has(row.key))
     return run(true, async (rows, files) => {
@@ -361,6 +361,15 @@ export function recentStore(root, { examples = [] } = {}) {
       row.projectStamp = old?.projectStamp
       row.saveStamp = old?.saveStamp
       const missing = await refresh(row, files, explicit, true)
+      // Only a game whose two files were checked together may supersede
+      // an older link to this save under a different campaign path.
+      if (replaces && row.save && !missing) {
+        for (let i = rows.length - 1; i >= 0; --i) {
+          const other = rows[i]
+          if (other.path && other.save && fold(other.save) === fold(row.save) &&
+              fold(other.path) === fold(replaces)) rows.splice(i, 1)
+        }
+      }
       rows.unshift(row)
       return display(row, missing, rows)
     })

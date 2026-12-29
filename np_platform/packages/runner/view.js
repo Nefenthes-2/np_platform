@@ -1,4 +1,5 @@
 import { workshopWindow } from './ui/workshop.js'
+import { saveNotice } from './ui/editions.js'
 import { paperWindow } from './ui/paper.js'
 import { modeLabel, roomNotice, t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
@@ -264,12 +265,12 @@ export function mountRunner(root, api) {
       if (!result || disposed) return
       if (method === 'saveGame') {
         if (state.view?.sessionId === before.sessionId) {
-          saved = { revision: before.revision, path: result.path, turn: turnText(before) }
+          const turn = turnText(before)
+          saved = result.needsProject ? null : { revision: before.revision, path: result.path, turn }
           renderFooter()
-          const transfer = result.profileProject
-            ? t('Кампания хранится в профиле. Для переноса сохраните .npprj через «Ведущий» → «Правила партии».')
-            : result.needsProject ? t('Сохраните также кампанию .npprj через «Ведущий» → «Правила партии».') : ''
-          report([t('Сохранено · ') + saved.turn + ' · ' + result.path, transfer].filter(Boolean).join(' '))
+          const written = api.web ? t('Передано для скачивания · {path}', { path: result.path })
+            : t('Сохранено · ') + turn + ' · ' + result.path
+          report([saveNotice(result), written].filter(Boolean).join(' '), !!result.needsProject)
         }
       } else if (result.connection) {
         update(result)

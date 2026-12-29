@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto'
-import { readSave, writeSave, buildProject, decodeSave, decodeProject } from '../packages/project/index.js'
+import { createHash, randomBytes } from 'node:crypto'
+import { readSave, writeSave, buildProject, encodeSave, decodeSave, decodeProject } from '../packages/project/index.js'
 import { prepareParty, partyBytes, partySnapshot } from './party-state.js'
 import { createRunnerService } from '../packages/runner/index.js'
 import { options as roomOptions } from '../packages/runner/src/channel.js'
@@ -39,10 +39,13 @@ export function gameController({ onChange, runner = createRunnerService, storage
     if (['excursion', 'replaceTrip', 'returnTrip'].includes(command?.kind)) return changeLocation(command)
     return table.dispatch(command)
   } }
-  let storedRevision = 0
+  // A matching campaign is needed to open the saved progress. While its
+  // export is outstanding, keep the exact saved revision and file identity.
+  let checkpoint
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex')
   function changeEdition(next) {
     current = next
-    storedRevision = -1
+    checkpoint = undefined
     generation++
     services.publish()
   }
@@ -65,7 +68,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
   function close(reason) {
     stopPractice()
     current = null
-    storedRevision = 0
+    checkpoint = undefined
     services.dispose()
     return table.close(reason)
   }
@@ -124,7 +127,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
     services.begin()
     const status = trip ? table.open(trip.session, trip.build, { excursion: trip.details }) :
       table.open(home.session, home.build)
-    storedRevision = revision()
+    checkpoint = { stamp: revision() }
     return status
   }
 
@@ -274,7 +277,18 @@ export function gameController({ onChange, runner = createRunnerService, storage
       return (current.libraryStamp ?? '') + '/' + current.changes.revision
     },
     get dirty() {
-      return !!current && revision() !== storedRevision
+      return !!current && (!!checkpoint?.pending || revision() !== checkpoint?.stamp)
+    },
+    get needsProject() { return !!current && !!checkpoint?.pending },
+    confirmProject(path, bytes) {
+      const pending = checkpoint?.pending
+      if (!current || !pending || pending.path !== path) return false
+      if (!bytes || digest(bytes) !== pending.digest) {
+        checkpoint = undefined
+        return false
+      }
+      delete checkpoint.pending
+      return true
     },
     get name() { return current?.build.name },
     get editionId() { return requireHost().build.id.slice(0, 10) },
@@ -305,16 +319,23 @@ export function gameController({ onChange, runner = createRunnerService, storage
       const { basis: build, source, sample } = requireHost()
       return start(build, decodeSave(bytes, build), undefined, source, sample)
     },
-    async save(path) {
+    async save(path, checkProject) {
       const base = requireHost()
       const state = partySnapshot(base, away)
       const stamp = revision()
       available()
-      const write = writeSave(path, base.basis, state)
+      const write = writeSave(path, base.basis, state).then(async () => {
+        if (base === current) checkpoint = undefined
+        const missing = checkProject && !await checkProject()
+        if (base === current) {
+          checkpoint = missing
+            ? { stamp, pending: { path, digest: digest(encodeSave(base.basis, state)) } }
+            : { stamp }
+        }
+        return missing ? { path, needsProject: true } : { path }
+      })
       writes.add(write)
-      try { await write } finally { writes.delete(write) }
-      if (base === current) storedRevision = stamp
-      return { path }
+      try { return await write } finally { writes.delete(write) }
     },
     async load(path) {
       const base = requireHost()

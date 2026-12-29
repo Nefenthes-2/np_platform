@@ -49,6 +49,8 @@ export default {
   "Сохранение": "Saved game",
   "Кампания хранится в профиле. Для переноса сохраните .npprj через «Ведущий» → «Правила партии».": "The campaign is in this profile. To transfer it, save the .npprj via GM → Session rules.",
   "Сохраните также кампанию .npprj через «Ведущий» → «Правила партии».": "Also save the campaign .npprj via GM → Session rules.",
+  "Для открытия .npsave нужен исходный проект. Сохраните «Кампания .npprj» в меню «Ведущий» → «Правила партии».": "The .npsave needs its original project. Select GM → Session rules → Campaign .npprj to save it.",
+  "Файл партии изменился или пропал. Сохраните «Партия .npsave» ещё раз.": "The save file has changed or is missing. Save Session .npsave again.",
   "Начать заново": "Start over",
   "Общий профиль": "Shared profile",
   "Меню NP": "NP menu",

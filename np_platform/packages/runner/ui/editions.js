@@ -10,6 +10,13 @@ function list(title, total, lines) {
     ...lines.map(text => el('p', '', text)), total > lines.length && note(t('Показаны первые {count}.', { count: lines.length })))
 }
 
+export function saveNotice(file) {
+  if (file.needsProject) return t('Для открытия .npsave нужен исходный проект. Сохраните «Кампания .npprj» в меню «Ведущий» → «Правила партии».')
+  if (file.needsSave) return t('Файл партии изменился или пропал. Сохраните «Партия .npsave» ещё раз.')
+  if (file.profileProject) return t('Кампания хранится в профиле. Для переноса сохраните .npprj через «Ведущий» → «Правила партии».')
+  return ''
+}
+
 export function rulesDialog({ api, show, report, update, back, status }) {
   const sessionId = status().view.sessionId
   let pending = false
@@ -49,8 +56,10 @@ export function rulesDialog({ api, show, report, update, back, status }) {
   function backups() {
     const save = fn => async active => {
       const file = await fn()
-      if (active() && file) notify(api.web ? t('Передано для скачивания · {path}', { path: file.path })
-        : t('Сохранено · {path}', { path: file.path }))
+      if (!active() || !file) return
+      const result = api.web ? t('Передано для скачивания · {path}', { path: file.path })
+        : t('Сохранено · {path}', { path: file.path })
+      notify([saveNotice(file), result].filter(Boolean).join(' '), !!(file.needsProject || file.needsSave))
     }
     return box('rn-line rn-wrap',
       control('project', t('Кампания .npprj'), 'save', save(api.saveEdition)),

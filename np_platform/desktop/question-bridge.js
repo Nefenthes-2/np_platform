@@ -32,7 +32,8 @@ export function exitState(game, modified) {
   const { connection, view } = game?.table.status() ?? { connection: 'offline' }
   const reasons = []
   if (modified) reasons.push('В редакторе есть несохранённые изменения.')
-  if (game?.dirty) reasons.push('В партии есть несохранённые действия.')
+  if (game?.needsProject) reasons.push('Для открытия сохранения нужен проект .npprj. Сохраните его в «Ведущий» → «Правила партии».')
+  else if (game?.dirty) reasons.push('В партии есть несохранённые действия.')
   if (connection === 'host') reasons.push('Комната ведущего закроется. Игроки отключатся.')
   return { detail: reasons.join('\n'), connection, session: view?.sessionId, revision: view?.revision }
 }

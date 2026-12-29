@@ -69,7 +69,7 @@ export async function networkTour({ home, at, frames }) {
   } finally { local.close() }
 }
 
-export async function fullTour({ win, home, table, maker, at, frames, guide }) {
+export async function fullTour({ win, home, table, maker, at, frames, guide, testPath }) {
   const run = name => home.click('[data-action=' + name + ']')
   const go = async page => {
     await page.click('[data-quick=np]')
@@ -198,6 +198,32 @@ export async function fullTour({ win, home, table, maker, at, frames, guide }) {
   await table.until('document.documentElement.lang === "en" && document.documentElement.dataset.npShape === "hex"')
   assert.equal((await world()).entities.empty_0.fields.damage, 9)
   await table.point('np9-resume', '[data-quick=workshop]', '[data-quick=np]')
+  if (process.argv.includes('--smoke-pair')) {
+    // Simulate an unavailable project in this smoke profile only. The table
+    // stays in memory so the player can export the original and play on.
+    const { join, basename } = await import('node:path')
+    const { rename } = await import('node:fs/promises')
+    assert.match(basename(testPath), /^NP-smoke-[A-Za-z0-9]{6}$/)
+    assert.match(game.id, /^blank-[a-f0-9-]+$/)
+    const file = join(testPath, 'blank-projects', game.id + '.npprj')
+    await rename(file, file + '.old')
+    await table.click('[data-quick=save]')
+    await table.until("document.querySelector('.rn-toast.rn-error')?.textContent.includes('Campaign .npprj')")
+    assert.ok(game.dirty && game.needsProject)
+    await table.click('[data-runner=tools]')
+    await table.click('[data-runner=editions]')
+    await table.click('[data-edition=save]')
+    await table.until("document.querySelector('.rn-editions .rn-ruling-error')?.textContent.includes('Campaign .npprj')")
+    assert.ok(game.dirty && game.needsProject)
+    await table.click('[data-edition=project]')
+    await table.until("document.querySelector('.rn-editions [role=status]:not([hidden])')?.textContent.includes('Партия.npprj')")
+    assert.ok(!game.dirty && !game.needsProject)
+    const { web } = frames.get('runner')
+    web.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+    web.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    await table.until('!document.querySelector(".rn-editions")?.getClientRects().length')
+    console.log('NP Platform · missing project, both save commands, matching export passed')
+  }
   await go(table)
   win.close()
   await home.until('document.querySelector("#replace[open]")')
