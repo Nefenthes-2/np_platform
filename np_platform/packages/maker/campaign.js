@@ -14,7 +14,7 @@ import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
 import { timerInspector, timersPage } from './timer-forms.js'
 import { parameterInspector, parametersPage } from './parameter-forms.js'
 import { generatorInspector, generatorPage } from './generator-library.js'
-import { generatorAssets } from './generator-model.js'
+import { generatorAssets } from '../shared/generator-model.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
   jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,

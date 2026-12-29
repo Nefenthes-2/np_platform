@@ -5,8 +5,8 @@ import { presetGenerator } from '../engine/wilderness.js'
 import { validateGenerator } from '../project/generators.js'
 import { catalogue, check, entries, get, group, list, own, record, sceneBoards, set, valuesOf } from './model.js'
 import { badge, box, button, confirmEdit, dialog, el, heading, hint, input, mini, recordRow, row, section, stack } from './ui.js'
-import { generatorEditor } from './generator-editor.js'
-import { freeName, generatorAssets, groups, layouts } from './generator-model.js'
+import { generatorEditor } from '../shared/generator-editor.js'
+import { freeName, generatorAssets, groups, layouts } from '../shared/generator-model.js'
 
 const presets = [['forest', 'Лес', 'leaf'], ['ruins', 'Руины', 'wall'], ['cave', 'Пещера', 'stairs'], ['blank', 'С нуля', 'plus']]
 const limit = 24

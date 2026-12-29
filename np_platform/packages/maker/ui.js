@@ -1,5 +1,5 @@
 import { check, get, own, readJSON } from './model.js'
-import { gameIcons, gamePaths, lineIcon } from './game-symbols.js'
+import { gameIcons, gamePaths, lineIcon } from '../shared/game-symbols.js'
 
 // All icons use local SVG paths. All author data goes through textContent/value.
 const paths = {

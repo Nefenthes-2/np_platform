@@ -19,7 +19,8 @@ test('Браузер может загрузить все модули стол�
   const files = await checkWebModules(await open(t))
   assert.ok(files.has('/packages/runner/ui/travel-log.js'))
   assert.ok(files.has('/packages/runner/ui/actions.js'))
-  assert.ok(files.has('/packages/maker/generator-editor.js'))
+  assert.ok(files.has('/packages/shared/generator-editor.js'))
+  assert.ok(![...files].some(path => path.startsWith('/packages/maker/')))
   assert.ok(files.has('/packages/project/generators.js'))
 })
 

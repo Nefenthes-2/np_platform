@@ -39,12 +39,12 @@ async function standalone({ page, screenshot, serve, csp }) {
     await solo.route('**/*', route => {
       if (new URL(route.request().url()).pathname !== '/') return serve(route)
       return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': csp },
-        body: '<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="stylesheet" href="/packages/maker/generator-editor.css">' +
+        body: '<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="stylesheet" href="/packages/shared/generator-editor.css">' +
           '<body style="height:100vh;margin:0"></body></html>' })
     })
     await solo.goto('http://np.test/')
     await solo.evaluate(async () => {
-      const { generatorEditor } = await import('/packages/maker/generator-editor.js')
+      const { generatorEditor } = await import('/packages/shared/generator-editor.js')
       const { presetGenerator } = await import('/packages/engine/wilderness.js')
       const context = Object.freeze({ grid: 'hex', policy: 'both', assets: Object.freeze({}), entities: {} })
       const template = window.initial = presetGenerator('blank')

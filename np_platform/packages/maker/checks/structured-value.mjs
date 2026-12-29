@@ -17,7 +17,7 @@ async function setup(page, source) {
     const { pathname, origin } = new URL(route.request().url())
     if (origin !== 'http://127.0.0.1') return route.abort()
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell })
-    if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/vision\.js|desktop\/theme\.css)$/.test(pathname))
+    if (!/^\/(?:packages\/(?:maker|shared)\/[\w-]+\.(?:js|css)|packages\/engine\/vision\.js|desktop\/theme\.css)$/.test(pathname))
       return route.abort()
     const body = await readFile(new URL(pathname.slice(1), root))
     await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })

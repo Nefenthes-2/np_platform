@@ -54,7 +54,7 @@ const app = join(dir, 'resources', 'app')
 await mkdir(app)
 const { name, version, type, main, description } = pkg
 await writeFile(join(app, 'package.json'), JSON.stringify({ name, version, productName: 'NP', type, main, description }, null, 2))
-for (const part of ['desktop', 'packages/engine', 'packages/project', 'packages/maker', 'packages/runner']) {
+for (const part of ['desktop', 'packages/engine', 'packages/project', 'packages/shared', 'packages/maker', 'packages/runner']) {
   await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
 }
 await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.jpg', '.svg', '.md'])

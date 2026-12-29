@@ -60,8 +60,8 @@ if ($WebBuild) {
     foreach ($asset in @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
         'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
-        'packages/maker/generator-editor.js', 'packages/maker/generator-editor.css', 'packages/maker/generator-model.js',
-        'packages/maker/game-symbols.js','packages/maker/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
+        'packages/shared/generator-editor.js', 'packages/shared/generator-editor.css', 'packages/shared/generator-model.js',
+        'packages/shared/game-symbols.js','packages/shared/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
         'desktop/excursion.js', 'packages/engine/wilderness.js', 'packages/engine/grid.js', 'packages/runner/ui/excursion.js',
         'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
         'packages/runner/src/sketches.js', 'packages/engine/src/teams.js')) {

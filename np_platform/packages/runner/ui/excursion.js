@@ -637,7 +637,7 @@ export function showExcursion({ show, dispatch, status, back, generators }) {
       if (!await loadCatalog()) return
       const input = await source()
       if (!input || !current()) return
-      const { generatorEditor } = await import('../../maker/generator-editor.js')
+      const { generatorEditor } = await import('../../shared/generator-editor.js')
       if (!current()) return
       const template = structuredClone(input.template)
       if (index < 0) template.name = templateName(template.name, catalog.templates)

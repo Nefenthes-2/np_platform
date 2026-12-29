@@ -178,7 +178,7 @@ if (maker.dirty() && await api.saveDraft(draft)) maker.markSaved()
 Для отдельной формы подключите `generator-editor.css` и поместите `node` в контейнер заданной высоты. Форма использует `generator-model.js`, `generator-preview.js`, `game-symbols.js`, сетку и генератор NP Engine, валидатор NP Project. Нужны также их браузерные зависимости. Форма не требует подключения Maker, Runner и Node.
 
 ```js
-import { generatorEditor } from './packages/maker/generator-editor.js'
+import { generatorEditor } from './packages/shared/generator-editor.js'
 import { presetGenerator } from './packages/engine/wilderness.js'
 
 const editor = generatorEditor({

@@ -13,7 +13,7 @@ import { generatorConflicts, writePolicy } from '../grid-settings.js'
 import { generatorContext, generatorFile, storeGenerator } from '../generator-library.js'
 import {
   changeRows, effectiveGrid, freeName, GeneratorDraft, generatorAssets, groups, quota, sectorLine,
-} from '../generator-model.js'
+} from '../../shared/generator-model.js'
 
 const tab = { page: 'general', index: 0, section: 'properties' }
 

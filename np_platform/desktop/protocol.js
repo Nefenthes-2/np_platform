@@ -13,7 +13,8 @@ const screens = [
   /^\/packages\/project\/(?:generators|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|question\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|generator-editor|(?:status|formula|effect|function)-dialog)\.css)$/,
+  /^\/packages\/shared\/(?:game-symbols\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
+  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
   /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
   /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion)\.css|src\/sketches\.js)$/,
 ]

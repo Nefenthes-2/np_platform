@@ -55,7 +55,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 async function serve(route) {
   const { pathname } = new URL(route.request().url())
   if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell, headers: { 'Content-Security-Policy': csp } })
-  if (!/^\/(?:packages\/maker\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js|packages\/project\/(?:generators|src\/checks)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
+  if (!/^\/(?:packages\/(?:maker|shared)\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js|packages\/project\/(?:generators|src\/checks)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
   const body = await readFile(new URL(pathname.slice(1), root))
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
 }
