@@ -15,6 +15,8 @@ function references(source) {
       const who = info?.label && info.label !== id ? info.label + ' · ' + id : id
       use(info?.portrait, prefix + 'Портрет · ' + who)
     }
+    for (const template of list(campaign?.templates))
+      use(template?.ui?.portrait, prefix + 'Шаблон сущности · ' + (template?.label || template?.id || ''))
     for (const [key, board] of sceneBoards(campaign?.scene))
       use(board?.map?.background, prefix + 'Подложка · ' + (board?.label || key || board?.id))
     for (const [key, board] of entries(campaign?.maps))

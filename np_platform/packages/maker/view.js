@@ -14,6 +14,7 @@ import { checkPolicy } from './grid-settings.js'
 import { gridRules } from './grid-forms.js'
 import { actionDialog, advancedType, fieldDialog, presentationDialog } from './rule-forms.js'
 import { appearanceDialog, entitiesPage, entityDialog } from './entities.js'
+import { openEntityLibrary } from './entity-library-forms.js'
 import { campaignPage, projectDialog, sceneDialog } from './campaign.js'
 import { openPacks } from './pack-editor.js'
 import { modeErrors } from './modes.js'
@@ -41,7 +42,8 @@ function initialState(source) {
   const scene = source.campaign?.scene
   const id = list(scene?.participants)[0] ?? list(scene?.map?.pieces)[0] ?? catalogue(source).keys().next().value
   const type = catalogue(source).get(id)?.entity?.type
-  return { page: scene?.map ? 'map' : 'rules', tab: 'overview', type, id, layer: null, field: null,
+  const emptyCampaign = !id && Array.isArray(source.campaign?.templates)
+  return { page: scene?.map ? 'map' : emptyCampaign ? 'entities' : 'rules', tab: 'overview', type, id, layer: null, field: null,
     tool: 'select', price: 2, camera: {}, mapFocus: null, cursor: null, log: 'history',
     brushSize: 1, method: 'brush', landCost: false, landPrice: 1, material: null,
     numberField: null, numberValue: 1, numberErase: false,
@@ -121,6 +123,13 @@ function jump(ctx, error) {
     resourceQuery: '', resourceFilter: 'all' })
   let path = String(error.path || '').replace(/^\$\.?/, '')
   const { source } = ctx
+  const template = /^campaign\.templates\[(\d+)\]/.exec(path)
+  if (template) {
+    ctx.go({ page: 'entities' })
+    const row = list(source.campaign.templates)[Number(template[1])]
+    if (!row?.id || error.code === 'KEY') return ctx.sourceJSON()
+    return openEntityLibrary(ctx, undefined, row.id)
+  }
   if (source.pack_format === 2 && /^(?:packs(?:\[|\.|$)|pack_settings|pack_format|campaign\.(?:rules|maps|map_bindings))/.test(path)) {
     ctx.go({ page: 'campaign', tab: 'packs' })
     return openPacks(ctx, { index: Number(/^packs\[(\d+)\]/.exec(path)?.[1] ?? 0),
@@ -326,12 +335,13 @@ export function mountMaker(root, bridge) {
     if (!own(source.rules.types, state.type)) state.type = names(source.rules.types)[0]
     const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type :
       state.page === 'map' ? (state.boardKey ?? '') + '/' + state.tool : state.tab
+    const revealEntity = state.page === 'entities' && (renderedPage !== state.page || renderedKey !== key || ctx.checking)
     const scroll = new Map()
     const old = document.activeElement
     let focus
     for (const node of panel.querySelectorAll('[data-scroll]')) {
       const region = node.dataset.scroll
-      if (region === 'party' || renderedPage === state.page && (renderedKey === key || ['left', 'board'].includes(region)))
+      if (region === 'party' || renderedPage === state.page && (renderedKey === key || ['left', 'board', 'entity-list'].includes(region)))
         scroll.set(region, [node.scrollLeft, node.scrollTop])
     }
     if (panel.contains(old)) {
@@ -366,6 +376,7 @@ export function mountMaker(root, bridge) {
       const previous = scroll.get(node.dataset.scroll)
       if (previous) node.scrollTo(...previous)
     }
+    if (revealEntity) left.querySelector('[data-entity][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
     if (focus?.cell && ctx.board) ctx.board.restoreFocus()
     else if (focus) {
       const node = [...panel.querySelectorAll('button,input,textarea,select')].find(n =>
@@ -384,17 +395,17 @@ export function mountMaker(root, bridge) {
     if (ctx.board?.busy) ctx.board.deferRefresh()
     else render()
   }
-  function inspect() {
+  function inspect(verified) {
     const current = ++token
     const snapshot = ctx.source
     ctx.checking = true
     ctx.inspection = null
     ctx.errors = []
-    render()
+    if (!verified) render()
     pending = (async () => {
       let result
       try {
-        result = await api.inspect(snapshot)
+        result = verified ?? await api.inspect(snapshot)
         check(record(result) && Array.isArray(result.errors), 'Не получен результат проверки.')
       } catch (error) {
         result = { schema: null, entities: {}, errors: [{ code: 'INSPECT', message: error.message, path: '$' }] }
@@ -425,14 +436,14 @@ export function mountMaker(root, bridge) {
     })()
     return pending
   }
-  function changed(label, patch) {
+  function changed(label, patch, verified) {
     history(label)
     Object.assign(ctx.state, patch)
     api.changed?.()
-    return inspect()
+    return inspect(verified)
   }
-  function edit(label, mutate, patch = {}) {
-    if (ctx.draft.edit(label, mutate)) changed(label, patch)
+  function edit(label, mutate, patch = {}, verified) {
+    if (ctx.draft.edit(label, mutate)) changed(label, patch, verified)
     else go(patch)
   }
   function travel(redo) {
@@ -556,9 +567,17 @@ export function mountMaker(root, bridge) {
       if (source && !destroyed && ctx.source === old) await load(source)
     }))
   }
+  function blankProject() {
+    discard(() => exclusive(async () => {
+      const old = ctx.source
+      const source = await api.blankProject(old)
+      if (source && !destroyed && ctx.source === old) await load(source, true)
+    }))
+  }
   function fileMenu() {
     const entries = [
       ['new', 'Создать проект', 'plus', create, 'Ctrl + N'],
+      ...(api.blankProject ? [['blank-project', 'Пустая кампания', 'map', blankProject]] : []),
       ['open', 'Открыть проект', 'open', open, 'Ctrl + O'],
       ['saveAs', 'Сохранить копию', 'save', () => save(true), 'Ctrl + Shift + S'],
       ['properties', 'Свойства проекта', 'settings', () => projectDialog(ctx)],
@@ -653,7 +672,8 @@ export function mountMaker(root, bridge) {
   document.addEventListener('keydown', keydown)
   render()
   return {
-    load: (source, guide) => load(source, false, guide), name: () => ctx.source.name,
+    load: (source, guide) => load(source, false, guide), loadBlank: source => load(source, true),
+    name: () => ctx.source.name,
     source: () => ctx.draft.document(), dirty: () => ctx.draft.dirty, markSaved,
     destroy() {
       destroyed = true

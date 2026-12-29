@@ -316,7 +316,7 @@ export function resourceAPI(api, current) {
       },
     })
   }
-  for (const key of ['inspect', 'saveDraft', 'exportProject', 'preview', 'tryAction', 'exportEntity', 'exportGenerator'])
+  for (const key of ['inspect', 'blankProject', 'saveDraft', 'exportProject', 'preview', 'tryAction', 'exportEntity', 'exportGenerator'])
     adapt(key, (registry, run, source, ...rest) => run(registry.restore(source), ...rest))
 
   adapt('importEntity', async (registry, run, source, ...rest) => {

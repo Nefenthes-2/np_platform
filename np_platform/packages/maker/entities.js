@@ -1,10 +1,12 @@
 import {
-  catalogue, check, compatible, copy, editableEntity, entityInfo, entityLabel, entries, fieldUI, fieldsOf,
+  catalogue, check, copy, editableEntity, entityInfo, entityLabel, entries, fieldUI, fieldsOf,
   get, group, hasSpecificMembership, layers, list, names, onMap, own, projectKey, record, referencesTo, removeEntity,
   same, sceneBoards, set, setHidden, setMembership, updateList, valuesOf,
 } from './model.js'
 import { ownerFields, ownerLists, writeOwnership } from './items.js'
 import { exportButton, importButton } from './template-forms.js'
+import { isBlankEntity, isBlankType } from './entity-library.js'
+import { blankEntityDialog, blankSection, libraryControls, relationControl, saveTemplateButton } from './entity-library-forms.js'
 import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
 import { assignmentFields } from './team-forms.js'
@@ -16,39 +18,6 @@ import {
 import { valueControl } from './script-controls.js'
 import { fieldDialog, presentationDialog, typeDialog } from './rule-forms.js'
 import { openPacks } from './pack-editor.js'
-
-function relationControl(source, type, value, self) {
-  const ids = compatible(source, type)
-  const options = ids.map(id => [id, entityLabel(source, id) + ' · ' + id])
-  if (/^(Set|List)</.test(type)) {
-    const controls = new Set()
-    const rows = stack()
-    function add(id) {
-      const field = select([['', 'Выберите сущность'], ...options], id)
-      field.setAttribute('aria-label', 'Связанная сущность')
-      const line = row(field, mini('Убрать ссылку', 'close', () => { controls.delete(field); line.remove() }))
-      controls.add(field)
-      rows.append(line)
-    }
-    for (const id of list(value)) add(id)
-    return {
-      node: stack(rows, button('Добавить ссылку', 'plus', () => add(''))),
-      read() {
-        const result = [...controls].map(field => field.value).filter(Boolean)
-        check(!type.startsWith('Set<') || result.length === new Set(result).size, 'Набор не допускает повторов.')
-        return result
-      },
-    }
-  }
-  const input = select([['', type.endsWith('?') ? 'Нет связи' : 'Выберите сущность'], ...options],
-    value ?? (ids.length === 1 && !type.endsWith('?') && ids[0] !== self ? ids[0] : ''))
-  input.setAttribute('aria-label', 'Связанная сущность')
-  return {
-    node: stack(input, !ids.length && hint('Нет совместимых сущностей. Связь можно назначить позднее.')),
-    control: input,
-    read() { return input.value || (type.endsWith('?') ? null : undefined) },
-  }
-}
 
 function valueEditor(ctx, field, value, id) {
   return field.relation ? relationControl(ctx.source, field.type, value, id) :
@@ -63,11 +32,12 @@ function writeValue(entity, name, field, value) {
 
 function creatableTypes({ source, inspection }) {
   const types = source.pack_format === 2 && inspection?.schema?.types || source.rules.types
-  return entries(types).filter(([, t]) => t && !t.abstract).map(([k]) => k)
+  return entries(types).filter(([id, t]) => t && !t.abstract && !isBlankType(source, id)).map(([k]) => k)
 }
 
 export function entityDialog(ctx, preferred, duplicate) {
   const { source, inspection } = ctx
+  if (ctx.state.page === 'rules' && !duplicate && isBlankType(source, preferred)) return blankEntityDialog(ctx)
   const types = creatableTypes(ctx)
   if (!types.length) return typeDialog(ctx)
   const type = select(types, types.includes(preferred) ? preferred : types[0])
@@ -315,15 +285,17 @@ export function entitiesPage(ctx) {
       () => ctx.go({ id: key, layer: null }), key === id)
     b.dataset.entity = key
     return b
-  }), button('Новая сущность', 'plus', add), importButton(ctx))
+  }), button('Новая сущность', 'plus', add), stack(libraryControls(ctx), importButton(ctx)))
+  left.querySelector('.mk-list').dataset.scroll = 'entity-list'
   if (!all.has(id)) {
     const ready = creatableTypes(ctx).length > 0
-    return { left, main: empty('people', 'Кого добавить в кампанию?', ready ? 'Создайте экземпляр одного из типов.' :
-      'Сначала создайте тип без признака «Абстрактный».',
+    return { left, main: empty('people', 'Кого добавить в кампанию?', ready ? 'Создайте экземпляр одного из типов или выберите образец слева.' :
+      'Можно начать с пустой сущности слева и назначить тип позже.',
     button(ready ? 'Создать сущность' : 'Создать тип', 'plus', add, 'mk-primary')),
     side: hint('Здесь будут видны вычисляемые значения и отличия от типа.') }
   }
   const { entity: effective, layer: origin, below } = all.get(id)
+  const blank = isBlankEntity(source, id)
   const available = layers(source).filter(l => own(l.data?.entities, id) || l.key === 'campaign')
   const layer = available.find(l => l.key === state.layer) || available.at(-1)
   const modern = source.pack_format === 2
@@ -379,17 +351,17 @@ export function entitiesPage(ctx) {
   return {
     left,
     main: stack(heading(entityLabel(source, id), badge(id), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
-      mini('Дублировать', 'copy', () => entityDialog(ctx, entity.type, id)), mini('Исходник сущности', 'code', raw),
+      !blank && mini('Дублировать', 'copy', () => entityDialog(ctx, entity.type, id)), mini('Исходник сущности', 'code', raw),
       mini('Удалить из слоя', 'trash', () => removeDialog(ctx, id, fresh ? origin.key : selected))),
-    row(labeled('Править слой', writeLayer), button('Тип · ' + entity?.type, 'book',
+    !blank && row(labeled('Править слой', writeLayer), button('Тип · ' + entity?.type, 'book',
       () => modern && !own(source.rules.types, entity.type)
         ? openPacks(ctx, { tab: 'entries', path: ['rules', 'types', entity.type] })
         : ctx.go({ page: 'rules', type: entity?.type }))),
-    modern ? hint('Сохранится только правка выбранного слоя. Справа показан итог всех включённых пакетов и кампании.') :
+    blank ? null : modern ? hint('Сохранится только правка выбранного слоя. Справа показан итог всех включённых пакетов и кампании.') :
     fresh ? hint('Исходник в слое «' + origin.title + '». Первая правка создаст полную копию в кампании.') :
       entity !== effective ? hint('Этот слой перекрыт слоем «' + origin.title + '». Расчёт справа относится к итоговой сущности.') :
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
-    section('Начальные значения', rows.length ? rows : hint('В типе пока нет полей.')),
+    blank ? blankSection(ctx, id) : section('Начальные значения', rows.length ? rows : hint('В типе пока нет полей.')),
     row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
     side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(effective?.type))),
       row(badge(hidden ? 'Только ГМ' : ownerField ? 'Личный предмет' : 'Всем'),
@@ -402,7 +374,8 @@ export function entitiesPage(ctx) {
           page: 'map', tool: 'place', id, layer: null })),
       !modern && !fresh && origin.key !== 'campaign' && button('Скопировать в кампанию из «' + layer.title + '»', 'copy', () =>
         ctx.edit('Замена · ' + id, s => set(group(s.campaign, 'entities'), id, copy(entity)), { layer: 'campaign' })),
-      exportButton(ctx, id), heading('Итоговые значения'), stats(ctx, id, effective),
-      !get(inspection?.entities, id) && hint('До успешной проверки видны только исходные значения.')),
+      !blank && saveTemplateButton(ctx, id), exportButton(ctx, id),
+      !blank && heading('Итоговые значения'), !blank && stats(ctx, id, effective),
+      !blank && !get(inspection?.entities, id) && hint('До успешной проверки видны только исходные значения.')),
   }
 }

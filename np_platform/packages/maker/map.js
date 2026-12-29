@@ -5,6 +5,8 @@ import {
   configureMap, mapErrors, placeable, positions, presenceFields, rectangular, terrainOf,
 } from './board.js'
 import { appearanceDialog, stats } from './entities.js'
+import { isBlankEntity } from './entity-library.js'
+import { blankSection, libraryControls } from './entity-library-forms.js'
 import { boardPatch, otherBoards } from './atlas.js'
 import { atlasDialog, boardPicker } from './atlas-forms.js'
 import { zoneInspector } from './zones.js'
@@ -163,6 +165,10 @@ function inspector(ctx, tiles, { pieces, markers, reserve }, errors) {
     errors.length && errors.length > 0 ? button(errors[0].message, 'alert', () => ctx.jump(errors[0]), 'mk-error') : null,
     choices.length ? row(labeled('Фигура', picker), location &&
       mini('Найти фигуру на карте', 'center', () => ctx.board?.focusCell(location.x, location.y, true))) :
+      !all.size ? stack(hint(list(world.source.campaign.templates).length ?
+        'На карте пока никого нет. Возьмите образец из «Моих шаблонов» или начните с пустой сущности.' :
+        'Сначала добавьте сущность. Для размещения на карте её типу нужны поля ' + map.x + ' и ' + map.y + '.'),
+      libraryControls(world)) : isBlankEntity(world.source, id) ? blankSection(world, id) :
       stack(hint('Для размещения типу нужны числовые поля ' + map.x + ' и ' + map.y + '.'),
         button('Настроить тип', 'cube', () => typeDialog(world, entity?.type))),
     entity && box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)),

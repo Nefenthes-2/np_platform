@@ -1,0 +1,38 @@
+.np-maker {
+  & .mk-entities .mk-left > .mk-stack { height: 100%; gap: 8px }
+  & .mk-entities [data-scroll="entity-list"] {
+    overflow-y: auto; overscroll-behavior: contain;
+    & > .mk-item { flex: none }
+    &:not(:empty) { min-height: 67px }
+  }
+  & .mk-entity-tools { display: grid; gap: 6px }
+  & .mk-entity-tools .mk-button { justify-content: flex-start }
+  & .mk-entity-library.mk-dialog { width: min(855px, 94vw) }
+  & .mk-library-columns {
+    display: grid; grid-template-columns: minmax(205px, 36%) minmax(0, 1fr);
+    gap: 16px; height: clamp(235px, 91vh - 267px, 475px);
+  }
+  & .mk-library-columns > .mk-stack { min-height: 0; gap: 8px }
+  & .mk-library-columns .mk-list, & .mk-library-detail {
+    overflow: auto; overscroll-behavior: contain; min-height: 0;
+  }
+  & .mk-library-detail { border-left: var(--faint); padding: 0 8px 0 16px }
+  & .mk-library-detail .mk-empty { padding: 12px; min-height: 100% }
+  & .mk-library-columns .mk-list .mk-item { flex: none }
+  & .mk-library-value {
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 12px; padding: 7px 4px; border-bottom: var(--faint);
+  }
+  & .mk-library-value > :last-child { text-align: right }
+  & .mk-library-field {
+    display: grid; gap: 6px; border-top: var(--faint); padding-top: 9px;
+  }
+  & .mk-library-field .mk-gold { font-size: 13px; color: var(--gold) }
+  & .mk-library-more > summary { cursor: pointer; color: var(--accent); padding: 8px 0 }
+  & .mk-entity-library .mk-hero, & .mk-instance .mk-hero { padding: 0 0 8px; border-top: 0 }
+  & .mk-entity-library .mk-hero .mk-portrait, & .mk-instance .mk-hero .mk-portrait {
+    width: 52px; height: 52px;
+  }
+  & .mk-instance [readonly] { color: var(--muted) }
+  & .mk-dialog[aria-busy=true] .mk-modal-body { cursor: progress; opacity: .8 }
+}

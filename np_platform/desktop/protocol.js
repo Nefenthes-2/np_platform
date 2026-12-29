@@ -13,7 +13,7 @@ const screens = [
   /^\/packages\/project\/(?:generators|blank-type|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
   /^\/desktop\/(?:shell\.js|question\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/shared\/(?:game-symbols\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
+  /^\/packages\/shared\/(?:game-symbols\.js|entity-group\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
 ]
 const makerScreens = [
   /^\/desktop\/(?:maker\.html|maker-app\.js)$/,

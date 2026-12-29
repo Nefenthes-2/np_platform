@@ -34,6 +34,7 @@ import { checkDataTypes } from './data-type-editor.mjs'
 import { checkPriorities } from './priority-editor.mjs'
 import { checkResources } from './resources.mjs'
 import { checkPacks } from './packs.mjs'
+import { checkEntityLibrary } from './entity-library.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
@@ -58,7 +59,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 async function serve(route) {
   const { pathname } = new URL(route.request().url())
   if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: shell, headers: { 'Content-Security-Policy': csp } })
-  if (!/^\/(?:packages\/(?:maker|shared)\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js|packages\/project\/(?:generators|src\/checks)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
+  if (!/^\/(?:packages\/(?:maker|shared)\/[\w-]+\.(?:js|css)|packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js|packages\/project\/(?:generators|blank-type|src\/checks)\.js|desktop\/theme\.css)$/.test(pathname)) return route.abort()
   const body = await readFile(new URL(pathname.slice(1), root))
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
 }
@@ -265,6 +266,14 @@ try {
     exported = join(scratch, 'resources.npprj')
     await checkResources({ page, $, press, field, modal, source, tick,
       submit, dirty, load, viewportCheck, exports, folder, scratch })
+  }
+  if (run('entity-library')) {
+    opened = null
+    folder = join(scratch, 'instances')
+    exported = join(scratch, 'instances.npprj')
+    await checkEntityLibrary({ page, $, press, field, modal, source, tick,
+      submit, dirty, load, viewportCheck, folder, exported, saves,
+      switchFolder() { folder = join(scratch, 'blank-campaign'); return folder } })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)
