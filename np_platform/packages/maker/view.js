@@ -63,8 +63,8 @@ function toolbar(ctx) {
   const inspect = tagged(button(ctx.checking ? 'Проверка…' : errors ? 'Ошибки · ' + errors : 'Проверить',
     errors ? 'alert' : 'check', ctx.validate, errors ? 'mk-danger' : 'mk-check', 'Проверить проект · F7'), 'inspect')
   const save = tagged(button('Сохранить', 'save', () => ctx.save(false), 'mk-save', 'Сохранить черновик · Ctrl + S'), 'save')
-  const exportProject = tagged(button('Экспорт', 'export', ctx.exportProject, '', 'Экспорт проекта · Ctrl + E'), 'export')
-  const preview = tagged(button('Проба', 'play', ctx.preview, 'mk-primary', 'Пробная партия · F5'), 'preview')
+  const exportProject = tagged(button('Экспорт', 'export', ctx.exportProject, '', 'Экспортировать проект в .npprj для NP Runner · Ctrl + E'), 'export')
+  const preview = tagged(button('Проба', 'play', ctx.preview, 'mk-primary', 'Пробная игра на копии черновика в NP Maker · F5'), 'preview')
   const nav = el('nav', 'mk-toolbar', file, save, undo, redo, span('mk-divider'), tabs, spacer(),
     inspect, exportProject, preview, mini('Справка · F1', 'help', ctx.help))
   nav.setAttribute('aria-label', 'Инструменты NP Maker')
@@ -474,7 +474,7 @@ export function mountMaker(root, api) {
       if (!valid) { message('Исправьте ошибки в журнале. Черновик можно сохранить.', true); return }
       const result = await (exporting ? api.exportProject(copy(value)) : api.preview(copy(value)))
       if (result === null || destroyed || ctx.source !== value) return
-      const text = exporting ? 'Экспорт · ' + result.path : 'Открыта отдельная пробная партия'
+      const text = exporting ? 'Экспорт для NP Runner · ' + result.path : 'Открыта пробная игра на копии черновика в NP Maker'
       history(text)
       if (exporting) message(text)
       refresh()
@@ -541,10 +541,14 @@ export function mountMaker(root, api) {
     dialog(ctx, 'Клавиши и инструменты', stack(...[
       ['Alt + 1 … 4', 'Правила, сущности, карта, кампания'], ['Ctrl + N / O', 'Создать или открыть проект'],
       ['Ctrl + S', 'Сохранить черновик'], ['Ctrl + Shift + S', 'Сохранить копию'],
-      ['Ctrl + Z / Y', 'Отменить или повторить изменение'], ['Ctrl + E', 'Экспорт'],
-      ['F5 / F7', 'Пробная партия или проверка'], ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
+      ['Ctrl + Z / Y', 'Отменить или повторить изменение'],
+      ['Ctrl + E', 'Экспортировать проект в .npprj. Запустите NP Runner.exe и откройте этот файл через «Библиотека» → «Своя кампания».'],
+      ['F5', 'Открыть пробную игру в NP Maker на копии черновика. Для выхода нажмите Esc или «В черновик». Ходы пробы не сохраняются.'],
+      ['F7', 'Проверить проект. Нажмите на ошибку в журнале, чтобы перейти к её источнику.'],
+      ['1 … 9', 'Инструмент карты. 7 — зоны, 8 — рельеф, 9 — зрение'],
       ['Правила', 'В «Общих правилах» находятся сетки карт, функции, списки выбора, структуры и приоритеты. У каждого типа есть свои поля, действия и статусы.'],
-      ['Вылазки', 'В «Кампания → Вылазки» создайте шаблон или импортируйте .npgen. Укажите рельеф, фоны и объекты. В «Области» кисть 0 исключает сектор. Нажмите «Применить» и F5, чтобы проверить шаблон за ведущего.'],
+      ['Вылазки', 'Откройте «Кампания» → «Вылазки». Создайте шаблон или импортируйте .npgen. Укажите рельеф, фоны и объекты. На вкладке «Область» кисть 0 исключает сектор. Проверьте пример и нажмите «Применить».'],
+      ['Запуск вылазки', 'Экспортируйте проект (Ctrl + E) и откройте его в NP Runner. В меню «Ведущий» выберите «Вне плана · создать локацию» → «Шаблоны стола». Укажите шаблон и нажмите «Открыть вылазку».'],
       ['Проверить действие', 'Кубик у действия запускает одну пробу на копии. В форме можно проверить изменения до сохранения.'],
       ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
       ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],

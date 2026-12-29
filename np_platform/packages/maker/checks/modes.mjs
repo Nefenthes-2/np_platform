@@ -309,7 +309,8 @@ export async function checkModes({ page, $, press, button, field, modal, source,
   assert.deepEqual(await source(), withZone)
   const previous = previews.length
   await press('preview')
-  await page.waitForFunction(() => document.querySelector('.mk-log')?.textContent.includes('пробная партия'))
+  await page.locator('.mk-quick-test[open] [data-quick=close]').click()
+  await page.locator('.mk-quick-test').waitFor({ state: 'detached' })
   assert.equal(previews.length, previous + 1)
   const game = previews.at(-1), send = assignPlayer(game, 'капитан')
   const player = game.view('guest')

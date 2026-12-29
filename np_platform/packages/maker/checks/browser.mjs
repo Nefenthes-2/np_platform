@@ -60,7 +60,7 @@ async function serve(route) {
   await route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
 }
 await page.route('**/*', serve)
-let opened
+let opened, liveTrial, trialRequest = 0
 await page.exposeFunction('bridge', async (method, ...args) => {
   const source = args[0]
   switch (method) {
@@ -85,8 +85,15 @@ await page.exposeFunction('bridge', async (method, ...args) => {
     case 'preview': {
       const session = createSession(buildProject(source))
       previews.push(session)
-      return true
+      liveTrial = session
+      return session.view('gm')
     }
+    case 'probe':
+      if (source === null) {
+        liveTrial = null
+        return null
+      }
+      return liveTrial.dispatch('gm', { ...source, requestId: ++trialRequest })
     case 'open': return opened || readProject(folder)
     case 'saveDraft': {
       await writeProject(folder, source)
@@ -137,9 +144,15 @@ try {
   await page.evaluate(async () => {
     const { mountMaker } = await import('/packages/maker/view.js')
     const api = window.api = { changed() { window.changed = (window.changed || 0) + 1 } }
-    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'preview', 'tryAction', 'pickImage',
+    for (const key of ['inspect', 'open', 'saveDraft', 'exportProject', 'parse', 'format', 'tryAction', 'pickImage',
       'pickEntity', 'importEntity', 'exportEntity'])
       api[key] = (...args) => window.bridge(key, ...args)
+    const { quickTest } = await import('/packages/maker/quick-test.js')
+    api.preview = async source => {
+      const view = await window.bridge('preview', source)
+      quickTest(document.querySelector('#maker'), view, source, cmd => window.bridge('probe', cmd))
+      return true
+    }
     window.maker = mountMaker(document.querySelector('#maker'), api)
   })
   const suites = new Set(process.argv.slice(2))
@@ -282,7 +295,9 @@ async function checkPreviousScenarios() {
   assert.equal((await source()).rules.types.Техник.fields.лимит.calc, '3 + self.подготовка')
   assert.equal(await dirty(), true)
   await press('preview')
-  await page.waitForFunction(() => document.querySelector('.mk-log')?.textContent.includes('пробная партия'))
+  await page.locator('.mk-quick-test[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.mk-quick-test').waitFor({ state: 'detached' })
   assert.equal(previews[0].view('gm').entities.ira.fields.лимит, 5)
   await press('undo')
   await tick()
@@ -409,7 +424,7 @@ async function checkPreviousScenarios() {
   assert.deepEqual(await source(), saved)
   await tick()
   await press('export')
-  await page.waitForFunction(() => document.querySelector('.mk-toast')?.textContent.includes('Экспорт ·'))
+  await page.waitForFunction(() => document.querySelector('.mk-toast')?.textContent.includes('export.npprj'))
   assert.deepEqual(exports[0], saved)
   console.log('Entity overrides, relation picker, occupied cells, brush undo, keyboard, disk round trip passed')
   folder = join(scratch, 'blank')
@@ -492,21 +507,25 @@ async function checkPreviousScenarios() {
   assert.equal(built.campaign.scene.map.pieces[0], 'капитан')
   assert.equal(built.campaign.scene.participants[0], 'капитан')
   await press('preview')
-  await page.waitForFunction(() => document.querySelector('.mk-log')?.textContent.includes('пробная партия'))
+  const quick = page.locator('.mk-quick-test[open]')
+  await quick.waitFor()
   const game = previews.at(-1)
-  const { sessionId, revision } = game.view('gm')
-  const command = { sessionId, revision, requestId: 1, kind: 'action', actor: 'капитан', action: 'Шаг', args: { x: 1, y: 1 } }
-  const step = game.dispatch('gm', command)
-  assert.equal(step.ok, true, step.message)
-  assert.equal(step.view.entities.капитан.fields.запас, 2)
-  assert.equal(step.view.entities.капитан.fields.бонус, 4)
-  const rest = game.dispatch('gm', { ...command, requestId: 2, revision: step.view.revision, action: 'Отдохнуть', args: {} })
-  assert.equal(rest.ok, true, rest.message)
-  assert.equal(rest.view.entities.капитан.fields.запас, 3)
-  const next = game.dispatch('gm', { sessionId, requestId: 3, revision: rest.view.revision,
-    actor: 'капитан', kind: 'endTurn' })
-  assert.equal(next.ok, true, next.message)
-  assert.equal(next.view.entities.капитан.fields.запас, 4)
+  const run = async (action, n) => {
+    if (action) {
+      await quick.locator('[data-quick=action]').selectOption(action)
+      if (action === 'Шаг') await quick.locator('[data-cell="1,1"]').click()
+      await quick.locator('[data-quick=run]').click()
+    } else await quick.locator('[data-quick=end]').click()
+    await page.waitForFunction(text =>
+      document.querySelector('[data-quick=result][data-state=ok]')?.textContent.includes(text), '→ ' + n)
+    assert.equal(game.view('gm').entities.капитан.fields.запас, n)
+  }
+  await run('Шаг', 2)
+  assert.equal(game.view('gm').entities.капитан.fields.бонус, 4)
+  await run('Отдохнуть', 3)
+  await run(null, 4)
+  await page.locator('.mk-quick-test[open] [data-quick=close]').click()
+  await page.locator('.mk-quick-test').waitFor({ state: 'detached' })
   assert.deepEqual(await source(), built)
   await press('save')
   await page.waitForFunction(() => !maker.dirty())
