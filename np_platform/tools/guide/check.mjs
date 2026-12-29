@@ -23,6 +23,13 @@ try {
  const badges = lessons.reduce((n,r) => n + r.actions.length,0)
  for(const [w,h] of [[1366,768],[1024,680],[390,844],[320,640]]){
    await p.setViewportSize({width:w,height:h})
+   const heading = await p.locator('header .brand').evaluate(el => {
+     const label = document.createRange()
+     label.selectNodeContents(el)
+     const download = document.querySelector('#export').getBoundingClientRect()
+     return { lines: label.getClientRects().length, fits: download.right <= innerWidth }
+   })
+   assert.deepEqual(heading, { lines: 1, fits: true }, 'Guide heading at ' + w)
    const section = p.locator('#mobile')
    assert.equal(await section.locator('option').count(), new Set(chapters.map(c=>c.section)).size)
    if (idx) {

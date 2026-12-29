@@ -21,7 +21,7 @@ header{background:linear-gradient(#203735,#102423);color:var(--ink);border-botto
 .row,.top,.tools,.pager,nav,.tally,.answers,.actions{display:flex;align-items:center;gap:8px}
 .wrap{max-width:1830px;margin:auto;padding-left:clamp(12px,2.4vw,48px);padding-right:clamp(12px,2.4vw,48px)}
 .top{padding-block:11px;gap:15px}
-.brand{font:700 26px/1 Georgia,serif;letter-spacing:.04em;color:#ffdf91;border-right:1px solid #577276;padding:0 16px 1px 0}
+.brand{flex:none;white-space:nowrap;font:700 26px/1 Georgia,serif;letter-spacing:.04em;color:#ffdf91;border-right:1px solid #577276;padding:0 16px 1px 0}
 .top b{font-size:16px;font-weight:600}
 .version{color:#bfd2d0;font-size:13px;font-weight:400}
 .fill{flex:1}
@@ -111,7 +111,8 @@ ol{gap:9px}
 .stephead #mobile{order:-1;flex:0 0 100%;max-width:none}
 .top{gap:8px}
 .brand{font-size:20px;padding-right:8px}
-.top b{font-size:13px;line-height:1.2}
+.top .fill{display:none}
+.top b{flex:1;min-width:0;font-size:13px;line-height:1.2;text-wrap:balance}
 .top button{font-size:12px;padding:5px 8px;white-space:nowrap;min-height:32px}
 .stephead{grid-template-columns:1fr;gap:7px}
 .stephead select{max-width:none;flex:1}
