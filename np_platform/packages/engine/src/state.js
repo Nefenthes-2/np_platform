@@ -3,10 +3,10 @@ import { compileProject } from '../../../script.js'
 import { counter, envelope, record, requireThat, token } from './protocol.js'
 import { argumentIds, describeCommand, includePrivateRefs, transition } from './actions.js'
 import { startTurn } from './turns.js'
-import { absent, afterStep, configurePresence, indexMap, validateZones } from './map.js'
+import { absent, afterStep, configureMaps, configurePresence, indexMap, validateZones } from './map.js'
 import { flagHistory } from './history.js'
 import { GM } from './view.js'
-import { initialFlow, modeId, validateConditions } from './modes.js'
+import { configureModes, initialFlow, modeId, validateConditions } from './modes.js'
 import { configureMovement } from './movement.js'
 import { configureTimers } from './timers.js'
 import { createFog, openFog, nextFog } from './fog.js'
@@ -23,6 +23,17 @@ import { verifyAdjustment } from './rulings.js'
 import { validateParameters } from './parameters.js'
 import { replayStacks } from './stacks.js'
 import { isStroke, replayStroke, verifyUndo } from './brushes.js'
+
+// Сессия и проверка редакции работают с собственной копией. Изображения
+// остаются у Runner, в движок попадают только ключи.
+export function sessionBuild(source) {
+  const { id, name, description, scene, script, ui } = source
+  const build = structuredClone({ id, name, description, scene, script, ui })
+  requireThat(token(build.id) && token(build.scene?.id), 'BUILD', 'Укажите сборку и сцену')
+  configureMaps(build.scene, source)
+  configureModes(build)
+  return build
+}
 
 export function snapshot(live) {
   const { state, world, fog, index } = live

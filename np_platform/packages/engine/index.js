@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { draft, finish, open, snapshot } from './src/state.js'
+import { draft, finish, open, sessionBuild, snapshot } from './src/state.js'
 import { GM, checkControl, projectView } from './src/view.js'
 import { envelope, Refusal, requireThat, token } from './src/protocol.js'
 import { execute } from './src/actions.js'
 import { cells, preview } from './src/steps.js'
 import { route } from './src/routes.js'
-import { configureModes } from './src/modes.js'
-import { configureMaps } from './src/map.js'
 import { isHex } from './grid.js'
 import { recipient } from './src/audience.js'
 import { rememberTravel, revalidateTravel } from './src/travel.js'
@@ -23,12 +21,7 @@ function failure(user, error) {
 }
 
 export function createSession(source, { state, seed, maxSteps, maxEvaluations } = {}) {
-  // Изображения остаются у Runner. В сессию попадают лишь ключи.
-  const { id, name, description, scene, script, ui } = source
-  const build = structuredClone({ id, name, description, scene, script, ui })
-  requireThat(token(build.id) && token(build.scene?.id), 'BUILD', 'Укажите сборку и сцену')
-  configureMaps(build.scene, source)
-  configureModes(build)
+  const build = sessionBuild(source)
   const limits = { maxSteps, maxEvaluations }
   let live = open(build, state, seed, limits)
   let sessionId = randomUUID()

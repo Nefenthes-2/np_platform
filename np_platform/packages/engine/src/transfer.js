@@ -2,6 +2,9 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { compileProject, describeProject } from '../../../script.js'
 import { fieldMeta } from './fields.js'
 import { describeCommand } from './actions.js'
+import { copyMeta } from './brush-objects.js'
+import { isBrush } from './brushes.js'
+import { open, sessionBuild } from './state.js'
 import { requireThat } from './protocol.js'
 import { gridKind } from '../grid.js'
 
@@ -58,6 +61,8 @@ function sameFields(before, after, type, oldFields, newFields) {
 function checkRows(from, to, rows, left, right) {
   const checked = new Set()
   for (const [id, { type }] of Object.entries(rows)) {
+    compatible(Object.hasOwn(from.script.entities, id) && from.script.entities[id].type === type,
+      'Объект «' + id + '» не подтверждён исходной сборкой и журналом.')
     compatible(Object.hasOwn(to.script.entities, id) && to.script.entities[id].type === type,
       'Объект «' + id + '» удалён или изменил тип «' + type + '».')
     compatible(from.ui?.entities?.[id]?.ownerField === to.ui?.entities?.[id]?.ownerField,
@@ -66,6 +71,8 @@ function checkRows(from, to, rows, left, right) {
     checked.add(type)
     sameFields(from, to, type, left.types[type].fields, right.types[type].fields)
   }
+  compatible(Object.keys(from.script.entities).length === Object.keys(rows).length,
+    'В исходном снимке отсутствуют объекты сборки.')
 }
 
 function newInputs(row, start) {
@@ -96,6 +103,48 @@ function terrain(scene, before, after) {
     // cost:null в памяти разведки относится к настилу самого снимка.
     compatible(same(before.get(t.id, t.field), after.get(t.id, t.field)),
       'Изменилась поверхность карты «' + t.id + '.' + t.field + '». Для другой карты начните отдельную партию.')
+  }
+}
+
+// В проверенном журнале остаются и снятые экземпляры, и отменённые
+// штампы. Их ID заняты историей. Копия могла пережить свой образец.
+function origins(journal) {
+  const issued = new Map()
+  for (const { kind, command, created } of journal) {
+    if (kind !== 'stamp') continue
+    const root = issued.get(command.source) ?? command.source
+    for (const id of created) issued.set(id, root)
+  }
+  return issued
+}
+
+function withCopies(build, issued, live) {
+  if (!issued.size) return build
+  const entities = { ...build.script.entities }
+  const labels = { ...build.ui?.entities }
+  for (const [id, root] of issued) {
+    compatible(!Object.hasOwn(entities, id), 'ID «' + id + '» уже использован для копии в этой партии.')
+    compatible(Object.hasOwn(entities, root), 'Удалён образец «' + root + '» копии «' + id + '».')
+    labels[id] = copyMeta(build, root)
+    // У живой копии собственные значения. Новые поля получает из
+    // умолчаний типа, не из стартовой позиции или связей образца.
+    if (live?.has(id)) entities[id] = { type: entities[root].type }
+  }
+  return { ...build, script: { ...build.script, entities }, ui: { ...build.ui, entities: labels } }
+}
+
+function placements(build, before, after) {
+  // Общая фигура может сейчас находиться за границами другой доски.
+  // Сверяем её действительные координаты и условия появления, включая
+  // эффекты статусов и вычисления на временно неактивных досках.
+  for (const { scene: { map } } of build.atlas?.areas.values() ?? [build]) {
+    if (!map) continue
+    for (const id of map.pieces) {
+      const gate = map.presence && Object.hasOwn(map.presence, id) && map.presence[id]
+      compatible(before.get(id, map.x) === after.get(id, map.x) && before.get(id, map.y) === after.get(id, map.y) &&
+        (!gate || before.get(id, gate) === after.get(id, gate)),
+      'Новые правила изменяют положение или появление фигуры «' + id + '».')
+    }
   }
 }
 
@@ -158,15 +207,15 @@ function describeChanges(before, after, next, schema) {
   return { values, affected, added }
 }
 
-// Оба проекта уже собраны NP Project. Нужен свежий снимок самой сессии.
-// Обновлённое состояние можно принять только обычной проверкой createSession.
-export function transferState(from, to, saved) {
-  compatible(saved.buildId === from.id && from.projectId && to.id && from.id !== to.id,
-    'Для переноса нужна другая сборка текущей кампании.')
-  checkScene(from, to)
+function migrate(from, to, saved, previous) {
   const { entities: rows, seed, entityOrder } = saved.world
-  const old = compileProject(from.script, { state: saved.world })
+  const old = previous?.world ?? compileProject(from.script, { state: saved.world })
   const left = old.schema(), right = describeProject(to.script)
+  if (previous) {
+    const issued = origins(saved.journal)
+    from = withCopies(from, issued, previous.build.created)
+    to = withCopies(to, issued, previous.build.created)
+  }
   checkRows(from, to, rows, left, right)
   const ids = [...(entityOrder ?? Object.keys(rows)), ...Object.keys(to.script.entities).filter(id => !Object.hasOwn(rows, id))]
   const entities = Object.fromEntries(ids.map(id => [id, Object.hasOwn(rows, id)
@@ -176,7 +225,27 @@ export function transferState(from, to, saved) {
   if (!same(ids, next.ids)) world.entityOrder = ids
   compareInputs(rows, world.entities)
   terrain(from.scene, old, next)
+  if (previous) placements(previous.build, old, next)
   const changes = describeChanges({ engine: old, schema: left, rows }, next, to, right)
   const state = { ...saved, buildId: to.id, world, journal: relabelHistory(from, to, saved.journal) }
   return { state, changes }
+}
+
+// Оба проекта уже собраны NP Project. Нужен свежий снимок самой сессии.
+export function transferState(from, to, saved) {
+  compatible(saved.buildId === from.id && from.projectId && to.id && from.id !== to.id,
+    'Для переноса нужна другая сборка текущей кампании.')
+  checkScene(from, to)
+  if (!saved.journal.some(entry => isBrush(entry.kind))) return migrate(from, to, saved)
+  try {
+    // Состав и размещение копий подтверждает штатная загрузка журнала.
+    // Новая сборка обязана восстановить их без добавления в проект.
+    const previous = open(sessionBuild(from), saved)
+    const result = migrate(from, to, saved, previous)
+    open(sessionBuild(to), result.state)
+    return result
+  } catch (error) {
+    if (error.code === 'INCOMPATIBLE') throw error
+    compatible(false, 'Не удалось перенести изменения кистей. ' + error.message)
+  }
 }

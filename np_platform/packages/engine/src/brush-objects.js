@@ -25,6 +25,11 @@ function catalog(build) {
   }
 }
 
+export function copyMeta(build, source) {
+  const meta = build.ui?.entities?.[source]
+  return { ...meta, label: meta?.label ?? build.script.entities[source].type }
+}
+
 // Копируем снимок, а не значения после модификаторов статуса. Ссылка
 // на самого себя замыкается на новую копию, внешние связи остаются.
 function copyOf(row, source, id, map, cell) {
@@ -51,7 +56,6 @@ export function stamp(build, state, schema, cmd, live, receipts, created) {
   } else requireThat(counter(count) && count >= 1 && count <= 64, 'STAMP', 'Выберите от 1 до 64 копий')
   const next = catalog(build)
   const { type } = build.script.entities[source]
-  const meta = build.ui?.entities?.[source]
   // Вне карты фильтр обзора уже не закроет поля x и y. Сохраняем
   // защиту и через промежуточный образец в запасе, даже если его самого
   // ведущий специально открыл. Решение не зависит от вошедших игроков.
@@ -74,7 +78,7 @@ export function stamp(build, state, schema, cmd, live, receipts, created) {
     created.push(id)
     next.created.set(id, { origin, protectedSpare })
     next.script.entities[id] = { type }
-    next.ui.entities[id] = { ...meta, label: meta?.label ?? type }
+    next.ui.entities[id] = copyMeta(build, source)
     if (build.owners.has(source)) next.owners.set(id, build.owners.get(source))
     if (closed) state.hidden.push(id)
     if (live) rows[id] = copyOf(template, source, id, map, cells?.[i])
