@@ -31,7 +31,7 @@ export function runSmoke({ app, BrowserWindow, ipcMain, nativeImage, protocol })
       }
       const result = await page(request)
       if (request.url !== home) return result
-      const markup = (await result.text()).replace('<link rel="stylesheet" href="../packages/maker/style.css">', '')
+      const markup = (await result.text())
         .replace('src="./app.js"', 'src="../packages/runner/qa/mount.js"')
       return new Response(markup, { headers: result.headers })
     })

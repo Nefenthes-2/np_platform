@@ -19,8 +19,8 @@ if ((await readFile(join(electron, 'version'), 'utf8')).trim() !== pkg.devDepend
 await mkdir(dist, { recursive: true })
 if ((await lstat(dist)).isSymbolicLink()) throw Error('Choose a local dist directory.')
 
-async function allocate() {
-  const name = `NP-${pkg.version}-win-x64`
+async function allocate(product) {
+  const name = `${product.replace(' ', '-')}-${pkg.version}-win-x64`
   for (let i = 1; i < 1000; i++) {
     const dir = join(dist, i > 1 ? name + '-' + i : name)
     try { await mkdir(dir); return dir } catch (error) {
@@ -46,28 +46,57 @@ async function copy(src, dest, allowed) {
 }
 
 const { library } = await import('../desktop/catalog.js')
-const dir = await allocate()
-console.log('Building ' + dir)
-await copy(electron, dir)
-await copyFile(join(electron, 'electron.exe'), join(dir, 'NP.exe'))
-const app = join(dir, 'resources', 'app')
-await mkdir(app)
-const { name, version, type, main, description } = pkg
-await writeFile(join(app, 'package.json'), JSON.stringify({ name, version, productName: 'NP', type, main, description }, null, 2))
-for (const part of ['desktop', 'packages/engine', 'packages/project', 'packages/shared', 'packages/maker', 'packages/runner']) {
-  await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
-}
-await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.jpg', '.svg', '.md'])
-await copy(join(root, '..', 'npscript_core_engine', 'src'), join(app, 'core'), ['.js', '.json'])
-await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
-await copyFile(join(root, 'docs', 'START.txt'), join(dir, 'НАЧАТЬ.txt'))
+async function assemble(component) {
+  const product = component === 'maker' ? 'NP Maker' : 'NP Runner'
+  const dir = await allocate(product)
+  console.log('Building ' + dir)
+  await copy(electron, dir)
+  await copyFile(join(electron, 'electron.exe'), join(dir, product + '.exe'))
+  const app = join(dir, 'resources', 'app')
+  await mkdir(app)
+  const { name, version, type, main, description } = pkg
+  await writeFile(join(app, 'package.json'), JSON.stringify({
+    name: name + '-' + component, version, productName: product, npComponent: component, type, main, description,
+  }, null, 2))
+  const common = [
+    'catalog.js', 'components.js', 'diagnostic.js', 'documents.js', 'examples.js', 'files.js',
+    'generator-file.js', 'library.css', 'library.js', 'main.js', 'mark.svg', 'panels.css',
+    'preload.cjs', 'protocol.js', 'question-bridge.js', 'question.js', 'shell.js', 'signal-demo.js',
+    'theme.css', 'unavailable.html', 'unavailable.js', 'smoke.js', 'smoke-templates.js', 'smoke-frontier.js',
+  ]
+  const specific = component === 'maker' ? [
+    'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js',
+  ] : [
+    'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
+    'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'smoke-audio.js', 'smoke-runner.js',
+  ]
+  await mkdir(join(app, 'desktop'))
+  for (const file of [...common, ...specific]) {
+    const src = join(root, 'desktop', file)
+    if (!(await lstat(src)).isFile()) throw Error('Expected file: ' + src)
+    await copyFile(src, join(app, 'desktop', file))
+  }
+  for (const part of ['packages/engine', 'packages/project', 'packages/shared', 'packages/' + component]) {
+    await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])
+  }
+  await copy(join(root, 'examples'), join(app, 'examples'), ['.npscript', '.json', '.png', '.jpg', '.svg', '.md'])
+  await copy(join(root, '..', 'npscript_core_engine', 'src'), join(app, 'core'), ['.js', '.json'])
+  await writeFile(join(app, 'script.js'), "export * from './core/index.js'\n")
+  await copyFile(join(root, 'docs', product.replace(' ', '-') + '.txt'), join(dir, 'НАЧАТЬ.txt'))
 
-const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), basename(dir)], {
-  cwd: root, windowsHide: true, stdio: 'inherit', timeout: 90000,
-})
-if (child.error) throw child.error
-if (child.status !== 0) throw Error('Campaign export failed')
-await exportGeneratorSamples(dir)
-for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
-  if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
-console.log('Ready · ' + relative(root, join(dir, 'NP.exe')))
+  const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), basename(dir)], {
+    cwd: root, windowsHide: true, stdio: 'inherit', timeout: 90000,
+  })
+  if (child.error) throw child.error
+  if (child.status !== 0) throw Error('Campaign export failed')
+  await exportGeneratorSamples(dir)
+  for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
+    if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
+  console.log('Ready · ' + relative(root, join(dir, product + '.exe')))
+}
+
+const targets = process.argv[2] ? [process.argv[2]] : ['maker', 'runner']
+for (const component of targets) {
+  if (!['maker', 'runner'].includes(component)) throw Error('Choose maker or runner.')
+  await assemble(component)
+}

@@ -1,15 +1,8 @@
 import { compileProject, describeProject, parseLambda } from '../script.js'
 import { buildProject } from '../packages/project/index.js'
 
-export function diagnostic(error) {
-  return {
-    code: error?.code ?? 'INVALID',
-    path: error?.path ?? '$',
-    message: error?.message ?? 'Не удалось прочитать данные',
-    ...(Number.isInteger(error?.position) && { position: error.position }),
-    trace: error?.trace ?? error?.cause?.trace ?? [],
-  }
-}
+import { diagnostic } from './diagnostic.js'
+export { diagnostic }
 
 // Формы остаются доступны и при незавершённых ссылках. Текущие значения считаем
 // только для полной сборки, поэтому ошибка проекта не выглядит как нулевой стат.

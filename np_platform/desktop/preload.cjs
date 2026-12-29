@@ -1,19 +1,21 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-const commands = [
-  'generators', 'importGenerator', 'exportGenerator',
-  'exportEntity', 'pickEntity', 'importEntity',
-  'editionInfo', 'compareFile', 'compareDraft', 'compareSample', 'comparePrevious', 'applyEdition', 'saveEdition',
-  'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview', 'tryAction',
-  'openGame', 'saveGame', 'loadGame', 'inspect', 'parse', 'readJSON', 'format', 'status', 'dispatch',
-  'check', 'host', 'join', 'reconnect', 'leave', 'sendChat', 'discard',
+const author = process.argv.includes('--np-component=maker')
+const commands = author ? [
+  'importGenerator', 'exportGenerator', 'exportEntity', 'pickEntity', 'importEntity',
+  'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview', 'probe',
+  'tryAction', 'inspect', 'parse', 'readJSON', 'format', 'discard',
+] : [
+  'generators', 'editionInfo', 'compareFile', 'compareSample', 'comparePrevious',
+  'applyEdition', 'saveEdition', 'example', 'openGame', 'saveGame', 'loadGame',
+  'status', 'dispatch', 'check', 'host', 'join', 'reconnect', 'leave', 'sendChat',
 ]
 const api = Object.fromEntries(commands.map(name => [name, async (...args) => {
   const result = await ipcRenderer.invoke('np:call', name, args)
   if (!result.success) throw new Error(result.error.message)
   return result.value
 }]))
-api.modified = value => ipcRenderer.send('np:modified', !!value)
+if (author) api.modified = value => ipcRenderer.send('np:modified', !!value)
 api.onQuestion = listener => {
   const handler = async (_event, id, question) => {
     let accepted = false
@@ -23,7 +25,7 @@ api.onQuestion = listener => {
   ipcRenderer.on('np:question', handler)
   return () => ipcRenderer.off('np:question', handler)
 }
-api.onStatus = listener => {
+if (!author) api.onStatus = listener => {
   const handler = (_event, status) => listener(status)
   ipcRenderer.on('np:status', handler)
   return () => ipcRenderer.off('np:status', handler)

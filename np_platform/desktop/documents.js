@@ -1,7 +1,6 @@
 import { basename, dirname, extname, join } from 'node:path'
 import { checkAssets } from '../packages/project/src/assets.js'
 import { encodeGenerator, readGenerator, writeGenerator } from './generator-file.js'
-import { trainExample } from './training.js'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
@@ -90,7 +89,10 @@ export function documentActions(dialogs, game, portrait) {
         return source
       }
       const source = await example(key, portrait)
-      if (action === 'practice') return await canReplace() ? trainExample(game, key, source) : null
+      if (action === 'practice') {
+        const { trainExample } = await import('./training.js')
+        return await canReplace() ? trainExample(game, key, source) : null
+      }
       if (action === 'play') return await canReplace() ? game.play(source, { sample: sampleFor(key) }) : null
       if (action !== 'edit') throw Error('Неизвестный режим открытия.')
       document = null

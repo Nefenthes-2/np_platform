@@ -12,17 +12,28 @@ const covers = new Set(library.map(({ cover }) => '/examples/art/' + cover))
 const screens = [
   /^\/packages\/project\/(?:generators|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
-  /^\/desktop\/(?:index\.html|app\.js|question\.js|sound(?:-set)?\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/shared\/(?:game-symbols\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
-  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|(?:status|formula|effect|function)-dialog)\.css)$/,
-  /^\/packages\/runner\/(?:view\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion)\.css|src\/sketches\.js)$/,
+  /^\/desktop\/(?:shell\.js|question\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
+  /^\/packages\/shared\/(?:game-symbols\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
+]
+const makerScreens = [
+  /^\/desktop\/(?:maker\.html|maker-app\.js)$/,
+  /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
+]
+const runnerScreens = [
+  /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js)$/,
+  /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion|preferences|world-palette)\.css|src\/sketches\.js)$/,
 ]
 
-export async function page(request) {
+export const makerHome = 'np://desktop/desktop/maker.html'
+export const makerPage = request => resource(request, makerScreens)
+export const page = request => resource(request, runnerScreens)
+
+async function resource(request, component) {
   const url = new URL(request.url)
   if (url.protocol !== 'np:' || url.host !== 'desktop' || request.method !== 'GET' ||
-      url.username || url.password || !(covers.has(url.pathname) || screens.some(route => route.test(url.pathname))))
+      url.username || url.password || !(covers.has(url.pathname) || screens.some(route => route.test(url.pathname)) ||
+      component.some(route => route.test(url.pathname))))
     return new Response('Not found', { status: 404 })
   const file = new URL('..' + url.pathname, import.meta.url)
   try {

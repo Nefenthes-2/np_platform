@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inspect, parse } from '../../../desktop/inspect.js'
-import { page as desktopFile } from '../../../desktop/protocol.js'
+import { makerPage as desktopFile } from '../../../desktop/protocol.js'
 import { formatLambda } from '../../../script.js'
 
 export async function formulaPage(source, selfType, params) {

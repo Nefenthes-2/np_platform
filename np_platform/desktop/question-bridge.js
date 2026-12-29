@@ -29,10 +29,10 @@ export function questionBridge(send) {
 // old answer is not permission to close a different table or discard a turn
 // received from a guest while the host was deciding.
 export function exitState(game, modified) {
-  const { connection, view } = game.table.status()
+  const { connection, view } = game?.table.status() ?? { connection: 'offline' }
   const reasons = []
   if (modified) reasons.push('В редакторе есть несохранённые изменения.')
-  if (game.dirty) reasons.push('В партии есть несохранённые действия.')
+  if (game?.dirty) reasons.push('В партии есть несохранённые действия.')
   if (connection === 'host') reasons.push('Комната ведущего закроется. Игроки отключатся.')
   return { detail: reasons.join('\n'), connection, session: view?.sessionId, revision: view?.revision }
 }

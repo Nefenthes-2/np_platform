@@ -7,17 +7,19 @@ export function mountLibrary(root) {
   let selected
   function select(story) {
     selected = story
-    const training = story.key !== 'workshop'
-    $('[data-operation=practice]').hidden = !training
-    $('[data-operation=play]').classList.toggle('np-primary', !training)
-    $('#story-hint').textContent = {
-      tidegate: 'Начните с Иры. Идите по мосту к отметке «Двор» (20, 8). В тренировке вы управляете обоими героями.',
-      parcel: 'В тренировке вы курьер. Для сохранения откройте стол за ведущего.',
-      arena: 'Тренировка за Иру. Лев ответит после вашего хода.',
-      outpost: 'Вы за Иру и Льва. Передайте ход напарнику или завершите ход всей команды. Противник ответит через четыре секунды.',
-      relay: 'В тренировке вы играете за обе стороны. Для игры вдвоём откройте стол за ведущего и назначьте каждому по два героя.',
-      workshop: 'Передачей пропуска в этой мастерской управляет ведущий.',
-    }[story.key] ?? 'В тренировке вы управляете группой. Для сохранения откройте стол за ведущего.'
+    if ($('[data-operation=practice]')) {
+      const training = story.key !== 'workshop'
+      $('[data-operation=practice]').hidden = !training
+      $('[data-operation=play]').classList.toggle('np-primary', !training)
+      $('#story-hint').textContent = {
+        tidegate: 'Начните с Иры. Идите по мосту к отметке «Двор» (20, 8). В тренировке вы управляете обоими героями.',
+        parcel: 'В тренировке вы курьер. Для сохранения откройте стол за ведущего.',
+        arena: 'Тренировка за Иру. Лев ответит после вашего хода.',
+        outpost: 'Вы за Иру и Льва. Передайте ход напарнику или завершите ход всей команды. Противник ответит через четыре секунды.',
+        relay: 'В тренировке вы играете за обе стороны. Для игры вдвоём откройте стол за ведущего и назначьте каждому по два героя.',
+        workshop: 'Передачей пропуска в этой мастерской управляет ведущий.',
+      }[story.key] ?? 'В тренировке вы управляете группой. Для сохранения откройте стол за ведущего.'
+    }
     for (const button of root.querySelectorAll('[data-story]'))
       button.setAttribute('aria-pressed', String(button.dataset.story === story.key))
     $('#scene-art').src = artwork(story)

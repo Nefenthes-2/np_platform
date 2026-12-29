@@ -1,6 +1,6 @@
 {
   "name": "np-platform",
-  "version": "0.7.0",
+  "version": "0.8.0-preview.1",
   "description": "NP Maker и NP Runner · настольная платформа для авторов и ведущих",
   "private": true,
   "type": "module",
@@ -21,6 +21,8 @@
     "frontier:docker": "node tools/travel/docker.mjs --frontier",
     "map:bench": "node tools/map-performance.mjs",
     "start": "electron .",
+    "runner": "electron .",
+    "maker": "electron . --maker",
     "web": "node web/run.js",
     "expedition:check": "node tools/expedition-check.mjs",
     "edition:check": "node tools/edition-check.mjs",
@@ -29,9 +31,11 @@
     "player:check": "node tools/guest-check.mjs && node tools/guest-check.mjs --targets && node tools/player-check.mjs && node tools/player-check.mjs --without-camp",
     "runner:check": "node packages/runner/qa/smoke.js --guest",
     "web:pack": "node tools/pack-web.js",
-    "smoke": "node packages/runner/qa/smoke.js --preflight && electron . --smoke",
+    "smoke": "node packages/runner/qa/smoke.js --preflight && electron . --maker --smoke && electron . --smoke",
     "bench": "node tools/benchmark.js",
-    "pack": "node tools/pack.js"
+    "pack": "node tools/pack.js",
+    "pack:runner": "node tools/pack.js runner",
+    "pack:maker": "node tools/pack.js maker"
   },
   "devDependencies": {
     "electron": "41.7.1"

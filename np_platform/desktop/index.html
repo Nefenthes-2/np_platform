@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NP · Библиотека</title>
+  <title>NP Runner · Библиотека</title>
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./library.css">
-  <link rel="stylesheet" href="../packages/maker/style.css">
   <link rel="stylesheet" href="../packages/runner/style.css">
   <link rel="stylesheet" href="./panels.css">
   <script type="module" src="./app.js"></script>
 </head>
-<body>
+<body data-component="runner">
   <svg class="np-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2v15"/></symbol>
     <symbol id="quill" viewBox="0 0 24 24"><path d="m3 21 13-13M7 17l1-8c3-5 8-7 14-7-1 5-2 8-5 10l-4 1 2 1c-2 2-4 3-8 3Z"/></symbol>
@@ -28,7 +27,6 @@
     <div class="np-brand" aria-label="NP"><img src="./mark.svg" alt=""><span>NP</span></div>
     <nav aria-label="Разделы">
       <button data-tab="library" aria-current="page"><svg><use href="#book"/></svg>Библиотека</button>
-      <button data-tab="maker"><svg><use href="#quill"/></svg>NP Maker<span id="draft-dot" hidden aria-label="Есть несохранённые правки">*</span></button>
       <button data-tab="runner"><svg><use href="#dice"/></svg>NP Runner</button>
     </nav>
     <div class="np-context"><span id="context"></span><span id="session-state" hidden></span></div>
@@ -38,11 +36,6 @@
       <aside class="np-shelf">
         <h1 id="library-title">Кампании</h1>
         <div class="np-shelf-list" role="group" aria-label="Выбрать кампанию"></div>
-        <div class="np-shelf-tools">
-          <button data-operation="blank"><svg><use href="#plus"/></svg>Создать проект</button>
-          <button data-operation="lesson" title="Открыть в NP Maker копию «Знака стража»"><svg><use href="#quill"/></svg>Учебный проект</button>
-          <button data-operation="open"><svg><use href="#open"/></svg>Открыть в редакторе</button>
-        </div>
       </aside>
       <div class="np-showcase">
         <article class="np-cover">
@@ -59,7 +52,6 @@
             <div class="np-cover-buttons">
               <button data-operation="practice" class="np-primary"><svg><use href="#play"/></svg>За игрока</button>
               <button data-operation="play"><svg><use href="#dice"/></svg>За ведущего</button>
-              <button data-operation="edit"><svg><use href="#quill"/></svg>Редактировать</button>
             </div>
             <p id="story-hint"></p>
           </div>
@@ -70,7 +62,6 @@
         </div>
       </div>
     </section>
-    <section id="maker" hidden aria-label="NP Maker"></section>
     <section id="runner" hidden aria-label="NP Runner"></section>
   </main>
   <div id="np-note" role="alert" hidden><span></span><button aria-label="Закрыть">×</button></div>

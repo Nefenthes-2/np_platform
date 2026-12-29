@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
-import { home, page } from '../desktop/protocol.js'
+import { home, page, makerHome, makerPage } from '../desktop/protocol.js'
 import { createSession } from '../packages/engine/index.js'
 import { buildProject, decodeProject, encodeProject, decodeSave, encodeSave } from '../packages/project/index.js'
 import { readLayout } from '../packages/runner/ui/layout.js'
@@ -9,21 +9,30 @@ import { panelPosition } from '../packages/runner/ui/panels.js'
 import { defaults, readKeys } from '../packages/runner/ui/bindings.js'
 
 test('Desktop · вся цепочка импортов Maker и Runner доступна по np://, транспорт остаётся закрытым', async () => {
-  const sources = new Set([home])
-  const get = url => page({ method: 'GET', url })
-  for (const url of sources) {
-    const response = await get(url)
-    assert.equal(response.status, 200, url)
-    const source = await response.text()
-    const imports = url.endsWith('.html') ? /<(?:link|script)\b[^>]*?(?:href|src)="([^"]+\.(?:js|css))"/g :
-      url.endsWith('.css') ? /@import\s+['"]([^'"]+)['"]/g :
-        /^\s*(?:import|export)\s+(?:[^'";]*?\bfrom\s*)?['"]([^'"]+)['"]/gm
-    for (const [, path] of source.matchAll(imports)) sources.add(new URL(path, url).href)
+  for (const [component, start, read, expected, other] of [
+    ['runner', home, page, ['runner/src/sketches.js', 'runner/ui/layout.css', 'runner/ui/ink.css', 'runner/ui/panels.js'], 'maker'],
+    ['maker', makerHome, makerPage, ['maker/team-forms.js', 'maker/view.js'], 'runner'],
+  ]) {
+    const sources = new Set([start])
+    const get = url => read({ method: 'GET', url })
+    for (const url of sources) {
+      assert.ok(!url.includes('/packages/' + other + '/'), component + ' must not load ' + url)
+      const response = await get(url)
+      assert.equal(response.status, 200, url)
+      const source = await response.text()
+      const imports = url.endsWith('.html') ? /<(?:link|script)\b[^>]*?(?:href|src)="([^"]+\.(?:js|css))"/g :
+        url.endsWith('.css') ? /@import\s+['"]([^'"]+)['"]/g :
+          /^\s*(?:import|export)\s+(?:[^'";]*?\bfrom\s*)?['"]([^'"]+)['"]/gm
+      for (const [, path] of source.matchAll(imports)) sources.add(new URL(path, url).href)
+      if (url.endsWith('.js')) for (const [, path] of source.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g))
+        sources.add(new URL(path, url).href)
+    }
+    for (const name of [...expected, 'shared/generator-editor.js'])
+      assert.ok(sources.has('np://desktop/packages/' + name), name)
+    for (const path of ['runner/src/client.js', 'runner/src/room.js', 'runner/src/channel.js', 'engine/index.js', other + '/view.js', other + '/style.css'])
+      assert.equal((await get('np://desktop/packages/' + path)).status, 404)
+    assert.equal((await get(other === 'maker' ? makerHome : home)).status, 404)
   }
-  for (const name of ['runner/src/sketches.js', 'runner/ui/layout.css', 'runner/ui/ink.css',
-    'maker/team-forms.js', 'runner/ui/panels.js']) assert.ok(sources.has('np://desktop/packages/' + name), name)
-  for (const path of ['runner/src/client.js','runner/src/room.js','runner/src/channel.js','engine/index.js'])
-    assert.equal((await get('np://desktop/packages/' + path)).status, 404)
 })
 
 test('Окна · неполные и повреждённые предпочтения не прячут управление', () => {

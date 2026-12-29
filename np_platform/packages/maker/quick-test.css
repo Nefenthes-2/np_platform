@@ -1,0 +1,89 @@
+/* The trial shares Maker's own frame, controls, portraits and map tiles. */
+.np-maker .mk-dialog.mk-quick-test {
+  width: min(1030px, 96vw);
+  height: min(684px, 93vh);
+  max-width: 96vw;
+  max-height: 93vh;
+  &[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+  & > .mk-heading {
+    flex-wrap: nowrap; padding: 10px 14px; border-bottom: var(--border);
+    background: linear-gradient(#293d38, #192e2a);
+  }
+  & > .mk-heading :is(h2,button) { flex-shrink: 0 }
+  & .mk-quick-name, & .mk-quick-map-name, & .mk-quick-phase > * {
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  & .mk-quick-name { color: var(--muted); margin-left: 6px }
+  & .mk-quick-body {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 32vw, 374px); min-height: 0;
+  }
+  & .mk-quick-stage {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); min-height: 0;
+  }
+  & .mk-quick-phase, & .mk-quick-queue, & .mk-quick-map-tools {
+    display: flex; align-items: center; gap: 9px; padding: 9px 13px;
+  }
+  & .mk-quick-phase { background: #19302e; border-bottom: var(--faint) }
+  & .mk-quick-phase strong { margin-left: auto; color: var(--accent) }
+  & .mk-quick-board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0 }
+  & .mk-quick-map-tools { gap: 6px; padding: 6px 12px; color: var(--muted); font-size: 13px }
+  & .mk-chart { cursor: pointer }
+  & [data-quick-stack]::after {
+    content: attr(data-quick-stack); position: absolute; bottom: 10%; right: 12%;
+    border-radius: 12px; padding: 1px 5px; background: #142a29; color: var(--ink);
+  }
+  & .mk-quick-list, & .mk-quick-controls, & .mk-quick-result, & .mk-quick-targets {
+    overflow: auto; overscroll-behavior: contain; min-height: 0;
+  }
+  & .mk-quick-list { padding: 5px 13px 15px }
+  & .mk-quick-list .mk-item { border-top: var(--faint); padding-block: 13px }
+  & .mk-quick-queue {
+    overflow-x: auto; border-top: var(--faint); background: linear-gradient(#203334, #122423);
+  }
+  & .mk-quick-queue > * { flex: none }
+  & .mk-quick-queue button { max-width: 180px }
+  & .mk-quick-queue button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  & .mk-quick-queue [aria-current]::before {
+    content: ''; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent);
+  }
+  & .mk-quick-controls, & .mk-quick-form, & .mk-quick-params { display: grid; align-content: start; gap: 10px }
+  & .mk-quick-controls {
+    padding: 16px; border-left: var(--border); background: linear-gradient(110deg, #1d3836, #112726);
+  }
+  & .mk-quick-controls > .mk-row { flex-wrap: nowrap; gap: 12px }
+  & .mk-quick-controls > .mk-button { min-height: 36px }
+  & .mk-quick-controls select { text-overflow: ellipsis }
+  & .mk-quick-form:has(> .mk-quick-params:empty + .mk-hint:empty), & .mk-quick-params:empty { display: none }
+  & .mk-quick-targets {
+    display: grid; gap: 3px; max-height: 135px; padding: 7px 10px; background: #091b1a75; border: var(--faint);
+  }
+  & .mk-quick-targets input { flex: none }
+  & .mk-quick-sheet { border-top: var(--faint); padding: 9px 0 }
+  & .mk-quick-sheet > :not(summary) { margin-top: 9px }
+  & .mk-quick-values {
+    display: grid; gap: 5px 9px; grid-template-columns: 2fr 3fr; font-size: 13px;
+    padding-bottom: 9px; border-bottom: var(--faint);
+  }
+  & .mk-quick-result {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 15px;
+    border-top: var(--border); background: #0f201f; height: clamp(64px, 12vh, 82px);
+  }
+  & .mk-quick-result :is(strong,svg) { color: var(--accent) }
+  & .mk-quick-result[data-state=error] :is(strong,svg) { color: var(--danger) }
+  & .mk-quick-result p { font-size: 13px; margin-top: 3px }
+  @media (max-width: 740px) {
+    & .mk-quick-body { grid-template-columns: 1fr; grid-template-rows: 350px auto; overflow: auto }
+    & .mk-quick-controls { overflow: visible; border-left: 0; border-top: var(--border) }
+    & .mk-quick-name { display: none }
+  }
+  @media (max-width: 385px) {
+    & > .mk-heading { gap: 4px; padding-inline: 8px }
+    & > .mk-heading > svg { display: none }
+    & > .mk-heading h2 { font-size: 16px }
+    & .mk-quick-controls { padding: 10px }
+  }
+  @media (max-height: 450px) {
+    & .mk-quick-body { overflow: auto }
+    & .mk-quick-stage, & .mk-quick-controls { min-height: 350px }
+  }
+}
