@@ -1,4 +1,5 @@
 import { check, get, own, readJSON } from './model.js'
+import { formatSource } from './matrix-json.js'
 import { gameIcons, gamePaths, lineIcon } from '../shared/game-symbols.js'
 
 // All icons use local SVG paths. All author data goes through textContent/value.
@@ -95,7 +96,7 @@ export function recordRow(name, detail, glyph, click, ...actions) {
 }
 export const empty = (glyph, name, note, ...actions) =>
   box('mk-empty', icon(glyph, 42), title(name), note && hint(note), row(...actions))
-export const pretty = value => JSON.stringify(value, null, 2)
+export const pretty = formatSource
 export function display(value, signed = false) {
   if (signed === true && typeof value === 'number' && value > 0) return '+' + value
   if (value === undefined) return '—'
@@ -249,6 +250,8 @@ export function markError(field, error) {
 
 export function jsonDialog(ctx, caption, value, apply, note, allowFile = false) {
   const code = area(pretty(value), 18)
+  code.wrap = 'off'
+  code.classList.add('mk-source-json')
   code.setAttribute('aria-label', 'Исходный JSON')
   const error = box('mk-alert')
   const file = input('', '', 'file')

@@ -453,6 +453,7 @@
   & .mk-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 0 }
   & .mk-code, & .mk-tree, & .mk-fragment, & kbd { font: 14px/1.45 Consolas, monospace }
   & .mk-code { tab-size: 2 }
+  & textarea.mk-source-json { white-space: pre; overflow-wrap: normal; overflow-x: auto }
   & .mk-tree { max-height: 170px; overflow: auto; background: #0d1d1d; padding: 10px; white-space: pre-wrap }
   & summary { color: var(--muted); cursor: pointer; font-size: 13px }
   & .mk-preview { padding: 9px 12px; border-left: 2px solid var(--accent); background: #0b1c1c7d; color: var(--accent) }
