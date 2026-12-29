@@ -89,8 +89,15 @@ export function imageBytes({ data, mime }, at) {
   ensure(typeof data === 'string' && data.length && data.length % 4 === 0,
     'ASSET_DATA', at, 'требуется изображение в base64')
   ensure(data.length <= 4 * Math.ceil(limits.assetBytes / 3), 'LIMIT', at, 'изображение больше 8 МиБ')
+  // Buffer.from accepts malformed padding, whitespace and URL-safe symbols.
+  // Validate canonical Base64 without encoding each unchanged image again.
+  const pad = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
+  const body = data.slice(0, data.length - pad)
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  const unused = pad === 2 ? 15 : pad === 1 ? 3 : 0
+  ensure(!/[^A-Za-z0-9+/]/.test(body) && !(alphabet.indexOf(body.at(-1)) & unused),
+    'ASSET_DATA', at, 'ошибка кодировки base64')
   const bytes = Buffer.from(data, 'base64')
-  ensure(bytes.toString('base64') === data, 'ASSET_DATA', at, 'ошибка кодировки base64')
   checkImage(bytes, mime, at)
   return bytes
 }

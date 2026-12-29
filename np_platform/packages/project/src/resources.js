@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { ensure, key, record } from './checks.js'
-import { checkImage, checkMetadata, imageBytes } from './assets.js'
+import { assetPath, checkImage, checkMetadata, imageBytes } from './assets.js'
 import { checkJson, limits } from './json.js'
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -38,7 +38,7 @@ function mapResources(root, transform) {
 }
 
 const dataUrl = /data:[^,\s]{0,256};base64,|^\s*data:image\//i
-const imageData = /^(?:iVBORw0KGgo|R0lGOD[lh]|\/9j\/|UklGR.{6}XRUJQ)/
+const imageData = /^(?:iVBORw0KGgo|R0lGOD[dl]h|\/9j\/|UklGR.{6}XRUJQ)/
 
 // Unknown branches in unfinished drafts and session pack manifests must not
 // become an alternate means of carrying unindexed image data.
@@ -86,7 +86,10 @@ export function externalize(source, draft = false) {
     return swap(asset, 'data', 'path', path)
   })
   checkText(manifest, '')
-  return { manifest, files }
+  // Reuse already supplied strings while checking the previous working
+  // version for .bak. This map never outlives the current operation.
+  const encoded = draft ? new Map([...known].map(([data, path]) => [path, data])) : undefined
+  return { manifest, files, encoded }
 }
 
 // One physical file can supply several logical names. Charge every reference
@@ -104,7 +107,7 @@ export function references(manifest) {
   return paths
 }
 
-export function hydrate(manifest, refs, files, draft = false) {
+export function hydrate(manifest, refs, files, draft = false, encoded = new Map()) {
   let total = 0
   for (const [path, { mime, at, count }] of refs) {
     const bytes = files.get(path)
@@ -113,11 +116,10 @@ export function hydrate(manifest, refs, files, draft = false) {
       continue
     }
     total = addSize(total, bytes.length * count, at + '.path')
-    ensure(sha256(bytes) === path.slice(7, 71), 'DAMAGED', at + '.path', 'изменилось содержимое ' + path)
+    ensure(sha256(bytes) === assetPath.exec(path)[1], 'DAMAGED', at + '.path', 'изменилось содержимое ' + path)
     checkImage(bytes, mime, at + '.path')
   }
-  const encoded = new Map()
-  const source = mapResources(manifest, (asset, at) => {
+  const source = mapResources(manifest, asset => {
     const { path } = asset
     if (!files.has(path)) return { ...asset, missing: true }
     if (!encoded.has(path)) encoded.set(path, files.get(path).toString('base64'))

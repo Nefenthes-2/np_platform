@@ -8,7 +8,7 @@ import { externalize, hydrate, references } from './resources.js'
 
 // The only relative paths accepted by references() are assets/<sha256>.<ext>.
 // Do not scan the author's directory, including when opening a .bak file.
-export async function openFolder(data, file) {
+export async function openFolder(data, file, encoded) {
   const manifest = projectSource(data, file)
   const refs = references(manifest)
   const root = dirname(file)
@@ -24,7 +24,7 @@ export async function openFolder(data, file) {
       }
     }
   }
-  return checkDraft(hydrate(manifest, refs, files, true))
+  return checkDraft(hydrate(manifest, refs, files, true, encoded))
 }
 
 async function install(root, files) {
@@ -47,9 +47,9 @@ async function install(root, files) {
 
 // An invalid edit can be saved repeatedly without displacing the last working
 // manifest. Missing resources are repairable here but never during export.
-async function needsRepair({ data, file }) {
+async function needsRepair({ data, file, encoded }) {
   try {
-    buildProject(await openFolder(data, file))
+    buildProject(await openFolder(data, file, encoded))
     return false
   } catch {
     return true
@@ -64,7 +64,7 @@ export function requireNewLocation(file) {
 export async function writeProject(path, source) {
   // Finish serialization before the first await. Subsequent edits in Maker
   // cannot change the manifest or bytes of an in-progress save.
-  const { manifest, files } = externalize(checkDraft(source), true)
+  const { manifest, files, encoded } = externalize(checkDraft(source), true)
   const bytes = asBytes(projectManifest(manifest), 'project.json', { pretty: true })
   return fileOperation(path, async root => {
     const file = join(root, 'project.json')
@@ -77,7 +77,7 @@ export async function writeProject(path, source) {
       const old = checkDraft(projectSource(data, at))
       ensure(old.id === manifest.id, 'CONFLICT', at, 'здесь другой проект. Выберите отдельную папку')
       references(old)
-      return { data, file: at }
+      return { data, file: at, encoded }
     }, needsRepair, () => install(root, files))
   })
 }
