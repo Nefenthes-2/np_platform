@@ -1,6 +1,6 @@
 # Run in Windows PowerShell or pwsh after npm run pack.
 [CmdletBinding()]
-param([string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '')
+param([string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '', [switch] $CheckOnly)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -29,7 +29,9 @@ foreach ($folder in @($root, $language, $dist, $binary, $makerDir)) {
     $dir = Get-Item -LiteralPath $folder -Force
     if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a local directory: $folder" }
 }
-foreach ($name in @('NP Maker.exe','resources/app/desktop/maker.html','resources/app/packages/maker/view.js','resources/app/packages/shared/generator-editor.js')) {
+foreach ($name in @('NP Maker.exe','resources/app/desktop/maker.html','resources/app/packages/maker/view.js','resources/app/packages/shared/generator-editor.js',
+    'resources/app/packages/maker/pack-editor.js', 'resources/app/packages/maker/asset-registry.js',
+    'resources/app/packages/maker/matrix-json.js', 'resources/app/desktop/pack-inspector.js')) {
     if (!(Test-Path -LiteralPath (Join-Path $makerDir $name) -PathType Leaf)) { throw "Missing $name in Maker" }
 }
 function Assert-NPComponent([string] $Folder, [string] $Component, [string] $Product, [string[]] $Excluded) {
@@ -63,6 +65,30 @@ $recipes = @('templates/two-detours.npprj','templates/market.npgen','templates/a
 foreach ($sample in $recipes) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $sample) -PathType Leaf)) { throw "Missing $sample" }
 }
+# Verify the same self-contained exercise and the same project reader in
+# every distribution. A stale component must fail before an archive is created.
+$exercise = @('packs/lighthouse-packs.npprj', 'packs/light-lens.nppack', 'packs/power-meter.nppack',
+    'packs/signal-scale.nppack', 'packs/lighthouse-conflicts.txt')
+$walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -Filter '*.txt' |
+    Where-Object { $_.Name -ne 'lighthouse-conflicts.txt' })
+if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
+foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
+$projectModules = @('packages/project/src/overlays.js', 'packages/project/src/pack-inputs.js',
+    'packages/project/src/make-pack.js', 'packages/project/src/archive.js', 'packages/project/src/save-resources.js')
+foreach ($sample in ($exercise + $recipes)) {
+    $expected = (Get-FileHash -LiteralPath (Join-Path $binary $sample) -Algorithm SHA256).Hash
+    if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $makerDir $sample) -Algorithm SHA256).Hash) {
+        throw "Maker and Runner differ for $sample"
+    }
+}
+foreach ($asset in $projectModules) {
+    $expected = (Get-FileHash -LiteralPath (Join-Path $root $asset) -Algorithm SHA256).Hash
+    foreach ($product in @($makerDir, $binary)) {
+        if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $product "resources/app/$asset") -Algorithm SHA256).Hash) {
+            throw "Rebuild $product to update $asset"
+        }
+    }
+}
 $suffix = $Build.Substring($base.Length)
 $winZip = Join-Path $dist "$Build.zip"
 $makerZip = Join-Path $dist "$MakerBuild.zip"
@@ -90,27 +116,41 @@ if ($WebBuild) {
         $webDemo = (Get-FileHash -LiteralPath (Join-Path $webDir $demo) -Algorithm SHA256).Hash
         if ($winDemo -ne $webDemo) { throw "Windows and web builds differ for $demo" }
     }
-    foreach ($sample in ($recipes + 'languages/English.json')) {
+    foreach ($sample in ($exercise + $recipes + 'languages/English.json')) {
         $winSample = Get-FileHash -LiteralPath (Join-Path $binary $sample) -Algorithm SHA256
         $webSample = Get-FileHash -LiteralPath (Join-Path $webDir $sample) -Algorithm SHA256
         if ($winSample.Hash -ne $webSample.Hash) { throw "Windows and web builds differ for $sample" }
     }
-    foreach ($asset in @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
+    foreach ($asset in ($projectModules + @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
         'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
+        'desktop/room-services.js', 'desktop/party-state.js', 'desktop/host-transfer.js',
+        'desktop/priority-desk.js', 'desktop/material-files.js', 'desktop/session-changes.js',
+        'packages/runner/src/pictures.js', 'packages/runner/src/channel.js', 'packages/runner/src/exchange.js',
+        'packages/runner/ui/session-dialogs.js', 'packages/runner/ui/room-files.js', 'packages/runner/ui/pack-dialogs.js',
         'packages/shared/generator-editor.js', 'packages/shared/generator-editor.css', 'packages/shared/generator-model.js',
         'packages/shared/game-symbols.js','packages/shared/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
         'desktop/excursion.js', 'packages/engine/wilderness.js', 'packages/engine/grid.js', 'packages/runner/ui/excursion.js',
         'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
         'packages/runner/ui/preferences.js', 'packages/runner/ui/world-palette.js', 'packages/runner/ui/world-strokes.js',
         'packages/runner/locales/files.js', 'packages/runner/locale.js', 'packages/runner/src/lobby.js',
-        'packages/engine/src/brushes.js', 'packages/runner/src/sketches.js', 'packages/engine/src/teams.js')) {
+        'packages/engine/src/brushes.js', 'packages/runner/src/sketches.js', 'packages/engine/src/teams.js'))) {
         $winAsset = Get-FileHash -LiteralPath (Join-Path $binary "resources/app/$asset") -Algorithm SHA256
         $webAsset = Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256
         if ($winAsset.Hash -ne $webAsset.Hash) { throw "Windows and web builds differ for $asset" }
     }
+    foreach ($asset in @('web/bridge.js', 'web/media.js', 'web/media-client.js', 'web/import-media.js', 'web/server.js')) {
+        $expected = (Get-FileHash -LiteralPath (Join-Path $root $asset) -Algorithm SHA256).Hash
+        if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256).Hash) {
+            throw "Rebuild Web to update $asset"
+        }
+    }
     $webZip = Join-Path $dist "$WebBuild.zip"
     $outputs += $webZip
+}
+if ($CheckOnly) {
+    Write-Host "Verified the components, campaigns and pack examples for NP $version"
+    return
 }
 foreach ($path in $outputs) {
     if (Test-Path -LiteralPath $path) { throw "Output exists: $path" }

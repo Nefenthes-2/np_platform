@@ -49,6 +49,8 @@ node tools/guide/check.mjs NP-Packs-guide.html --packs
 
 В поставке Maker и Runner для Windows рядом с программой лежат **NP-Studio-guide.html** и **NP-Packs-guide.html**. В папку Web добавьте те же два файла и **NP-Server-guide.html**. Собирайте ZIP после копирования руководств и проверки каждого варианта программы.
 
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.8.5 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+
 ---
 
 # Архив проверок 0.7.0
