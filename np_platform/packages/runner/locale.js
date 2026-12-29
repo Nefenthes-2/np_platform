@@ -7,15 +7,21 @@ let language = 'ru', pack = null
 
 // Old installations store "en" or "ru". If a pack is installed, store the
 // language and the pack in one write, so cancel or a full disk leaves both intact.
-try {
-  const stored = globalThis.localStorage?.getItem(key)
-  if (stored === 'en') language = 'en'
-  else if (stored?.startsWith('{')) {
-    const saved = JSON.parse(stored)
-    pack = parseLanguage(JSON.stringify(saved.pack))
-    if (saved.language === 'en' || saved.language === pack.language) language = saved.language
-  }
-} catch { /* Damaged or unavailable storage falls back to Russian. */ }
+export function reloadLanguage() {
+  language = 'ru'
+  pack = null
+  try {
+    const stored = globalThis.localStorage?.getItem(key)
+    if (stored === 'en') language = 'en'
+    else if (stored?.startsWith('{')) {
+      const saved = JSON.parse(stored)
+      pack = parseLanguage(JSON.stringify(saved.pack))
+      if (saved.language === 'en' || saved.language === pack.language) language = saved.language
+    }
+  } catch { /* Damaged or unavailable storage falls back to Russian. */ }
+  return language
+}
+reloadLanguage()
 
 export const readLanguage = () => language
 export const languagePack = () => pack

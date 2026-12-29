@@ -1,0 +1,95 @@
+/* Also works when the shell includes Runner's preferences.css. Both sheets
+   target the root, never stack a filter on the editor or on its canvas. */
+:root[data-np-brightness]:not([data-np-brightness="100"]):has(body[data-component=maker]) {
+  filter: brightness(var(--np-brightness));
+  /* Chromium composites a native modal in the top layer. */
+  & body[data-component=maker] dialog:modal { filter: brightness(var(--np-brightness)) }
+}
+
+:root[data-np-theme=night] body[data-component=maker] {
+  --np-bg: #0a1020; --np-panel: #131f38; --np-surface: #25395b;
+  --np-ink: #edf4ff; --np-muted: #b7c8e3; --np-line: #5e769c;
+  --np-gold: #b7caff; --np-accent: #75dffa; --np-danger: #ff9a94;
+}
+:root[data-np-theme=garnet] body[data-component=maker] {
+  --np-bg: #1a0e17; --np-panel: #331b29; --np-surface: #512838;
+  --np-ink: #ffefee; --np-muted: #e6c6d0; --np-line: #a26d71;
+  --np-gold: #ffcb89; --np-accent: #ffa8bd; --np-danger: #ffa18b;
+}
+
+/* The standalone Maker shell does not require the Runner stylesheet. */
+:root:is([data-np-theme=night],[data-np-theme=garnet]) body[data-component=maker] {
+  color: var(--np-ink); background: var(--np-bg);
+  & :focus-visible { outline-color: var(--np-accent) }
+  & .np-head, & .np-question {
+    background: linear-gradient(160deg, var(--np-surface), var(--np-panel));
+    border-color: var(--np-line); color: var(--np-ink);
+  }
+  & .np-head :is(button,#context), & .np-question p { color: var(--np-muted) }
+  & .np-head button:is([aria-current],:hover), & .np-question h2 {
+    background: var(--np-panel); color: var(--np-gold); border-color: var(--np-line);
+  }
+  & #library {
+    background: radial-gradient(ellipse at 68% 32%, var(--np-surface), var(--np-bg) 86%);
+    & .np-shelf { background: var(--np-bg); border-color: var(--np-line) }
+    & .np-cover { background: var(--np-panel); border-color: var(--np-line) }
+    & .np-cover::before { background: linear-gradient(90deg, var(--np-panel) 54%, transparent 85%) }
+    & :is(h1,.np-edition) { color: var(--np-gold) }
+    & :is(#story-title,#story-description,.np-stats) { color: var(--np-ink) }
+    & #story-hint { color: var(--np-muted) }
+    & button {
+      background: var(--np-panel); color: var(--np-ink); border-color: var(--np-line); box-shadow: none;
+      & svg { color: var(--np-gold) }
+      &:hover, &[aria-pressed=true] { background: var(--np-surface); border-color: var(--np-gold) }
+      &.np-primary {
+        background: var(--np-gold); color: var(--np-bg);
+        & svg { color: inherit }
+        &:hover { background: var(--np-ink) }
+      }
+    }
+  }
+}
+
+/* Maker's base sheet already maps the NP variables to the short names.
+   Leave the original emerald styling and all author swatches untouched. */
+:root:is([data-np-theme=night],[data-np-theme=garnet]) body[data-component=maker] .np-maker {
+  --mk-shade: linear-gradient(160deg, var(--panel), var(--bg));
+  --mk-raised: linear-gradient(160deg, var(--surface), var(--panel));
+  --mk-chosen: color-mix(in srgb, var(--gold) 19%, var(--panel));
+  --mk-rule: color-mix(in srgb, var(--line) 50%, transparent);
+  --faint: 1px solid var(--mk-rule);
+  & * { scrollbar-color: var(--line) var(--bg) }
+  & :is(.mk-left, .mk-right, .mk-dialog, .mk-quick-controls, .mk-quick-stage, .mk-party) {
+    background: var(--mk-shade); border-color: var(--line);
+  }
+  & :is(.mk-toolbar, .mk-map-head, .mk-map-foot, .mk-form > .mk-heading, .mk-quick-test > .mk-heading) {
+    background: var(--mk-raised); border-color: var(--line);
+  }
+  & .mk-main { background: radial-gradient(ellipse at 30% 0, var(--panel), var(--bg) 75%) }
+  & :is(.mk-section, .mk-quick-phase, .mk-pack-detail, .mk-team-pool, .mk-team, .mk-toast:not(.mk-bad)) {
+    background: var(--panel); border-color: var(--mk-rule);
+  }
+  & :is(.mk-log, .mk-modal-foot, .mk-preview, .mk-navigator, .mk-choices, .mk-trial-output,
+        .mk-quick-result, .mk-tree, .mk-pack-column, .mk-fx-grid, .mk-quick-queue) {
+    background: var(--bg);
+  }
+  & .mk-heading h2, & .mk-coordinate { color: var(--gold) }
+  & :is(.mk-field, .mk-map-foot, .mk-quick-name) { color: var(--ink) }
+  & .mk-badge { background: var(--mk-chosen); border-color: var(--line); color: var(--gold) }
+  & :is(input:not([type=checkbox],[type=radio],[type=color],[type=range]), textarea, select):not([aria-invalid=true]) {
+    background: var(--bg); color: var(--ink); border-color: var(--line);
+  }
+  & :is(input,textarea)::placeholder { color: var(--muted) }
+  & .mk-button:not(.mk-chip,.mk-error,.mk-danger) {
+    background: var(--mk-raised); border-color: var(--line);
+    &:is(.mk-item,.mk-subtle) { background: transparent; border-color: transparent }
+    &:hover:enabled { color: var(--ink); background: var(--surface); border-color: var(--gold) }
+    &:is(.mk-primary,[aria-pressed=true]) {
+      background: var(--mk-chosen); color: var(--gold); border-color: var(--gold);
+      &:hover:enabled { background: color-mix(in srgb, var(--gold) 28%, var(--panel)) }
+    }
+  }
+}
+
+/* Keep long custom command captions keyboard accessible on a small display. */
+body[data-component=maker] .np-maker .mk-toolbar { overflow-x: auto; scrollbar-width: thin }
