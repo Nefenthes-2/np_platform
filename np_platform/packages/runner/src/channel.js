@@ -133,11 +133,12 @@ export function orderedSender(socket, write) {
     else if (msg.type === 'edition') {
       for (let i = queue.length - 1; i >= 0; i--) {
         const { type, exchange } = queue[i]
-        if (type === 'extras' || type === 'picture' || (exchange && ['result', 'error'].includes(type)))
+        if (type === 'extras' || type === 'picture' || type === 'paper' || queue[i].result?.sheet ||
+            (exchange && ['result', 'error'].includes(type)))
           queue.splice(i, 1)
       }
     }
-    if (msg.type === 'sketches' && queue.at(-1)?.type === 'sketches') queue.pop()
+    if (['sketches', 'paper'].includes(msg.type) && queue.at(-1)?.type === msg.type) queue.pop()
     if (queue.length >= 128) return socket.destroy()
     queue.push(msg)
     if (!busy) {

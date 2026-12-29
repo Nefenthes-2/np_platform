@@ -4,6 +4,7 @@ import { startRoom } from './src/room.js'
 import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
+import { createPaper } from './src/paper.js'
 import { copyPortraits, pictureCatalog } from './src/pictures.js'
 import { observers, seatOf } from './src/extensions.js'
 import { exchangeAnswer, exchangeCall, exchangeRequest, expired, paused } from './src/exchange.js'
@@ -13,7 +14,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
   const pictures = pictureCatalog()
   let gridPolicy, excursion
   let message = '', hold = false
-  let localChat = []
+  let localChat = [], localPaper
   let bindings = []
   const gm = { id: 'gm', name: 'Ведущий', online: true, inkSlot: 0 }
   const sketches = createSketches(randomUUID)
@@ -32,6 +33,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
           ...(link?.view.role === 'gm' && { requests: link.requests }),
           chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null,
+          paper: link?.paper ?? null,
           extras: link?.extras ?? null, message: link?.pictureWarning || message,
           ...(link?.addresses && hooks.canHost() && { addresses: link.addresses }),
         }),
@@ -45,6 +47,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     }
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
+      paper: room ? seat.paper : localPaper?.summary(gm.id) ?? null,
       view, portraits: view ? pictures.portraits(view) : {},
       extras: view ? hooks.summary(room?.ownerSeat() ?? seatOf(gm, true, true, view.sessionId), view) : null,
       message,
@@ -92,7 +95,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     const transferred = room && reason === 'transferred'
     resetNetwork(reason)
     if (transferred) message = 'Передача хоста зафиксирована. Дождитесь нового приглашения.'
-    engine = gameId = null
+    engine = gameId = localPaper = null
     pictures.load()
     gridPolicy = excursion = undefined
     sketches.reset()
@@ -105,6 +108,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     resetNetwork()
     engine = session
     gameId = randomUUID()
+    localPaper = createPaper()
     sketches.reset()
     gridPolicy = build.grid
     excursion = context.excursion
@@ -172,6 +176,13 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     if (link) return link.request(method, { cmd: request })
     if (room) return room.localCommand(method, request)
     if (method === 'dispatch' && hooks.frozen()) return paused()
+    if (request.kind === 'paper') {
+      const view = engine.view('gm')
+      const result = localPaper.run(gm.id, method === 'check', request, view)
+      if (method === 'check') return result
+      if (result.ok && !result.duplicate) changed()
+      return { ...result, view }
+    }
     if (method === 'dispatch' && request.kind === 'sketch') {
       const view = engine.view('gm')
       const result = sketches.dispatch('gm', view, request)

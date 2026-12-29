@@ -8,6 +8,7 @@
 @import './ui/session-dialogs.css';
 @import './ui/room-files.css';
 @import './ui/room-hub.css';
+@import './ui/paper.css';
 
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);

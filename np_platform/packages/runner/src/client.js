@@ -4,6 +4,7 @@ import { VERSION, addresses, channel, commandLimit, digest, matches, mediaText, 
 import { exchangeAnswer, exchangeSummary, exchangeVersion, expired, unavailable } from './exchange.js'
 import { receivedSketches, sketchBoard } from './sketches.js'
 import { pictureVersion } from './pictures.js'
+import { paperVersion } from './paper.js'
 import { pictureReader } from './picture-reader.js'
 
 function networkError(code) {
@@ -22,7 +23,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     // Для повторного входа дополнительно требуем тот же сертификат.
     const socket = connect({ host, port, rejectUnauthorized: false, minVersion: 'TLSv1.3', signal })
     const pending = new Map()
-    let gallery, ready = false
+    let gallery, ready = false, supportsPaper = false
     let step = 'hello', reason, link, key, fingerprint, challenge
     let leaving = false, ended = false, transferred = false, compatible = false, canHost = false
     const timeout = setTimeout(() => {
@@ -39,6 +40,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (link) {
         link.portraits = {}
         link.extras = null
+        link.paper = null
       }
       const error = Error(reason ?? networkError())
       if (!link || !ready) return reject(error)
@@ -93,20 +95,22 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (type === 'exchange' && !compatible) return reject(unavailable())
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
         const drawing = type === 'dispatch' && payload.cmd?.kind === 'sketch'
-        if (type === 'dispatch' && !drawing && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
+        const paper = payload.cmd?.kind === 'paper'
+        if (paper && !link.paper) return reject(Error('Обновите NP Runner для работы с листочком.'))
+        if (type === 'dispatch' && !drawing && !paper && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
         const rpc = randomUUID()
         const msg = { type, rpc, ...payload }
         const json = JSON.stringify(msg)
         if (mediaText(json)) return reject(Error('Медиафайлы нельзя отправлять в тексте команды.'))
         if (Buffer.byteLength(json) > commandLimit) return reject(Error('Запрос слишком большой.'))
         if (!send(msg)) return reject(Error('Не удалось отправить запрос.'))
-        if (type === 'dispatch') {
+        if (type === 'dispatch' && !paper) {
           const sent = { rpc, requestId: payload.cmd.requestId, sessionId: link.view.sessionId }
           if (drawing) link.drawing = sent
           else link.unsure = sent
         }
         const timer = setTimeout(() => socket.destroy(), type === 'exchange' ? 120000 : 25000)
-        pending.set(rpc, { type, timer, resolve, reject, drawing, delegate: payload.cmd?.kind === 'delegate',
+        pending.set(rpc, { type, timer, resolve, reject, drawing, paper, delegate: payload.cmd?.kind === 'delegate',
           op: payload.op, sessionId: link.view.sessionId })
       })
     }
@@ -132,7 +136,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       // закрытых бросков. Только отправитель получает подтверждение передачи.
       if (msg.handoff) link.unsure = link.drawing = link.recovery = null
       for (const [rpc, wait] of pending) {
-        if (!msg.handoff && wait.type !== 'exchange') continue
+        if (!msg.handoff && !wait.paper && wait.type !== 'exchange') continue
         pending.delete(rpc)
         clearTimeout(wait.timer)
         if (wait.type === 'exchange') wait.reject(expired())
@@ -190,6 +194,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       }
       if (msg.members) {
         link.members = msg.members
+        link.paper = supportsPaper ? msg.paper ?? null : null
         link.chat = msg.chat
         if (msg.type === 'lobby' && link.view.role === 'gm') link.requests = msg.requests ?? []
       }
@@ -216,6 +221,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         fingerprint = digest(socket.getPeerCertificate().raw)
         if (previous && previous.fingerprint !== fingerprint) return fail('Комната сменилась. Войдите заново.')
         compatible = msg.exchange === exchangeVersion
+        supportsPaper = msg.paper === paperVersion
         challenge = msg.challenge
         step = 'key'
         Promise.resolve(previous?.key ?? roomKey(password, msg.salt)).then(value => {
@@ -232,6 +238,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         canHost = compatible && callbacks.canHost()
         send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket,
           editions: true, delegation: true, pictures: pictureVersion,
+          ...(supportsPaper && { paper: paperVersion }),
           ...(compatible && { exchange: exchangeVersion, canHost }) })
         return
       }
@@ -269,6 +276,12 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         update(msg)
         return publish()
       }
+      if (msg.type === 'paper') {
+        if (!supportsPaper || !link.paper || msg.sessionId !== link.view.sessionId ||
+            msg.paper?.id !== link.paper.id) return
+        link.paper = msg.paper
+        return publish()
+      }
       if (msg.type === 'sketches') {
         const view = link.view
         if (msg.sessionId !== view.sessionId || msg.revision !== view.revision || !view.map ||
@@ -290,6 +303,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           catch (error) { wait.reject(error) }
           return
         }
+        if (wait.paper && msg.type === 'result' && (msg.sessionId !== wait.sessionId || msg.sessionId !== link.view.sessionId)) {
+          pending.delete(msg.rpc)
+          clearTimeout(wait.timer)
+          return wait.resolve(sessionChanged())
+        }
         if (msg.view) update(msg)
         if (link.unsure?.rpc === msg.rpc) {
           link.unsure = null
@@ -299,7 +317,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         pending.delete(msg.rpc)
         clearTimeout(wait.timer)
         if (msg.type === 'error') wait.reject(Error(msg.message))
-        else wait.resolve(msg.view || wait.drawing ? { ...msg.result, view: structuredClone(link.view) } : msg.result)
+        else if (msg.view || wait.drawing || (wait.paper && wait.type === 'dispatch'))
+          wait.resolve({ ...msg.result, view: structuredClone(link.view) })
+        else wait.resolve(msg.result)
       } else update(msg)
       if (msg.view || msg.members || msg.type === 'chat') publish()
     }, { invalid() {

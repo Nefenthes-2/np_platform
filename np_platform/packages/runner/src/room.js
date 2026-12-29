@@ -4,6 +4,7 @@ import { VERSION, certificate, channel, chatText, commandLimit, displayName, mat
 import { freeRoll } from './chat.js'
 import { createLobby } from './lobby.js'
 import { sketchBoard } from './sketches.js'
+import { createPaper, paperVersion } from './paper.js'
 import { exchangeServer, exchangeVersion, paused, publicError, unavailable } from './exchange.js'
 import { pictureVersion } from './pictures.js'
 import { pictureSource } from './picture-source.js'
@@ -28,12 +29,14 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const peers = new Map(), wires = new Set(), sockets = new Set()
   const lobby = createLobby(name, peers)
   const { owner } = lobby
+  const paper = createPaper(() => [owner.id, ...Array.from(peers.values()).filter(p => p.paper).map(p => p.id)])
+  const paperStatus = p => p === owner || p.paper ? { paper: paper.summary(p.id) } : {}
   const { hooks } = game
   let stopped = false, sessionId = game.view('gm').sessionId
 
   function local() {
     const view = game.view(lobby.user(owner))
-    return { me: owner.id, view, ...lobby.roster(owner), ...lobby.offers(owner, view) }
+    return { me: owner.id, view, ...paperStatus(owner), ...lobby.roster(owner), ...lobby.offers(owner, view) }
   }
 
   function extras(p, view) {
@@ -55,7 +58,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       // Заявка ушедшего игрока исчезает одновременно с ним, даже без
       // следующего хода. Сами заявки получает только ведущий.
       const requests = p === lobby.leader ? lobby.offers(p).requests : undefined
-      p.wire.send({ type: 'lobby', ...lobby.roster(p), requests, sessionId, ...extras(p) })
+      p.wire.send({ type: 'lobby', ...lobby.roster(p), ...paperStatus(p), requests, sessionId, ...extras(p) })
     }
     game.changed()
   }
@@ -75,7 +78,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       if (!p.wire) continue
       const change = handoff && p.wire.canLead
         ? { handoff: true, delegateRpc: p === handoff.sender ? handoff.rpc : undefined } : {}
-      p.wire.send({ type: 'edition', previous, ...change, ...lobby.roster(p), ...state(p), notice })
+      p.wire.send({ type: 'edition', previous, ...change, ...lobby.roster(p), ...paperStatus(p), ...state(p), notice })
     }
     game.changed()
   }
@@ -96,6 +99,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     if (reason === 'leave') {
       peers.delete(p.id)
       game.sketches.forget(p.id)
+      paper.forget(p.id)
     }
     if (p === lobby.leader) transfer(owner)
     else if (reason !== 'reconnect') updateLobby()
@@ -126,6 +130,17 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         board: sketchBoard(view), sketches })
     }
     game.changed()
+  }
+
+  // A private gesture must not even refresh other players' page lists.
+  // Send page metadata only. An open window fetches the exact sheet on demand.
+  function publishPaper(p, cmd) {
+    const visible = id => id === p.id || cmd.page === 'common' || cmd.members.includes(id)
+    for (const peer of peers.values()) {
+      if (peer.wire && peer.paper && visible(peer.id))
+        peer.wire.send({ type: 'paper', sessionId, ...paperStatus(peer) })
+    }
+    if (visible(owner.id)) game.changed()
   }
 
   // Никогда не сериализуем исходный проект или снимок Engine.
@@ -163,6 +178,10 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       transfer(result.next, p, rpc)
       return { ok: true, transferred: true }
     }
+    if (cmd.kind === 'paper') {
+      if (p !== owner && !p.paper) return denied('UNAVAILABLE', 'Обновите NP Runner для работы с листочком.')
+      return paper.run(p.id, !dispatch, cmd, game.view(user))
+    }
     if (dispatch && cmd.kind === 'sketch')
       return game.sketches.dispatch(p.id, game.view(user), cmd)
     if (dispatch && ['pool', 'declineControl', 'requestControl'].includes(cmd.kind))
@@ -181,6 +200,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   function announce(p, cmd, answer) {
     if (!answer.ok || answer.duplicate || answer.transferred) return
     if (cmd.kind === 'sketch') return publishSketches()
+    if (cmd.kind === 'paper') return publishPaper(p, cmd)
     if (cmd.kind === 'requestControl' || cmd.kind === 'declineControl') {
       const target = cmd.kind === 'requestControl' ? lobby.leader
         : cmd.player === owner.id ? owner : peers.get(cmd.player)
@@ -234,7 +254,8 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const batch = type === 'check' && cmd?.kind === 'cells'
     const route = type === 'check' && cmd?.kind === 'route'
     const drawing = type === 'dispatch' && cmd?.kind === 'sketch'
-    const rate = drawing ? wire.sketchRate : type !== 'check' ? wire.commandRate
+    const sheet = cmd?.kind === 'paper'
+    const rate = sheet ? wire.paperRate : drawing ? wire.sketchRate : type !== 'check' ? wire.commandRate
       : route ? wire.routeRate : batch ? wire.cellRate : wire.checkRate
     if (!rate(batch && Array.isArray(cmd.cells) ? Math.max(8, cmd.cells.length) : 1))
       return wire.send({ type: 'error', rpc, message: 'Слишком много запросов. Повторите через секунду.' })
@@ -258,6 +279,12 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     if (answer.transferred) return
     const { ok, code, message, costs, duplicate } = answer
     const result = { ok, code, message, costs, duplicate }
+    if (sheet) {
+      if (type === 'check') {
+        if (ok) result.sheet = answer.sheet
+      } else announce(p, cmd, answer)
+      return wire.send({ type: 'result', rpc, sessionId, result })
+    }
     if (type === 'check') {
       if (ok && batch) result.cells = answer.cells
       if (ok && route) result.path = answer.path
@@ -282,7 +309,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     let player, authorized = false
     const timeout = setTimeout(() => socket.destroy(), 12000)
     const wire = { socket, checkRate: rate(300), commandRate: rate(12), sketchRate: rate(40, 10),
-      cellRate: rate(640), routeRate: rate(12) }
+      cellRate: rate(640), routeRate: rate(12), paperRate: rate(48, 24) }
     wires.add(wire)
     function reject(message) {
       wire.send({ type: 'reject', message })
@@ -334,6 +361,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         peers.set(player.id, player)
       }
       player.wire = wire
+      player.paper = msg.paper === paperVersion && wire.canChangeEdition
       wire.binaryPictures = msg.pictures === pictureVersion
       if (wire.binaryPictures && msg.exchange === exchangeVersion) {
         wire.canHost = msg.canHost === true
@@ -349,7 +377,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       clearTimeout(timeout)
       socket.setTimeout(35000)
       wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
-        ...(wire.exchange && { exchange: exchangeVersion }), ...lobby.roster(player), ...state(player) })
+        ...(wire.exchange && { exchange: exchangeVersion }), ...lobby.roster(player), ...paperStatus(player), ...state(player) })
       updateLobby(player)
     }, { binary: false })
     wire.send = orderedSender(socket, write)
@@ -359,7 +387,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wires.delete(wire)
       if (!stopped && player?.wire === wire) detach(player)
     })
-    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion })
+    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion, paper: paperVersion })
   }
 
   const server = createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000 }, accept)

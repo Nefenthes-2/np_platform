@@ -16,7 +16,8 @@ const files = new Set([
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
   ...['en', 'platform', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
-  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub'].flatMap(name => [
+  '/packages/runner/ui/paper-board.js',
+  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',
   ]),
