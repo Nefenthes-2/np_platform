@@ -2,6 +2,7 @@ import { compileProject } from '../../../script.js'
 import { validateGenerators } from '../generators.js'
 import { ensure, key, ProjectError, record, text, version } from './checks.js'
 import { checkJson, digest } from './json.js'
+import { checkPackInputs } from './pack-inputs.js'
 import { checkedCampaign } from './scene.js'
 import { checkAssets } from './assets.js'
 import { packKeys, ruleSections, configurePacks } from './packs.js'
@@ -100,7 +101,7 @@ export function inspectProject(source) {
     if (data.assets !== undefined) checkAssets(data.assets, undefined, 'assets', data)
     composition = resolveLayers(data, report)
     const { resolved, origins, overrides, maps } = composition
-    const { build, schema } = compile(resolved, maps)
+    const { build, schema } = compile(resolved, maps, { source: data, report, applied: composition.applied })
     // An entity can come from the campaign while its exposed parameters
     // inherit defaults from several other layers. Keep only the selected IDs.
     if (build.ui.parameters?.length) {
@@ -130,7 +131,7 @@ export function buildForParty(source, choices) {
   return buildProject(choices === undefined ? source : configurePacks(checkDraft(source), choices))
 }
 
-function compile(data, maps) {
+function compile(data, maps, layers) {
   const { id: projectId, name, version: release, description, cover, rules, packs = [], campaign, assets = {} } = data
   text(name, 'name')
   text(release, 'version')
@@ -156,6 +157,7 @@ function compile(data, maps) {
       error.detail ?? error.message, error)
   }
   const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid, maps })
+  if (layers) checkPackInputs(layers, data, world, schema)
   const { generators } = campaign
   if (generators !== undefined) {
     validateGenerators(generators, { policy: grid ?? 'square', assets, entities: script.entities })
