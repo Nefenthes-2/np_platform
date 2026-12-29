@@ -161,7 +161,14 @@ export function browserTable({ joinPort, canJoin, backups }) {
         throw Error('Создать вылазку может только ведущий.')
       method = 'dispatch'
     }
-    if (method === 'sendChat') return game.table.sendChat(arg)
+    if (method === 'sendChat') {
+      // Other players may take turns while a chat message is in flight.
+      // A new GM changes the destination of /gm, even at the same revision.
+      const id = current.view?.sessionId
+      if (!id || typeof before !== 'string' || !before.startsWith(current.connection + ':' + id + ':'))
+        throw Error('Стол изменился. Проверьте адресата.')
+      return game.table.sendChat(arg, id)
+    }
     if (method === 'check' || method === 'dispatch') {
       if (!arg?.sessionId || arg.revision == null || !arg.requestId)
         throw Error('Команде нужны сессия, номер состояния и номер запроса.')

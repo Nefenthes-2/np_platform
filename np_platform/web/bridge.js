@@ -119,8 +119,13 @@ export async function connect({ change, network, notify, stopped }) {
   }
 
   const api = { web: { joinPort }, status: async () => latest }
-  for (const method of ['dispatch', 'check', 'sendChat', 'leave', 'host', 'join', 'reconnect'])
+  for (const method of ['dispatch', 'check', 'leave', 'host', 'join', 'reconnect'])
     api[method] = arg => invoke(method, arg)
+  api.sendChat = async (message, sessionId = latest.view?.sessionId) => {
+    if (!sessionId || sessionId !== latest.view?.sessionId)
+      throw Error(t('Стол изменился. Проверьте адресата.'))
+    return invoke('sendChat', message, stamp)
+  }
   const manage = first.owner ? (method, options) => post(method, { ...options, page }) : null
   const recover = first.recovery ? (id, before) => invoke('backupRestore', { id, page }, before) : null
   function canReload() {

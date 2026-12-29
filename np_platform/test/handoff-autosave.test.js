@@ -123,3 +123,22 @@ test('Ошибка записи во время передачи роли · п�
   assert.equal(restore(0).revision, 1)
   assert.equal(get().view.role, 'player')
 })
+
+test('Вкладка владельца · чат переживает новый ход, но отвергает старого адресата при смене ведущего', async t => {
+  const { table, guest, get, give, dispatch } = await start(t, 'lighthouse')
+  const before = table.snapshot().marker
+  await give()
+  const after = table.snapshot().marker
+  assert.notEqual(before, after)
+  await assert.rejects(table.call('sendChat', '/gm Только прежнему', before), /адресата/)
+  await assert.rejects(table.call('sendChat', '/gm Без сессии'), /адресата/)
+  assert.equal(guest.status().chat.length, 0)
+  assert.ok((await guest.dispatch({ kind: 'endTurn', actor: 'ira' })).ok)
+  await waitFor(() => get().view.turns.current === 'lev')
+  await table.call('sendChat', '/gm Всё верно', after)
+  await waitFor(() => guest.status().chat.length)
+  assert.deepEqual(guest.status().chat.map(e => e.text), ['Всё верно'])
+  assert.ok((await dispatch({ kind: 'delegate', player: get().me })).ok)
+  await assert.rejects(table.call('sendChat', 'Устаревший текст', after), /адресата/)
+  assert.deepEqual(get().chat, [])
+})

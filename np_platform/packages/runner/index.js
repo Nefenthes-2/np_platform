@@ -169,7 +169,12 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return answer
   }
 
-  async function sendChat(text) {
+  async function sendChat(text, expectedSession) {
+    // IPC may be delivered after a handoff. Bind the caller's choice of
+    // recipient to the displayed session before consulting the current role.
+    if (expectedSession !== undefined && (!expectedSession ||
+        expectedSession !== (link?.view.sessionId ?? room?.sessionId ?? engine?.view('gm').sessionId)))
+      throw Error('Стол изменился. Проверьте адресата.')
     if (text?.kind === 'gmRoll') {
       if ((link && link.view.role !== 'gm') || (room && room.localUser !== 'gm'))
         throw Error('Доступно только ведущему.')

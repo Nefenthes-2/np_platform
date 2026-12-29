@@ -1083,7 +1083,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       publish.disabled = true
       message.replaceChildren()
       try {
-        await api.sendChat(item.publication)
+        await api.sendChat(item.publication, sessionId)
         item.sent = true
       } catch (error) {
         item.sent = false
@@ -1105,7 +1105,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       refresh()
       try {
         // На мост уходит только кубик. Поле, порог и заметка остаются в окне.
-        const { roll } = await api.sendChat({ kind:'gmRoll', formula:die.value })
+        const { roll } = await api.sendChat({ kind:'gmRoll', formula:die.value }, sessionId)
         if (!alive()) return
         const check = compareRoll(inputs, roll)
         history.unshift({ ...check, caption, sent:false, note:'' })
@@ -1125,6 +1125,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   }
 
   function dice() {
+    const sessionId = status().view?.sessionId
     const field = input('d20', 'text', '2d6+3')
     field.name = 'notation'
     field.required = true
@@ -1154,7 +1155,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       if (!field.value.trim()) { error.textContent = t('Введите формулу броска.'); return }
       rolling = roll.disabled = true
       try {
-        await api.sendChat('/roll ' + field.value.trim())
+        await api.sendChat('/roll ' + field.value.trim(), sessionId)
         if (form.isConnected) { close(); chat() }
       } catch (reason) {
         error.textContent = reason.message

@@ -14,6 +14,8 @@ export default {
   "Чат": "Chat",
   "Ведущему": "To GM",
   "Лично": "Private",
+  "Стол изменился. Проверьте адресата.": "The table has changed. Check the recipient.",
+  "Ведущий сменился. В чате нажмите «Ведущему» и проверьте черновик перед отправкой.": "The GM changed. Open To GM in chat and review your draft before sending.",
   "Вернуться в общий чат. Личный черновик сохранится.": "Return to public chat. Your private draft will be kept.",
   "Написать только ведущему. Общий черновик сохранится.": "Message the GM privately. Your public draft will be kept.",
   "Вернуться в общий чат": "Return to public chat",

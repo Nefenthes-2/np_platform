@@ -437,3 +437,26 @@ test('Возврат роли прямо из onChange отсекает стар
   assert.equal(owner.ownerView().revision, 2)
   assert.equal(owner.ownerView().paused, false)
 })
+
+test('Позднее сообщение с экрана игрока не уходит другому ведущему даже после возврата роли', async t => {
+  const { owner, join } = await room(t)
+  const first = await join('Вера'), second = await join('Саша')
+  const original = second.status().view.sessionId
+  await accepted(owner, give(first.status().me))
+  await until(() => first.status().view.role === 'gm' && second.status().gmId === first.status().me)
+  const current = second.status().view.sessionId
+  assert.notEqual(current, original)
+  await assert.rejects(second.sendChat('/gm Текст для прежнего', original), /адресата/)
+  await assert.rejects(owner.sendChat('/gm От владельца', original), /адресата/)
+  await assert.rejects(first.sendChat({ kind: 'gmRoll', formula: '1d6' }, original), /адресата/)
+  await accepted(first, assign('ира', second.status().me))
+  await second.sendChat('/gm Для Веры', current)
+  await until(() => first.status().chat.some(entry => entry.text === 'Для Веры'))
+  assert.deepEqual(first.status().chat.map(e => e.text), ['Для Веры'])
+  assert.deepEqual(owner.status().chat, [])
+  await accepted(owner, give(owner.status().me))
+  await until(() => second.status().gmId === owner.status().me)
+  await assert.rejects(second.sendChat('/gm Назад', original), /адресата/)
+  await assert.rejects(second.sendChat('/gm Ещё Вере', current), /адресата/)
+  assert.deepEqual(owner.status().chat, [])
+})

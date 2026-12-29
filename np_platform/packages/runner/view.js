@@ -231,7 +231,7 @@ export function mountRunner(root, api) {
     }
     replyGM.disabled = send.disabled = true
     try {
-      await api.sendChat(message)
+      await api.sendChat(message, session)
       if (session !== state.view?.sessionId || disposed || recipient !== personal) return
       if (draft.value === text) draft.value = ''
       if (!chat.hidden && !modal.active() && !panelOpen()) draft.focus()
@@ -1168,6 +1168,12 @@ export function mountRunner(root, api) {
       old.connection === 'offline' && modal.active() === 'join') return
     const boardChanged = !replacement && view?.map?.board?.id !== old.view?.map?.board?.id
     const connection = old.connection !== state.connection
+    // A player remaining in the same room can review their own unsent
+    // whisper. Never put it in the public field or retry it automatically.
+    const readdress = !connection && old.me === next.me && old.gmId && next.gmId &&
+      old.gmId !== next.gmId && old.view?.role === 'player' && view?.role === 'player'
+    const personalDraft = readdress && (personal ? draft.value :
+      /^\/gm\s/i.test(draft.value.trim()) ? draft.value : spareDraft)
     const change = replacement || boardChanged || connection || view?.revision !== old.view?.revision
     palette.update()
     if (change || !view || view.role !== old.view?.role) {
@@ -1326,7 +1332,10 @@ export function mountRunner(root, api) {
       renderFooter()
       modal.refresh()
     }
-    if (state.notice && state.notice !== old.notice) report(state.notice)
+    if (personalDraft) {
+      spareDraft = personalDraft
+      report(t('Ведущий сменился. В чате нажмите «Ведущему» и проверьте черновик перед отправкой.'), true)
+    } else if (state.notice && state.notice !== old.notice) report(state.notice)
     if (connection || replacement || state.chat.at(-1)?.id !== old.chat.at(-1)?.id) {
       if (!connection && !replacement && chat.hidden && state.chat.at(-1)?.from !== state.me) unread++
       tabs.chatCount(unread)

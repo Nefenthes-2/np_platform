@@ -27,7 +27,7 @@ const backups = autosaves({ store: {
   list: async () => [],
 } })
 const server = await serveRunner({ port: 0, returnWindowMs: 1800, background: true, backups })
-const errors = []
+const errors = [], delayed = new WeakSet()
 const menu = name => '[data-runner="' + name + '"]'
 const tool = (id, value) => '[data-world="' + id + '"]' + (value == null ? '' : '[data-id="' + value + '"]')
 const cell = (x, y) => '[data-cell="' + x + ',' + y + '"]'
@@ -55,7 +55,9 @@ async function open(url, width = 1366, height = 768) {
   const p = await browser.newPage({ viewport: { width, height }, locale: 'ru-RU', serviceWorkers: 'block' })
   p.setDefaultTimeout(11000)
   p.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
-  p.on('response', r => { if (r.status() >= 400 && r.status() !== 410) errors.push(r.status() + ' ' + r.url()) })
+  p.on('response', r => {
+    if (r.status() >= 400 && r.status() !== 410 && !delayed.has(r.request())) errors.push(r.status() + ' ' + r.url())
+  })
   await p.goto(url)
   await visible(p, 'body[data-ready=true]')
   return p
@@ -321,6 +323,51 @@ async function leadership(p) {
   console.log('OK · host → 1 → 2 → host, guest GM disconnect, owner controls, both turn autosaves')
 }
 
+// Hold a genuine browser request while a different participant becomes GM.
+// Both tabs have seen the new GM when the Web adapter receives the old whisper.
+async function delayedWhisper(p) {
+  await campaign(p, 'lighthouse')
+  const link = await host(p)
+  const [next, id] = await joinRoom(link, 'Лидия')
+  const [player] = await joinRoom(link, 'Павел')
+  const draft = player.locator('.rn-chat input')
+  const message = 'Черновик только для первого ведущего'
+  await click(player, menu('chat'))
+  await click(player, menu('replyGM'))
+  await draft.fill(message)
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await player.route('**/api/sendChat', async route => {
+    delayed.add(route.request())
+    await gate
+    await route.continue()
+  }, { times: 1 })
+  const attempt = player.waitForRequest('**/api/sendChat')
+  try {
+    await draft.press('Enter')
+    assert.equal((await attempt).postDataJSON(), '/gm ' + message)
+    await pass(p, id)
+    await visible(next, tool('paint'))
+    await hidden(player, '.rn-chat input')
+  } finally { release() }
+  const rejected = await wait(player, 'sendChat')
+  assert.equal(rejected.status(), 400)
+  assert.match((await rejected.json()).error, /адресата/)
+  await click(player, menu('chat'))
+  assert.equal(await draft.inputValue(), '')
+  await click(player, menu('replyGM'))
+  assert.equal(await draft.inputValue(), message)
+  assert.equal(await next.locator('.rn-message').filter({ hasText: message }).count(), 0)
+  assert.equal(await p.locator('.rn-message').filter({ hasText: message }).count(), 0)
+  await draft.fill('Новый адресат')
+  await packet(player, 'sendChat', () => draft.press('Enter'))
+  await next.locator('.rn-message').filter({ hasText: 'Новый адресат' }).waitFor({ state: 'attached' })
+  assert.equal(await p.locator('.rn-message').filter({ hasText: 'Новый адресат' }).count(), 0)
+  await player.close()
+  await next.close()
+  console.log('OK · cross-handoff whisper rejected, original private draft recoverable, new message reaches only the new GM')
+}
+
 // Large private artwork must arrive with a delegated role and leave the DOM
 // on return. A background behind fog is always hidden from a normal player.
 async function largeArt(p) {
@@ -481,6 +528,10 @@ try {
   if (!group || group === 'roles') {
     if (!group) p = await open(server.ownerURL())
     await leadership(p)
+  }
+  if (!group || group === 'chat') {
+    if (!group) p = await open(server.ownerURL())
+    await delayedWhisper(p)
   }
   if (!group || group === 'art') {
     if (!group) p = await open(server.ownerURL())
