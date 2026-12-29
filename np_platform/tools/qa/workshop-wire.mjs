@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { serveRunner } from '../../web/server.js'
+import { serveRunner } from './web-target.mjs'
 import { roomPort } from '../../test/web-client.js'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')

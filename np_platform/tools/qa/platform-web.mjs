@@ -7,8 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { example } from '../../desktop/examples.js'
 import { buildProject, decodeProject, encodeProject } from '../../packages/project/index.js'
-import { autosaves } from '../../web/autosave.js'
-import { serveRunner } from '../../web/server.js'
+import { autosaves, serveRunner } from './web-target.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
