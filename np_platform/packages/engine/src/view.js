@@ -8,6 +8,7 @@ import { gmEntry, publicEntry } from './journal.js'
 import { mapMarks } from './marks.js'
 import { attachRulings } from './rulings.js'
 import { parameterView } from './parameters.js'
+import { worldTools } from './brushes.js'
 import { absent } from './map.js'
 import { canEndTeam, currentTeam, teamView } from './teams.js'
 import { GM, canControl, visible, fieldMeta, fieldAllowed, referencesHidden } from './fields.js'
@@ -134,11 +135,12 @@ export function projectView(build, live, sessionId, user) {
     entities, map: index && show(build.scene.map.terrain.id) ? mapView(index, build.scene.map, state.sight) : null,
     journal: gm ? journal.map(gmEntry) : journal.flatMap(entry => {
       if (build.board && entry.board !== build.board.id) return []
-      if (!entry.public || !entry.refs.every(show)) return []
+      if (!entry.public || !entry.refs.every(id => Object.hasOwn(entities, id))) return []
       if (entry.witnesses && !entry.witnesses.includes(user)) return []
       if (['action', 'route'].includes(entry.kind) && build.ui?.actions?.[entry.command.action]?.visibility === 'owner' &&
           !canControl(state, user, entry.command.actor)) return []
-      return [publicEntry(build, entities, entry, user, !!state.read)]
+      const filtered = !!state.read && (!build.filterBrush || entry.revision >= build.filterBrush)
+      return [publicEntry(build, entities, entry, user, filtered)]
     }),
   }
   if (mode.teams && view.turns.current !== null) view.turns.team = teamView(mode, state, user)
@@ -152,7 +154,8 @@ export function projectView(build, live, sessionId, user) {
     if (marks.length) view.map.marks = marks
   }
   if (typeof build.description === 'string') view.description = build.description
-  if (gm) Object.assign(view, { assignments: state.assignments, pending: state.pending, modeAccess: state.modeAccess })
+  if (gm) Object.assign(view, { assignments: state.assignments, pending: state.pending, modeAccess: state.modeAccess,
+    worldTools: worldTools(build, live) })
   if (gm && build.timers.length) view.timers = build.timers
   if (gm && build.ui?.parameters?.length) view.parameters = parameterView(build.ui.parameters, world, entities)
   attachPanels(build.ui, entities)

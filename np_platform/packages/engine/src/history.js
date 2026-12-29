@@ -43,6 +43,10 @@ export function flagHistory(build, world, journal) {
   }
   return {
     get: (id, field) => values.get(id)?.get(field),
+    // Успешная постановка копии с условием требует её появления.
+    // До штампа этого ID не существовало, в том числе при просмотре
+    // снимка после удаления предмета.
+    addPiece(id, field) { values.set(id, new Map([[field, true]])) },
     advance(receipt) {
       for (const { id, field, after } of receipt.changes) {
         const fields = values.get(id)

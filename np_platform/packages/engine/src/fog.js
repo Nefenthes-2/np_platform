@@ -52,12 +52,13 @@ export function createFog(map, index, memory) {
   if (!map?.fog) return null
   return {
     grid: sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid }),
-    tiles: index.tiles, sources: new Map(), memory, cache: new Map(),
+    tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
+    sources: new Map(), memory, cache: new Map(),
   }
 }
 
 function gridFor(fog, map, index) {
-  if (index.tiles === fog.tiles) return fog.grid
+  if (index.tiles === fog.tiles && map.landscape === fog.landscape) return fog.grid
   requireThat(index.width === fog.grid.width && index.tiles.length === fog.grid.height,
     'MAP', 'Размер карты с туманом не должен меняться во время партии')
   return sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid })
@@ -96,6 +97,7 @@ export function recordStep(trail, build, live, world, index) {
   }
   trail.grid = grid
   trail.tiles = index.tiles
+  trail.landscape = build.scene.map.landscape
 }
 
 export function nextFog(build, live, previousFog, trail) {
@@ -114,7 +116,8 @@ export function nextFog(build, live, previousFog, trail) {
       remember(memory, id, source.cells, index.tiles, state.revision)
     }
   }
-  return { grid, tiles: index.tiles, sources, memory, cache: new Map() }
+  return { grid, tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
+    sources, memory, cache: new Map() }
 }
 
 export function knowledge(fog, player, visibilityOnly = false) {
@@ -134,6 +137,7 @@ export function knowledge(fog, player, visibilityOnly = false) {
   // действия. Стоимость и память по всей карте нужны лишь на концах окна.
   if (visibilityOnly) return { width, visible }
   const remembered = sources.map(([id]) => fog.memory?.pieces.get(id)).filter(Boolean)
+  const observed = fog.edited && remembered.length ? new Float64Array(width * height) : null
   const tiles = [], rows = []
   let minCost = Infinity
   for (let y = 0; y < height; y++) {
@@ -151,6 +155,7 @@ export function knowledge(fog, player, visibilityOnly = false) {
           cost = history.cost[i]
           visible[i] = 1
         }
+        if (observed) observed[i] = when
       }
       mask += visible[i]
       row.push(cost)
@@ -159,7 +164,7 @@ export function knowledge(fog, player, visibilityOnly = false) {
     rows.push(mask)
     tiles.push(row)
   }
-  const result = { width, minCost, tiles, rows, visible }
+  const result = { width, minCost, tiles, rows, visible, observed }
   if (isHex(fog.grid)) result.grid = 'hex'
   fog.cache?.set(key, result)
   return result
@@ -188,8 +193,16 @@ export function mapView(index, map, sight) {
     for (let x = 0; x < row.length; x++) {
       if (sight.rows[y][x] === '0') line += ' '
       else {
-        known.add(row[x])
-        line += row[x]
+        let code = row[x]
+        if (sight.rows[y][x] === '1' && map.materialHistory) {
+          const i = y * sight.width + x
+          const changes = map.materialHistory.get(i)
+          // Первая правка ПОСЛЕ наблюдения помнит прежний материал.
+          const change = changes?.find(item => item.revision > sight.observed[i])
+          if (change) code = change.before
+        }
+        known.add(code)
+        line += code
       }
     }
     return line

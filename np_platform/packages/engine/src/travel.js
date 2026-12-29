@@ -31,7 +31,7 @@ export function rememberTravel(history, before, after, prepared) {
     }
   }
   const frame = {
-    ...before, state: { ...state, journal: [] }, memories: null,
+    ...before, undo: undefined, state: { ...state, journal: [] }, memories: null,
     fog: fog && { ...fog, cache: null, memory: null },
   }
   const packed = packMemory(fog?.memory, before.index)

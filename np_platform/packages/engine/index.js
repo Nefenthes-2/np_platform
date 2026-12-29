@@ -10,6 +10,7 @@ import { configureMaps } from './src/map.js'
 import { isHex } from './grid.js'
 import { recipient } from './src/audience.js'
 import { rememberTravel, revalidateTravel } from './src/travel.js'
+import { applyStroke, isBrush, undoBrush } from './src/brushes.js'
 export { lineOfSight, visibilityMask } from './vision.js'
 export { transferState } from './src/transfer.js'
 
@@ -52,6 +53,22 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
     return { key, fingerprint, duplicate: !!previous, outdated: cmd.revision !== live.state.revision }
   }
 
+  function brush(user, cmd, preview = false) {
+    requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
+    if (cmd.kind === 'undoBrush') return undoBrush(live, cmd)
+    const metadata = (cmd.kind === 'batch' && (cmd.op === 'hide' || cmd.op === 'show')) ||
+      (cmd.kind === 'paint' && (cmd.cost === undefined || Array.isArray(live.build.scene.map?.terrain)))
+    const candidate = draft(live, cmd.kind, metadata ? live.world : undefined, { preview })
+    applyStroke(candidate, cmd)
+    finish(candidate.build, candidate, live)
+    if (!preview) {
+      // Не держим цепочку исходных миров и массивов журнала.
+      const { undo, state, ...before } = live
+      candidate.undo = { ...before, state: { ...state, journal: [] } }
+    }
+    return candidate
+  }
+
   // Путь уже выполнен на отдельной ветви. Для одиночного действия
   // берём его подготовку, а для пакета сохраняем её общей для всех целей.
   function rehearse(user, cmd, prepared, batch) {
@@ -83,6 +100,10 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
         return cmd.kind === 'route'
           ? { ok: true, path: prepared.path, costs: prepared.costs, revision: cmd.revision }
           : { ok: true, costs: prepared.costs }
+      }
+      if (isBrush(cmd.kind)) {
+        brush(user, cmd, true)
+        return { ok: true }
       }
       const observed = recipient(build, live, user)
       const needsResult = live.index?.stacks || build.conditionalPieces || (build.hasAfter &&
@@ -132,6 +153,8 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
         candidate = verified.candidate
         // Уже исполненная ветвь текущего мира публикуется без второго run.
         candidate.state.journal = [...live.state.journal, ...candidate.state.journal]
+      } else if (isBrush(cmd.kind)) {
+        candidate = brush(user, cmd)
       } else {
         requireThat(cmd.kind !== 'cells')
         const observed = recipient(build, live, user)
@@ -173,7 +196,7 @@ export function createSession(source, { state, seed, maxSteps, maxEvaluations } 
   }
 
   function resume() {
-    return activate(live)
+    return activate({ ...live, undo: undefined })
   }
 
   return { view, check, dispatch, save: () => snapshot(live), restore, resume }

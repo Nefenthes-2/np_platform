@@ -11,6 +11,7 @@ import { advance, removeParticipant, startTurn } from './turns.js'
 import { GM, checkControl } from './view.js'
 import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
 import { runStep } from './movement.js'
+import { brushText, isBrush } from './brushes.js'
 
 function revoke(state, actor) {
   delete state.assignments[actor]
@@ -140,6 +141,7 @@ function administer(build, live, cmd, effects) {
 }
 
 export function describeCommand(build, cmd) {
+  if (isBrush(cmd.kind)) return brushText(cmd)
   const label = build.ui?.entities?.[cmd.actor]?.label ?? cmd.actor
   switch (cmd.kind) {
     case 'action':

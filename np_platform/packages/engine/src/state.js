@@ -22,6 +22,7 @@ import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
 import { validateParameters } from './parameters.js'
 import { replayStacks } from './stacks.js'
+import { isStroke, replayStroke, verifyUndo } from './brushes.js'
 
 export function snapshot(live) {
   const { state, world, fog, index } = live
@@ -44,11 +45,12 @@ function journalTargets(build, schema, { actor, action, args }) {
   return argumentIds(build.script.entities, args, schema.types[type]?.actions?.[action])
 }
 
-function validEntry(build, schema, ids, entry, revision) {
+function validEntry(build, schema, entry, revision) {
   const { command, refs, receipts, user, kind, text } = entry
   envelope(command)
   if (entry.revision !== revision || command.revision !== revision - 1 || command.kind !== kind ||
-      !token(user) || !Array.isArray(receipts) || !Array.isArray(refs) || !refs.every(id => ids.has(id)) ||
+      !token(user) || !Array.isArray(receipts) || !Array.isArray(refs) ||
+      !refs.every(id => token(id) && Object.hasOwn(build.script.entities, id)) ||
       text !== describeCommand(build, command)) return false
   const { actor, action } = command
   if (actor && !refs.includes(actor)) return false
@@ -108,15 +110,38 @@ function validateState(build, world, state, schema) {
     'STATE', 'Недопустимая начальная карта')
   }
   let active = boardFor(build, state.initialBoard ?? build.atlas?.home)
-  const flags = flagHistory(build, world, journal)
+  // Отменённый штрих сохраняется в закрытом журнале, но в исходном
+  // состоянии, с которого продолжается партия, его эффектов уже нет.
+  const cancelled = new Set()
+  for (const [i, entry] of journal.entries()) if (entry?.kind === 'undoBrush') {
+    const previous = journal[i - 1]
+    requireThat(isStroke(previous?.kind) && entry.command?.sessionId === previous.command?.sessionId &&
+      entry.command?.requestId !== previous.command?.requestId, 'STATE', 'Отмена без предшествующего штриха')
+    cancelled.add(i - 1)
+  }
+  const flags = flagHistory(build, world, cancelled.size ? journal.filter((_, i) => !cancelled.has(i)) : journal)
+  let undone
   for (const [i, entry] of journal.entries()) {
-    requireThat(validEntry(active, schema, ids, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    requireThat(validEntry(active, schema, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    if (entry.kind === 'undoBrush') {
+      verifyUndo(entry, undone)
+      undone = undefined
+      continue
+    }
+    if (isStroke(entry.kind)) {
+      const next = replayStroke(active, expected, schema, entry, cancelled.has(i), flags)
+      if (cancelled.has(i)) {
+        undone = replayBoard(next, entry)
+        continue
+      }
+      active = next
+    }
     noteTravel(entry, expected)
     if (flags && active.scene.map?.presence) {
       const missing = id => absent(active.scene.map, flags, id)
       if (entry.kind === 'action' || entry.kind === 'route') {
         requireThat(!missing(entry.command.actor) && (entry.user === GM ||
-          !journalTargets(build, schema, entry.command).some(missing)),
+          !journalTargets(active, schema, entry.command).some(missing)),
         'STATE', 'Действие с отсутствующей фигурой')
       }
       requireThat(!entry.public || !entry.refs.some(missing), 'STATE', 'Запись об отсутствующей фигуре')
@@ -138,7 +163,7 @@ function validateState(build, world, state, schema) {
       requireThat(verifyAdjustment(entry), 'STATE', 'Поправка расходится с решением ведущего')
     if (entry.kind === 'clear') {
       const { actor, status } = entry.command
-      const { type } = build.script.entities[actor]
+      const { type } = active.script.entities[actor]
       // Статуса в итоговом мире уже может не быть. Обработчик снятия
       // не запускаем повторно при сверке закрытого журнала.
       requireThat(Object.hasOwn(schema.types[type].statuses, status) && entry.receipts.length === 1 &&
@@ -158,7 +183,8 @@ function validateState(build, world, state, schema) {
     } else requireThat(entry.witnesses === undefined, 'STATE', 'Лишний список свидетелей')
     if (entry.disclosed !== undefined) {
       const users = new Set(entry.witnesses ?? Object.values(expected.assignments))
-      requireThat(entry.public && (active.atlas || active.conditionalPieces || active.scene.map?.fog || active.owners.size) &&
+      requireThat(entry.public &&
+        (active.atlas || active.conditionalPieces || active.scene.map?.fog || active.owners.size || active.filterBrush) &&
         Array.isArray(entry.disclosed) && entry.disclosed.every(item =>
           record(item) && entry.refs.includes(item.id) && token(item.field) &&
           (item.players === undefined ? !entry.witnesses : Array.isArray(item.players) &&
@@ -182,6 +208,7 @@ function validateState(build, world, state, schema) {
     isDeepStrictEqual(expected.turns, turns) && isDeepStrictEqual(expected.assignments, assignments) &&
     isDeepStrictEqual(expected.hidden, hidden) && expected.time === time,
     'STATE', 'Состояние сессии расходится с журналом')
+  return active
 }
 
 export function open(build, saved, seed, limits) {
@@ -190,7 +217,6 @@ export function open(build, saved, seed, limits) {
     'STATE', 'Версия снимка или сборка игры не совпадает')
   const { world: data, ...rest } = restored ? structuredClone(saved) : {}
   const world = compileProject(build.script, { ...limits, ...(restored ? { state: data } : { seed }) })
-  if (restored) validateWorld(build, world, data)
   const schema = world.schema()
   if (!build.owners) configureAudience(build, schema)
   configureAtlas(build, world, schema, restored)
@@ -221,19 +247,19 @@ export function open(build, saved, seed, limits) {
   }
   build.timers = configureTimers(build, schema)
   validateConditions(build, schema)
-  validateState(build, world, state, schema)
+  const active = validateState(build, world, state, schema)
+  if (restored) validateWorld(active, world, data)
   if (restored) state.pending = Object.keys(state.assignments)
-  if (!build.movement) configureMovement(build, world, schema)
-  const active = boardFor(build, state.board)
+  if (!active.movement || active.created) configureMovement(active, world, schema)
   const index = indexMap(world, active.scene.map, state.stacks)
   requireThat(isDeepStrictEqual(state.stacks, index?.stacks), 'STATE', 'Группы расходятся с позициями на карте')
   validateMarks(active, state, index)
   if (!restored && !build.atlas) validateZones(build.scene, index)
   const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
-  if (build.atlas) loadBoards(active, live, restored)
-  else live.fog = openFog(build, live, restored)
-  if (build.atlas || live.fog || build.owners.size || build.conditionalPieces)
-    live.fields = fieldIndex(build, schema)
+  if (active.atlas) loadBoards(active, live, restored)
+  else live.fog = openFog(active, live, restored)
+  if (active.atlas || live.fog || active.owners.size || active.conditionalPieces || active.created || active.filterBrush)
+    live.fields = fieldIndex(active, schema)
   return live
 }
 
@@ -244,7 +270,7 @@ export function draft(live, kind, prepared, { preview = false } = {}) {
   const state = { ...structuredClone(rest), journal: preview ? [] : [...journal] }
   if (marks) state.marks = marks
   if (rulings) state.rulings = rulings
-  return { ...live, world, state }
+  return { ...live, world, state, undo: undefined }
 }
 
 export function finish(build, live, before, trail) {
@@ -261,7 +287,8 @@ export function finish(build, live, before, trail) {
   }
   if (!before && live.build === build)
     live.index = afterStep(live.world, build.scene.map, live.index, entry.receipts)
-  else if (live.world !== before?.world) live.index = indexMap(live.world, live.build.scene.map, live.index?.stacks)
+  else if (live.world !== before?.world || live.build.scene.map !== before?.build.scene.map)
+    live.index = indexMap(live.world, live.build.scene.map, live.index?.stacks)
   if (live.index?.stacks) live.state.stacks = live.index.stacks
   else delete live.state.stacks
   if (live.index !== before?.index) validateMarks(live.build, live.state, live.index)

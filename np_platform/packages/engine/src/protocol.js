@@ -28,6 +28,9 @@ export function canonical(value) {
     if (record(item)) {
       requireThat([null, Object.prototype].includes(Object.getPrototypeOf(item)))
       return '{' + Object.keys(item).sort().map(key => {
+        // Команда целиком войдёт в .npsave. Не публикуем словарь,
+        // который невозможно записать обычным кодеком NP Project.
+        requireThat(key !== '__proto__' && key.length <= 1024, 'INVALID', 'Недопустимый ключ записи')
         remaining -= key.length
         return JSON.stringify(key) + ':' + encode(item[key], depth + 1)
       }).join(',') + '}'
@@ -54,6 +57,10 @@ const commands = {
   hide: ['actor', 'hidden'],
   set: ['actor', 'field', 'value'],
   place: ['actor', 'x', 'y'],
+  paint: ['cells'],
+  stamp: ['source'],
+  batch: ['actors', 'op'],
+  undoBrush: [],
   mark: ['x', 'y', 'text'],
   ruling: ['actor', 'slot', 'card'],
   apply: ['actor', 'status'],
@@ -70,6 +77,9 @@ export function envelope(request) {
   requireThat(token(kind) && Object.hasOwn(commands, kind))
   const keys = ['sessionId', 'requestId', 'revision', 'kind', ...commands[kind]]
   const optional = kind === 'mode' ? ['participants', 'actor']
+    : kind === 'paint' ? ['cost', 'material']
+    : kind === 'stamp' ? ['cells', 'count', 'hidden']
+    : kind === 'batch' ? ['field', 'value']
     : kind === 'ruling' ? ['change']
     : kind === 'cells' ? ['args', 'cells'] : kind === 'mark' ? ['shared'] : []
   requireThat(Object.keys(request).every(key => keys.includes(key) || optional.includes(key)) &&

@@ -48,6 +48,18 @@ export function fieldIndex(build, schema) {
   return byName
 }
 
+function landscapeRow(map, row, y, width) {
+  const actual = map.landscape.rows[y]
+  if (row === actual) return true
+  if (!map.materialHistory || typeof row !== 'string' || row.length !== width) return false
+  for (let x = 0; x < width; x++) {
+    if (row[x] === actual[x]) continue
+    const history = map.materialHistory.get(y * width + x)
+    if (!history?.some(item => item.before === row[x])) return false
+  }
+  return true
+}
+
 function containsMap(value, layers) {
   if (!value || typeof value !== 'object') return false
   if (Array.isArray(value)) {
@@ -57,7 +69,7 @@ function containsMap(value, layers) {
       if (value.length === height && value.every(row => Array.isArray(row) && row.length === width)) return true
       if (value.length === height * width && value.every(cell => typeof cell === 'number')) return true
       if (map.landscape && value.length === height &&
-          value.every((row, i) => row === map.landscape.rows[i])) return true
+          value.every((row, i) => landscapeRow(map, row, i, width))) return true
     }
   }
   return Object.values(value).some(child => containsMap(child, layers))
