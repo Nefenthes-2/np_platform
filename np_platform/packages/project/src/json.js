@@ -29,6 +29,11 @@ export function payload(data, kind, file) {
   return data.value
 }
 
+// В одном сохранении первые 256 полных штрихов по 1024 точки можно
+// учесть по одному узлу за клетку. Остальные координаты входят в общий
+// бюджет. Основной журнал и журнал вылазки делят этот запас.
+const brushCellAllowance = 256 * 1024
+
 // В снимке один отрезок разведки занимает один узел и четыре числа
 // (цена может быть null). Выделяем этот запас только на точном пути
 // value → explored → ID фигуры → отрезок либо через boardExplored и ключ
@@ -37,23 +42,54 @@ function childScope(scope, array, key) {
   if (!scope) return
   if (!array) {
     if (scope === 'save' && key === 'value') return 'snapshot'
+    if (scope === 'snapshot' && key === 'excursion') return 'excursion'
+    if (scope === 'excursion' && key === 'state') return 'side'
+    if ((scope === 'snapshot' || scope === 'side') && key === 'journal') return 'journal'
+    if (scope === 'entry' && key === 'command') return 'command'
+    if (scope === 'command' && key === 'cells') return 'cells'
+    if (scope === 'cell' && (key === 'x' || key === 'y')) return 'axis'
     if (scope === 'snapshot' && key === 'explored') return 'explored'
     if (scope === 'snapshot' && key === 'boardExplored') return 'boardExplored'
     if (scope === 'boardExplored') return 'explored'
     if (scope === 'explored') return 'runs'
   } else {
+    if (scope === 'journal') return 'entry'
+    if (scope === 'cells' && Number(key) < 1024) return 'cell'
     if (scope === 'runs') return 'run'
     if (scope === 'run' && Number(key) < 4) return 'number'
   }
 }
 
 function nodeBudget() {
-  let nodes = 0, runs = 0
+  let nodes = 0, runs = 0, axes = 0
   return (scope, at, depth) => {
     if (scope === 'run') ensure(++runs <= limits.exploredRuns, 'LIMIT', at, 'слишком много отрезков разведки')
-    if (scope !== 'number') nodes++
+    const covered = scope === 'axis' && ++axes <= 2 * brushCellAllowance
+    if (scope !== 'number' && !covered) nodes++
     ensure(nodes <= limits.nodes && depth <= limits.depth, 'LIMIT', at, 'слишком много данных или уровней')
   }
+}
+
+// До JSON.parse проверяем путь и общий предел. При обходе объекта
+// уточняем вид команды и форму каждой точки, не вызывая геттеров.
+// Другие команды и произвольные объекты расходуют обычный бюджет.
+function brushScope(scope, value, keys) {
+  const get = key => Object.getOwnPropertyDescriptor(value, key)?.value
+  if (scope === 'entry') {
+    const kind = get('kind'), command = get('command')
+    if ((kind !== 'paint' && kind !== 'stamp') || get('user') !== 'gm' ||
+        !command || Object.getOwnPropertyDescriptor(command, 'kind')?.value !== kind) return
+  }
+  if (scope === 'command') {
+    const kind = get('kind'), cells = get('cells')
+    const limit = kind === 'paint' ? 1024 : kind === 'stamp' ? 64 : 0
+    if (!Array.isArray(cells) || !cells.length || cells.length > limit) return
+  }
+  if (scope === 'cell') {
+    const x = get('x'), y = get('y')
+    if (keys.length !== 2 || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0) return
+  }
+  return scope
 }
 
 function checkRun([from, to, cost, revision], path) {
@@ -87,6 +123,7 @@ export function checkJson(root, path, rootScope) {
     ensure(array ? proto === Array.prototype : proto === Object.prototype || proto === null,
       'JSON', at, 'ожидался обычный объект JSON')
     const keys = Reflect.ownKeys(value)
+    if (scope === 'entry' || scope === 'command' || scope === 'cell') scope = brushScope(scope, value, keys)
     if (array) {
       ensure(value.length <= limits.nodes && keys.length === value.length + 1,
         'JSON', at, 'нужен плотный массив JSON')
