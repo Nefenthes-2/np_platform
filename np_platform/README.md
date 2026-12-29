@@ -4,7 +4,7 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP 0.8.0 · Windows x64** ships as two standalone apps. Launch **NP Maker.exe** to create a campaign. Use **NP Runner.exe** or Runner Web to host or join a game. Authors define the rules.
+**NP 0.8.5 · Windows x64** ships as two standalone apps. Launch **NP Maker.exe** to create a campaign. Use **NP Runner.exe** or Runner Web to host or join a game. Authors define the rules.
 
 **[Playtest a draft](packages/maker/PREVIEW.md)** · In Maker press **F5** for an offline copy and **Esc** to return. Export a `.npprj` with **Ctrl+E**. Open it in Runner with **Your campaign**.
 
@@ -121,7 +121,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.8.0` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.8.5` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 

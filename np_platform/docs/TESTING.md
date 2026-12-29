@@ -1,4 +1,4 @@
-# Проверка отдельных приложений NP 0.8.0
+# Проверка отдельных приложений NP 0.8.5
 
 В готовой поставке откройте **NP-Studio-guide.html**. Руководство «От черновика к игре» работает без интернета. В нём шесть глав, 35 снимков со стрелками и форма для заметок под каждым снимком. Кнопка «Скачать отчёт» сохраняет результаты в Markdown.
 
@@ -20,7 +20,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.8.0 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.8.5 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.

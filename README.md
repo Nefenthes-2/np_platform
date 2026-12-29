@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**NP Platform 0.8.0** has two standalone Windows apps. Authors use **NP Maker.exe** to build their rules. Hosts and players use **NP Runner.exe** or Runner Web. Each app runs independently.
+**NP Platform 0.8.5** has two standalone Windows apps. Authors use **NP Maker.exe** to build their rules. Hosts and players use **NP Runner.exe** or Runner Web. Each app runs independently.
 
 - Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
 - The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.
