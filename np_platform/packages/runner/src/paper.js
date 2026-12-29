@@ -130,7 +130,10 @@ export function createPaper(members = () => ['gm']) {
         ({ id, owner: external(author, roster), color, size, points: [...points] }))
       return { ok: true, sheet: { version: sheet.version, lines } }
     }
-    const seen = recent.get(author) ?? new Map()
+    // A seat keeps its strokes across an edition or role change. Request
+    // numbers, however, belong to the authenticated session that sent them.
+    const history = recent.get(author)
+    const seen = history?.sessionId === cmd.sessionId ? history.requests : new Map()
     const fingerprint = createHash('sha256').update(JSON.stringify(cmd)).digest('hex')
     if (seen.has(cmd.requestId)) return seen.get(cmd.requestId) === fingerprint
       ? { ok: true, duplicate: true } : fail('CONFLICT', 'Номер запроса уже использован.')
@@ -144,7 +147,7 @@ export function createPaper(members = () => ['gm']) {
       sheets.set(key, sheet)
       seen.set(cmd.requestId, fingerprint)
       if (seen.size > 128) seen.delete(seen.keys().next().value)
-      recent.set(author, seen)
+      recent.set(author, { sessionId: cmd.sessionId, requests: seen })
     }
     return answer
   }

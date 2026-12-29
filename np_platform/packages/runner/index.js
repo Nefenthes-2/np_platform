@@ -124,14 +124,20 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     requireOwner()
     if (operation) throw Error('Дождитесь подключения к комнате.')
     room?.checkEdition()
-    const previous = engine.view('gm').sessionId
+    const keepLeader = context.keepLeader === true
+    const applied = keepLeader && room?.workshopRpc(context.workshopSeat)
+    if (context.workshopSeat != null && !applied) throw expired()
+    const before = engine.view('gm')
+    const previous = before.sessionId
     const next = session.view('gm')
     if (next?.role !== 'gm' || !next.sessionId || next.sessionId === previous)
       throw Error('Нужна новая сессия ведущего.')
     holdRefresh(commit)
     engine = session
     gameId = randomUUID()
-    sketches.reset(next.sessionId)
+    if (applied || (context.workshop === true && keepLeader && (!room || room.localUser === 'gm')))
+      sketches.continueWorkshop(before, next)
+    else sketches.reset(next.sessionId)
     gridPolicy = build.grid
     excursion = context.excursion
     pictures.load(build.assets)
@@ -139,7 +145,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
       hooks.reset()
       return changed()
     }
-    room.edition(previous, context.notice, undefined, context.keepLeader === true)
+    room.edition(previous, context.notice, undefined, keepLeader, applied)
     return status()
   }
 

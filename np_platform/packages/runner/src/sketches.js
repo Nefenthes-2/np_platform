@@ -180,6 +180,20 @@ export function createSketches(newId) {
     recent.clear()
   }
 
+  // Engine checks the compatibility of all boards in a workshop transfer.
+  // Keep the vectors in that table, but never accept a request from its old
+  // session. The visibility of every line is checked again for each seat.
+  function continueWorkshop(before, next) {
+    if (session !== before.sessionId || !before.map || !next.map ||
+        before.scene !== next.scene || sketchBoard(before) !== sketchBoard(next) ||
+        isHex(before.map) !== isHex(next.map) || before.map.background !== next.map.background ||
+        before.map.tiles.length !== next.map.tiles.length ||
+        before.map.tiles[0]?.length !== next.map.tiles[0]?.length)
+      return reset(next.sessionId)
+    session = next.sessionId
+    recent.clear()
+  }
+
   function lines(view) {
     if (session !== view.sessionId) reset(view.sessionId)
     return view.map ? boards.get(sketchBoard(view)) ?? [] : []
@@ -235,5 +249,5 @@ export function createSketches(newId) {
     return { ok: true }
   }
 
-  return { visible, dispatch, reset, forget: owner => recent.delete(owner) }
+  return { visible, dispatch, reset, continueWorkshop, forget: owner => recent.delete(owner) }
 }

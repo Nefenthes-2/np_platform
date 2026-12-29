@@ -32,6 +32,12 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const paper = createPaper(() => [owner.id, ...Array.from(peers.values()).filter(p => p.paper).map(p => p.id)])
   const paperStatus = p => p === owner || p.paper ? { paper: paper.summary(p.id) } : {}
   const { hooks } = game
+  const workshops = new WeakMap()
+
+  function workshopRpc(seat) {
+    const pending = workshops.get(seat)
+    if (pending?.valid() && seat.id === lobby.leader.id) return pending.rpc
+  }
   let stopped = false, sessionId = game.view('gm').sessionId
 
   function local() {
@@ -70,7 +76,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
   }
 
-  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff, keepLeader) {
+  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff, keepLeader, applied) {
     sessionId = game.view('gm').sessionId
     lobby.reset(handoff?.next ?? (keepLeader ? lobby.leader : undefined))
     hooks.reset()
@@ -78,6 +84,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       if (!p.wire) continue
       const change = handoff && p.wire.canLead
         ? { handoff: true, delegateRpc: p === handoff.sender ? handoff.rpc : undefined } : {}
+      if (!handoff && applied && p === lobby.leader) change.workshopRpc = applied
       p.wire.send({ type: 'edition', previous, ...change, ...lobby.roster(p), ...paperStatus(p), ...state(p), notice })
     }
     game.changed()
@@ -366,7 +373,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       if (wire.binaryPictures && msg.exchange === exchangeVersion) {
         wire.canHost = msg.canHost === true
         wire.exchange = exchangeServer({
-          handlers: hooks, rate, seat: () => lobby.seat(player, sessionId),
+          handlers: hooks, rate, workshops, seat: () => lobby.seat(player, sessionId),
           connected: () => !stopped && player.wire === wire && lobby.online(player), send: wire.send,
         })
       }
@@ -427,7 +434,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     for (const id of peers.keys()) game.sketches.forget(id)
     peers.clear()
   }
-  return { endpoint: { host, port: server.address().port }, local, localCommand, stop, checkEdition, edition,
+  return { endpoint: { host, port: server.address().port }, local, localCommand, stop, checkEdition, edition, workshopRpc,
     members: lobby.participants, ownerSeat: () => lobby.seat(owner, sessionId), refreshExtras, gmCommand,
     get sessionId() { return sessionId }, get localUser() { return lobby.user(owner) },
     say: text => say(owner, text, true) }

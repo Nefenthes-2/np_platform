@@ -11,7 +11,7 @@ import { gameBuild } from './fixture.js'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const origin = 'https://paper.invalid'
 const html = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/desktop/theme.css">' +
-  '<link rel="stylesheet" href="/packages/runner/style.css"><link rel="stylesheet" href="/packages/runner/ui/paper.css">' +
+  '<link rel="stylesheet" href="/packages/runner/style.css">' +
   '<style>html,body,main{display:block;height:100%;margin:0}</style><main></main>'
 const errors = [], actions = []
 const owner = createRunnerService(), other = createRunnerService()
@@ -41,9 +41,7 @@ async function count(n) {
 }
 
 async function open() {
-  const launch = page.locator('[data-runner=paper]')
-  if (await launch.count()) await launch.click()
-  else await page.evaluate(() => window.paper.open())
+  await page.locator('[data-runner=paper]').click()
   await ready()
 }
 
@@ -54,16 +52,12 @@ async function prepare(language) {
     const { setLanguage } = await import('/packages/runner/locale.js')
     setLanguage(language)
     const { mountRunner } = await import('/packages/runner/view.js')
-    const { paperWindow } = await import('/packages/runner/ui/paper.js')
     const api = { status: async () => status, dispatch: window.send, check: window.ask }
     const runner = mountRunner(document.querySelector('main'), api)
     runner.update(status)
-    if (!document.querySelector('[data-runner=paper]'))
-      window.paper = paperWindow({ screen: document.querySelector('.np-runner'), api, status: () => status })
     window.update = next => {
       status = next
       runner.update(next)
-      window.paper?.update(next)
     }
   }, { status: player.status(), language })
   watching = true

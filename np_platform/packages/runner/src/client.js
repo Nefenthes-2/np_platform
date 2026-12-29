@@ -7,6 +7,10 @@ import { pictureVersion } from './pictures.js'
 import { paperVersion } from './paper.js'
 import { pictureReader } from './picture-reader.js'
 
+// Local marker. An ordinary JSON result can never claim to be the receipt
+// delivered with a new edition, even if it happens to contain a sessionId.
+const appliedWorkshop = Symbol('appliedWorkshop')
+
 function networkError(code) {
   switch (code) {
     case 'ECONNREFUSED': return 'Комната закрыта или порт не принимает подключения.'
@@ -80,6 +84,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       }
       const receipt = transferred && type === 'exchange' && payload.op === 'move.commit'
       if (leaving || (!receipt && (ended || socket.destroyed))) throw Error('Нет связи с ведущим.')
+      if (type === 'exchange' && answer?.[appliedWorkshop]) {
+        if (link.view.role !== 'gm' || answer[appliedWorkshop] !== link.view.sessionId) throw expired()
+        return { ok: true, sessionId: link.view.sessionId }
+      }
       if (sessionId === link.view.sessionId) return answer
       if (type === 'exchange') throw expired()
       if (type === 'dispatch' && answer.ok)
@@ -139,8 +147,12 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (!msg.handoff && !wait.paper && wait.type !== 'exchange') continue
         pending.delete(rpc)
         clearTimeout(wait.timer)
-        if (wait.type === 'exchange') wait.reject(expired())
-        else if (wait.delegate && rpc === msg.delegateRpc) wait.resolve({ ok: true })
+        if (wait.type === 'exchange') {
+          if (!msg.handoff && wait.op === 'workshop.apply' && rpc === msg.workshopRpc &&
+              msg.previous === wait.sessionId && link.id === link.gmId && link.view.role === 'gm')
+            wait.resolve({ [appliedWorkshop]: link.view.sessionId })
+          else wait.reject(expired())
+        } else if (wait.delegate && rpc === msg.delegateRpc) wait.resolve({ ok: true })
         else if (wait.type === 'dispatch' || wait.type === 'check') wait.resolve(sessionChanged())
         else wait.reject(Error(sessionChanged().message))
       }

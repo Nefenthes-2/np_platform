@@ -110,7 +110,7 @@ export async function exchangeCall(handlers, seat, request, valid) {
 
 // У каждого нового TLS-соединения собственные счётчики и история запросов.
 // Вернувшийся участник не наследует ожидающий ответ с прежнего сокета.
-export function exchangeServer({ handlers, rate, seat, connected, send }) {
+export function exchangeServer({ handlers, rate, seat, connected, send, workshops }) {
   const commands = rate(32, 12), blocks = rate(4096, 1024)
   const recent = new Set()
   let generation = handlers.generation, requests = new Set()
@@ -139,11 +139,16 @@ export function exchangeServer({ handlers, rate, seat, connected, send }) {
       recent.add(rpc)
       if (recent.size > 4096) recent.delete(recent.values().next().value)
       pending.add(rpc)
+      // Only a live GM request gets this capability. No token, seat or RPC
+      // from the request body can acknowledge somebody else's replacement.
+      if (op === 'workshop.apply' && author.gm && !author.host)
+        workshops?.set(author, { rpc, valid })
       const reply = await exchangeCall(handlers, author, request, valid)
       if (valid()) send({ type: 'result', rpc, exchange: op, sessionId, ...reply })
     } catch (error) {
       if (valid()) send({ type: 'error', rpc, sessionId: author.sessionId, exchange: true, ...publicError(error) })
     } finally {
+      workshops?.delete(author)
       pending.delete(rpc)
     }
   }
