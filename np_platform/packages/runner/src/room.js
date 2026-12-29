@@ -4,6 +4,7 @@ import { VERSION, certificate, channel, chatText, commandLimit, displayName, mat
 import { freeRoll } from './chat.js'
 import { createLobby } from './lobby.js'
 import { sketchBoard } from './sketches.js'
+import { exchangeServer, exchangeVersion, paused, publicError, unavailable } from './exchange.js'
 import { pictureVersion } from './pictures.js'
 import { pictureSource } from './picture-source.js'
 
@@ -27,11 +28,25 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const peers = new Map(), wires = new Set(), sockets = new Set()
   const lobby = createLobby(name, peers)
   const { owner } = lobby
+  const { hooks } = game
   let stopped = false, sessionId = game.view('gm').sessionId
 
   function local() {
     const view = game.view(lobby.user(owner))
     return { me: owner.id, view, ...lobby.roster(owner), ...lobby.offers(owner, view) }
+  }
+
+  function extras(p, view) {
+    if (!p.wire?.exchange || !hooks.hasSummary) return {}
+    const current = view ?? game.view(lobby.user(p))
+    return { extras: hooks.summary(lobby.seat(p, sessionId), current) }
+  }
+
+  function refreshExtras() {
+    if (stopped || !hooks.hasSummary) return
+    for (const p of peers.values()) {
+      if (p.wire?.exchange) p.wire.send({ type: 'extras', sessionId, ...extras(p) })
+    }
   }
 
   function updateLobby(except) {
@@ -40,7 +55,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       // Заявка ушедшего игрока исчезает одновременно с ним, даже без
       // следующего хода. Сами заявки получает только ведущий.
       const requests = p === lobby.leader ? lobby.offers(p).requests : undefined
-      p.wire.send({ type: 'lobby', ...lobby.roster(p), requests })
+      p.wire.send({ type: 'lobby', ...lobby.roster(p), requests, sessionId, ...extras(p) })
     }
     game.changed()
   }
@@ -52,9 +67,10 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
   }
 
-  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff) {
+  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff, keepLeader) {
     sessionId = game.view('gm').sessionId
-    lobby.reset(handoff?.next)
+    lobby.reset(handoff?.next ?? (keepLeader ? lobby.leader : undefined))
+    hooks.reset()
     for (const p of peers.values()) {
       if (!p.wire) continue
       const change = handoff && p.wire.canLead
@@ -73,10 +89,16 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     edition(previous, 'Ведущий теперь ' + next.name + '.', { next, sender, rpc })
   }
 
-  function detach(p) {
+  function detach(p, reason) {
+    hooks.disconnect(p.id)
+    p.wire.pictures.clear()
     p.wire = null
+    if (reason === 'leave') {
+      peers.delete(p.id)
+      game.sketches.forget(p.id)
+    }
     if (p === lobby.leader) transfer(owner)
-    else updateLobby()
+    else if (reason !== 'reconnect') updateLobby()
   }
 
   function publish(except) {
@@ -112,7 +134,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const offers = lobby.offers(p, view)
     if (!p.wire.binaryPictures && !offers.notice)
       offers.notice = 'Режим без изображений. Для показа картинок обновите NP Runner у хоста и игрока.'
-    return { view, ...p.wire.pictures.frame(view), sketches: p.wire.sketches, ...offers }
+    return { view, ...p.wire.pictures.frame(view), sketches: p.wire.sketches, ...offers, ...extras(p, view) }
   }
 
   function say(p, text, bound) {
@@ -130,6 +152,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   function execute(p, type, cmd, rpc) {
     const user = lobby.user(p)
     const dispatch = type === 'dispatch'
+    if (dispatch && hooks.frozen()) return paused()
     const denied = (code, message) => ({ ok: false, code, message })
     if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) return denied('INVALID', 'Проверьте параметры команды.')
     if (dispatch && cmd.kind === 'delegate') {
@@ -150,7 +173,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const allowed = cmd.kind === 'action' || cmd.kind === 'route' || (!dispatch && cmd.kind === 'cells') ||
       (dispatch && (cmd.kind === 'endTurn' || cmd.kind === 'endTeam')) || playerMode
     if (p !== lobby.leader && !allowed) return denied('FORBIDDEN', 'Команда недоступна игроку.')
-    const answer = game[type](user, cmd)
+    const answer = dispatch ? game.dispatch(lobby.seat(p, sessionId), cmd) : game.check(user, cmd)
     if (dispatch && answer.ok && !answer.duplicate && lobby.hasPool) lobby.prune(game.view('gm'))
     return answer
   }
@@ -182,20 +205,32 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     return { ...result, view: result.view ?? game.view(lobby.user(owner)) }
   }
 
+  // Здесь нет входящего RPC от ведущего. Его собственному клиенту,
+  // как и остальным, нужна обычная публикация после принятой правки.
+  function gmCommand(cmd) {
+    if (!lobby.online(lobby.leader)) return { ok: false, code: 'SESSION', message: 'Ведущий отключился.' }
+    if (mediaText(JSON.stringify(cmd))) return { ok: false, code: 'INVALID', message: 'Некорректное значение поля.' }
+    const result = execute(lobby.leader, 'dispatch', cmd)
+    if (result.ok && !result.duplicate) publish()
+    return result
+  }
+
   function request(p, msg) {
     const wire = p.wire
     if (msg.type === 'picture') return wire.pictures.request(msg)
     const { type, rpc, cmd, text, formula, sessionId: before } = msg
     if (type === 'pong') return
     if (type === 'leave') {
-      peers.delete(p.id)
-      game.sketches.forget(p.id)
+      detach(p, 'leave')
       wire.socket.end()
-      detach(p)
       return
     }
-    if (typeof rpc !== 'string' || rpc.length > 64 || !['chat', 'gmRoll', 'check', 'dispatch'].includes(type))
-      return wire.socket.destroy()
+    if (typeof rpc !== 'string' || !rpc || rpc.length > 64) return wire.socket.destroy()
+    if (type === 'exchange') {
+      if (!wire.exchange) return wire.send({ type: 'error', rpc, sessionId, ...publicError(unavailable()) })
+      return void wire.exchange(msg).catch(() => wire.socket.destroy())
+    }
+    if (!['chat', 'gmRoll', 'check', 'dispatch'].includes(type)) return wire.socket.destroy()
     const batch = type === 'check' && cmd?.kind === 'cells'
     const route = type === 'check' && cmd?.kind === 'route'
     const drawing = type === 'dispatch' && cmd?.kind === 'sketch'
@@ -267,6 +302,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         return wire.send({ type: 'authorized', proof: proof(key, 'host', identity.fingerprint, challenge) })
       }
       if (msg.type !== 'enter') return socket.destroy()
+      if (hooks.frozen()) return reject('Идёт передача хоста. Дождитесь нового приглашения.')
       wire.canChangeEdition = msg.editions === true
       wire.canLead = wire.canChangeEdition && msg.delegation === true
       if (!wire.canChangeEdition && lobby.leader !== owner)
@@ -275,9 +311,11 @@ export async function startRoom({ host, port, name, password }, game, signal) {
         const prior = peers.get(msg.id)
         if (!prior || !matches(prior.ticket, msg.ticket)) return reject('Не удалось подтвердить прежнего участника.')
         if (prior.wire) {
-          prior.wire.socket.destroy()
-          // Повторное подключение восстанавливает место, но не права ведущего.
-          if (prior === lobby.leader) detach(prior)
+          // Повторное подключение даёт место без прежних прав на выдачу,
+          // ожидающих ответов или роли ведущего.
+          const stale = prior.wire
+          detach(prior, 'reconnect')
+          stale.socket.destroy()
         }
         player = prior
       } else {
@@ -297,6 +335,13 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       }
       player.wire = wire
       wire.binaryPictures = msg.pictures === pictureVersion
+      if (wire.binaryPictures && msg.exchange === exchangeVersion) {
+        wire.canHost = msg.canHost === true
+        wire.exchange = exchangeServer({
+          handlers: hooks, rate, seat: () => lobby.seat(player, sessionId),
+          connected: () => !stopped && player.wire === wire && lobby.online(player), send: wire.send,
+        })
+      }
       wire.pictures = pictureSource({
         enabled: wire.binaryPictures, catalog: game.pictures, send: wire.send, socket,
         viewOf: () => game.view(lobby.user(player)), budget: rate(64 * 1024 * 1024, 32 * 1024 * 1024),
@@ -304,7 +349,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       clearTimeout(timeout)
       socket.setTimeout(35000)
       wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
-        ...lobby.roster(player), ...state(player) })
+        ...(wire.exchange && { exchange: exchangeVersion }), ...lobby.roster(player), ...state(player) })
       updateLobby(player)
     }, { binary: false })
     wire.send = orderedSender(socket, write)
@@ -314,7 +359,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wires.delete(wire)
       if (!stopped && player?.wire === wire) detach(player)
     })
-    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion })
+    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion })
   }
 
   const server = createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000 }, accept)
@@ -338,17 +383,24 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     clearInterval(pulse)
     server.close()
     // Сохраняем рамку v1. Причину передаём только вошедшим участникам.
-    const joined = new Set(Array.from(peers.values(), peer => peer.wire))
+    const joined = new Set()
+    for (const peer of peers.values()) {
+      if (!peer.wire) continue
+      hooks.disconnect(peer.id)
+      joined.add(peer.wire)
+    }
     for (const wire of wires) {
       wire.pictures?.clear()
-      wire.send(reason === 'hostOffline' && joined.has(wire) ? { type: 'ended', reason } : { type: 'ended' })
+      const notify = joined.has(wire) && ['hostOffline', 'transferred'].includes(reason)
+      wire.send(notify ? { type: 'ended', reason } : { type: 'ended' })
       wire.socket.end()
     }
-    setTimeout(() => { for (const socket of sockets) socket.destroy() }, 1000).unref()
+    setTimeout(() => { for (const socket of sockets) socket.destroy() }, reason === 'transferred' ? 10000 : 1000).unref()
     for (const id of peers.keys()) game.sketches.forget(id)
     peers.clear()
   }
   return { endpoint: { host, port: server.address().port }, local, localCommand, stop, checkEdition, edition,
+    members: lobby.participants, ownerSeat: () => lobby.seat(owner, sessionId), refreshExtras, gmCommand,
     get sessionId() { return sessionId }, get localUser() { return lobby.user(owner) },
     say: text => say(owner, text, true) }
 }

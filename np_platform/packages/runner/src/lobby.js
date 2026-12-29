@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { chatEntry } from './chat.js'
+import { seatOf } from './extensions.js'
 
 const invalid = (code, message) => ({ ok: false, code, message })
 const stale = () => invalid('STALE', 'Состав изменился. Проверьте список игроков.')
@@ -19,6 +20,17 @@ export function createLobby(name, peers) {
   const canLead = p => p === owner || online(p) && p.wire.canLead
   const user = p => p === leader ? 'gm' : p.id
   const ids = () => ({ hostId: owner.id, gmId: leader.id })
+
+  const seat = (p, sessionId) => seatOf(p, p === owner, p === leader, sessionId)
+
+  // Служебный список для процесса владельца, без билетов, старых
+  // подключений и без повторного вызова status() из обработчика summary.
+  function participants(canHost) {
+    return seats().filter(online).map(p => ({
+      id: p.id, name: p.name, host: p === owner, gm: p === leader,
+      canHost: p === owner ? canHost : p.wire.canHost === true,
+    }))
+  }
 
   function members() {
     return seats().map(p => ({
@@ -51,7 +63,7 @@ export function createLobby(name, peers) {
       p.wish = p.last = p.lastSketch = null
       p.notice = ''
     }
-    if (!next) return
+    if (!next || next === leader) return
     // До первой передачи сохраняем старый ID. Для назначения владельцу
     // нужен обычный ID игрока, поскольку «gm» зарезервирован в Engine.
     if (owner.id === 'gm') owner.id = randomUUID()
@@ -121,5 +133,6 @@ export function createLobby(name, peers) {
   }
 
   return { owner, get leader() { return leader }, user, ids, members, roster, successor,
+    seat, participants, online,
     reset, prune, offers, manage, say, get hasPool() { return pool.length > 0 } }
 }

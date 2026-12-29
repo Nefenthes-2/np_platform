@@ -1,6 +1,7 @@
 import { connect } from 'node:tls'
 import { randomUUID } from 'node:crypto'
-import { VERSION, channel, commandLimit, digest, matches, mediaText, proof, roomKey, snapshotLimit, validHex } from './channel.js'
+import { VERSION, addresses, channel, commandLimit, digest, matches, mediaText, proof, roomKey, snapshotLimit, validHex } from './channel.js'
+import { exchangeAnswer, exchangeSummary, exchangeVersion, expired, unavailable } from './exchange.js'
 import { receivedSketches, sketchBoard } from './sketches.js'
 import { pictureVersion } from './pictures.js'
 import { pictureReader } from './picture-reader.js'
@@ -23,7 +24,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     const pending = new Map()
     let gallery, ready = false
     let step = 'hello', reason, link, key, fingerprint, challenge
-    let leaving = false, ended = false
+    let leaving = false, ended = false, transferred = false, compatible = false, canHost = false
     const timeout = setTimeout(() => {
       if (gallery?.pending) return fail('Истекло время загрузки изображений комнаты.')
       socket.destroy()
@@ -35,7 +36,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     function finish() {
       clearTimeout(timeout)
       gallery?.clear()
-      if (link) link.portraits = {}
+      if (link) {
+        link.portraits = {}
+        link.extras = null
+      }
       const error = Error(reason ?? networkError())
       if (!link || !ready) return reject(error)
       for (const wait of pending.values()) {
@@ -46,7 +50,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (!leaving) callbacks.lost(link, ended, error.message)
     }
     socket.once('error', error => { reason ??= networkError(error.code) })
-    socket.once('close', finish)
+    // Сначала доставляем результат commit, даже когда ended прочитана
+    // из того же TCP-сегмента. Новый хост запускает приложение отдельно.
+    socket.once('close', () => transferred ? setImmediate(finish) : finish())
     const sessionChanged = () => ({
       ok: false, code: 'SESSION', message: 'Сессия сменилась. Проверьте стол перед следующим действием.',
     })
@@ -58,9 +64,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       const sessionId = link.view.sessionId
       const board = link.view.map?.board?.id
       let answer
-      try { answer = await exchange(type, payload) }
+      try { answer = await sendRequest(type, payload) }
       catch (error) {
-        if (sessionId !== link.view.sessionId) throw Error(sessionChanged().message)
+        if (sessionId !== link.view.sessionId) throw type === 'exchange' ? expired() : Error(sessionChanged().message)
         throw error
       }
       // Состояние и отзыв прав уже опубликованы. Ответ на собственный
@@ -70,8 +76,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         await gallery.whenReady()
         answer.view = structuredClone(link.view)
       }
-      if (leaving || ended || socket.destroyed) throw Error('Нет связи с ведущим.')
+      const receipt = transferred && type === 'exchange' && payload.op === 'move.commit'
+      if (leaving || (!receipt && (ended || socket.destroyed))) throw Error('Нет связи с ведущим.')
       if (sessionId === link.view.sessionId) return answer
+      if (type === 'exchange') throw expired()
       if (type === 'dispatch' && answer.ok)
         return { ok: true, ...(answer.duplicate && { duplicate: true }), view: structuredClone(link.view) }
       if (type === 'chat' && answer.ok) return { ok: true }
@@ -79,9 +87,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       throw Error(sessionChanged().message)
     }
 
-    function exchange(type, payload) {
+    function sendRequest(type, payload) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed || leaving || ended) return reject(Error('Нет связи с ведущим.'))
+        if (type === 'exchange' && !compatible) return reject(unavailable())
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
         const drawing = type === 'dispatch' && payload.cmd?.kind === 'sketch'
         if (type === 'dispatch' && !drawing && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
@@ -96,8 +105,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           if (drawing) link.drawing = sent
           else link.unsure = sent
         }
-        const timer = setTimeout(() => socket.destroy(), 25000)
-        pending.set(rpc, { type, timer, resolve, reject, drawing, delegate: payload.cmd?.kind === 'delegate' })
+        const timer = setTimeout(() => socket.destroy(), type === 'exchange' ? 120000 : 25000)
+        pending.set(rpc, { type, timer, resolve, reject, drawing, delegate: payload.cmd?.kind === 'delegate',
+          op: payload.op, sessionId: link.view.sessionId })
       })
     }
     function leave() {
@@ -120,14 +130,16 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     function retire(msg) {
       // На новую роль не переносим ни ожидающие цены, ни результаты
       // закрытых бросков. Только отправитель получает подтверждение передачи.
-      link.unsure = link.drawing = link.recovery = null
+      if (msg.handoff) link.unsure = link.drawing = link.recovery = null
       for (const [rpc, wait] of pending) {
+        if (!msg.handoff && wait.type !== 'exchange') continue
+        pending.delete(rpc)
         clearTimeout(wait.timer)
-        if (wait.delegate && rpc === msg.delegateRpc) wait.resolve({ ok: true })
+        if (wait.type === 'exchange') wait.reject(expired())
+        else if (wait.delegate && rpc === msg.delegateRpc) wait.resolve({ ok: true })
         else if (wait.type === 'dispatch' || wait.type === 'check') wait.resolve(sessionChanged())
         else wait.reject(Error(sessionChanged().message))
       }
-      pending.clear()
     }
 
     function update(msg) {
@@ -167,7 +179,14 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         link.requests = link.view.role === 'gm' ? msg.requests ?? [] : undefined
         link.requested = msg.requested ?? null
         link.notice = msg.notice ?? ''
-        if (handoff) retire(msg)
+        link.extras = compatible ? exchangeSummary(msg.extras) : null
+        if (switching) {
+          retire(msg)
+          callbacks.reset()
+        }
+      } else if (compatible && msg.sessionId === link.view.sessionId &&
+          ['lobby', 'extras'].includes(msg.type) && Object.hasOwn(msg, 'extras')) {
+        link.extras = exchangeSummary(msg.extras)
       }
       if (msg.members) {
         link.members = msg.members
@@ -182,9 +201,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         ended = true
         // Учитываем только известный код после подтверждения ведущего.
         const verified = step === 'welcome' || step === 'active'
-        reason = verified && msg.reason === 'hostOffline'
-          ? 'Ведущий отключился. Ожидайте нового приглашения'
-          : 'Ведущий завершил сетевую партию.'
+        transferred = verified && msg.reason === 'transferred'
+        reason = transferred ? 'Хост сменился. Ожидайте нового приглашения.'
+          : verified && msg.reason === 'hostOffline' ? 'Ведущий отключился. Ожидайте нового приглашения'
+            : 'Ведущий завершил сетевую партию.'
         return socket.destroy()
       }
       if (!link && msg.type === 'reject') return fail(String(msg.message).slice(0, 256))
@@ -195,6 +215,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (!validHex(msg.salt) || !validHex(msg.challenge)) return fail('Некорректное приглашение.')
         fingerprint = digest(socket.getPeerCertificate().raw)
         if (previous && previous.fingerprint !== fingerprint) return fail('Комната сменилась. Войдите заново.')
+        compatible = msg.exchange === exchangeVersion
         challenge = msg.challenge
         step = 'key'
         Promise.resolve(previous?.key ?? roomKey(password, msg.salt)).then(value => {
@@ -208,12 +229,16 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'authorized' && step === 'authorized') {
         if (!matches(proof(key, 'host', fingerprint, challenge), msg.proof)) return fail('Ведущий не подтверждён.')
         step = 'welcome'
-        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true, delegation: true, pictures: pictureVersion })
+        canHost = compatible && callbacks.canHost()
+        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket,
+          editions: true, delegation: true, pictures: pictureVersion,
+          ...(compatible && { exchange: exchangeVersion, canHost }) })
         return
       }
       if (msg.type === 'welcome' && step === 'welcome') {
         if (!validHex(msg.ticket) || typeof msg.id !== 'string' || msg.id === 'gm' || msg.view?.role !== 'player')
           return fail('Не удалось войти в комнату.')
+        compatible = compatible && msg.exchange === exchangeVersion
         step = 'active'
         const unsure = previous?.unsure?.sessionId === msg.view.sessionId ? previous?.unsure : null
         const last = msg.lastSketch?.rpc === unsure?.rpc ? msg.lastSketch : msg.last
@@ -222,6 +247,8 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           ok: last?.rpc === unsure.rpc ? last.ok : null,
         } : null
         link = { endpoint: { host, port }, name, fingerprint, key, id: msg.id, ticket: msg.ticket, recovery, leave, request }
+        // Интерфейсы компьютера получателя остаются только у него.
+        if (compatible && canHost) link.addresses = addresses()
         try { update(msg) }
         catch { link = null; return fail('Не удалось проверить состояние или изображения комнаты.') }
         socket.setTimeout(35000)
@@ -237,6 +264,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         link.portraits = portraits
         return publish()
       }
+      if (msg.type === 'extras') {
+        if (!compatible || msg.sessionId !== link.view.sessionId) return
+        update(msg)
+        return publish()
+      }
       if (msg.type === 'sketches') {
         const view = link.view
         if (msg.sessionId !== view.sessionId || msg.revision !== view.revision || !view.map ||
@@ -247,6 +279,17 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'result' || msg.type === 'error') {
         const wait = pending.get(msg.rpc)
         if (!wait) return
+        if (wait.type === 'exchange') {
+          pending.delete(msg.rpc)
+          clearTimeout(wait.timer)
+          if (msg.sessionId !== wait.sessionId || msg.sessionId !== link.view.sessionId)
+            return wait.reject(expired())
+          if (msg.type === 'error') return wait.reject(Object.assign(Error(msg.message), { code: msg.code }))
+          if (msg.exchange !== wait.op || msg.view) return wait.reject(unavailable())
+          try { wait.resolve(exchangeAnswer(wait.op, msg)) }
+          catch (error) { wait.reject(error) }
+          return
+        }
         if (msg.view) update(msg)
         if (link.unsure?.rpc === msg.rpc) {
           link.unsure = null

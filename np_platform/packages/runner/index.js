@@ -1,20 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { addresses, chatText, options } from './src/channel.js'
+import { addresses, chatText, hostError, options, probeHost } from './src/channel.js'
 import { startRoom } from './src/room.js'
 import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
 import { copyPortraits, pictureCatalog } from './src/pictures.js'
+import { observers, seatOf } from './src/extensions.js'
+import { exchangeAnswer, exchangeCall, exchangeRequest, expired, paused } from './src/exchange.js'
 
-export function createRunnerService({ onChange = () => {} } = {}) {
+export function createRunnerService({ onChange = () => {}, extensions = {} } = {}) {
   let engine, gameId, room, link, lost, operation
   const pictures = pictureCatalog()
   let gridPolicy, excursion
-  let message = ''
+  let message = '', hold = false
   let localChat = []
   let bindings = []
   const gm = { id: 'gm', name: 'Ведущий', online: true, inkSlot: 0 }
   const sketches = createSketches(randomUUID)
+  const hooks = observers(extensions, () => {
+    message = 'Не удалось обновить служебные данные комнаты. Проверьте состояние партии.'
+  })
 
   function status() {
     if (link || lost) {
@@ -27,7 +32,8 @@ export function createRunnerService({ onChange = () => {} } = {}) {
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
           ...(link?.view.role === 'gm' && { requests: link.requests }),
           chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null,
-          message: link?.pictureWarning || message,
+          extras: link?.extras ?? null, message: link?.pictureWarning || message,
+          ...(link?.addresses && hooks.canHost() && { addresses: link.addresses }),
         }),
         portraits: copyPortraits(link?.portraits),
       }
@@ -39,13 +45,24 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     }
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
-      view, portraits: view ? pictures.portraits(view) : {}, message,
+      view, portraits: view ? pictures.portraits(view) : {},
+      extras: view ? hooks.summary(room?.ownerSeat() ?? seatOf(gm, true, true, view.sessionId), view) : null,
+      message,
       ...(view?.role === 'gm' && gridPolicy && { gridPolicy }),
       ...(view?.role === 'gm' && excursion && { excursion: structuredClone(excursion) }),
       sketches: view ? structuredClone(sketches.visible(view)) : [],
       endpoint: room ? { ...room.endpoint } : null,
       addresses: engine && !room ? [...bindings] : [],
     }
+  }
+
+  // Сводка и состояние Engine публикуются одним согласованным кадром.
+  // В частности, commit может уведомить об изменении библиотеки.
+  function holdRefresh(call) {
+    const previous = hold
+    hold = true
+    try { return call() }
+    finally { hold = previous }
   }
 
   function changed() {
@@ -65,13 +82,14 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     // Только локальный ведущий может указать причину закрытия всей комнаты.
     room?.stop(reason)
     link?.leave()
+    if (room || link || lost || engine) hooks.reset()
     pictures.clear()
     room = link = lost = null
     message = ''
   }
 
-  function close() {
-    resetNetwork()
+  function close(reason) {
+    resetNetwork(reason)
     engine = gameId = null
     pictures.load()
     gridPolicy = excursion = undefined
@@ -104,15 +122,18 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     const next = session.view('gm')
     if (next?.role !== 'gm' || !next.sessionId || next.sessionId === previous)
       throw Error('Нужна новая сессия ведущего.')
-    commit()
+    holdRefresh(commit)
     engine = session
     gameId = randomUUID()
     sketches.reset(next.sessionId)
     gridPolicy = build.grid
     excursion = context.excursion
     pictures.load(build.assets)
-    if (!room) return changed()
-    room.edition(previous, context.notice)
+    if (!room) {
+      hooks.reset()
+      return changed()
+    }
+    room.edition(previous, context.notice, undefined, context.keepLeader === true)
     return status()
   }
 
@@ -148,15 +169,58 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     const request = { sessionId, revision, requestId: randomUUID(), ...cmd }
     if (link) return link.request(method, { cmd: request })
     if (room) return room.localCommand(method, request)
+    if (method === 'dispatch' && hooks.frozen()) return paused()
     if (method === 'dispatch' && request.kind === 'sketch') {
       const view = engine.view('gm')
       const result = sketches.dispatch('gm', view, request)
       if (result.ok && !result.duplicate) changed()
       return { ...result, view }
     }
-    const answer = engine[method]('gm', request)
-    if (method === 'dispatch' && answer.ok && !answer.duplicate) changed()
+    if (method === 'check') return engine.check('gm', request)
+    const answer = hooks.dispatch(engine, seatOf(gm, true, true, sessionId), request)
+    if (answer.ok && !answer.duplicate) changed()
     return answer
+  }
+
+  // Служебное выполнение отмены после проверки прав приложением хоста.
+  // Внешний запрос не может указать исполнителя, ревизию или свой номер.
+  function gmCommand(body, sessionId, revision) {
+    requireOwner()
+    if (body?.kind !== 'set' || Object.keys(body).some(k => !['kind', 'actor', 'field', 'value'].includes(k)))
+      return { ok: false, code: 'INVALID', message: 'Для отмены нужна команда изменения поля.' }
+    const cmd = { ...body, requestId: randomUUID(), sessionId, revision }
+    return room ? room.gmCommand(cmd) : run('dispatch', cmd)
+  }
+
+  function members() {
+    if (!engine || link || lost) return []
+    const canHost = hooks.canHost()
+    return room ? room.members(canHost) : [{ id: gm.id, name: gm.name, host: true, gm: true, canHost }]
+  }
+
+  function refreshExtras() {
+    if (hold || hooks.busy || !engine || link || lost) return
+    holdRefresh(() => {
+      room?.refreshExtras()
+      changed()
+    })
+  }
+
+  async function exchange(op, payload = {}, sessionId) {
+    if (lost || operation) throw Error('Нет связи со столом. Дождитесь подключения.')
+    if (link) {
+      const request = exchangeRequest(op, payload, sessionId, link.view.sessionId)
+      return link.request('exchange', request)
+    }
+    requireOwner()
+    const active = room, game = engine, key = gameId, scope = hooks.generation
+    const author = active?.ownerSeat() ?? seatOf(gm, true, true, game.view('gm').sessionId)
+    const request = exchangeRequest(op, payload, sessionId, author.sessionId)
+    const valid = () => hooks.generation === scope && gameId === key && engine === game && room === active && !link && !lost &&
+      sessionId === (active?.sessionId ?? game.view('gm').sessionId)
+    const result = await exchangeCall(hooks, author, request, valid)
+    if (!valid()) throw expired()
+    return exchangeAnswer(op, result)
   }
 
   async function sendChat(text, expectedSession) {
@@ -202,6 +266,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       }
       if (handle.stop) room = handle
       else {
+        if (engine && !lost) hooks.reset()
         pictures.clear()
         link = handle
       }
@@ -225,27 +290,28 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       sketches,
       pictures,
       check: (id, cmd) => engine.check(id, cmd),
-      dispatch: (id, cmd) => engine.dispatch(id, cmd),
+      hooks,
+      dispatch: (seat, cmd) => hooks.dispatch(engine, seat, cmd),
       changed,
       failed() {
         room?.stop()
+        hooks.reset()
         room = null
         message = 'Сетевая комната закрыта из-за ошибки. Локальная партия продолжается.'
         changed()
       },
     }
     try { return await begin(signal => startRoom(config, game, signal)) }
-    catch (error) {
-      if (error.code === 'EADDRINUSE') throw Error('Порт уже занят. Укажите другой порт.')
-      if (error.code === 'EADDRNOTAVAIL') throw Error('Адрес недоступен. Проверьте сеть или VPN.')
-      throw error
-    }
+    catch (error) { throw hostError(error) }
   }
 
   const callbacks = {
+    canHost: hooks.canHost,
+    reset: hooks.reset,
     changed(current) { if (link === current) changed() },
     lost(current, ended, detail) {
       if (link !== current) return
+      hooks.reset()
       const { id, name, key, ticket, endpoint, fingerprint } = current
       const unsure = current.unsure ?? current.drawing
       lost = ended ? null : { id, name, key, ticket, endpoint, fingerprint, unsure }
@@ -268,5 +334,6 @@ export function createRunnerService({ onChange = () => {} } = {}) {
 
   return { open, replace, save, status, ownerView, ownerGameId,
     dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
-    host, join, reconnect, sendChat, leave, close }
+    host, join, reconnect, sendChat, leave, close, exchange, refreshExtras, members,
+    inRoom: () => !!(room || link), gmCommand, probeHost }
 }

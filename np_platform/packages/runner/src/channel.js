@@ -1,6 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync, pbkdf2, randomBytes, sign, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { isIP } from 'node:net'
+import { createServer, isIP } from 'node:net'
 import { networkInterfaces } from 'node:os'
 
 export const VERSION = 1
@@ -40,15 +40,42 @@ export function addresses() {
   return [...new Set(['127.0.0.1', ...all.map(a => a.address), '::1'])]
 }
 
-export function options({ host = '127.0.0.1', port = 47821, name, password } = {}, serving = false) {
+function binding({ host = '127.0.0.1', port = 47821 } = {}, serving) {
   if (host === 'localhost') host = '127.0.0.1'
   if (typeof host !== 'string' || !isIP(host) || ['0.0.0.0', '::'].includes(host))
     throw Error('Укажите конкретный IP-адрес компьютера ведущего.')
   if (!Number.isInteger(port) || port < (serving ? 0 : 1) || port > 65535)
     throw Error('Проверьте номер порта.')
+  return { host, port }
+}
+
+export function options(opts = {}, serving = false) {
+  const { name, password } = opts
+  const endpoint = binding(opts, serving)
   if (typeof password !== 'string' || !password.trim() || password.length > 256)
     throw Error('Введите пароль комнаты (до 256 символов).')
-  return { host, port, name: displayName(name ?? (serving ? 'Ведущий' : '')), password }
+  return { ...endpoint, name: displayName(name ?? (serving ? 'Ведущий' : '')), password }
+}
+
+export function hostError(error) {
+  if (error.code === 'EADDRINUSE') return Error('Порт уже занят. Укажите другой порт.')
+  if (error.code === 'EADDRNOTAVAIL') return Error('Адрес недоступен. Проверьте сеть или VPN.')
+  if (error.code === 'EACCES') return Error('Нет разрешения на использование этого порта.')
+  return error
+}
+
+// Проба доступна и будущему владельцу, пока он подключён к исходной игре.
+// Приём игры, проверка пароля и чтение данных здесь не запускаются.
+export async function probeHost({ host, port = 0 } = {}) {
+  const address = binding({ host, port }, true)
+  const server = createServer({ pauseOnConnect: true }, socket => socket.destroy())
+  return new Promise((resolve, reject) => {
+    server.once('error', error => reject(hostError(error)))
+    server.listen({ ...address, exclusive: true }, () => {
+      const checked = { host: address.host, port: server.address().port }
+      server.close(error => error ? reject(hostError(error)) : resolve(checked))
+    })
+  })
 }
 
 export function displayName(value) {
@@ -91,12 +118,25 @@ export function orderedSender(socket, write) {
   }
   return msg => {
     if (msg.type === 'ended') {
+      // Положительное подтверждение переноса нельзя вытеснить конечной
+      // рамкой даже во время drain. Остатки файлов и другие ответы удаляем.
+      if (msg.reason === 'transferred') {
+        for (const waiting of queue)
+          if (waiting.type === 'result' && waiting.exchange === 'move.commit') write(waiting)
+      }
       queue.length = 0
       return write(msg)
     }
     // Отзываем неотправленные ответы, личные сообщения и остатки
     // изображений. Само подтверждение входа остаётся первым.
     if (msg.handoff) queue.splice(queue[0]?.type === 'welcome' ? 1 : 0)
+    else if (msg.type === 'edition') {
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const { type, exchange } = queue[i]
+        if (type === 'extras' || type === 'picture' || (exchange && ['result', 'error'].includes(type)))
+          queue.splice(i, 1)
+      }
+    }
     if (msg.type === 'sketches' && queue.at(-1)?.type === 'sketches') queue.pop()
     if (queue.length >= 128) return socket.destroy()
     queue.push(msg)
