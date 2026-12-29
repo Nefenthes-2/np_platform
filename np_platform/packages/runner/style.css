@@ -9,6 +9,7 @@
 @import './ui/room-files.css';
 @import './ui/room-hub.css';
 @import './ui/paper.css';
+@import './ui/workshop.css';
 
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);

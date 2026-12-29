@@ -1,0 +1,407 @@
+import { t } from '../locale.js'
+import { cellBox, gridSize } from '../../engine/grid.js'
+import { box, button, el, head, icon, input, label, note, select, span } from './widgets.js'
+import { baseType, cellInside, formulaEdit, isMany, mapEdit, nameEdit, objectEdit, structured } from './workshop-model.js'
+
+export function marked(node, name) {
+  node.dataset.workshop = name
+  return node
+}
+
+export const action = (name, text, glyph, click, cls, title) =>
+  marked(button(text, glyph, click, cls, title), name)
+export const line = (...nodes) => box('rn-ws-line', ...nodes)
+export const caption = item => item.label && item.label !== item.id ? item.label + ' · ' + item.id : item.id
+
+const yesNo = () => [['false', t('Нет')], ['true', t('Да')]]
+const section = (glyph, title, ...extra) => box('rn-ws-section', icon(glyph, 16), span('', title), ...extra)
+const warning = text => box('rn-ws-warning', icon('info'), span('', text))
+
+function check(name, title, checked, glyph) {
+  const node = marked(input('', 'checkbox'), name)
+  node.checked = !!checked
+  return { node: el('label', 'rn-ws-check', node, glyph && icon(glyph, 16), title), field: node }
+}
+
+function number(name, value, min, max) {
+  const control = marked(input(value, 'number'), name)
+  control.min = min
+  control.max = max
+  control.step = 1
+  return control
+}
+
+function choices(field, value, optional) {
+  const entries = (field.options ?? []).map(item => [item.id, caption(item)])
+  const current = entries.some(([id]) => id === value) ? value : ''
+  entries.unshift(['', optional ? t('Нет значения') : t('Выберите…')])
+  return select(entries, current)
+}
+
+// List relations preserve order and repeated targets. A Set uses the same
+// picker but reports a duplicate before sending an invalid preview.
+function related(field) {
+  const rows = box('rn-ws-stack')
+  const add = action('add-target', t('Добавить связь'), 'plus', () => append('').focus())
+  const none = field.type.endsWith('?') ? check('null', t('Нет значения'), field.value == null) : null
+  const update = () => {
+    rows.hidden = !!none?.field.checked
+    add.disabled = rows.hidden || !field.options?.length
+  }
+  function append(value) {
+    const target = marked(choices(field, value, false), 'target')
+    target.setAttribute('aria-label', field.label || field.name)
+    const remove = action('remove-target', '', 'minus', () => {
+      row.remove()
+      add.focus()
+    }, 'rn-flat', t('Убрать связь'))
+    const row = line(target, remove)
+    rows.append(row)
+    return target
+  }
+  for (const id of Array.isArray(field.value) ? field.value : []) append(id)
+  if (none) none.field.onchange = update
+  update()
+  return {
+    node: box('rn-ws-stack', rows, line(add, none?.node)),
+    read: () => none?.field.checked ? null : Array.from(rows.children, row => row.firstChild.value),
+  }
+}
+
+function fieldTitle(field) {
+  const title = field.label || field.name
+  return span('rn-ws-field-title', field.relation && icon('link', 15), span('', title),
+    field.required && span('rn-ws-required', '*'),
+    span('rn-muted', [title !== field.name && field.name, field.type].filter(Boolean).join(' · ')))
+}
+
+function editField(field) {
+  const type = baseType(field), value = field.value
+  const wrapper = box('rn-ws-field')
+  wrapper.dataset.field = field.name
+  let control, none, read
+  if (isMany(field)) {
+    const many = related(field)
+    wrapper.append(fieldTitle(field), many.node)
+    read = many.read
+  } else {
+    if (field.relation || field.options?.length) {
+      control = choices(field, value, !field.required)
+    } else if (type === 'Boolean') {
+      const pairs = yesNo()
+      if (!field.required || value == null) pairs.unshift(['', field.required ? t('Выберите…') : t('Нет значения')])
+      control = select(pairs, String(value ?? ''))
+    } else if (type === 'Number') {
+      control = input(value ?? '', 'number')
+      control.step = 'any'
+    } else if (structured(field)) {
+      control = el('textarea', 'rn-ws-code')
+      control.rows = 3
+      control.placeholder = 'JSON'
+      control.spellcheck = false
+      control.value = value == null ? '' : JSON.stringify(value)
+    } else {
+      if (typeof value === 'string' && /[\r\n]/.test(value)) {
+        control = el('textarea')
+        control.rows = 3
+        control.value = value
+      } else control = input(value ?? '')
+      // An empty string and an absent optional string have different meanings.
+      if (type === 'String' && field.type.endsWith('?')) {
+        none = check('null', t('Нет значения'), value == null)
+        none.field.onchange = () => { control.disabled = none.field.checked }
+        none.field.onchange()
+      }
+    }
+    marked(control, 'field')
+    control.dataset.field = field.name
+    control.setAttribute('aria-label', field.label || field.name)
+    if (field.required) control.setAttribute('aria-required', 'true')
+    wrapper.append(label(fieldTitle(field), control))
+    if (none) wrapper.append(none.node)
+    read = () => none?.field.checked ? null : control.value
+  }
+  if (field.relation && !field.options?.length) wrapper.append(note(t('Нет подходящих объектов.')))
+  return { node: wrapper, read }
+}
+
+function customFields(saved = []) {
+  const rows = box('rn-ws-stack')
+  const add = action('add-field', t('Добавить поле'), 'plus', () => append().focus())
+  const entries = new Map()
+  function append(field) {
+    const name = marked(input(field?.name ?? '', 'text', t('Имя поля')), 'custom-name')
+    const type = marked(select([['Number', t('Число')], ['String', t('Текст')], ['Boolean', t('Да / нет')]],
+      field?.type ?? 'Number'), 'custom-type')
+    const slot = box('rn-ws-value')
+    // Keep a draft per type so switching back does not erase the old value.
+    const values = new Map([['Number', '0'], ['String', ''], ['Boolean', 'false']])
+    if (field) values.set(field.type, String(field.value))
+    let active, read
+    const render = () => {
+      if (read) values.set(active, read())
+      active = type.value
+      const raw = values.get(active)
+      let value
+      if (active === 'Boolean') value = select(yesNo(), raw)
+      else if (active === 'Number') {
+        value = input(raw, 'number')
+        value.step = 'any'
+      } else {
+        value = el('textarea')
+        value.rows = /[\r\n]/.test(raw) ? 3 : 1
+        value.value = raw
+      }
+      marked(value, 'custom-value')
+      // A textarea normalises line endings, even before the user edits it.
+      const initial = value.value
+      read = () => value.value === initial ? raw : value.value
+      slot.replaceChildren(label(t('Значение'), value))
+    }
+    render()
+    type.onchange = render
+    const remove = action('remove-field', '', 'minus', () => {
+      entries.delete(row)
+      row.remove()
+      add.focus()
+    }, 'rn-flat', t('Убрать поле'))
+    name.oninput = () => {
+      remove.title = name.value.trim() ? t('Убрать поле «{name}»', { name: name.value.trim() }) : t('Убрать поле')
+      remove.setAttribute('aria-label', remove.title)
+    }
+    name.oninput()
+    const row = box('rn-ws-custom', label(t('Имя поля'), name), label(t('Тип'), type), slot, remove)
+    entries.set(row, () => ({ name: name.value, type: type.value, raw: read() }))
+    rows.append(row)
+    return name
+  }
+  for (const field of saved) append(field)
+  return {
+    node: box('rn-ws-stack', section('list', t('Свои поля'), add), rows),
+    read: () => Array.from(entries.values(), get => get()),
+  }
+}
+
+function fieldSet(source, map) {
+  const rows = source.fields.map(field => ({ field, ...editField(field) }))
+  const node = box('rn-ws-stack', section('list', t('Поля образца')),
+    box('rn-ws-pair', ...rows.map(row => row.node)))
+  return {
+    node,
+    place(on) {
+      for (const row of rows) row.node.hidden = on && [map.x, map.y].includes(row.field.name)
+      node.hidden = rows.every(row => row.node.hidden)
+    },
+    read: () => new Map(rows.filter(row => !row.node.hidden).map(row => [row.field.name, row.read()])),
+  }
+}
+
+export function objectForm({ data, options, target, source, draft, change, preview }) {
+  const { nextId, map } = data
+  const custom = !source && (draft.custom ??= customFields(target?.custom))
+  const fields = source && fieldSet(source, map)
+  const id = target?.id ?? nextId
+  const name = marked(input(draft.label ?? target?.label ?? '', 'text', source?.label || id), 'label')
+  const hidden = check('hidden', t('Скрыть от игроков'), draft.hidden ?? target?.hidden, 'blind')
+  const participant = check('participant', t('Добавить в состав'), draft.participant ?? target?.participant, 'group')
+  const assign = note(t('Управление выдаётся отдельно в меню «Ведущий» → «Назначить персонажей».'))
+  participant.field.onchange = () => { assign.hidden = !participant.field.checked }
+  participant.field.onchange()
+  const cell = cellInside(map, options) ? options : target?.position
+  const canPlace = !!(map && source?.canPlace)
+  const place = canPlace && check('place', t('На карте'), draft.place ?? cellInside(map, cell), 'map')
+  const body = box('rn-ws-stack rn-ws-object',
+    target && line(action('back-object', t('К объекту'), 'back', () => change('objects'), 'rn-flat'),
+      span('rn-muted', t('ID сохранится'))),
+    line(head(target ? t('Преобразовать объект') : t('Новый объект')), span('rn-ws-id', id)),
+    label(t('Название объекта'), name))
+  if (!source) {
+    body.append(note(target?.custom?.length ? t('Измените значения, добавьте поля или уберите лишние кнопкой «−».')
+      : target ? t('Добавьте свои поля или выберите образец для этого объекта.')
+      : t('Можно оставить только имя. Без названия объект получит имя «{id}».', { id })))
+    if (!target && !data.sources.length) body.append(note(t('Пока нет типов. Создайте пустой объект и сохраните его как шаблон во вкладке «Объекты».')))
+  } else {
+    const typeLabel = source.blank ? t('Пустой объект') : source.type
+    body.append(line(icon('book', 16), span('rn-muted', source.label),
+      typeLabel !== source.label && span('rn-good', typeLabel),
+      source.kind === 'personal' && !target &&
+        action('forget', t('Удалить шаблон'), 'minus', () => preview({ kind: 'forget', source: source.id }), 'rn-flat rn-push')))
+    if (source.linked === true && !target?.position) {
+      // This operation takes the author's whole group, bypassing this form.
+      const together = () => preview({ kind: 'group', source: source.id, ...(target && { id: target.id }) })
+      body.append(box('rn-ws-callout',
+        action('linked-group', t('Вместе со связанными образцами'), 'link', together, 'rn-network'),
+        note(t('Группа появится вне карты с исходными значениями, без настроек формы.')),
+        target && note(t('Имя и поля заменятся. ID, участие в составе и скрытие заготовки сохранятся.'))))
+    }
+  }
+  body.append(box('rn-ws-flags', hidden.node, participant.node, place && place.node), assign)
+  let x, y
+  if (canPlace) {
+    x = number('x', draft.x ?? cell?.x ?? 0, 0, map.width - 1)
+    y = number('y', draft.y ?? cell?.y ?? 0, 0, map.height - 1)
+    const axis = key => source.fields.find(field => field.name === key)?.label || key
+    const axes = box('rn-ws-pair', label(axis(map.x) + ' · 0–' + x.max, x), label(axis(map.y) + ' · 0–' + y.max, y))
+    body.append(axes)
+    place.field.onchange = () => {
+      axes.hidden = !place.field.checked
+      fields.place(place.field.checked)
+    }
+    place.field.onchange()
+  } else {
+    if (map) body.append(note(!source ? t('Пустой объект будет вне карты. Для размещения выберите образец с координатами.')
+      : t('Этот образец доступен только вне карты.')))
+    if (fields) fields.place(false)
+  }
+  body.append((custom || fields).node)
+  return {
+    node: body,
+    keep() {
+      Object.assign(draft, { label: name.value, hidden: hidden.field.checked, participant: participant.field.checked })
+      if (place) Object.assign(draft, { x: x.value, y: y.value, place: place.field.checked })
+    },
+    read: () => objectEdit({ source, target, map }, {
+      label: name.value, hidden: hidden.field.checked, participant: participant.field.checked,
+      position: place && place.field.checked && { x: x.valueAsNumber, y: y.valueAsNumber },
+      fields: fields && fields.read(), custom: custom && custom.read(),
+    }),
+  }
+}
+
+export function entityForm({ entity, convert, inspect }) {
+  const panel = box('rn-ws-stack')
+  const modes = new Map()
+  const draft = { rename: entity.label, capture: entity.label }
+  let kind, name
+  function switchTo(next) {
+    if (name) draft[kind] = name.value
+    kind = next
+    name = marked(input(draft[kind]), 'label')
+    for (const [mode, button] of modes) button.setAttribute('aria-pressed', String(mode === kind))
+    panel.replaceChildren(label(kind === 'rename' ? t('Новое название') : t('Название шаблона'), name),
+      note(kind === 'rename' ? t('ID объекта и его связи сохранятся.')
+        : t('Шаблон появится в разделе «Создать» среди ваших образцов.')))
+  }
+  if (entity.authored !== false)
+    modes.set('rename', action('rename', t('Переименовать'), 'edit', () => switchTo('rename')))
+  if (entity.capturable)
+    modes.set('capture', action('capture', t('Сохранить как шаблон'), 'save', () => switchTo('capture')))
+  if (modes.size) switchTo(modes.keys().next().value)
+  const position = entity.position ? entity.position.x + ', ' + entity.position.y : t('Вне карты')
+  const node = box('rn-ws-stack', line(head(entity.label), span('rn-ws-id', entity.id)),
+    line(span('rn-good', entity.blank ? t('Пустой объект') : entity.type),
+      span('rn-muted', position), entity.hidden && span('rn-muted', t('Скрыт')),
+      entity.participant && span('rn-muted', t('В составе'))),
+    entity.blank && box('rn-ws-callout',
+      action('convert', entity.custom?.length ? t('Изменить поля или тип') : t('Задать тип или добавить поля'), 'hammer', convert),
+      note(t('Можно взять образец или добавить свои поля. ID останется прежним.'))),
+    entity.authored === false && entity.capturable &&
+      note(t('Чтобы дать копии новое имя, сохраните её как шаблон.')),
+    line(...modes.values()), panel, inspect && box('rn-ws-leaf',
+      action('inspect', t('Открыть лист объекта'), 'list', inspect, 'rn-flat'),
+      note(t('Значения полей меняются в листе объекта.'))))
+  return { node, read: kind && (() => nameEdit(entity, kind, name.value)) }
+}
+
+const expressionBox = (title, text) => box('rn-ws-stack', span('rn-muted', title), el('pre', 'rn-ws-code', text))
+export const formulaComparison = (formula, next) => box('rn-ws-stack',
+  line(head(formula.label), span('rn-muted', formula.group)),
+  expressionBox(t('Сейчас'), formula.expression), expressionBox(t('После применения'), next))
+
+export function formulaForm(formula, drafts) {
+  const editor = marked(el('textarea', 'rn-ws-code'), 'expression')
+  editor.spellcheck = false
+  editor.rows = 4
+  editor.value = drafts.get(formula.id) ?? formula.expression
+  const restore = action('restore', t('Вернуть исходное'), 'load', () => {
+    editor.value = formula.original
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    editor.focus()
+  })
+  const sync = () => {
+    restore.disabled = editor.value === formula.original
+    if (editor.value === formula.expression) drafts.delete(formula.id)
+    else drafts.set(formula.id, editor.value)
+  }
+  editor.oninput = sync
+  sync()
+  const node = box('rn-ws-stack',
+    line(head(formula.label), span('rn-muted', formula.group)),
+    warning(t('Формула изменит правила для всех участников. Проверьте расчёт до применения.')),
+    expressionBox(t('Сейчас'), formula.expression),
+    label(t('Новое выражение NP Script'), editor), line(restore,
+      formula.original !== formula.expression && el('details', 'rn-ws-original',
+        el('summary', '', t('Исходное выражение')), el('pre', 'rn-ws-code', formula.original))))
+  return { node, read: () => formulaEdit(formula, editor.value) }
+}
+
+// Use the same cell geometry as the board, including the offset of odd rows.
+function drawMap(canvas, map) {
+  const ctx = canvas.getContext('2d')
+  const bounds = gridSize(map, map.width, map.height)
+  const scale = Math.min((canvas.width - 18) / bounds.width, (canvas.height - 18) / bounds.height)
+  const colors = getComputedStyle(canvas)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.save()
+  ctx.translate((canvas.width - bounds.width * scale) / 2, (canvas.height - bounds.height * scale) / 2)
+  ctx.strokeStyle = colors.color
+  ctx.fillStyle = colors.getPropertyValue('--surface')
+  ctx.lineWidth = Math.min(1.7, scale / 6)
+  ctx.beginPath()
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const cell = cellBox(map, { x, y }, scale)
+      const { x: left, y: top, width: w, height: h } = cell
+      if (map.grid === 'square') ctx.rect(left, top, w, h)
+      else {
+        ctx.moveTo(left + w / 2, top)
+        ctx.lineTo(left + w, top + h / 4)
+        ctx.lineTo(left + w, top + 3 * h / 4)
+        ctx.lineTo(left + w / 2, top + h)
+        ctx.lineTo(left, top + 3 * h / 4)
+        ctx.lineTo(left, top + h / 4)
+        ctx.closePath()
+      }
+    }
+  }
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
+}
+
+export function mapForm(grids) {
+  const width = number('width', 24, 2, 128), height = number('height', 16, 2, 96)
+  const grid = marked(select(grids.map(id => [id, id === 'square' ? t('Квадраты') : t('Шестиугольники')]),
+    grids.includes('square') ? 'square' : grids[0]), 'grid')
+  const read = () => mapEdit(grids, width.valueAsNumber, height.valueAsNumber, grid.value)
+  const canvas = marked(el('canvas'), 'map-picture')
+  canvas.width = 800
+  canvas.height = 480
+  canvas.setAttribute('aria-hidden', 'true')
+  const size = span('rn-good')
+  size.setAttribute('role', 'status')
+  const redraw = () => {
+    let map
+    try { map = read() } catch (error) {
+      size.textContent = error.message
+      canvas.hidden = true
+      return
+    }
+    canvas.hidden = false
+    size.textContent = map.width + ' × ' + map.height + ' · ' + t('Клеток · {n}', { n: map.width * map.height })
+    drawMap(canvas, map)
+  }
+  const presets = [[12, 8], [24, 16], [48, 32]].map(([w, h]) =>
+    action('size', w + ' × ' + h, '', () => {
+      width.value = w
+      height.value = h
+      redraw()
+    }))
+  const form = box('rn-ws-stack', head(t('Первая карта')),
+    note(t('На новой карте пока нет фигур. Для размещения выберите образец с координатами.')),
+    label(t('Сетка'), grid), box('rn-ws-pair', label(t('Ширина · 2–128'), width), label(t('Высота · 2–96'), height)),
+    line(...presets))
+  form.addEventListener('input', redraw)
+  const node = box('rn-ws-map', form, box('rn-ws-chart', canvas, size))
+  return { node, read, mounted: redraw }
+}

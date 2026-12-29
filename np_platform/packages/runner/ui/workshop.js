@@ -1,0 +1,380 @@
+import { t } from '../locale.js'
+import { box, el, head, icon, note, span } from './widgets.js'
+import { checkedPayload, groupLabels, workshopSeat, workshopVersion } from './workshop-model.js'
+import { action, caption, formulaComparison, line, marked } from './workshop-forms.js'
+import { workshopCatalog } from './workshop-catalog.js'
+
+function objectSummary(data, edit) {
+  const { position, hidden, participant, fields, custom } = edit
+  const source = data.sources.find(item => item.id === edit.source)
+  const location = position ? t('На карте') + ' · ' + position.x + ', ' + position.y : t('Вне карты')
+  const summary = box('rn-ws-stack', line(icon(position ? 'map' : 'chest', 16),
+    span('', location), span('rn-muted', t('Скрыт от игроков'), ' · ', hidden ? t('Да') : t('Нет')),
+    span('rn-muted', t('В составе'), ' · ', participant ? t('Да') : t('Нет'))))
+  const rows = el('dl', 'rn-ws-values')
+  const previous = edit.kind === 'convert' && custom
+    ? data.entities.find(item => item.id === edit.id)?.custom : undefined
+  const old = new Map(previous?.map(field => [field.name, field]))
+  function display(field, value) {
+    if (value === null) return t('Нет значения')
+    if (typeof value === 'boolean') return value ? t('Да') : t('Нет')
+    if (Array.isArray(value)) return value.length ? value.map(v => display(field, v)).join(', ') : t('Пустой список')
+    if (typeof value === 'object') return t('Составное значение')
+    const option = field.options?.find(item => item.id === value)
+    if (option) return caption(option)
+    return typeof value === 'string' ? t('«{value}»', { value }) : String(value)
+  }
+  for (const field of source?.fields ?? custom ?? []) {
+    if (source && !Object.hasOwn(fields ?? {}, field.name)) continue
+    const value = source ? fields[field.name] : field.value
+    const before = old.get(field.name)
+    old.delete(field.name)
+    const changed = before && (before.type !== field.type || before.value !== value)
+    rows.append(el('dt', '', field.label || field.name),
+      el('dd', '', changed && span('rn-muted', display(before, before.value), ' → '), display(field, value)))
+  }
+  if (old.size) summary.append(marked(box('rn-ws-warning', icon('info'),
+    span('', t('Поля к удалению · {names}', { names: [...old.keys()].join(', ') }))), 'removed-fields'))
+  if (rows.childElementCount) {
+    const section = el('details', '', el('summary', '', t('Поля объекта · {n}', { n: rows.childElementCount / 2 })), rows)
+    section.open = !!previous?.length
+    summary.append(section)
+  }
+  return summary
+}
+
+function review(data, edit, answer) {
+  const boxTitle = box('rn-ws-review-title', icon('eye', 25), head(answer.title))
+  const lines = el('ul', 'rn-ws-summary')
+  const details = [...answer.lines]
+  const node = box('rn-ws-review', boxTitle, lines)
+  if (edit.kind === 'group') {
+    const names = groupLabels(data, answer)
+    if (!names) throw Error(t('Не удалось получить предпросмотр. Повторите проверку.'))
+    const group = el('ul', 'rn-ws-group-list')
+    // The host may list each allocated ID and label in the summary. Format
+    // the whole matching block once, keeping all other messages intact.
+    const start = details.findIndex((_, at) => names.every((name, i) => details[at + i]?.endsWith(' · ' + name)))
+    const rows = start < 0 ? [] : details.splice(start, names.length)
+    names.forEach((name, i) => {
+      const prefix = rows[i]?.slice(0, -name.length)
+      group.append(el('li', '', prefix && span('rn-ws-group-key', prefix), span('rn-ws-group-label', name)))
+    })
+    node.append(head(t('Связанные образцы · {n}', { n: names.length })), group,
+      note(edit.id
+        ? t('У «{id}» сохранятся участие в составе, скрытие и прежние права. Группа появится вне карты. Новых прав игроки не получат.', { id: edit.id })
+        : t('Эти образцы добавятся вместе. Фигуры не появятся на карте, игроки не получат управление.')))
+  } else if (edit.kind === 'create' || edit.kind === 'convert') {
+    node.append(objectSummary(data, edit))
+  } else if (edit.kind === 'formula') {
+    const formula = data.formulas.find(item => item.id === edit.id)
+    node.append(formulaComparison(formula, edit.expression))
+  } else if (edit.kind === 'forget') {
+    const source = data.sources.find(item => item.id === edit.source)
+    node.append(note(t('Из ваших шаблонов исчезнет «{name}». Объекты на столе останутся.', { name: source.label })))
+  }
+  for (const text of details) lines.append(el('li', '', text))
+  node.append(box('rn-ws-warning', icon('info'),
+    span('', t('Партия продолжится с текущего состояния. До применения мир не изменится.'))))
+  return node
+}
+
+function checkList(data) {
+  if (typeof data?.stamp !== 'string' || typeof data.nextId !== 'string' ||
+      ![data.entities, data.sources, data.formulas, data.grids].every(Array.isArray))
+    throw Error(t('Не удалось прочитать список. Обновите его.'))
+}
+
+// An apply crosses a session boundary. The status notification and the RPC
+// reply can arrive in either order. Never let a late reply select an object
+// in another room, in a second replacement, or under a new dialog.
+export function workshopWindow({ screen, api, status, report, select }) {
+  let active, pending, disposed = false
+
+  function advance(next) {
+    const job = pending
+    if (!job) return
+    const session = next?.view?.sessionId
+    if (job.seat !== workshopSeat(next) || (job.next && job.next !== session)) {
+      pending = null
+      return
+    }
+    if (session !== job.from) job.next = session
+    // A transport receipt can identify the replacement explicitly. The
+    // ordinary {ok, id?} response still works without a receipt.
+    if (job.next && job.expected && job.next !== job.expected) {
+      pending = null
+      return
+    }
+    if (job.next && job.done && !job.scheduled) {
+      job.scheduled = true
+      // Runner finishes its own selection and repaint in update().
+      queueMicrotask(() => {
+        if (pending !== job) return
+        pending = null
+        const now = status()
+        if (disposed || active || workshopSeat(now) !== job.seat || now.view.sessionId !== job.next) return
+        if (job.id) select?.(job.id)
+        report?.(t('Правка применена.'))
+      })
+    }
+  }
+
+  function update(next = status()) {
+    advance(next)
+    active?.observe(next)
+  }
+
+  function destroy() {
+    disposed = true
+    pending = null
+    active?.close()
+  }
+
+  async function open(options = {}) {
+    const start = status(), seat = workshopSeat(start)
+    if (disposed || !seat || active || !screen.isConnected) return false
+    pending = null
+    const sessionId = start.view.sessionId
+    let board = start.view.map?.board?.id
+    const opener = document.activeElement
+    const closeButton = action('close', '', 'close', () => close(), 'rn-flat', t('Закрыть') + ' · Esc')
+    const refresh = action('refresh', '', 'load', () => load(), 'rn-flat', t('Обновить список'))
+    const name = span('rn-muted')
+    const header = box('rn-ws-header', icon('hammer', 23), el('h2', '', t('Мастерская')), name, refresh, closeButton)
+    const previewButton = action('preview', t('Предпросмотр'), 'eye', () => preview(), 'rn-primary',
+      t('Предпросмотр') + ' · Ctrl+Enter')
+    previewButton.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter')
+    const applyButton = action('apply', t('Применить'), 'check', apply, 'rn-primary')
+    const cancelButton = action('cancel', t('Отмена'), '', () => close(), 'rn-flat')
+    const back = action('back', t('К правке'), 'back', editAgain)
+    const retry = action('retry', t('Обновить список'), 'load', () => load())
+    const step = span('rn-ws-step')
+    const footer = box('rn-ws-footer', step, cancelButton, back, retry, previewButton, applyButton)
+    const feedback = marked(box('rn-ws-message'), 'error')
+    feedback.setAttribute('role', 'alert')
+    const loading = box('rn-ws-empty')
+    loading.setAttribute('role', 'status')
+    const stage = box('rn-ws-stage', loading)
+    const dialog = marked(el('dialog', 'rn-workshop', header, stage, feedback, footer), 'window')
+    dialog.setAttribute('aria-label', t('Мастерская'))
+    closeButton.autofocus = true
+    let busy, version, data, catalog, token, reviewId, stale = false, focus, ready = false
+    const scope = { close, observe }
+    active = scope
+
+    function close(keepJob = false) {
+      if (active !== scope) return
+      active = null
+      if (!keepJob) pending = null
+      if (dialog.open) dialog.close()
+      dialog.replaceChildren()
+      dialog.remove()
+      catalog = data = token = reviewId = focus = null
+      if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true })
+    }
+
+    function observe(next) {
+      if (active !== scope) return false
+      if (!dialog.open || seat !== workshopSeat(next) || next.view.sessionId !== sessionId) {
+        close(!!pending && busy === 'apply' && seat === workshopSeat(next))
+        return false
+      }
+      if (data && !stale && busy !== 'apply' && version !== workshopVersion(next)) {
+        stale = true
+        editAgain()
+        error(t('Партия изменилась. Обновите список и проверьте правку заново.'))
+      }
+      return true
+    }
+
+    function error(message, notice = false) {
+      if (!message) stage.querySelector('[aria-invalid=true]')?.removeAttribute('aria-invalid')
+      feedback.classList.toggle('rn-ws-notice', notice)
+      feedback.textContent = message
+    }
+
+    function footerState() {
+      const checking = !!token
+      dialog.dataset.step = checking ? 'review' : catalog ? 'edit' : 'load'
+      dialog.setAttribute('aria-busy', String(!!busy))
+      stage.inert = !!busy
+      refresh.disabled = !!busy || checking
+      cancelButton.hidden = checking || !!busy
+      previewButton.hidden = !catalog || checking || !ready || stale
+      applyButton.hidden = back.hidden = !checking
+      retry.hidden = !!busy || (!stale && !!catalog)
+      for (const b of [back, applyButton, previewButton]) b.disabled = !!busy
+      step.textContent = busy === 'apply' ? t('Применяем…') : busy === 'preview' ? t('Проверяем…') :
+        checking ? t('2 из 2 · Проверка') : ready && !stale ? t('1 из 2 · Правка') : ''
+    }
+
+    function clear(canPreview) {
+      ready = canPreview
+      if (!stale) error('')
+      footerState()
+    }
+
+    function inspect(id) {
+      if (busy || !observe(status()) || stale) return
+      close()
+      select(id)
+    }
+
+    async function load() {
+      if (busy || !observe(status())) return false
+      const requested = workshopVersion(status())
+      busy = 'list'
+      error('')
+      loading.textContent = t('Загружаем мастерскую…')
+      footerState()
+      try {
+        const next = await api.exchange('workshop.list', {}, sessionId)
+        if (!observe(status())) return false
+        if (requested !== workshopVersion(status())) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+        checkList(next)
+        // Keep typed values through a refresh when the catalogue is identical.
+        // A changed definition always needs a new, explicit choice and preview.
+        const nextBoard = status().view.map?.board?.id
+        const retain = data && board === nextBoard && JSON.stringify({ ...data, stamp: next.stamp }) === JSON.stringify(next)
+        if (board !== nextBoard) options = { id: options.id }
+        board = nextBoard
+        const replacement = retain ? catalog : workshopCatalog(next, options, {
+          preview, inspect: select && inspect, clear,
+        })
+        data = next
+        version = requested
+        stale = false
+        name.textContent = name.title = data.name ?? ''
+        catalog = replacement
+        stage.replaceChildren(catalog.node)
+        catalog.mounted()
+        if (!retain && stage.dataset.loaded) error(t('Список обновлён. Проверьте выбор и поля заново.'), true)
+        stage.dataset.loaded = 'true'
+        return true
+      } catch (reason) {
+        if (observe(status())) {
+          loading.textContent = t('Список недоступен.')
+          error(reason.message)
+        }
+        return false
+      } finally {
+        if (active === scope) {
+          busy = null
+          footerState()
+          ;(catalog?.node.querySelector('[aria-selected=true]') ?? retry).focus({ preventScroll: true })
+        }
+      }
+    }
+
+    function editAgain() {
+      if (active !== scope || !catalog) return
+      token = reviewId = null
+      error('')
+      if (!catalog.node.isConnected) stage.replaceChildren(catalog.node)
+      footerState()
+      if (!busy && !stale && focus?.isConnected) focus.focus({ preventScroll: true })
+      focus = null
+    }
+
+    async function preview(edit) {
+      if (!catalog || token || busy || !observe(status()) || stale) return
+      error('')
+      try {
+        const command = edit ?? catalog.read()
+        if (!command) return
+        const payload = checkedPayload({ stamp: data.stamp, edit: command })
+        focus = document.activeElement
+        busy = 'preview'
+        footerState()
+        const answer = await api.exchange('workshop.preview', payload, sessionId)
+        if (!observe(status()) || stale) return
+        if (!answer?.token || typeof answer.token !== 'string' || typeof answer.title !== 'string' ||
+            !Array.isArray(answer.lines) || !answer.lines.every(text => typeof text === 'string'))
+          throw Error(t('Не удалось получить предпросмотр. Повторите проверку.'))
+        stage.replaceChildren(review(data, command, answer))
+        token = answer.token
+        reviewId = answer.id
+      } catch (reason) {
+        if (observe(status()) && !stale) {
+          error(reason.message)
+          const row = [...stage.querySelectorAll('.rn-ws-field')].find(el => el.dataset.field === reason.workshopField)
+          const invalid = row?.querySelector('input, textarea, select, button') ??
+            stage.querySelector('input:invalid, select:invalid')
+          if (invalid) {
+            invalid.setAttribute('aria-invalid', 'true')
+            invalid.focus()
+          }
+        }
+      } finally {
+        if (active === scope) {
+          busy = null
+          footerState()
+          if (token) back.focus({ preventScroll: true })
+          else if (stale) retry.focus()
+          else if (focus?.isConnected) focus.focus({ preventScroll: true })
+          if (!token) focus = null
+        }
+      }
+    }
+
+    async function apply() {
+      if (busy || !token || !observe(status()) || stale) return
+      const job = { seat, from: sessionId, id: reviewId }
+      pending = job
+      busy = 'apply'
+      footerState()
+      try {
+        const answer = await api.exchange('workshop.apply', checkedPayload({ token }), sessionId)
+        if (pending !== job) return
+        if (answer?.ok !== true) throw Error(t('Применение не подтверждено. Проверьте партию.'))
+        job.done = true
+        job.expected = answer.sessionId
+        job.id = answer.id ?? job.id
+        close(true)
+        advance(status())
+      } catch (reason) {
+        if (pending !== job) return
+        pending = null
+        busy = null
+        if (observe(status()) && !stale) {
+          editAgain()
+          error(reason.message)
+        }
+      }
+    }
+
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault()
+      if (!busy && token) editAgain()
+      else if (busy || !catalog?.back()) close()
+    })
+    dialog.addEventListener('close', () => close())
+    dialog.addEventListener('keydown', event => {
+      event.stopPropagation()
+      if (event.isComposing) return
+      if (event.key === 'Enter' && event.repeat && event.target.closest('button')) event.preventDefault()
+      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') event.preventDefault()
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault()
+        if (!event.repeat && previewButton.getClientRects().length) preview()
+      }
+      if (event.key !== 'Tab') return
+      const nodes = [...dialog.querySelectorAll('button, input, select, textarea, summary, [tabindex]')]
+        .filter(node => node.tabIndex >= 0 && !node.disabled && !node.closest('[inert]') && node.getClientRects().length)
+      if (event.target === (event.shiftKey ? nodes[0] : nodes.at(-1))) {
+        event.preventDefault()
+        ;(event.shiftKey ? nodes.at(-1) : nodes[0]).focus()
+      }
+    })
+    stage.addEventListener('input', () => { if (!stale) error('') })
+    stage.addEventListener('click', event => {
+      if (!stale && event.target.closest('button')) error('')
+    }, true)
+    screen.append(dialog)
+    dialog.showModal()
+    return load()
+  }
+
+  return { open, update, destroy }
+}

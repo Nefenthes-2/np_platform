@@ -1,3 +1,4 @@
+import { workshopWindow } from './ui/workshop.js'
 import { paperWindow } from './ui/paper.js'
 import { modeLabel, roomNotice, t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
@@ -48,6 +49,11 @@ export function mountRunner(root, api) {
   const shortcut = id => keyLabel(keys?.[id])
   const withKey = (label, id) => label + (shortcut(id) ? ' (' + shortcut(id) + ')' : '')
   const screen = box('np-runner')
+  const workshop = workshopWindow({ screen, api, status: () => state, report, select: id => choose(id) })
+  function studio() {
+    suspendInput()
+    return workshop.open({ id: selected })
+  }
   const paper = paperWindow({ screen, api, status: () => state })
   if (api.web) screen.classList.add('rn-web')
   const welcome = box('rn-welcome')
@@ -260,7 +266,10 @@ export function mountRunner(root, api) {
         if (state.view?.sessionId === before.sessionId) {
           saved = { revision: before.revision, path: result.path, turn: turnText(before) }
           renderFooter()
-          report(t('Сохранено · ') + saved.turn + ' · ' + result.path)
+          const transfer = result.profileProject
+            ? t('Кампания хранится в профиле. Для переноса сохраните .npprj через «Ведущий» → «Правила партии».')
+            : result.needsProject ? t('Сохраните также кампанию .npprj через «Ведущий» → «Правила партии».') : ''
+          report([t('Сохранено · ') + saved.turn + ' · ' + result.path, transfer].filter(Boolean).join(' '))
         }
       } else if (result.connection) {
         update(result)
@@ -357,7 +366,7 @@ export function mountRunner(root, api) {
     const gm = state.view.role === 'gm'
     const requests = state.requests?.length ?? 0
     const title = requests ? t('Запросы · ') + requests : state.connection === 'local' ? t('Комната') : t('В сети · ') + state.members.filter(m => m.online).length
-    const key = [gm, title, unread, state.connection, !!state.excursion, !!state.paper].join('/')
+    const key = [gm, title, unread, state.connection, !!state.excursion, !!state.paper, !!state.extras?.workshop].join('/')
     if (menuKey === key) return modal.roomBadge(top.querySelector('[data-runner=room]'), title)
     menuKey = key
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
@@ -371,6 +380,7 @@ export function mountRunner(root, api) {
       ...(gm ? [state.excursion
         ? tool('tools', t('Вылазка'), 'compass', modal.tools, 'rn-primary', t('Ведущий · подсказки и возврат к кампании'))
         : tool('tools', t('Ведущий'), 'crown', modal.tools)] : []),
+      ...(gm && state.extras?.workshop ? [tool('workshop', t('Мастерская'), 'hammer', studio)] : []),
       ...(state.paper ? [tool('paper', t('Листочек'), 'edit', () => { suspendInput(); paper.open() })] : []),
       tool('chat', unread ? t('Чат · ') + unread : t('Чат'), 'chat', toggleChat, 'rn-push', t('Чат (Ctrl + Enter)')),
       tool('room', title, 'group', modal.room, state.connection === 'local' ? '' : 'rn-network'),
@@ -1174,6 +1184,7 @@ export function mountRunner(root, api) {
     sequence++
     state = next
     paper.update(next)
+    workshop.update(next)
     timer.observe(next)
     // Повторный ответ о пустой сессии не должен закрывать вход по ссылке.
     if (api.web && !view && state.connection === 'offline' &&
@@ -1656,6 +1667,7 @@ export function mountRunner(root, api) {
       description.hide()
       turns.reset()
       palette.cancel()
+      workshop.destroy()
       paper.destroy()
       strokes.destroy()
       ink.destroy()
