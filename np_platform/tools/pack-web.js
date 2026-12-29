@@ -11,6 +11,7 @@ import { checkWebModules } from './web-modules.mjs'
 
 import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
+import { exportPackSamples } from './pack-examples.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
@@ -68,8 +69,10 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 }, null, 2) + '\n')
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
-  ...['run.js','installation.js','autosave.js','backup-store.js','server.js','lifecycle.js','table.js','controls.js','recovery.js','recovery.css','index.html','app.js','bridge.js','style.css'].map(n => 'web/' + n),
+  ...['run.js','installation.js','autosave.js','backup-store.js','server.js','lifecycle.js','table.js','controls.js','recovery.js','recovery.css','index.html','app.js','bridge.js','media.js','media-client.js','style.css'].map(n => 'web/' + n),
   ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
+    'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'conflict-reports.js'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
   'examples/art/tidegate-court.jpg',
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
@@ -91,6 +94,7 @@ for (const name of ['guard', 'guard-shift', 'travel-five', 'relay']) {
   await writeFile(join(dir, name + '.npprj'), encodeProject(source), { flag: 'wx' })
 }
 await exportGeneratorSamples(dir)
+await exportPackSamples(dir)
 const art = await readFile(join(root, 'examples/art/README.md'), 'utf8')
 await writeFile(join(dir, 'examples/art/README.md'), art
   .replace(/Четыре обложки[^\n]+/, 'Четыре обложки, портреты и жетон созданы в ImageGen. Для игрового стола включены уменьшенные копии портретов.')

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
+import { exportPackSamples } from './pack-examples.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
@@ -61,15 +62,18 @@ async function assemble(component) {
   }, null, 2))
   const common = [
     'catalog.js', 'components.js', 'diagnostic.js', 'documents.js', 'examples.js', 'files.js',
+    'conflict-reports.js', 'maker-review.js',
     'generator-file.js', 'library.css', 'library.js', 'main.js', 'mark.svg', 'panels.css',
     'preload.cjs', 'protocol.js', 'question-bridge.js', 'question.js', 'shell.js', 'signal-demo.js',
     'theme.css', 'unavailable.html', 'unavailable.js', 'smoke.js', 'smoke-templates.js', 'smoke-frontier.js',
   ]
   const specific = component === 'maker' ? [
-    'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js',
+    'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js', 'pack-inspector.js',
   ] : [
     'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
     'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'smoke-audio.js', 'smoke-runner.js',
+    'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
+    'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',
   ]
   await mkdir(join(app, 'desktop'))
   for (const file of [...common, ...specific]) {
@@ -92,6 +96,7 @@ async function assemble(component) {
   if (child.error) throw child.error
   if (child.status !== 0) throw Error('Campaign export failed')
   await exportGeneratorSamples(dir)
+  await exportPackSamples(dir)
   for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
     if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
   console.log('Ready · ' + relative(root, join(dir, product + '.exe')))

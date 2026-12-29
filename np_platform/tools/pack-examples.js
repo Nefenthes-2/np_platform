@@ -1,3 +1,4 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { example } from '../desktop/examples.js'
 import { exportPack, exportProject, upgradePacks } from '../packages/project/index.js'
@@ -61,4 +62,13 @@ export async function packExamples(folder) {
   const { source, packs } = await examplePacks()
   await exportProject(join(folder, source.id + '.npprj'), source)
   for (const pack of packs) await exportPack(join(folder, pack.id + '.nppack'), pack)
+}
+
+// All three distributions use the same self-contained exercise and fragments.
+export async function exportPackSamples(root) {
+  const folder = join(root, 'packs')
+  await mkdir(folder)
+  await packExamples(folder)
+  const guide = await readFile(new URL('../docs/PACK-EXAMPLES.md', import.meta.url), 'utf8')
+  await writeFile(join(folder, 'Маяк.txt'), guide.split('## Для сборки')[0].trimEnd() + '\n', { flag: 'wx' })
 }
