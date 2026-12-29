@@ -289,6 +289,26 @@ test('У пропущенной правки отчёт восстанавлив
   assert.equal(entry(changed).sources[0].value, 9)
 })
 
+test('До первого пакета в цепочке есть начальное значение из типа', () => {
+  const source = demo(pack('a', 10), pack('b', 15))
+  source.rules.entities.sword = { type: 'Weapon' }
+  const build = buildProject(source)
+  assert.deepEqual(entry(build).sources.map(({ id, value }) => [id, value]), [['rules', 8], ['a', 10], ['b', 15]])
+  assert.equal(entry(build).winner, 'b')
+  assert.equal(build.packReport.warnings, 1)
+})
+
+test('Адрес ошибки в родителе интерфейса сохраняет однозначный источник свойств', () => {
+  for (const [ui, key] of [
+    [{ actions: { Gone: { label: 'Удар' } } }, 'actions.Gone'],
+    [{ entities: { unknown: { label: 'Волк', icon: 'bolt' } } }, 'entities.unknown'],
+    [{ fields: { Weapon: { typo: { label: 'Опечатка' } } } }, 'fields.Weapon.typo'],
+  ]) {
+    const source = demo(pack('a', 10), pack('b', 15), pack('ui-pack', undefined, { ui }))
+    assert.throws(() => buildProject(source), { code: 'MISSING_REF', path: 'packs[2].ui.' + key })
+  }
+})
+
 test('PK-07 · atomic не скрывает несовместимую замену типа', () => {
   const a = pack('a', undefined, { conflict_policy: 'atomic',
     entities: { sword: { type: 'Shield', fields: { weight: 99 } } } })

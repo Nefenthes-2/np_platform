@@ -7,12 +7,12 @@ import { buildProject, decodeSave } from '../packages/project/index.js'
 import { prepareParty, partyBytes } from '../desktop/party-state.js'
 import { priorityDesk, readRoomReport } from '../desktop/priority-desk.js'
 
-function setup(t, remote = false, disk = true, hidden = false) {
+function setup(t, remote = false, disk = true, hidden = false, firstId = 'value2') {
   const root = mkdtempSync(join(tmpdir(), 'np-packs-'))
   t.after(() => rmSync(root, { force: true, recursive: true }))
   const source = JSON.parse(readFileSync(new URL('../examples/crossing.json', import.meta.url)))
   source.pack_format = 2
-  source.packs = [2, 3].map(урон => ({ format: 2, id: 'value' + урон, version: '1',
+  source.packs = [2, 3].map(урон => ({ format: 2, id: урон === 2 ? firstId : 'value' + урон, version: '1',
     entities: { ira: { fields: { урон } } } }))
   source.campaign.ui.parameters = [{ id: 'ira', field: 'урон' }]
   if (!disk) writeFileSync(join(root, 'logs'), '')
@@ -127,6 +127,18 @@ test('PK-05. Session Pack снимает ничью только по своем
   run('packs.confirm', { id: plan.id })
   assert.equal(current().changes.list()[0].before, 2)
   assert.equal(current().session.view('gm').entities.ira.fields.урон, 4)
+})
+
+test('PK-05. Слой ведущего не получает ID уже подключённого пакета session', t => {
+  const { desk, current, run } = setup(t, false, true, false, 'session')
+  const { session, changes } = current()
+  const before = session.view('gm')
+  const command = { sessionId: before.sessionId, revision: 0, requestId: 1, kind: 'set',
+    actor: 'ira', field: 'урон', value: 4 }
+  const result = session.dispatch('gm', command)
+  assert.ok(changes.record({ command, before, result, user: 'gm', author: 'ГМ' }))
+  desk.publish()
+  assert.match(run('report.read').text, /Победитель \$session/)
 })
 
 test('PK-38. Владелец-игрок получает только согласование. Подготовку может подтвердить только её инициатор', async t => {

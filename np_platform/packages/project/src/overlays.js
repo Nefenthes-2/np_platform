@@ -141,8 +141,8 @@ function summary(path, attempts) {
   return { path, sources, winner, reason, warning, overlap }
 }
 
-// A field on an entity can be inherited. If its only explicit writers
-// were skipped, show the effective type default in the report without
+// A field on an entity can be inherited. Include the effective type
+// default before the explicit contributions in the report without
 // materializing an override or entering it in the package competition.
 function inheritedSource(data, all, path) {
   if (path[0] !== 'entities' || path[2] !== 'fields' || path.length !== 4) return
@@ -192,12 +192,14 @@ function combine(layers, report, list) {
   }
   for (const attempts of tracked.values()) {
     const entry = summary(attempts[0].change.path, attempts)
-    if (entry.winner === null) {
+    if (attempts[0].layer.kind !== 'rules') {
       const fallback = inheritedSource(data, all, entry.path)
       if (fallback) {
-        entry.winner = fallback.id
         entry.sources.unshift(fallback)
-        entry.reason = 'Значение поля по умолчанию'
+        if (entry.winner === null) {
+          entry.winner = fallback.id
+          entry.reason = 'Значение поля по умолчанию'
+        }
       }
     }
     if (entry.warning) report.warnings++
@@ -286,13 +288,20 @@ export function withOrigin(error, applied) {
   if (!error.path || !applied) return error
   const name = error.path.replace(/^rules\.entities\./u, 'entities.')
     .replace(/^campaign\.scene\.modes\./u, 'modes.').replace(/^campaign\.ui\./u, 'ui.')
-  let found, size = 0
+  let found, size = 0, children
   for (const row of applied.values()) {
     const path = row.path.join('.')
+    // UI validation can reject an unknown action or entity before reaching
+    // its properties. Point at their author only when it is unambiguous.
+    if (path.startsWith(name + '.')) {
+      if (children === undefined) children = row
+      else if (children?.origin !== row.origin) children = null
+    }
     if (path.length < size || !(name === path || name.startsWith(path + '.') || name.startsWith(path + '['))) continue
     found = path.length === size ? null : row
     size = path.length
   }
+  if (found === undefined) found = children
   if (!found?.origin.startsWith('packs[')) return error
   return new ProjectError(error.code ?? 'PROJECT', found.origin + '.' + name,
     '«' + found.layer + '» · ' + (error.detail ?? error.message), error)

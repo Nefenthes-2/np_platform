@@ -28,17 +28,20 @@ function effectiveReport(home) {
     }
   }
   if (!overrides.size) return report
+  const ids = new Set(report.layers.map(layer => layer.id))
+  let session = 'session'
+  while (ids.has(session)) session = '$' + session
   const values = []
   const entries = report.entries.map(entry => {
     const key = JSON.stringify(entry.path)
     if (!entry.overlap || !overrides.has(key)) return entry
     const value = overrides.get(key)
     values.push([key, value])
-    return { ...entry, warning: false, winner: 'session', reason: 'Явная правка ведущего',
-      sources: [...entry.sources, { id: 'session', value }] }
+    return { ...entry, warning: false, winner: session, reason: 'Явная правка ведущего',
+      sources: [...entry.sources, { id: session, value }] }
   })
   if (!values.length) return report
-  const layer = { id: 'session', kind: 'session', name: 'Изменения ведущего', version: '1', checksum: digest(values) }
+  const layer = { id: session, kind: 'session', name: 'Изменения ведущего', version: '1', checksum: digest(values) }
   return { ...report, layers: [...report.layers, layer], entries, warnings: entries.filter(e => e.warning).length }
 }
 
