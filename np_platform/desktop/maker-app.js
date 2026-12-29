@@ -38,7 +38,7 @@ const maker = mountMaker($('#maker'), {
   },
   changed() {
     if (editorReady) {
-      editorName = maker.source().name
+      editorName = maker.name()
       context()
     }
   },

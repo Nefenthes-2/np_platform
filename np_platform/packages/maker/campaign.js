@@ -1,5 +1,5 @@
 import {
-  catalogue, check, entityLabel, entries, get, group, hasSpecificMembership, identifier, list, move, names,
+  catalogue, check, entityLabel, get, group, hasSpecificMembership, identifier, list, move, names,
   own, projectKey, record, sceneBoards, set, setHidden, setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
@@ -14,7 +14,7 @@ import { panelsPage, practiceDialog, sheetInspector } from './panel-forms.js'
 import { timerInspector, timersPage } from './timer-forms.js'
 import { parameterInspector, parametersPage } from './parameter-forms.js'
 import { generatorInspector, generatorPage } from './generator-library.js'
-import { generatorAssets } from '../shared/generator-model.js'
+import { resourcesPage } from './resources.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
   jsonDialog, labeled, mini, pair, picture, portrait, recordRow, row, section, select, spacer, stack, title, area,
@@ -205,24 +205,6 @@ function privacy(ctx) {
     }))
 }
 
-function assets(ctx) {
-  const { source } = ctx
-  const templates = list(source.campaign.generators).map(t => ({ name: t?.name, images: generatorAssets(t) }))
-  return stack(heading('Изображения'), hint('Прикрепляйте изображения к карточкам, обложке, карте или шаблонам вылазок. Удалять можно свободные файлы.'),
-    entries(source.assets).map(([key, asset]) => {
-      const refs = entries(source.campaign.ui?.entities).filter(([, meta]) => meta.portrait === key).map(([id]) => id)
-      if (source.cover === key) refs.push('Обложка')
-      for (const t of templates) if (t.images.has(key)) refs.push('Вылазка · ' + t.name)
-      for (const [id, board] of sceneBoards(source.campaign.scene)) {
-        if (board?.map?.background === key) refs.push('Подложка · ' + (board.label || id || board.id))
-      }
-      return recordRow(asset.name, refs.length ? refs.join(', ') : 'Не используется', picture(asset),
-        () => dialog(ctx, asset.name, stack(picture(asset), hint(key + ' · ' + asset.mime))), !refs.length &&
-        mini('Удалить изображение', 'trash', () => confirmEdit(ctx, 'Удалить изображение?', asset.name, 'Удалить',
-          () => ctx.edit('Удалено изображение', s => { delete s.assets[key] }))))
-    }))
-}
-
 function overview(ctx) {
   const { source } = ctx
   const scene = source.campaign.scene
@@ -255,17 +237,18 @@ export function campaignPage(ctx) {
     ['generators', 'Вылазки', 'dice', generatorPage],
     ['packs', 'Правила и пакеты', 'book', packages],
     ['cast', 'Участники', 'people', cast], ['panels', 'Листы героев', 'book', panelsPage],
-    ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', assets],
+    ['privacy', 'Доступ', 'lock', privacy], ['assets', 'Изображения', 'image', resourcesPage],
   ]
   const current = tabs.find(tab => tab[0] === state.tab) || tabs[0]
+  const content = current[3](ctx)
   return {
     left: stack(heading('Кампания'), tabs.map(([key, name, glyph]) => {
       const tab = item(name, '', glyph, () => ctx.go({ tab: key }), key === current[0])
       tab.dataset.campaign = key
       return tab
     })),
-    main: current[3](ctx),
-    side: current[0] === 'generators' ? generatorInspector() :
+    main: current[0] === 'assets' ? content.main : content,
+    side: current[0] === 'assets' ? content.side : current[0] === 'generators' ? generatorInspector() :
       current[0] === 'timers' ? timerInspector(ctx) : current[0] === 'modes' ? modeInspector(ctx) :
       current[0] === 'parameters' ? parameterInspector(ctx) : current[0] === 'panels' ? sheetInspector(ctx) :
       stack(get(source.assets, source.cover) && box('mk-cover', picture(source.assets[source.cover])),

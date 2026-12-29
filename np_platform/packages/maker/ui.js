@@ -1,5 +1,6 @@
 import { check, get, own, readJSON } from './model.js'
 import { formatSource } from './matrix-json.js'
+import { hasImageData, previewURL } from './asset-registry.js'
 import { gameIcons, gamePaths, lineIcon } from '../shared/game-symbols.js'
 
 // All icons use local SVG paths. All author data goes through textContent/value.
@@ -178,18 +179,46 @@ export function iconPicker(current) {
 export function portrait(source, id, label) {
   const info = get(source.campaign?.ui?.entities, id)
   const fallback = source.campaign?.scene?.participants?.includes?.(id) ? 'user' : 'cube'
-  return picture(get(source.assets, info?.portrait), label, info?.icon || fallback)
+  return picture(get(source.assets, info?.portrait), label, info?.icon || fallback, true)
 }
 
-export function picture(asset, label = '', fallback = 'user') {
+const waiting = new WeakMap()
+let visible
+function whenVisible(frame, load) {
+  if (!globalThis.IntersectionObserver) return load()
+  visible ??= new IntersectionObserver(rows => {
+    for (const { target, isIntersecting } of rows) {
+      if (!isIntersecting && target.isConnected) continue
+      visible.unobserve(target)
+      const render = waiting.get(target)
+      waiting.delete(target)
+      if (isIntersecting && target.isConnected) render?.()
+    }
+  })
+  waiting.set(frame, load)
+  visible.observe(frame)
+}
+
+export function picture(asset, label = '', fallback = 'user', lazy = false) {
   const frame = span('mk-portrait', icon(fallback, 32))
-  if (asset && /^image\/(?:png|jpeg|webp|gif)$/.test(asset.mime) && typeof asset.data === 'string') {
-    const img = el('img')
-    img.alt = String(label)
+  if (!asset || asset.missing) return frame
+  // Keep the slot in the list even below the fold. Nothing is decoded and
+  // no data URL is constructed until this row actually enters the viewport.
+  const img = el('img')
+  img.decoding = 'async'
+  img.alt = String(label)
+  img.hidden = true
+  frame.append(img)
+  function load() {
+    const url = previewURL(asset)
+    if (!url) return img.remove()
     img.onerror = () => frame.replaceChildren(icon(fallback, 32))
-    img.src = 'data:' + asset.mime + ';base64,' + asset.data
+    img.src = url
+    img.hidden = false
     frame.replaceChildren(img)
   }
+  if (lazy) whenVisible(frame, load)
+  else load()
   return frame
 }
 
@@ -207,7 +236,10 @@ export function dialog(ctx, caption, body, submit, options = {}) {
     box('mk-modal-foot', options.extra, spacer(), button(options.cancel || (submit ? 'Отмена' : 'Закрыть'), '', close), submit && accept))
   modal.append(form)
   ctx.root.append(modal)
-  modal.addEventListener('close', () => modal.remove(), { once: true })
+  modal.addEventListener('close', () => {
+    modal.remove()
+    if (!ctx.root.querySelector('dialog[open]')) ctx.draft?.registry?.collect(ctx.draft)
+  }, { once: true })
   // A past submit error no longer describes the form once its inputs change.
   form.addEventListener('input', () => { alert.textContent = '' }, true)
   form.onsubmit = async event => {
@@ -270,7 +302,8 @@ export function jsonDialog(ctx, caption, value, apply, note, allowFile = false) 
       let text
       try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
       catch { throw new Error('Файл содержит некорректный UTF-8. Сохраните его в UTF-8 и повторите выбор.') }
-      await parse(text)
+      const parsed = await parse(text)
+      check(!hasImageData(parsed), 'Файл с изображениями откройте через «Проект → Открыть проект».')
       code.value = text
       error.textContent = ''
     } catch (e) {
@@ -310,7 +343,7 @@ export function chooseImage(ctx, key, background = false) {
     add.disabled = true
     try {
       const file = await (background ? ctx.api.pickImage('background') : ctx.api.pickImage())
-      if (!file) return
+      if (!file || !add.isConnected) return
       check(/^image\/(?:png|jpeg|webp|gif)$/.test(file.mime), 'Поддерживаются PNG, JPEG, WebP и GIF.')
       if (pending) selectImage.remove(selectImage.length - 1)
       let n = 1

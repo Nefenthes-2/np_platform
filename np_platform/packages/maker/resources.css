@@ -1,0 +1,36 @@
+.np-maker {
+  & .mk-resource-tools, & .mk-resource-list, & .mk-resource-desc {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px;
+  }
+  & .mk-resource-tools {
+    grid-template-columns: minmax(0, 1fr) min(43%, 172px);
+    padding: 5px 0; border-top: var(--faint);
+  }
+  & .mk-resource-list {
+    gap: 3px;
+    & .mk-record { padding: 5px 0; align-items: center }
+    & .mk-item { min-width: 0; padding-block: 8px }
+    & .mk-item-text { flex: 1; min-width: 0 }
+    & .mk-resource-desc { gap: 1px; overflow-wrap: anywhere }
+    & .mk-resource-desc > span:first-child { color: var(--accent) }
+    & .mk-resource-missing {
+      background: linear-gradient(90deg, #5d302940, #43262310);
+      box-shadow: inset 2px 0 var(--danger);
+      & .mk-resource-desc > span:first-child, & svg { color: var(--danger) }
+    }
+  }
+  & .mk-resource-sample, & .mk-resource-full {
+    display: grid; gap: 5px; place-items: center;
+    padding: 7px; background: #0b1c1c; border: var(--border); border-radius: 3px;
+    & .mk-portrait {
+      display: grid; width: 100%; height: clamp(88px, 17vh, 185px); border: 0;
+      border-radius: 0; box-shadow: none; background: none;
+    }
+    & .mk-portrait img { width: 100%; height: 100%; min-height: 0; object-fit: contain }
+  }
+  & .mk-resource-full .mk-portrait { height: min(64vh, 740px) }
+  & .mk-resource-path {
+    display: block; font: 13px/1.45 Consolas, monospace; color: var(--muted);
+    overflow-wrap: anywhere; user-select: text;
+  }
+}

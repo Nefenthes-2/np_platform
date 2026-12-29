@@ -31,6 +31,7 @@ import { checkVolley } from './volley.mjs'
 import { checkFunctions } from './function-editor.mjs'
 import { checkDataTypes } from './data-type-editor.mjs'
 import { checkPriorities } from './priority-editor.mjs'
+import { checkResources } from './resources.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ headless: true,
@@ -140,7 +141,8 @@ async function viewportCheck(key) {
   assert.equal(await $('body').getByText('Исправьте структуру черновика').count(), 0)
 }
 try {
-  await page.goto('http://np.test/')
+  // SHA-256 via Web Crypto needs a secure context, as in the desktop app.
+  await page.goto('https://np.test/')
   await page.evaluate(async () => {
     const { mountMaker } = await import('/packages/maker/view.js')
     const api = window.api = { changed() { window.changed = (window.changed || 0) + 1 } }
@@ -247,6 +249,13 @@ try {
     exported = join(scratch, 'generators.npprj')
     await checkGenerators({ page, $, press, field, modal, button, source, tick,
       submit, dirty, load, viewportCheck, library, exports, screenshot, serve, csp })
+  }
+  if (run('resources')) {
+    opened = null
+    folder = join(scratch, 'resources')
+    exported = join(scratch, 'resources.npprj')
+    await checkResources({ page, $, press, field, modal, source, tick,
+      submit, dirty, load, viewportCheck, exports, folder, scratch })
   }
   await page.evaluate(() => maker.destroy())
   assert.equal(await $('#maker > *').count(), 0)

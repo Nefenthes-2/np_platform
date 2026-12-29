@@ -1,6 +1,8 @@
 import {
-  Draft, catalogue, check, copy, entries, list, names, newProject, own, record,
+  catalogue, check, entries, list, names, newProject, own, record,
 } from './model.js'
+import { assetGroups, ResourceDraft, resourceAPI } from './asset-registry.js'
+import { resourceErrors } from './resources.js'
 import { mapErrors, positions } from './board.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
@@ -113,6 +115,8 @@ function matchKey(path, keys) {
 }
 
 function jump(ctx, error) {
+  if (error.resource) return ctx.go({ page: 'campaign', tab: 'assets', resource: error.resource,
+    resourceQuery: '', resourceFilter: 'all' })
   let path = String(error.path || '').replace(/^\$\.?/, '')
   const { source } = ctx
   const all = catalogue(source)
@@ -271,7 +275,7 @@ function jump(ctx, error) {
   return ctx.sourceJSON()
 }
 
-export function mountMaker(root, api) {
+export function mountMaker(root, bridge) {
   root.classList.add('np-maker')
   const panel = box('mk-panel')
   const toast = box('mk-toast')
@@ -279,8 +283,9 @@ export function mountMaker(root, api) {
   toast.hidden = true
   root.replaceChildren(panel, toast)
   let destroyed = false, token = 0, pending, toastTimer, busy = false, needsPath = false
-  let renderedPage, renderedKey
-  const draft = new Draft(newProject())
+  let renderedPage, renderedKey, loading = 0
+  const draft = new ResourceDraft(newProject())
+  const api = resourceAPI(bridge, () => ctx.draft.registry)
   const ctx = {
     root, api, draft, get source() { return this.draft.value }, state: initialState(draft.value),
     inspection: null, errors: [], history: [], dispose: [], checking: false,
@@ -382,7 +387,7 @@ export function mountMaker(root, api) {
     pending = (async () => {
       let result
       try {
-        result = await api.inspect(copy(snapshot))
+        result = await api.inspect(snapshot)
         check(record(result) && Array.isArray(result.errors), 'Не получен результат проверки.')
       } catch (error) {
         result = { schema: null, entities: {}, errors: [{ code: 'INSPECT', message: error.message, path: '$' }] }
@@ -390,13 +395,14 @@ export function mountMaker(root, api) {
       if (destroyed || current !== token) return false
       ctx.inspection = result
       ctx.checking = false
-      const extra = [...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
+      const extra = [...resourceErrors(snapshot), ...mapErrors(snapshot, result), ...atlasErrors(snapshot, result),
         ...modeErrors(snapshot, result), ...timerErrors(snapshot, result), ...parameterErrors(snapshot, result)]
       try { checkPolicy(snapshot.rules) }
       catch (e) { extra.unshift({ code: 'MAP', path: 'rules.grid', message: e.message }) }
       ctx.errors = [...extra]
       for (const error of result.errors) {
         const local = extra.find(item => item.path === error.path ||
+          item.resource && String(error.path).startsWith(item.path + '.') ||
           ['MODE', 'MAP', 'TIMER', 'PARAMETER'].includes(item.code) && String(error.path).startsWith(item.path + '.'))
         if (!local || error.code === 'KEY') ctx.errors.push(error)
         else if (local.code === 'MODE') local.path = error.path
@@ -421,13 +427,22 @@ export function mountMaker(root, api) {
     const label = ctx.draft.travel(redo)
     if (label) changed((redo ? 'Повторено · ' : 'Отменено · ') + label, { layer: null, zoneIndex: null, zoneErase: false })
   }
-  function load(source, fresh = false, guide) {
+  async function load(source, fresh = false, guide) {
     validateShape(source)
+    const request = ++loading
+    // Hash only on entry. With no images, inspection still starts immediately.
+    const next = assetGroups(source).some(({ doc }) => entries(doc.assets).length)
+      ? await ResourceDraft.open(source, !fresh) : new ResourceDraft(source, !fresh)
+    if (destroyed || request !== loading) {
+      next.registry.close()
+      return false
+    }
     for (const modal of root.querySelectorAll('dialog[open]')) modal.close()
     toast.hidden = true
-    ctx.draft = new Draft(source, !fresh)
+    ctx.draft.registry.close()
+    ctx.draft = next
     needsPath = fresh
-    ctx.state = initialState(source)
+    ctx.state = initialState(next.value)
     if (guide && own(source.rules.types, guide.type)) {
       Object.assign(ctx.state, { page: 'rules', type: guide.type, guide })
     }
@@ -447,16 +462,21 @@ export function mountMaker(root, api) {
     catch (e) { message(e.message || String(e), true) }
     finally { busy = false }
   }
+  function savedText(result, normal) {
+    return (result.migrated ? 'Копия проверена · ресурсов ' + result.resources + ' · исходник сохранён' : normal) +
+      ' · ' + result.path
+  }
   function save(asCopy = false) {
     return exclusive(async () => {
       const draft = ctx.draft, value = ctx.source
-      const result = await api.saveDraft(copy(value), asCopy || needsPath)
+      const result = await api.saveDraft(value, asCopy || needsPath)
       if (!result || draft !== ctx.draft || destroyed) return
       draft.saved = value
       needsPath = false
       api.changed?.()
-      history('Сохранено · ' + result.path)
-      message('Черновик сохранён · ' + result.path)
+      const text = savedText(result, 'Черновик сохранён')
+      history(text)
+      message(text)
       refresh()
     })
   }
@@ -472,9 +492,9 @@ export function mountMaker(root, api) {
       const valid = await (ctx.checking ? pending : inspect())
       if (destroyed || value !== ctx.source) return
       if (!valid) { message('Исправьте ошибки в журнале. Черновик можно сохранить.', true); return }
-      const result = await (exporting ? api.exportProject(copy(value)) : api.preview(copy(value)))
+      const result = await (exporting ? api.exportProject(value) : api.preview(value))
       if (result === null || destroyed || ctx.source !== value) return
-      const text = exporting ? 'Экспорт для NP Runner · ' + result.path : 'Открыта пробная игра на копии черновика в NP Maker'
+      const text = exporting ? savedText(result, 'Экспорт для NP Runner') : 'Открыта пробная игра на копии черновика в NP Maker'
       history(text)
       if (exporting) message(text)
       refresh()
@@ -535,7 +555,7 @@ export function mountMaker(root, api) {
         for (const key of names(s)) delete s[key]
         Object.assign(s, next)
       }, { layer: null })
-    }, 'Полный проект с материалами. Сохраняйте порядок свойств и ID. Для редактирования формул удобнее раздел «Правила».')
+    }, 'Файлы хранятся отдельно. Добавляйте и заменяйте их в разделе «Кампания → Изображения». Сохраняйте порядок свойств, ID и пути ресурсов.')
   }
   function help() {
     dialog(ctx, 'Клавиши и инструменты', stack(...[
@@ -600,9 +620,11 @@ export function mountMaker(root, api) {
   document.addEventListener('keydown', keydown)
   render()
   return {
-    load: (source, guide) => load(source, false, guide), source: () => copy(ctx.source), dirty: () => ctx.draft.dirty, markSaved,
+    load: (source, guide) => load(source, false, guide), name: () => ctx.source.name,
+    source: () => ctx.draft.document(), dirty: () => ctx.draft.dirty, markSaved,
     destroy() {
       destroyed = true
+      ctx.draft.registry.close()
       token++
       clearTimeout(toastTimer)
       for (const dispose of ctx.dispose.splice(0)) dispose()

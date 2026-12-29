@@ -1,4 +1,5 @@
 import { catalogue, entityLabel, get, list, valuesOf } from './model.js'
+import { backgroundImage } from './asset-registry.js'
 import { visibilityMask } from '../engine/vision.js'
 import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
 import { hexCell, hexContour, hexCursor, hexGround, hexOverview } from './hex-paint.js'
@@ -300,9 +301,6 @@ function previewMask(ctx, tiles, map) {
   return visibilityMask({ tiles, landscape, grid: map.grid }, [{ x, y, radius }])
 }
 
-// Assets are shared between snapshots. Let the browser release the decoded
-// image when no draft, history entry or open board refers to it any more.
-const backgrounds = new WeakMap()
 function loadBackdrop(ctx, viewport, asset, redraw, notice) {
   function report(status) {
     viewport.dataset.background = status
@@ -311,16 +309,10 @@ function loadBackdrop(ctx, viewport, asset, redraw, notice) {
       status === 'loading' ? 'Загрузка подложки…' : ''
     notice.title = status === 'error' ? 'Откройте параметры сетки и выберите изображение.' : notice.textContent
   }
-  if (!asset || !/^image\/(?:png|jpeg|webp|gif)$/.test(asset.mime) || typeof asset.data !== 'string') {
+  const image = backgroundImage(asset)
+  if (!image) {
     report('error')
     return
-  }
-  let image = backgrounds.get(asset)
-  if (!image) {
-    image = new Image()
-    image.decoding = 'async'
-    image.src = 'data:' + asset.mime + ';base64,' + asset.data
-    backgrounds.set(asset, image)
   }
   function update() {
     report(image.naturalWidth ? 'ready' : 'error')

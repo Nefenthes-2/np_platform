@@ -81,7 +81,10 @@ export function generatorDialog(ctx, index = -1, incoming) {
   if (index < 0) template.name = freeName(String(template.name || ''), library.map(entry => entry?.name))
   const added = { ...incoming?.assets }
   const context = generatorContext(source, ctx.inspection, ctx.state.boardKey)
-  context.assets = { ...context.assets, ...added }
+  // The shared editor expects the desktop image shape. It keeps only template
+  // values in its own local history. The project still receives descriptors.
+  const registry = ctx.draft.registry
+  context.assets = registry.restoreAssets({ ...context.assets, ...added })
   const members = list(source.campaign.scene?.participants).length
   const party = input(Math.min(8, members || 1), '', 'number')
   party.min = 1
@@ -103,7 +106,7 @@ export function generatorDialog(ctx, index = -1, incoming) {
     while (own(context.assets, 'image' + n) || own(added, 'image' + n)) n++
     const id = 'image' + n
     added[id] = asset
-    return { id, asset }
+    return { id, asset: registry.restoreAsset(asset) }
   })
   const editor = generatorEditor({
     template, context, pickImage, count: party.valueAsNumber, seed: seed.value,
