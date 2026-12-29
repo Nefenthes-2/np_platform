@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' file:;media-src blob:;object-src 'none';base-uri 'none';form-action 'none'">
+<title>NP · Руководства</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C8 3 5 4 2 4v15c3 0 6-1 10 2 4-3 7-2 10-2V4c-3 0-6-1-10 2Zm0 0v15"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="m5 14 12-12 5 5-12 12-7 2 2-7Zm9-9 5 5M3 21h18"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11M3 5l1 1 3-3M3 11l1 1 3-3M3 17l1 1 3-3"/></symbol>
+</defs></svg>
+<header><div class="wrap top">
+  <a class="brand" href="#home" aria-label="NP · Руководства"><b>NP</b><span>Руководства</span><small id="edition"></small></a>
+  <div class="end"></div>
+  <a class="tool" id="toc" href="#home" title="Оглавление"><svg class="icon"><use href="#i-book"/></svg><span>Оглавление</span></a>
+  <button class="tool" id="find" title="Поиск по сборнику (/ или Ctrl+K)" aria-label="Поиск"><svg class="icon"><use href="#i-search"/></svg><span>Поиск</span></button>
+  <a class="tool" id="notes" href="#notes" title="Заметки"><svg class="icon"><use href="#i-pen"/></svg><span>Заметки</span><small id="total" hidden></small></a>
+</div></header>
+<main id="library" class="wrap" hidden>
+  <div id="banner">
+    <div class="headline"><div class="tag" id="eyebrow"></div><h1 id="heading"></h1></div>
+    <div class="search"><svg class="icon"><use href="#i-search"/></svg>
+      <input id="query" type="search" autocomplete="off" maxlength="160" placeholder="Найти урок, действие или игру" aria-label="Поиск по шагам и названиям">
+      <kbd>/</kbd>
+    </div>
+  </div>
+  <div class="catalog">
+    <aside><div id="filters"></div><nav id="topics" aria-label="Разделы"></nav><div id="other"></div></aside>
+    <div class="shelf">
+      <div id="choices" class="row wrap-row"></div>
+      <p class="intro" id="summary" aria-live="polite"></p>
+      <div id="cards"></div>
+    </div>
+  </div>
+</main>
+<main id="reader" class="wrap" hidden>
+  <nav class="stephead" aria-label="Навигация по руководству">
+    <div class="row picker">
+      <span class="count" id="counter"></span><span class="bar"><i id="progress"></i></span>
+      <select id="mobile" aria-label="Выбрать главу"></select>
+      <select id="list" aria-label="Выбрать шаг"></select>
+    </div>
+    <div class="row pager"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div>
+  </nav>
+  <div class="grid">
+    <section class="left" aria-label="Снимок экрана">
+      <button id="picture" class="scene" aria-label="Увеличить снимок"><img alt=""><svg aria-hidden="true"></svg></button>
+      <p id="no-frame" class="result" hidden>Шаг выполняется на двух устройствах. В старом руководстве у него нет снимка.</p>
+      <div id="tools" class="row wrap-row">
+        <div id="pins" class="row" aria-label="Приблизить область"></div><span class="end"></span>
+        <button data-show>Убрать стрелки</button><button id="expand"><svg class="icon"><use href="#i-expand"/></svg>Увеличить</button>
+      </div>
+      <div class="caption"><span id="vintage"></span><span id="difference"></span></div>
+      <button type="button" id="compare" hidden></button>
+      <div id="links"></div>
+    </section>
+    <article class="sheet">
+      <p id="role" class="tag"></p>
+      <h1 id="title" tabindex="-1"></h1>
+      <details id="setup"><summary>Перед началом</summary><p id="start"></p></details>
+      <ol id="actions"></ol>
+      <div id="extras"></div>
+      <div class="result"><b>Что должно получиться</b><p id="expect"></p></div>
+      <p class="note" id="note"></p>
+      <details id="edge"><summary>Что ещё проверить</summary><p id="edge-text"></p></details>
+      <div id="feedback"></div>
+      <button id="quick-save" hidden></button>
+      <div class="row phone"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div>
+    </article>
+  </div>
+</main>
+<main class="wrap" id="appendix" hidden></main>
+<footer class="wrap"><span id="storage"></span><span>NP Maker · NP Runner</span></footer>
+<dialog id="zoom" aria-labelledby="picture-title">
+  <div class="row bigbar"><b id="picture-title"></b><button data-show>Убрать стрелки</button><button id="scale">Крупнее</button><button id="close" aria-label="Закрыть (Esc)"><svg class="icon"><use href="#i-close"/></svg>Закрыть</button></div>
+  <div id="stage"><button class="scene" id="enlarge" aria-label="Изменить масштаб"><img alt=""><svg aria-hidden="true"></svg></button></div>
+</dialog>
+<noscript>Для поиска и просмотра шагов откройте index.html в браузере с включённым JavaScript. Интернет не нужен.</noscript>
+<script id="downloads" type="application/json">@@DOWNLOADS@@</script>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>@@VIEW@@</script>
+</body></html>
