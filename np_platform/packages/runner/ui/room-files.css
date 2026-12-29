@@ -1,0 +1,46 @@
+.np-runner {
+  & .rn-files-panel, & .rn-files-actions { max-width: 100%; text-align: left; gap: 6px 10px }
+  & .rn-lobby .rn-detail > .rn-files-actions { flex: 1 1 100%; justify-content: flex-end; text-align: left }
+  & .rn-files-actions button { min-height: 28px; padding: 3px 8px; font-size: 13px }
+  & .rn-files-panel { padding: 8px 0; border-block: var(--rule) }
+  & .rn-files-panel .rn-good { overflow-wrap: anywhere }
+  & .rn-files-panel button { margin-right: auto }
+  & .rn-dialog.rn-copies { width: min(610px, 100%); min-width: 0 }
+  & .rn-copies .rn-dialog-title { min-width: 0 }
+  & .rn-copies .rn-dialog-title h2 { min-width: 0; max-height: 22vh; overflow: auto }
+  & .rn-copies .rn-dialog-title button { flex: none }
+  & :is(.rn-files, .rn-files-panel, .rn-files-actions) button { max-width: 100% }
+  & :is(.rn-files, .rn-files-panel, .rn-files-actions) .rn-caption {
+    white-space: normal; overflow-wrap: anywhere; min-width: 0
+  }
+  & .rn-files {
+    display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
+    & .rn-files-feedback { flex: 1 1 170px; color: var(--accent) }
+    & .rn-files-feedback.rn-negative { color: var(--danger) }
+    & .rn-files-content { border: none; padding: 0; margin: 0; min-width: 0 }
+    & :is(.rn-files-content, .rn-files-list, .rn-files-row, .rn-files-info) {
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px
+    }
+    & :is(.rn-files-list, .rn-files-feedback, .rn-files-picks):empty { display: none }
+    & .rn-files-row, & .rn-files-choice {
+      background: var(--bg); border: var(--rule); border-radius: 4px; padding: 10px 12px; gap: 7px
+    }
+    & .rn-files-info { border-left: 2px solid var(--accent); padding-left: 10px; gap: 3px }
+    & .rn-files-choice { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+    & .rn-files-choice > div { flex: 1 1 230px }
+    & .rn-files-choice > button { flex: 0 1 auto }
+    & .rn-files-choice .rn-note { margin-top: 3px; font-size: 13px }
+    & .rn-files-warning { color: var(--ink); border-left: 2px solid var(--gold); padding: 10px 12px; background: #e5bc7010 }
+    & progress { min-width: 0; flex: 1; accent-color: var(--accent) }
+    & [data-phase=uncertain] .rn-files-warning { border-left-color: var(--danger); background: #ed927b12 }
+    & .rn-files-history summary { cursor: pointer; color: var(--gold); padding: 6px 0 }
+    & .rn-files-history .rn-files-row { margin-top: 6px; gap: 3px }
+    & .rn-files-history .rn-muted { font-size: 13px }
+    & .rn-files-items, & .rn-files-picks { margin: 0; max-height: 32vh; overflow: auto; overscroll-behavior: contain }
+    & .rn-files-items { padding-left: 22px }
+    & .rn-files-items li::marker { color: var(--gold) }
+    & .rn-check:has(input:disabled) { color: var(--muted); cursor: default }
+    & .rn-endpoint { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)) }
+    & .rn-form .rn-check { padding: 8px 0 }
+  }
+}
