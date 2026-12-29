@@ -65,7 +65,7 @@ function inspectTraffic() {
       const type = response.headers()['content-type']
       if (type?.startsWith('application/json')) noMedia(await response.text(), 'response ' + path)
       else {
-        assert.ok(['/api/image', '/api/project'].includes(path), 'Unexpected binary response ' + path)
+        assert.ok(['/api/image', '/api/project', '/api/save'].includes(path), 'Unexpected binary response ' + path)
         const bytes = await response.body()
         assert.equal(sha(bytes), response.headers()['x-np-sha256'], path)
         assert.equal(bytes.length, Number(response.headers()['content-length']), path)
@@ -141,10 +141,36 @@ async function start(name, upload) {
   return view
 }
 
-async function project() {
+async function saveCopy(button, note, needsProject) {
+  const [response, download] = await Promise.all([reply('save'), page.waitForEvent('download'), button.click()])
+  assert.equal(response.headers()['content-type'], 'application/octet-stream')
+  assert.match(download.suggestedFilename(), /\.npsave$/)
+  await note.filter({ hasText: download.suggestedFilename() }).waitFor()
+  const text = await note.innerText()
+  assert.ok(text.includes(download.suggestedFilename()), text)
+  assert.equal(text.includes('.npprj'), needsProject, text)
+  return response.body()
+}
+
+async function serverSave(needsProject) {
+  await page.locator('#np-server').click()
+  await page.locator('#server-panel[open]').waitFor()
+  await saveCopy(page.locator('#server-save'), page.locator('#server-notice'), false)
+  const hint = page.locator('#server-project-hint')
+  assert.equal(await hint.isVisible(), needsProject)
+  assert.equal((await page.locator('#server-save').getAttribute('aria-describedby')).includes('server-project-hint'), needsProject)
+  if (needsProject) assert.match(await hint.innerText(), /\.npprj/)
+  await page.locator('#server-close').click()
+}
+
+async function project(checkSave) {
   await runner('tools').click()
   const [info] = await Promise.all([reply('editionInfo'), runner('editions').click()])
   const { view } = await reported(info)
+  if (checkSave !== undefined) {
+    const saved = await saveCopy(page.locator('[data-edition=save]'), page.locator('.rn-editions [role=status]'), checkSave)
+    assert.ok(saved.length)
+  }
   const [response] = await Promise.all([reply('project'), page.waitForEvent('download'),
     page.locator('[data-edition=project]').click()])
   assert.equal(response.headers()['content-type'], 'application/octet-stream')
@@ -232,7 +258,8 @@ async function originalGame() {
     assert.deepEqual(status.portraits[id], { mime: 'image/png', size: png.length, sha256: sha(png) })
   await page.waitForFunction(() => [...document.querySelectorAll('#runner img')].some(img =>
     img.complete && img.naturalWidth && /^(data:image|blob:)/.test(img.src)))
-  const { source, bytes } = await project()
+  await serverSave(false)
+  const { source, bytes } = await project(false)
   assert.equal(buildProject(source).id, buildProject(original).id)
   assert.equal(sha(bytes), originalHash)
   return status.view
@@ -296,6 +323,54 @@ async function confirmReplacement(view) {
   }
 }
 
+async function ordinaryTab() {
+  // A fresh tab with no owner ticket or autosave safety net.
+  page = await browser.newPage({ viewport: { width: 1024, height: 680 }, serviceWorkers: 'block', acceptDownloads: false })
+  page.setDefaultTimeout(8000)
+  inspectTraffic()
+  await page.goto(service.url)
+  await page.locator('body[data-ready=true]').waitFor()
+  assert.ok(await page.locator('#np-server').isHidden())
+  await open()
+  const original = await start('До первого хода')
+  await saveCopy(runner('save'), page.locator('.rn-toast'), true)
+  await runner('workshop').click()
+  await page.locator('[data-workshop=source][data-id="template:fighter"]').click()
+  await page.locator('[data-workshop=label]').fill('Дозорный')
+  await page.locator('[data-workshop=preview]').click()
+  await page.locator('[data-workshop=apply]').click()
+  await page.locator('dialog.rn-workshop[open]').waitFor({ state: 'hidden' })
+  const { view } = await project()
+  assert.notEqual(view.sessionId, original.sessionId)
+  assert.equal(view.revision, 0)
+  assert.equal(Object.values(view.entities)[0].label, 'Дозорный')
+  const before = events.filter(method => method === 'blank').length
+  await library()
+  await open()
+  await choose('empty')
+  await field('create').click()
+  await page.locator('#replace[open] [value=cancel]').click()
+  assert.equal(events.filter(method => method === 'blank').length, before)
+  await op('resume').click()
+  assert.deepEqual((await project(true)).view, view)
+  await library()
+  await page.locator('[data-story=relay]').click()
+  await op('play').click()
+  const [response] = await Promise.all([reply('example'), page.locator('#replace[open] [value=agree]').click()])
+  assert.notEqual((await reported(response)).view.sessionId, view.sessionId)
+  await saveCopy(runner('save'), page.locator('.rn-toast'), false)
+
+  await library()
+  await page.locator('[data-story=expedition]').click()
+  await op('play').click()
+  await runner('tools').click()
+  await runner('editions').click()
+  await page.locator('[data-edition=sample]').click()
+  const [applied] = await Promise.all([reply('applyEdition'), page.locator('[data-edition=apply]').click()])
+  assert.equal((await reported(applied)).needsProject, true)
+  await saveCopy(runner('save'), page.locator('.rn-toast'), true)
+}
+
 try {
   browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
     args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
@@ -307,10 +382,14 @@ try {
   await page.locator('body[data-ready=true]').waitFor()
   const full = await fullscreen()
   await smallScreens()
+  const ownerPage = page
+  await ordinaryTab()
+  page = ownerPage
   await open()
   const ready = await start('Новый стол')
   assert.equal(ready.map.tiles.length, 16)
   assert.equal(ready.map.tiles[0].length, 24)
+  await serverSave(true)
   const initial = await project()
   assert.deepEqual(initial.source.campaign.templates.map(row => row.id), ['fighter', 'npc', 'object', 'supplies'])
 
@@ -358,7 +437,7 @@ try {
   assert.equal(sha(archive), originalHash)
   await Promise.all(checks)
   assert.deepEqual(errors, [])
-  console.log('Platform Web OK · open, empty, example, .npscript, .npprj, JSON, original, cancel · ' +
+  console.log('Platform Web OK · open, empty, example, .npscript, .npprj, JSON, original, cancel, workshop r0, save hints · ' +
     sizes.length + ' sizes · fullscreen ' + full + ' · 3 binary PNGs · ' + checks.length + ' HTTP responses' +
     (backups ? ' · replacement snapshots OK' : ''))
 } catch (error) {

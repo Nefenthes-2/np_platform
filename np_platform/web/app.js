@@ -169,6 +169,11 @@ function context() {
   $('#session-state').textContent = status.practice ? t('Игрок · тренировка') : mode[status.connection] || t('Этот компьютер')
   const guest = !status.practice && ['client', 'disconnected'].includes(status.connection)
   $('#np-server').hidden = !bridge?.manage || guest
+  const projectHint = $('#server-project-hint')
+  if (projectHint) {
+    projectHint.hidden = !status.needsProject
+    $('#server-save').setAttribute('aria-describedby', projectHint.hidden ? 'server-advice' : 'server-advice server-project-hint')
+  }
   $('[data-operation=blank]').hidden = guest || !!bridge?.api.web.joinPort
   if (guest) $('#np-recover').hidden = true
   $('#guest-options').hidden = !guest
@@ -206,7 +211,8 @@ function change(next) {
 }
 
 function confirmReplacement() {
-  if (status.connection === 'offline' || (status.connection === 'local' && !status.excursion && !status.editedGenerators && !status.view?.revision)) return true
+  if (status.connection === 'offline' || (status.connection === 'local' && !status.editedSetup &&
+      !status.excursion && !status.editedGenerators && !status.view?.revision)) return true
   const hosting = status.connection === 'host'
   return ask({
     message: status.practice ? t('Завершить тренировку?') : t('Сменить партию?'),
@@ -288,13 +294,15 @@ async function compareFile() {
 }
 
 async function download(method = 'save') {
+  const needsProject = method === 'save' && status.needsProject
   const trip = status.excursion
   const name = trip ? (method === 'save' ? t('{origin} · вылазка {title}', { origin: trip.origin, title: trip.title }) : trip.origin)
     : status.view.name
   const title = name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 60).trim()
   const { file, edition } = await bridge.invoke(method)
-  return offerFile(file, edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
+  const result = offerFile(file, edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
     (method === 'save' ? '.npsave' : '.npprj'))
+  return needsProject ? { ...result, needsProject: true } : result
 }
 
 function offerFile(file, name) {
@@ -351,8 +359,14 @@ function guide() {
 
 async function init() {
   bridge = await connect({ change, network, notify, stopped })
-  if (bridge.manage)
+  if (bridge.manage) {
+    const hint = document.createElement('p')
+    hint.id = 'server-project-hint'
+    hint.hidden = true
+    hint.textContent = t('Для открытия .npsave нужен исходный проект. Скачайте также «Кампания .npprj» в меню «Ведущий» → «Правила партии».')
+    $('#server-advice').after(hint)
     $('#np-server').onclick = serverControls({ bridge, ask, download, show, status: () => status, notify })
+  }
   if (bridge.recover) {
     const recovery = mountRecovery({
       list: () => bridge.manage('backupList'),

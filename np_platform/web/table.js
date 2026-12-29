@@ -57,6 +57,15 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
   })
   const canSave = () => !joinPort && !current.practice && !!current.view && ['local', 'host'].includes(current.connection)
 
+  // Only a library entry or an opened file is a known way to reopen a base.
+  // Keep the previous one for edition undo. A download is not proof of a write.
+  const knownBases = new Set()
+  let fileProposal, basis
+  function rememberBase(previous) {
+    for (const id of knownBases) if (id !== previous) knownBases.delete(id)
+    knownBases.add(game.buildId)
+  }
+
   function currentMarker() {
     const changes = canSave() && game.changesStamp
     return marker(current) + (changes ? ':' + changes : '')
@@ -64,11 +73,26 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
 
   function snapshot(knownArt) {
     const { portraits, addresses, ...visible } = current
+    const marker = currentMarker()
     if (addresses) visible.addresses = [loopback]
-    if (warning && canSave()) visible.autosaveError = warning
+    if (canSave()) {
+      if (warning) visible.autosaveError = warning
+      // Both getters build a full view. The base is fixed for this session,
+      // and only revision zero can bypass the normal replacement prompt.
+      const { sessionId, revision } = visible.view
+      if (basis?.sessionId !== sessionId) basis = { sessionId, id: game.buildId }
+      if (!knownBases.has(basis.id)) visible.needsProject = true
+      if (!revision) {
+        if (basis.marker !== marker) {
+          basis.dirty = game.dirty
+          basis.marker = marker
+        }
+        if (basis.dirty) visible.editedSetup = true
+      }
+    }
     if (knownArt !== art) visible.portraits = structuredClone(imageIndex ??= pictureIndex(current))
     if (game.libraryStamp && visible.view?.role === 'gm') visible.editedGenerators = true
-    return { seq, art, marker: currentMarker(), status: visible }
+    return { seq, art, marker, status: visible }
   }
 
   // The token selects a table, never an asset store. Re-check the current
@@ -179,13 +203,17 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
     if (method === 'compareSample') return game.compareSample()
     if (method === 'comparePrevious') return game.comparePrevious()
     if (method === 'applyEdition') {
+      const previous = game.buildId
       game.applyEdition(arg)
+      if (arg === fileProposal) rememberBase(previous)
       autosave?.moved()
       return
     }
     if (['editionProject', 'editionScript', 'editionJSON'].includes(method)) {
       const ext = { editionProject: 'npprj', editionScript: 'npscript', editionJSON: 'json' }[method]
-      return game.compareEdition(decodeProject(arg, 'project.' + ext))
+      const plan = game.compareEdition(decodeProject(arg, 'project.' + ext))
+      fileProposal = plan.token
+      return plan
     }
     if (method === 'host') return game.table.host(localOptions(arg))
     if (method === 'restore') return game.restore(arg)
@@ -205,10 +233,16 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
       if (typeof arg !== 'string') throw Error('Неизвестная кампания.')
       const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))
       expect(before)
-      return method === 'practice' ? trainExample(game, arg, doc) : game.play(doc, { sample: sampleFor(arg) })
+      if (method === 'practice') return trainExample(game, arg, doc)
+      game.play(doc, { sample: sampleFor(arg) })
+      rememberBase()
+      return
     }
-    if (['npprj', 'json', 'npscript'].includes(method))
-      return game.play(decodeProject(arg, 'project.' + method))
+    if (['npprj', 'json', 'npscript'].includes(method)) {
+      game.play(decodeProject(arg, 'project.' + method))
+      rememberBase()
+      return
+    }
     throw Error('Нет такой операции.')
   }
 

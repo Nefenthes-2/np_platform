@@ -6,6 +6,7 @@ export default {
   'Текущая партия': 'Current game',
   'После закрытия вкладки есть 20 с на возврат. Затем Runner сохранит партию и закроет стол.': 'You have 20 seconds to return after closing the tab. Runner will then save the game and close the table.',
   'Для отдельной копии скачайте файл.': 'Download the file to keep a separate copy.',
+  'Для открытия .npsave нужен исходный проект. Скачайте также «Кампания .npprj» в меню «Ведущий» → «Правила партии».': 'Opening the .npsave requires the original project. Also download “Campaign .npprj” from GM → Session rules.',
   'Тренировку нельзя сохранить. При завершении прогресс будет потерян.': 'You can’t save a practice game. Your progress will be lost when you end it.',
   'Завершить партию': 'End game',
   'Завершить тренировку': 'End practice',
