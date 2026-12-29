@@ -1,3 +1,4 @@
+import blank from './blank.js'
 import paper from './paper.js'
 import platform from './platform.js'
 import dialogs from './dialogs.js'
@@ -15,7 +16,7 @@ import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...platform, ...paper, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
+  ...platform, ...blank, ...paper, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
   ...packs, ...changes, ...files, ...hub,
   'Настройки': 'Settings',
   'Закрыть': 'Close',

@@ -1,0 +1,142 @@
+.np-blank {
+  --paper: var(--np-panel, #15292a);
+  --surface: var(--np-surface, #203637);
+  --well: var(--np-bg, #0d1b1c);
+  --ink: var(--np-ink, #f2e7ca);
+  --muted: var(--np-muted, #a8b6a8);
+  --gold: var(--np-gold, #e5bc70);
+  --accent: var(--np-accent, #76c6ae);
+  --line: var(--np-line, #675b40);
+  --danger: var(--np-danger, #ed927b);
+  --pad: 22px;
+  color-scheme: dark;
+  position: fixed; inset: 0; margin: auto; padding: 0;
+  width: min(708px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px);
+  border: 1px solid color-mix(in srgb, var(--gold) 68%, var(--line));
+  border-radius: 6px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 0 0 3px var(--well), 0 22px 72px #0009;
+  font: 14px/1.35 var(--np-sans, 'Segoe UI', sans-serif);
+  overflow: auto; overflow-wrap: anywhere;
+}
+.np-blank::backdrop { background: #02090bc2 }
+.np-blank, .np-blank * { box-sizing: border-box }
+.np-blank [hidden] { display: none !important }
+.np-blank form {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100dvh - 26px); margin: 0;
+}
+.np-blank svg {
+  stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  width: 21px; height: 21px; flex: none;
+}
+.np-blank :is(button, input, select) { margin: 0; font: inherit; color: inherit; min-width: 0 }
+.np-blank :is(button, select, [type=radio], [type=checkbox]) { cursor: pointer }
+.np-blank :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+.np-blank-head {
+  display: flex; align-items: center; gap: 14px; padding: 16px var(--pad);
+  border-bottom: 1px solid var(--line); background: linear-gradient(110deg, var(--surface), var(--paper));
+}
+.np-blank-head > svg { width: 40px; height: 40px; color: var(--gold); stroke-width: 1.15 }
+.np-blank-head h2 { font: 26px/1.15 var(--np-serif, Georgia, serif); margin: 0 }
+.np-blank-head p { margin: 4px 0 0; color: var(--muted) }
+.np-blank-head button {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px;
+  margin-left: auto; margin-right: -6px; border: 1px solid transparent;
+  border-radius: 4px; background: transparent; color: var(--gold);
+}
+.np-blank-head button:hover { border-color: var(--line); background: var(--well) }
+.np-blank-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start;
+  gap: var(--pad); padding: 18px var(--pad) 20px; overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scroll-padding: 12px;
+}
+.np-blank-sources { margin: 0; padding: 0; border: 0; min-width: 0 }
+.np-blank-sources legend { padding: 0; margin: 0 0 8px; font-weight: 600 }
+.np-blank-choice {
+  display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
+  padding: 9px 12px; min-height: 60px; cursor: pointer; border: 1px solid transparent; border-radius: 4px;
+  background: color-mix(in srgb, var(--well) 52%, var(--paper));
+}
+.np-blank-choice + .np-blank-choice { margin-top: 6px }
+.np-blank-choice strong { font-size: 15px; font-weight: 600 }
+.np-blank-choice small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px }
+.np-blank-choice svg { color: var(--gold) }
+.np-blank-choice:hover { border-color: var(--line); background: var(--surface) }
+.np-blank-choice:has(:checked) {
+  border-color: var(--gold);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--gold) 13%, var(--surface)), var(--surface));
+  box-shadow: inset 3px 0 var(--gold);
+}
+.np-blank-choice:has(:checked) strong { color: var(--gold) }
+.np-blank-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+.np-blank-choice [type=radio] { width: 16px; height: 16px; accent-color: var(--gold); outline: none }
+.np-blank-options, .np-blank-board { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.np-blank-field { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-weight: 600 }
+.np-blank .np-blank-field :is([type=text], [type=number], select, .np-blank-file) {
+  width: 100%; padding: 7px 10px; min-height: 38px;
+  font-weight: 400; color: var(--ink); background: var(--well); border: 1px solid var(--line);
+  box-shadow: inset 0 1px 3px #0004; border-radius: 3px;
+}
+.np-blank .np-blank-field :is(input, select, .np-blank-file):hover { border-color: var(--accent) }
+.np-blank .np-blank-field input::placeholder { color: var(--muted); opacity: .94 }
+.np-blank .np-blank-field [aria-invalid=true], .np-blank .np-blank-file:has([aria-invalid]) { border-color: var(--danger) }
+.np-blank-note { color: var(--muted); margin: 0; line-height: 1.5 }
+.np-blank-file { position: relative; display: flex; gap: 9px; align-items: center; overflow: hidden }
+.np-blank-file svg, .np-blank-shape { color: var(--accent) }
+.np-blank-file span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.np-blank-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.np-blank-file:focus-within { outline: 2px solid var(--gold); outline-offset: 2px }
+.np-blank-toggle {
+  display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line);
+  font-weight: 600; cursor: pointer; margin-top: 3px; padding-top: 16px;
+}
+.np-blank-toggle input { width: 18px; height: 18px; accent-color: var(--accent) }
+.np-blank-toggle small { display: none; color: var(--accent); margin-left: auto; font-size: 13px }
+.np-blank-grid { position: relative }
+.np-blank-shape { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); display: flex; pointer-events: none }
+.np-blank .np-blank-field .np-blank-grid select { padding-left: 40px }
+.np-blank-size { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end }
+.np-blank-size .np-blank-field { font-size: 13px }
+.np-blank-size input[type=number] { font-size: 15px; font-variant-numeric: tabular-nums }
+.np-blank-error { margin: 0; color: var(--danger) }
+.np-blank-error:empty { display: none }
+.np-blank-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  border-top: 1px solid var(--line); background: color-mix(in srgb, var(--well) 55%, var(--paper));
+  padding: 13px var(--pad);
+}
+.np-blank-actions button {
+  border: 1px solid var(--line); border-radius: 4px; min-height: 38px; min-width: 108px;
+  padding: 7px 18px; background: linear-gradient(var(--surface), var(--paper)); font-weight: 600;
+}
+.np-blank-actions button[type=submit] {
+  color: #191914; border-color: var(--gold);
+  background: linear-gradient(color-mix(in srgb, var(--gold) 72%, white), var(--gold));
+  box-shadow: inset 0 0 0 2px #30210f42, 0 2px 6px #0004;
+}
+.np-blank-actions button:hover { filter: brightness(1.13); border-color: var(--gold) }
+.np-blank-actions button:active { box-shadow: inset 0 2px 5px #0005 }
+@media (max-width: 650px) {
+  .np-blank { --pad: 15px; width: min(440px, calc(100vw - 18px)) }
+  .np-blank-head { padding-block: 12px; gap: 10px }
+  .np-blank-head > svg { width: 30px; height: 30px }
+  .np-blank-head h2 { font-size: 22px }
+  .np-blank-head p { font-size: 13px }
+  .np-blank-body { grid-template-columns: minmax(0, 1fr); padding-block: 13px }
+  .np-blank-choice { min-height: 39px; gap: 9px; padding: 7px 9px }
+  .np-blank-choice:not(:has(:checked)) small { display: none }
+  .np-blank-choice strong { font-size: 14px }
+  .np-blank-choice + .np-blank-choice { margin-top: 4px }
+  .np-blank-options, .np-blank-board { gap: 11px }
+  .np-blank-toggle { padding-top: 12px }
+  .np-blank-toggle small { display: block }
+  .np-blank-actions { padding-block: 10px }
+  .np-blank-actions button { min-width: 0; padding-inline: 8px; flex: 1 }
+}
+@media (max-width: 359px), (max-height: 460px) {
+  .np-blank { --pad: 12px }
+  .np-blank-head > svg, .np-blank-head p { display: none }
+  .np-blank-head { padding-block: 6px }
+  .np-blank-head h2 { font-size: 21px }
+  .np-blank-actions { padding-block: 8px }
+}
