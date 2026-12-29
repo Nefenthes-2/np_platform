@@ -12,7 +12,11 @@ const [input, output] = process.argv.slice(2)
 assert.ok(input && output, 'node tools/guide/build.mjs <screens> <output.html> [--studio | --packs | --prefix=tpl-]')
 const { version } = JSON.parse(read(join(root, '../../package.json')))
 assert.match(version, /^[\w.-]+$/)
-const { title, chapters } = sections(process.argv[4])
+const flag = process.argv[4]
+const { title, chapters } = sections(flag)
+const edition = flag === '--studio' ? 'Studio' : flag === '--packs' ? 'Packs'
+  : flag === '--prefix=server-' ? 'Server' : flag === '--prefix=tpl-' ? 'Templates'
+  : flag ? 'Runner-' + flag.slice('--prefix='.length) : 'Runner'
 const content = chapters.flatMap(({section, source, role, steps}) =>
   steps.map(([id, title, actions, expect, note, edge]) => {
     assert.match(id, /^[a-z0-9-]+$/)
@@ -38,6 +42,7 @@ const content = chapters.flatMap(({section, source, role, steps}) =>
   }))
 assert.equal(new Set(content.map(s => s.id)).size, content.length)
 const html = read(join(root, 'guide.html'), 'utf8')
+  .replaceAll('@@EDITION@@', edition)
   .replaceAll('@@TITLE@@', title)
   .replaceAll('@@VERSION@@', version)
   .replace('@@DATA@@', () => JSON.stringify(content).replaceAll('<', '\\u003c'))

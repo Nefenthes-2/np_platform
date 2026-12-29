@@ -127,7 +127,7 @@ ol{gap:9px}
 .edge p{margin:8px 0 2px;padding:8px 11px;background:#352f22;border-left:3px solid var(--gold);color:var(--ink)}
 .edge summary{width:fit-content;color:var(--gold);font-weight:600;cursor:pointer}
 </style></head>
-<body><header><div class="top wrap"><span class="brand">NP</span><b>@@TITLE@@</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="toc" aria-controls="sections" aria-expanded="false">Все разделы</button><button id="export" title="Скачать мои отметки и замечания в Markdown">Скачать отчёт</button></div></header>
+<body><header><div class="top wrap"><span class="brand">NP</span><b>@@TITLE@@</b><span class="version">@@VERSION@@</span><span class="fill"></span><button id="toc" aria-controls="sections" aria-expanded="false">Все разделы</button><button id="export" title="Скачать мои отметки и замечания в Markdown">Скачать заметки</button></div></header>
 <nav id="sections" aria-label="Разделы" hidden><div class="tabs wrap" id="chapters"></div></nav>
 <main class="wrap"><div class="stephead"><div class="row"><span id="counter" class="count"></span><span class="bar" aria-hidden="true"><i id="progress"></i></span><select id="mobile" aria-label="Выбрать раздел"></select><select id="list" aria-label="Выбрать шаг"></select></div>
 <div class="pager"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></div>
@@ -144,7 +144,7 @@ ol{gap:9px}
 'use strict'
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],data=JSON.parse($('#data').textContent)
 const extra=Object.fromEntries(data.map(row=>[row.id,row.edge]))
-const groups=[...new Set(data.map(s=>s.section))],key='np.runner.practice.qa.@@VERSION@@'
+const groups=[...new Set(data.map(s=>s.section))],key='np.guide.@@EDITION@@.@@VERSION@@'
 let at=0,hidden=false,marks={},persistent=true
 try{marks=JSON.parse(localStorage.getItem(key)||'{}')||{};if(Array.isArray(marks)||typeof marks!=='object')marks={}}catch{persistent=false}
 const pad=n=>String(n).padStart(2,'0')
@@ -184,8 +184,8 @@ function counts() {
    $('#mobile').options[i].textContent=b.dataset.section+' · '+result
  })
  all('[data-score]').forEach(b=>b.setAttribute('aria-pressed',String(marks[data[at].id]?.state===b.dataset.score)))
- $('#storage').textContent='Отмечено '+total+' из '+data.length+' · Замечаний '+bad+' · '+(persistent?'Отметки остаются в этом браузере.':'Сохраните отчёт перед закрытием.')
- $('#export').textContent='Скачать отчёт · '+total
+ $('#storage').textContent='Отмечено '+total+' из '+data.length+' · Замечаний '+bad+' · '+(persistent?'Отметки остаются в этом браузере.':'Сохраните заметки перед закрытием.')
+ $('#export').textContent='Скачать заметки · '+total
 }
 function set(change) {
  const id=data[at].id
@@ -265,7 +265,7 @@ $('#export').onclick=()=>{
   if(m.state==='bug')lines.push('Ожидалось','',s.expect,'')
  }
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/markdown;charset=utf-8'}))
- a.download='NP-Runner-@@VERSION@@-notes.md';a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ a.download='NP-@@EDITION@@-@@VERSION@@-notes.md';a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 show()
 </script></body></html>
