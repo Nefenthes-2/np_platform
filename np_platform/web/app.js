@@ -16,7 +16,7 @@ for (const node of document.querySelectorAll('[data-i18n-aria]'))
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 
 const selected = mountLibrary($('#library'), t)
-const ask = mountQuestion(t)
+const ask = mountQuestion(t, { pretranslated: true })
 const parent = $('.np-context')
 const sound = mountSound(parent)
 mountPreferences(parent, {

@@ -1,6 +1,6 @@
 // Shared by the Windows application and Web Runner. Titles, campaign names
 // and paths stay text. The initial focus and every implicit dismissal cancel.
-export function mountQuestion(translate = text => text) {
+export function mountQuestion(translate = text => text, { pretranslated = false } = {}) {
   const panel = document.createElement('dialog')
   panel.className = 'np-question'
   panel.id = 'replace'
@@ -43,14 +43,19 @@ export function mountQuestion(translate = text => text) {
     pending = null
     resolve?.(panel.returnValue === 'agree')
   })
-  return function ask({ message, detail: text, action = 'Продолжить', cancel: back = 'Отмена',
-    section = 'Игровой стол' }) {
+  // Web supplies final strings, including interpolated campaign names. Only
+  // missing defaults still need translating. Desktop sends source phrases.
+  function label(value, fallback) {
+    if (value === undefined) return translate(fallback)
+    return pretranslated ? value : translate(value)
+  }
+  return function ask({ message, detail: text, action, cancel: back, section }) {
     if (pending) return Promise.resolve(false)
-    where.textContent = translate(section)
-    title.textContent = translate(message)
-    detail.textContent = String(text ?? '').split('\n').map(line => translate(line)).join('\n')
-    agree.textContent = translate(action)
-    cancel.textContent = translate(back)
+    where.textContent = label(section, 'Игровой стол')
+    title.textContent = label(message)
+    detail.textContent = String(text ?? '').split('\n').map(line => label(line)).join('\n')
+    agree.textContent = label(action, 'Продолжить')
+    cancel.textContent = label(back, 'Отмена')
     panel.returnValue = 'cancel'
     panel.showModal()
     return new Promise(resolve => { pending = resolve })

@@ -45,7 +45,7 @@ export function documentActions(dialogs, game, portrait) {
         before.connection === 'host' ? 'Комната закроется. Игроки отключатся.' :
           online ? 'Текущее соединение будет закрыто.' : '',
         game.dirty ? 'Несохранённые действия будут потеряны. Чтобы сохранить партию, нажмите «Отмена» и вернитесь к столу.' : '',
-      ].filter(Boolean).join(' '), 'Продолжить')
+      ].filter(Boolean).join('\n'), 'Продолжить')
     if (!answer) return false
     const now = game.table.status()
     if (now.connection !== before.connection || now.view?.sessionId !== before.view?.sessionId ||
