@@ -20,6 +20,22 @@ export function withinEarshot(view) {
   return lines
 }
 
+// Never keep the previous status (members, portraits, private messages).
+// The first delegation replaces the owner's reserved "gm" seat with a player ID.
+function seat({ connection, endpoint, hostId, gmId, me, practice, view, buildId }) {
+  if (practice || !view || !['host', 'client'].includes(connection) ||
+      !endpoint?.host || !endpoint.port || !hostId || !gmId || !me) return null
+  return { connection, host: endpoint.host, port: endpoint.port, hostId, gmId, me,
+    buildId: view.buildId ?? buildId }
+}
+
+function sameRoom(a, b) {
+  if (!a || !b || a.connection !== b.connection || a.host !== b.host || a.port !== b.port) return false
+  const first = a.hostId === 'gm' && a.gmId === 'gm' && b.hostId !== 'gm'
+  if (a.hostId !== b.hostId && !first) return false
+  return a.connection === 'host' ? a.me === a.hostId && b.me === b.hostId : a.me === b.me
+}
+
 function node(tag, name, ...children) {
   const el = document.createElement(tag)
   el.className = name
@@ -56,7 +72,7 @@ export function mountSound(parent) {
   const tracks = new Map(), voices = new Map()
   const music = new Audio(), speech = new Audio()
   music.loop = true
-  let view, muted = false, volume = 40, captions = true, foreground = false
+  let view, room, muted = false, volume = 40, captions = true, foreground = false
   const listeners = new Set()
   let nearby = [], current, talking, timeout
   const warning = node('p','np-audio-warning')
@@ -185,6 +201,7 @@ export function mountSound(parent) {
   function clearCaption() {
     clearTimeout(timeout)
     notice.hidden = true
+    delete notice.dataset.speaker
     notice.replaceChildren()
   }
   function say(line) {
@@ -255,6 +272,7 @@ export function mountSound(parent) {
       render()
     }
     picker.onchange = () => {
+      if (!dialog.open || !row.isConnected) return
       const file = picker.files[0]
       if (!file) return
       if (!file.type.startsWith('audio/') || !file.size) {
@@ -322,30 +340,54 @@ export function mountSound(parent) {
     releaseFiles()
     destination.replaceChildren()
     nearby = []
-    view = null
+    room = view = null
   }
   function update(status, active) {
     const next = status.connection === 'disconnected' ? null : status.view
-    const changed = view?.sessionId !== next?.sessionId || view?.role !== next?.role
+    const incoming = seat(status)
+    const same = sameRoom(room, incoming)
+    const leaderChanged = same && room.gmId !== incoming.gmId
+    // Runner rotates sessionId for a handoff, a new edition and a new game.
+    // Only the handoff changes gmId within the same room. The public view
+    // currently identifies a campaign by name and scene, without a build hash.
+    const handoff = leaderChanged && room.buildId === incoming.buildId && view.name === next.name &&
+      view.scene === next.scene && view.description === next.description && next.revision >= view.revision
+    const changed = view?.sessionId !== next?.sessionId || view?.role !== next?.role ||
+      leaderChanged || (!!room && !same)
     const wasOpen = foreground
-    if (changed) reset()
+    if (changed && !handoff) reset()
+    room = incoming
     foreground = active
     trigger.hidden = !active || !next
     const refresh = changed || view?.revision !== next?.revision || wasOpen !== active
     view = next
-    if (!shown()) { silence(); return }
+    if (!shown() && !handoff) return silence()
     if (!refresh) return
     const now = withinEarshot(view)
-    const message = now.find(n => !nearby.some(p => n.id === p.id && n.text === p.text))
-    if (talking && !now.some(n=>n.id===talking)) {
+    function stillAudible(id) {
+      const before = nearby.find(line => line.id === id)
+      return before && now.some(line => line.id === id && line.name === before.name && line.text === before.text)
+    }
+    // A handoff is not an approach. Keep the playhead for an audible line,
+    // discard stale UI even in a hidden tab, and never replay a GM-only line.
+    if (handoff) {
+      clearPending()
+      warning.textContent = ''
+      if (!dialog.open) destination.replaceChildren()
+    }
+    const message = !handoff && now.find(n => !nearby.some(p => n.id === p.id && n.text === p.text))
+    if (talking ? !stillAudible(talking) : handoff && speech.src) {
       speech.pause()
+      speech.removeAttribute('src')
+      speech.load()
       talking = null
     }
-    if (!now.some(n=>n.id===notice.dataset.speaker)) clearCaption()
-    const redraw = JSON.stringify(now) !== JSON.stringify(nearby) || dialog.dataset.mode !== view.mode?.id
+    if (!stillAudible(notice.dataset.speaker)) clearCaption()
+    const redraw = handoff || JSON.stringify(now) !== JSON.stringify(nearby) || dialog.dataset.mode !== view.mode?.id
     nearby = now
     if (dialog.open && redraw) render()
     dialog.dataset.mode = view.mode?.id || ''
+    if (!shown()) return silence()
     playTrack()
     if (message) say(message)
   }
