@@ -4,6 +4,8 @@ import { ensure, key, ProjectError, record, text, version } from './checks.js'
 import { checkJson, digest } from './json.js'
 import { checkedCampaign } from './scene.js'
 import { checkAssets } from './assets.js'
+import { packKeys, ruleSections, configurePacks } from './packs.js'
+import { emptyReport, resolveLayers, reportError, withOrigin } from './overlays.js'
 
 const projectKeys = ['format', 'id', 'name', 'version', 'description', 'cover', 'rules', 'packs', 'campaign', 'assets']
 const scriptKeys = ['name', 'version', 'priorities', 'enums', 'structs', 'functions', 'types', 'entities']
@@ -15,13 +17,22 @@ export function checkDraft(source) {
   checkJson(source, 'source')
   record(source, 'source')
   version(source.format, 'format')
-  record(source, 'source', projectKeys)
+  const modern = source.pack_format === 2
+  ensure(source.pack_format === undefined || modern, 'VERSION', 'pack_format', 'допускается версия пакетов 2')
+  record(source, 'source', modern ? [...projectKeys, 'pack_format', 'pack_settings'] : projectKeys)
   key(source.id, 'id')
   record(source.rules, 'rules', ruleKeys)
-  record(source.campaign, 'campaign', ['entities', 'scene', 'ui', 'generators'])
+  const campaignKeys = ['entities', 'scene', 'ui', 'generators']
+  record(source.campaign, 'campaign', modern ? [...campaignKeys, 'rules', 'maps', 'map_bindings'] : campaignKeys)
+  if (modern && source.campaign.rules !== undefined) record(source.campaign.rules, 'campaign.rules', ruleSections)
+  if (source.pack_settings !== undefined) record(source.pack_settings, 'pack_settings')
   if (source.packs !== undefined) {
     ensure(Array.isArray(source.packs), 'SHAPE', 'packs', 'нужен список пакетов по порядку')
-    source.packs.forEach((pack, i) => record(pack, 'packs[' + i + ']', ['id', 'name', 'version', 'entities']))
+    source.packs.forEach((pack, i) => {
+      const field = 'packs[' + i + ']'
+      record(pack, field, modern ? packKeys : ['id', 'name', 'version', 'entities'])
+      if (modern) ensure(pack.format === 2, 'VERSION', field + '.format', 'нельзя смешивать прежние и новые пакеты')
+    })
   }
   if (source.assets !== undefined) record(source.assets, 'assets')
   return source
@@ -79,7 +90,35 @@ export function buildProject(source) {
 // Библиотеке сущностей нужны исходные слои и типы после наследования.
 // Не публикуем их в сборке и не компилируем одни и те же правила дважды.
 export function inspectProject(source) {
-  const data = structuredClone(checkDraft(source))
+  // Read the marker without invoking a getter before checkJson has run.
+  if (source === null || typeof source !== 'object' || !Object.hasOwn(source, 'pack_format'))
+    return compile(structuredClone(checkDraft(source)))
+  const report = emptyReport()
+  let composition
+  try {
+    const data = structuredClone(checkDraft(source))
+    if (data.assets !== undefined) checkAssets(data.assets, undefined, 'assets', data)
+    composition = resolveLayers(data, report)
+    const { resolved, origins, overrides, maps } = composition
+    const { build, schema } = compile(resolved, maps)
+    // Keep source checksums even for disabled and skipped layers. An edit that
+    // happened to lose today's conflict must not silently change a saved build.
+    const manifest = report.layers.filter(layer => layer.kind === 'pack')
+      .map(({ id, version, checksum, order, enabled, effective, conflict_policy, skipped }) =>
+        ({ id, version, checksum, order, enabled, effective, conflict_policy, skipped: !!skipped }))
+    report.buildId = digest(['np-build', 2, build.id, report.layers[0].checksum, manifest, report.layers.at(-1).checksum])
+    Object.assign(build, { id: report.buildId, origins, overrides, maps, packReport: report, packManifest: manifest })
+    return { source: data, build, schema }
+  } catch (error) {
+    return reportError(report, withOrigin(error, composition?.applied))
+  }
+}
+
+export function buildForParty(source, choices) {
+  return buildProject(choices === undefined ? source : configurePacks(checkDraft(source), choices))
+}
+
+function compile(data, maps) {
   const { id: projectId, name, version: release, description, cover, rules, packs = [], campaign, assets = {} } = data
   text(name, 'name')
   text(release, 'version')
@@ -104,7 +143,7 @@ export function inspectProject(source) {
     throw new ProjectError(error.code ?? 'SCRIPT', atSource(error.path, origins),
       error.detail ?? error.message, error)
   }
-  const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid })
+  const { scene, ui } = checkedCampaign(campaign, { entities: script.entities, assets, world, types: schema.types, grid, maps })
   const { generators } = campaign
   if (generators !== undefined) {
     validateGenerators(generators, { policy: grid ?? 'square', assets, entities: script.entities })

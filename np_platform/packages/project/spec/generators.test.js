@@ -142,7 +142,8 @@ test('Предельные размеры библиотеки, палитры �
 
 test('По ошибке можно найти неверное поле в строке, секторе или загруженном шаблоне', () => {
   for (const [change, path] of [
-    [t => t.id = 'first', 'id'],
+    [t => t.id = '', 'id'],
+    [t => t.unknown = 'first', 'unknown'],
     [t => t.name = 'Руины\nу моря', 'name'],
     [t => t.name = '🌲'.repeat(41), 'name'],
     [t => t.layout = 'forest', 'layout'],

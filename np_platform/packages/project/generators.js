@@ -2,7 +2,7 @@
 import { checkIcon, checkTileStyle, ensure, key, record, reference, text } from './src/checks.js'
 
 const generatorKeys = [
-  'name', 'layout', 'grid', 'size', 'density', 'fog', 'radius', 'palette', 'backgrounds',
+  'id', 'name', 'layout', 'grid', 'size', 'density', 'fog', 'radius', 'palette', 'backgrounds',
   'siteCount', 'sites', 'entityCount', 'entities',
 ]
 const weighted = ['weight', 'zone', 'heat', 'label']
@@ -98,6 +98,7 @@ function checkSpawns(template, context, path) {
 
 export function validateGenerator(template, context = {}, path = 'generator') {
   record(template, path, generatorKeys)
+  if (template.id !== undefined) key(template.id, path + '.id')
   label(template.name, path + '.name')
   choice(template.layout, path + '.layout', ['river', 'rooms', 'tunnels', 'open'])
   choice(template.grid, path + '.grid', ['auto', 'square', 'hex'])
@@ -120,9 +121,13 @@ export function validateGenerator(template, context = {}, path = 'generator') {
 }
 
 export function validateGenerators(list, context = {}, path = 'campaign.generators') {
-  const names = new Map()
+  const names = new Map(), ids = new Set()
   rows(list, path, 24, (template, at) => {
     validateGenerator(template, context, at)
+    if (template.id !== undefined) {
+      ensure(!ids.has(template.id), 'DUPLICATE', at + '.id', 'повторяется ID генератора «' + template.id + '»')
+      ids.add(template.id)
+    }
     const name = template.name.trim().toLowerCase()
     ensure(!names.has(name), 'DUPLICATE', at + '.name', 'такое имя уже есть у шаблона №' + names.get(name))
     names.set(name, names.size + 1)

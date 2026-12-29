@@ -122,3 +122,17 @@ export function checkMaps(scene, { entities, types, world, assets, grid: policy 
   }
   return boards
 }
+
+// Validate catalog entries against the same starting world, but do not add
+// them to the atlas or select a board without an explicit campaign binding.
+export function catalogBoards(scene, { maps = {}, entities, types, world, assets, grid: policy = 'square' }) {
+  const context = { entities, types, world, assets, policy, participants: new Set(scene.participants) }
+  return Object.entries(maps).map(([id, board]) => {
+    const path = 'maps.' + id
+    key(id, path)
+    record(board, path, ['label', 'map', 'zones'])
+    text(board.label, path + '.label', 120)
+    const rows = checkMap(board.map, path + '.map', context)
+    return { rows, zones: board.zones, path: path + '.zones' }
+  })
+}

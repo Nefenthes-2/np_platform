@@ -75,6 +75,7 @@ export async function writeProject(path, source) {
         requireNewLocation(at)
       }
       const old = checkDraft(projectSource(data, at))
+      if (old.pack_format !== manifest.pack_format) requireNewLocation(at)
       ensure(old.id === manifest.id, 'CONFLICT', at, 'здесь другой проект. Выберите отдельную папку')
       references(old)
       return { data, file: at, encoded }

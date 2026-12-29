@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { validatePack } from './src/packs.js'
 import { buildProject, checkDraft, fromScript } from './src/build.js'
 import { checkJson, asBytes, parseJson, envelope, payload, limits } from './src/json.js'
 import { ensure, record, text, version } from './src/checks.js'
@@ -10,7 +11,9 @@ import { openFolder, requireNewLocation } from './src/workspace.js'
 
 export { writeProject } from './src/workspace.js'
 
-export { buildProject, fromScript }
+export { buildProject, fromScript, validatePack }
+export { buildForParty } from './src/build.js'
+export { upgradePacks } from './src/packs.js'
 export { encodeEntity, decodeEntity, importEntity, readEntity, exportEntity } from './src/entity.js'
 export { ProjectError } from './src/checks.js'
 export { limits } from './src/json.js'
@@ -80,10 +83,10 @@ function sameEdition(old, id, release, at) {
 
 export async function exportProject(path, source) {
   const data = encodeProject(source)
-  const { id, version } = source
+  const { id, version, pack_format } = source
   return fileOperation(path, file => commit(file, data, (bytes, at) => {
     const old = openDocument(bytes, at, true)
-    if (old.legacy) requireNewLocation(at)
+    if (old.legacy || old.source.pack_format !== pack_format) requireNewLocation(at)
     sameEdition(old.source, id, version, at)
   }))
 }
@@ -102,20 +105,12 @@ export function decodeSessionPack(bytes) {
   return decodeArchive(bytes, 'np-pack', 'session.nppack')
 }
 
-function checkedPack(pack) {
-  record(checkJson(pack, 'pack'), 'pack')
-  ensure(pack.format === 2, 'VERSION', 'pack.format', 'нужен формат пакета 2')
-  text(pack.id, 'pack.id')
-  text(pack.version, 'pack.version')
-  return pack
-}
-
 export function encodePack(pack) {
-  return encodeArchive(checkedPack(pack), 'np-pack')
+  return encodeArchive(validatePack(pack), 'np-pack')
 }
 
 export function decodePack(bytes) {
-  return checkedPack(decodeArchive(bytes, 'np-pack', 'pack.nppack'))
+  return validatePack(decodeArchive(bytes, 'np-pack', 'pack.nppack'))
 }
 
 export async function exportPack(path, pack) {

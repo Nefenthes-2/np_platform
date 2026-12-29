@@ -1,5 +1,5 @@
 import { checkIcon, ensure, record, reference, references, text } from './checks.js'
-import { checkMaps, sceneMaps } from './maps.js'
+import { catalogBoards, checkMaps, sceneMaps } from './maps.js'
 import { checkModes } from './modes.js'
 import { checkPanels } from './panels.js'
 
@@ -27,7 +27,7 @@ export function checkedCampaign({ scene: source, ui: display = {} }, context) {
   references(scene.participants, entities, path + '.participants')
   references(scene.hidden, entities, path + '.hidden')
   if (scene.practice !== undefined) checkPractice(scene, entities)
-  const boards = checkMaps(scene, context)
+  const boards = checkMaps(scene, context).concat(catalogBoards(scene, context))
   const params = actionParams(types)
   const ui = checkedUI(display, { ...context, scene, params })
   checkModes(scene, { boards, params, actions: ui.actions, entities, types })
