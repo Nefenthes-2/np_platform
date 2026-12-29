@@ -13,8 +13,10 @@ function prepare(current, stamp, edit, people) {
   const { work, title, id, lines, replace, group } = editLayer(current, edit, env)
   const { stock, source, choices, basis, sample, startSeed } = current
   const build = workshopBuild(stock, source, choices, work)
-  if (build.id === current.build.id) throw Error('Правка не меняет партию.')
-  const { session } = current.session.workshop(current.build, build, { replace: replace ?? [] })
+  // Значения заготовки за столом могут отличаться от исходных в той же сборке.
+  const reset = build.id === current.build.id
+  if (reset && edit.kind !== 'convert') throw Error('Правка не меняет партию.')
+  const { session } = current.session.workshop(current.build, reset ? current.build : build, { replace: replace ?? [] })
   for (const seat of people()) session.view(seat.gm ? 'gm' : seat.id)
   const next = proposedParty(current, { build, stock, source, choices, basis, sample, startSeed, session, workshop: work })
   return { next, preview: { title, lines, ...(group && { group }), ...(id && { id }) } }

@@ -272,7 +272,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
     flush: () => Promise.all([...writes, services.wait()]),
     get libraryStamp() { return current?.libraryStamp },
     get changesStamp() {
-      if (current?.workshop) return current.build.id + '/' + (current.libraryStamp ?? '') + '/' + current.changes.revision
+      if (current?.workshop) return current.build.id + '/' + generation + '/' + (current.libraryStamp ?? '') + '/' + current.changes.revision
       if (!current?.changes.revision) return current?.libraryStamp
       return (current.libraryStamp ?? '') + '/' + current.changes.revision
     },

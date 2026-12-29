@@ -76,5 +76,7 @@
 
 - [Сохранённые слои, группы, приоритеты, формулы и смена редакции](../test/workshop-layer.test.js)
 - [Урон, состояние мира и следующие броски](../test/workshop-world.test.js)
+- [Преобразование после загрузки и возврат полей к исходным значениям](../test/workshop-restore.test.js)
+- [Автосохранение правок без хода](../test/workshop-autosave.test.js) и [подтверждение замены в Web](../test/web-blank-safety.test.js)
 - [Ведущий в сети, права игрока и продолжение хода](WORKSHOP-WIRE.md)
 - [Управление с клавиатуры и небольшой экран](../packages/runner/WORKSHOP.md)

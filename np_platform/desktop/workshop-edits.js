@@ -100,14 +100,18 @@ function member(work, home, edit, env) {
   const label = checkedName(edit.label ?? (old && old.label !== id ? old.label : specimen?.item.label ?? id))
   const ui = { ...specimen?.ui, label }
   const stock = home.stock ?? home.build
+  const hidden = edit.hidden ?? old?.hidden ?? false
+  // Сцена хранит исходное скрытие. Показ и скрытие за столом уже есть в журнале.
+  const initiallyHidden = replacing && home.build.scene.hidden.includes(id)
   const row = { id, entity, ui, participant: edit.participant ?? old?.participant ?? false,
-    concealed: edit.hidden ?? old?.hidden ?? false }
+    concealed: replacing && hidden === old.hidden ? initiallyHidden : hidden }
   if (edit.position) row.board = env.view.map.board?.id ?? null
   const prior = work.objects.find(value => value.id === id)
   if (has(stock.script.entities, id)) row.replaces = stock.script.entities[id].type
   if (replacing) {
     requireValue(!old.participant || row.participant, 'Сначала освободите место в составе. При замене участника оставьте его в составе.')
-    requireValue(!old.hidden || row.concealed, 'Снимите скрытие заготовки на столе отдельно.')
+    requireValue(!old.hidden || hidden, 'Снимите скрытие заготовки на столе отдельно.')
+    requireValue(!initiallyHidden || old.hidden || !hidden, 'Сначала скройте заготовку на столе.')
     requireValue(!old.position || edit.position, 'При замене фигуры сохраните размещение на карте.')
     if (prior?.board !== undefined) requireValue(prior.board === row.board, 'Выберите прежнюю доску заготовки.')
     work.labels = work.labels.filter(r => r.id !== id)
@@ -116,7 +120,7 @@ function member(work, home, edit, env) {
   const lines = [id + ' · ' + label + ' · ' + entity.type,
     edit.position ? 'Клетка (' + edit.position.x + ', ' + edit.position.y + ')' : 'Вне карты',
     row.participant ? 'В составе. Управление выдаётся отдельно.' : 'В списке объектов, вне очереди.',
-    row.concealed ? 'Скрыт от игроков.' : 'Видимость определяется правилами стола.']
+    hidden ? 'Скрыт от игроков.' : 'Видимость определяется правилами стола.']
   if (replacing) lines.push('Прежние поля заготовки заменятся. ID сохранится.')
   return { title: replacing ? 'Преобразовать объект' : 'Создать объект', id, lines, replace: replacing ? [id] : [] }
 }
@@ -204,7 +208,7 @@ export function editLayer(home, edit, env) {
         const target = old && row.id === id
         const base = target && home.stock.script.entities[id]
         replace(work.objects, { id: row.id, entity: row.entity, ui: { ...row.ui, label: row.label },
-          concealed: target ? old.hidden : false, participant: target ? old.participant : false,
+          concealed: target ? home.build.scene.hidden.includes(id) : false, participant: target ? old.participant : false,
           ...(base && { replaces: base.type }) })
       }
       if (old) work.labels = work.labels.filter(row => row.id !== id)

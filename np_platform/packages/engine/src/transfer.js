@@ -165,6 +165,8 @@ function brief(value) {
 // загрузка проверяет их по текущему проекту. Меняем только представление
 // проверенной команды, без повторного исполнения и выдачи новых прав.
 function relabelHistory(from, to, history, plan) {
+  // Возврат полей заготовки в той же сборке сохраняет и публичные записи.
+  if (from.id === to.id) return history
   return history.map(entry => {
     const cmd = entry.command
     // Режимы и их названия уже сверены в checkScene.
@@ -291,15 +293,23 @@ export function transferWorkshop(from, to, saved, options = {}) {
 export function prepareWorkshop(from, to, saved, options, current, limits) {
   let plan
   try {
-    compatible(saved?.buildId === from.id && from.projectId && to.id && from.id !== to.id,
+    // Только живой стол может вернуть одну заготовку к значениям своей сборки.
+    const reset = current && from === to
+    compatible(saved?.buildId === from.id && from.projectId && to.id && (from.id !== to.id || reset),
       'Для мастерской нужна другая сборка текущей кампании.')
     const previous = current ?? open(sessionBuild(from), saved)
     plan = workshopPlan(from, to, previous, options)
+    if (reset) compatible(plan.replaced.size === 1, 'Для возврата значений выберите одну заготовку.')
     checkScene(from, { ...to, scene: plan.scene })
     // Берём нормализованный состав и режим также для ранних снимков.
     // Исходные pending не подменяем служебной блокировкой после open.
     const snapshot = current ? saved : { ...structuredClone(saved), mode: previous.state.mode, roster: previous.state.roster }
     const result = migrate(from, to, snapshot, previous, plan)
+    if (reset) {
+      const [id] = plan.replaced
+      compatible(!same(saved.world.entities[id].fields, result.state.world.entities[id].fields),
+        'Правка не меняет партию.')
+    }
     const build = sessionBuild(to)
     workshopState(from, to, build, result.state, plan)
     const live = open(build, result.state, undefined, limits)

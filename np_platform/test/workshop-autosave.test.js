@@ -181,6 +181,31 @@ test('Web · мастерская в free создаёт копию и при л
   await travel(env, remote, 'Нет копии после сохранения шаблона через удалённый workshop.apply без нового хода')
 })
 
+test('Web · возврат поля заготовки к исходному значению сохраняется даже при той же сборке и ревизии', async t => {
+  const env = await setup(t)
+  const { owner, guest, delegate, edit, sync } = env
+  const blank = { source: null, label: 'Расписка', custom: [{ name: 'долг', type: 'Number', value: 0 }] }
+  await delegate()
+  const id = await edit({ kind: 'create', ...blank })
+  await guest.play({ kind: 'set', actor: id, field: 'долг', value: 7 })
+  await sync()
+  await owner.policy(enabled)
+  const first = await owner.send('save')
+  const former = await travel(env, first, 'Нет копии после изменения долга')
+  assert.equal(guest.view.entities[id].fields.долг, 7)
+
+  await edit({ kind: 'convert', id, ...blank })
+  assert.equal(guest.view.entities[id].fields.долг, 0)
+  const second = await owner.send('save')
+  const before = decodeSave(first, env.basis)
+  const after = decodeSave(second, env.basis)
+  assert.equal(after.workshop.buildId, before.workshop.buildId)
+  assert.equal(after.revision, before.revision)
+  assert.deepEqual(after.journal, before.journal)
+  const newest = await travel(env, second, 'Нет копии после сброса долга удалённым ведущим')
+  assert.notEqual(newest.id, former.id)
+})
+
 test('Web · мастерская удалённого ГМа сохраняет ожидающую копию free с последней правкой', async t => {
   const env = await setup(t)
   const { owner, guest, delegate, sync } = env
