@@ -67,7 +67,7 @@ async function start(result) {
 }
 
 const runner = mountRunner($('#runner'), {
-  generators: bridge.generators,
+  generators: bridge.generators, exchange: bridge.exchange,
   status: bridge.status, dispatch: bridge.dispatch, check: bridge.check, host: bridge.host,
   join: bridge.join, reconnect: bridge.reconnect, sendChat: bridge.sendChat, leave: bridge.leave,
   openGame: () => start(bridge.openGame()), saveGame: bridge.saveGame,

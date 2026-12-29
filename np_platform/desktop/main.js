@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { componentCommands } from './components.js'
@@ -92,7 +93,8 @@ async function start() {
     const { pictureStream } = await import('../packages/runner/src/pictures.js')
     const pictures = pictureStream()
     web.on('did-start-loading', pictures.reset)
-    game = gameController({ onChange(status) {
+    const storage = { root: app.getPath('userData'), openPath: testing ? null : file => shell.openPath(file) }
+    game = gameController({ storage, onChange(status) {
       if (!web.isDestroyed() && !web.isLoading()) web.send('np:status', pictures.frame(status))
     } })
   }
@@ -117,9 +119,35 @@ async function start() {
     const { readJSON } = await import('../packages/project/index.js')
     Object.assign(operations, {
       ...authorPacks(app.getPath('userData'), testing ? null : file => shell.openPath(file)), makePack,
+      async startupReview() {
+        if (!process.argv.some(arg => arg.startsWith('--np-review='))) return null
+        const { readMakerReview } = await import('./maker-review.js')
+        return readMakerReview({ root: testing ? testPath : join(app.getPath('appData'), 'NP Runner'), argv: process.argv })
+      },
       inspect, parse, readJSON, format: formatLambda, tryAction,
       discard: () => dialogs.confirm('Открыть другой проект?', 'Несохранённые изменения в NP Maker будут потеряны.',
         'Открыть', { section: 'NP Maker' }),
+    })
+  } else {
+    const { materialActions } = await import('./material-dialogs.js')
+    operations.exchange = materialActions(game, dialogs, async data => {
+      const { openMakerReview } = await import('./maker-review.js')
+      return openMakerReview({
+        ...data, root: app.getPath('userData'), version: config.version, exe: process.execPath,
+        development: app.isPackaged ? undefined : app.getAppPath(),
+        choose: () => dialogs.choose('Укажите NP Maker той же версии', [{ name: 'NP Maker.exe', extensions: ['exe'] }]),
+        async launch(executable, args) {
+          if (testing) return false
+          if (!await dialogs.confirm('Открыть копию в NP Maker?',
+            'Будет открыт отдельный черновик с выбранным пакетом. Исполняемый файл\n' + executable, 'Открыть')) return false
+          if (!data.valid()) throw Error('Партия изменилась. Выберите правки заново.')
+          return new Promise((resolve, reject) => {
+            const child = spawn(executable, args, { stdio: 'ignore', windowsHide: true, detached: true })
+            child.once('error', () => reject(Error('Не удалось запустить NP Maker. Экспортируйте пакет в файл.')))
+            child.once('spawn', () => { child.unref(); resolve(true) })
+          })
+        },
+      })
     })
   }
   const commands = componentCommands(component, operations, game)
@@ -144,8 +172,10 @@ async function start() {
     event.preventDefault()
     if (deciding || questions.active) return
     deciding = true
-    confirmExit(read, questions.confirm).then(accepted => {
+    confirmExit(read, questions.confirm).then(async accepted => {
       if (!accepted || win.isDestroyed()) return
+      await game?.flush()
+      if (win.isDestroyed()) return
       closing = true
       win.close()
     }).catch(error => console.error(error)).finally(() => { deciding = false })

@@ -3,11 +3,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 const author = process.argv.includes('--np-component=maker')
 const commands = author ? [
   'importGenerator', 'exportGenerator', 'exportEntity', 'pickEntity', 'importEntity',
-  'importPack', 'exportPack', 'inspectPacks', 'packReport', 'makePack',
+  'startupReview', 'importPack', 'exportPack', 'inspectPacks', 'packReport', 'makePack',
   'example', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'preview', 'probe',
   'tryAction', 'inspect', 'parse', 'readJSON', 'format', 'discard',
 ] : [
-  'generators', 'editionInfo', 'compareFile', 'compareSample', 'comparePrevious',
+  'exchange', 'generators', 'editionInfo', 'compareFile', 'compareSample', 'comparePrevious',
   'applyEdition', 'saveEdition', 'example', 'openGame', 'saveGame', 'loadGame',
   'status', 'dispatch', 'check', 'host', 'join', 'reconnect', 'leave', 'sendChat',
 ]

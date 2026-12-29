@@ -68,4 +68,8 @@ const commands = {
   maker: () => editorReady ? show('maker') : commands.edit(),
 }
 show('library')
+try {
+  const review = await bridge.startupReview?.()
+  if (review) await edit(() => review)
+} catch (error) { ui.note(error) }
 ui.ready(commands)
