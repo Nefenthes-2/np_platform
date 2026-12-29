@@ -15,11 +15,12 @@ function start(t, source, save) {
   const list = () => send('workshop.list')
   async function edit(edit) {
     const { stamp } = await list()
-    const before = game.download()
+    const before = game.download(), timeline = game.table.ownerGameId()
     const plan = await send('workshop.preview', { stamp, edit })
     assert.deepEqual(game.download(), before)
     const result = await send('workshop.apply', { token: plan.token })
     assert.equal(result.ok, true)
+    assert.equal(game.table.ownerGameId(), timeline)
     assert.equal(result.id, plan.id)
     return plan
   }

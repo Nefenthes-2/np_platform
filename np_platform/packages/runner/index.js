@@ -134,10 +134,14 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
       throw Error('Нужна новая сессия ведущего.')
     holdRefresh(commit)
     engine = session
-    gameId = randomUUID()
-    if (applied || (context.workshop === true && keepLeader && (!room || room.localUser === 'gm')))
+    // Workshops rotate the command session but continue the same timeline.
+    // Keep an outstanding Travel autosave due even during a stream of edits.
+    if (applied || (context.workshop === true && keepLeader && (!room || room.localUser === 'gm'))) {
       sketches.continueWorkshop(before, next)
-    else sketches.reset(next.sessionId)
+    } else {
+      gameId = randomUUID()
+      sketches.reset(next.sessionId)
+    }
     gridPolicy = build.grid
     excursion = context.excursion
     pictures.load(build.assets)
@@ -160,8 +164,8 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     return engine.view('gm')
   }
 
-  // Одна открытая партия или вылазка до open/replace. Не меняется при
-  // выдаче роли и не служит идентификатором сессии для игровых команд.
+  // Мастерская и смена роли продолжают партию. У команд и запросов
+  // обмена остаётся собственная проверка текущей сессии и прав.
   function ownerGameId() {
     requireOwner()
     return gameId
