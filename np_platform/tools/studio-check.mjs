@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
+import { example } from '../desktop/examples.js'
 import { encodeProject } from '../packages/project/index.js'
 import { autosaves } from '../web/autosave.js'
 
@@ -262,6 +263,12 @@ async function leadership(p) {
   await hidden(gm, menu('save'))
   await hidden(gm, '#np-server')
   await hidden(observer, tool('paint'))
+  // Large portraits follow the role update in a second frame at the same
+  // revision. They must appear without another command or loss of focus.
+  await gm.waitForFunction(() => ['[data-cell="0,1"]', '[data-actor="ira"]', '.rn-profile'].every(s => {
+    const img = document.querySelector(s + ' .rn-portrait img')
+    return img?.complete && img.naturalWidth > 0
+  }))
   await shot(gm, '11-guest-leading')
   await click(gm, menu('room'))
   const form = gm.locator('.rn-lobby form').first()
@@ -312,6 +319,43 @@ async function leadership(p) {
   await hidden(observer, tool('paint'))
   await observer.close()
   console.log('OK · host → 1 → 2 → host, guest GM disconnect, owner controls, both turn autosaves')
+}
+
+// Large private artwork must arrive with a delegated role and leave the DOM
+// on return. A background behind fog is always hidden from a normal player.
+async function largeArt(p) {
+  const project = await example('tidegate')
+  project.campaign.scene.map.fog = { radius: 2, memory: true }
+  project.campaign.scene.map.background = 'courtArt' // 4096 px, streamed in multiple packets
+  const picker = p.waitForEvent('filechooser')
+  await click(p, '[data-operation="local"]')
+  const file = await picker
+  const loaded = await packet(p, 'npprj', () => file.setFiles({
+    name: 'Берег в тумане.npprj', mimeType: 'application/octet-stream', buffer: encodeProject(project),
+  }))
+  const initial = loaded.status.view
+  const backdrop = '.rn-map-background'
+  assert.equal(initial.map.background, 'courtArt')
+  const decoded = page => page.waitForFunction(selector => {
+    const art = document.querySelector(selector)
+    return art?.complete && art.naturalWidth === 4096
+  }, backdrop, { timeout: 24000 })
+  await decoded(p)
+  const [guest, id] = await joinRoom(await host(p), 'Марина')
+  assert.equal(await guest.locator(backdrop).count(), 0)
+  const owner = await pass(p, id)
+  assert.equal(owner.view.map.background, undefined)
+  await hidden(p, backdrop)
+  await visible(guest, tool('paint'))
+  await decoded(guest)
+  await click(p, menu('room'))
+  const again = await pass(p)
+  assert.equal(again.view.revision, initial.revision)
+  await hidden(guest, tool('paint'))
+  assert.equal(await guest.locator(backdrop).count(), 0)
+  await decoded(p)
+  await guest.close()
+  console.log('OK · private high-resolution artwork appears and disappears on handoff without a turn')
 }
 
 async function preferences(p) {
@@ -437,6 +481,10 @@ try {
   if (!group || group === 'roles') {
     if (!group) p = await open(server.ownerURL())
     await leadership(p)
+  }
+  if (!group || group === 'art') {
+    if (!group) p = await open(server.ownerURL())
+    await largeArt(p)
   }
   if (!group || group === 'preferences') {
     if (!group) p = await open(server.ownerURL())

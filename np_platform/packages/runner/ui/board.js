@@ -818,6 +818,12 @@ export function createBoard(stage, controls) {
 
   return {
     surface: { board, scroller },
+    art(next) {
+      status = next
+      const before = background.active()
+      background.update(next)
+      if (before !== background.active()) refreshTerrain()
+    },
     labels(mode, redraw = true) {
       if (!isLabelMode(mode) || mode === labelMode) return
       board.dataset.labels = labelMode = mode

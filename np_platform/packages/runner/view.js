@@ -1,5 +1,5 @@
 import { t } from './locale.js'
-import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, readable, resources, span } from './ui/widgets.js'
+import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
 import { worldPalette } from './ui/world-palette.js'
 import { worldStrokes } from './ui/world-strokes.js'
 import { createBoard } from './ui/board.js'
@@ -1314,6 +1314,13 @@ export function mountRunner(root, api) {
     } else if (roster) {
       renderParty()
       if (!picker.active()) renderSheet()
+    }
+    // The second frame of a large handoff changes only the art. Updating
+    // the pictures in place keeps focus, open forms and pending actions.
+    if (!replacement && old.portraits !== next.portraits && next.portraits &&
+        Object.keys(next.portraits).some(key => !Object.hasOwn(old.portraits ?? {}, key))) {
+      if (!change) board.art(next)
+      completePortraits(root, next)
     }
     if (connection || change || roster) {
       renderFooter()

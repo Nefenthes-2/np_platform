@@ -128,19 +128,40 @@ export function select(items, value) {
 
 export const label = (title, control) => el('label', 'rn-label', span('', title), control)
 
+// During a handoff, the role changes before large images finish crossing
+// the wire. Retain only the visible entity ID, never a copy of the old view.
+const waitingForArt = new WeakMap()
+
 export function portrait(status, entity, cls = '') {
+  const frame = span('rn-portrait ' + cls)
+  paintPortrait(frame, status, entity)
+  return frame
+}
+
+export function completePortraits(root, status) {
+  for (const frame of root.querySelectorAll('.rn-portrait')) {
+    if (!waitingForArt.has(frame)) continue
+    const id = waitingForArt.get(frame)
+    const entity = status.view.entities[id]
+    if (entity && Object.hasOwn(status.portraits, entity.portrait)) paintPortrait(frame, status, entity)
+  }
+}
+
+function paintPortrait(frame, status, entity) {
   const src = entity.portrait && Object.hasOwn(status.portraits ?? {}, entity.portrait)
     ? status.portraits[entity.portrait] : null
-  const frame = span('rn-portrait ' + cls)
   if (typeof src === 'string' && /^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) {
+    waitingForArt.delete(frame)
     const pic = el('img')
     pic.alt = ''
     pic.draggable = false
     pic.addEventListener('error', () => frame.replaceChildren(initial()), { once: true })
     pic.src = src
-    frame.append(pic)
-  } else frame.append(initial())
-  return frame
+    frame.replaceChildren(pic)
+  } else {
+    if (entity.portrait) waitingForArt.set(frame, entity.id)
+    frame.replaceChildren(initial())
+  }
 
   function initial() {
     if (projectSigns.has(entity.icon)) return span('rn-initial rn-emblem', icon(entity.icon, 24))
