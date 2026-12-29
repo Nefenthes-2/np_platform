@@ -7,6 +7,7 @@ import { gameController } from '../desktop/game.js'
 import { exitState } from '../desktop/question-bridge.js'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
+import { EventEmitter } from 'node:events'
 
 test('Отдельное окно предоставляет ровно те действия, которые допускает основной процесс', async () => {
   const script = await readFile(new URL('../desktop/preload.cjs', import.meta.url), 'utf8')
@@ -17,10 +18,44 @@ test('Отдельное окно предоставляет ровно те д�
       process: { argv: ['--np-component=' + component] },
       require: () => ({ contextBridge: { exposeInMainWorld: (_, api) => { bridge = api } } }),
     })
-    const hooks = ['onQuestion', component === 'maker' ? 'modified' : 'onStatus']
+    const hooks = ['onQuestion', 'onFullscreen', component === 'maker' ? 'modified' : 'onStatus']
     assert.deepEqual(Object.keys(bridge).sort(), [...commands.keys(), ...hooks].sort())
   }
   assert.throws(() => componentCommands('other', {}))
+})
+
+test('Меню и обе вкладки Platform раздельно получают только свои команды и состояние полного экрана', async () => {
+  for (const component of ['platform', 'maker', 'runner']) {
+    const menu = component === 'platform'
+    const path = menu ? '../desktop/platform-preload.cjs' : '../desktop/preload.cjs'
+    const ipcRenderer = new EventEmitter()
+    ipcRenderer.invoke = async (channel, action, args) => {
+      assert.equal(channel, menu ? 'np:menu' : 'np:call')
+      assert.equal(action, 'fullscreen')
+      assert.equal(args.length, 0)
+      return { success: true, value: true }
+    }
+    const commands = menu ? ['state', 'open', 'forget', 'clear', 'quit', 'guide', 'fullscreen']
+      : [...componentCommands(component, {}).keys(), 'platform', ...(component === 'maker'
+        ? ['modified', 'draftName', 'recentDocument'] : ['onStatus', 'recentGame'])]
+    const exposes = new Map()
+    const contextBridge = { exposeInMainWorld: (name, api) => exposes.set(name, api) }
+    runInNewContext(await readFile(new URL(path, import.meta.url), 'utf8'), {
+      process: { argv: ['--np-platform', '--np-component=' + component] },
+      require: () => ({ contextBridge, ipcRenderer }),
+    })
+    assert.deepEqual([...exposes.keys()], [menu ? 'npMenu' : 'np'])
+    const bridge = exposes.get(menu ? 'npMenu' : 'np')
+    assert.deepEqual(Object.keys(bridge).sort(), [...commands, 'onQuestion', 'onFullscreen', 'onShow'].sort())
+    const values = []
+    const off = bridge.onFullscreen((...args) => values.push(args))
+    assert.equal(await bridge.fullscreen(), true)
+    ipcRenderer.emit('np:full', { sender: 1 }, true)
+    ipcRenderer.emit('np:full', { sender: 1 }, false)
+    off()
+    ipcRenderer.emit('np:full', { sender: 1 }, true)
+    assert.deepEqual(values, [[true], [false]])
+  }
 })
 
 test('Оба приложения обмениваются явным проектом. Проба F5 не меняет ни черновик, ни открытую игру', async t => {
