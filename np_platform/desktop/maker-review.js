@@ -121,6 +121,15 @@ async function target({ exe, version, development, choose }) {
   } }
 }
 
+// The combined app can pass the same verified copy directly between its
+// two main-process owners. The renderer never receives the Runner bridge.
+export function reviewSource({ source, pack, valid }) {
+  authorized(valid)
+  const next = decodeProject(reviewBytes(source, pack), 'review.npprj')
+  authorized(valid)
+  return next
+}
+
 function reviewBytes(source, pack) {
   // Validate descriptors before touching a property. Encode synchronously so
   // a selection cannot change under an asynchronous native dialog.

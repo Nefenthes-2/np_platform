@@ -1,6 +1,9 @@
 // The menu uses the same outlined compass, quill and gaming die as the
 // application chrome. Text is always separate from the icon.
 const paths = {
+  save: 'M4 3h12l5 5v13H3V3Zm3 0v7h9V3M7 21v-7h10v7',
+  guide: 'M5 4c0-1 1-2 2-2h12v17H7c-3 0-3 3 0 3h12M5 4v16M9 6h6M9 10h4',
+  note: 'M19 11v9H4V4h10M11 13l1-4 8-7 3 3-8 7-4 1Zm6-9 3 3',
   maker: 'M3 21 15 9M6 18l1-8c3-5 8-7 14-7-1 6-2 9-5 11h-4l1 2-1 1-6 1M9 21h11',
   runner: 'M12 2 2.7 8v9l9.3 5 9.3-5V8ZM12 2 6 16h12ZM2.7 8 6 16l6 6 6-6 3.3-8M2.7 8h18.6',
   settings: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM19 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',

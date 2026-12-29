@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, protocol, session, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -9,17 +9,16 @@ import { desktopDialogs, portrait } from './files.js'
 import { confirmExit, exitState, questionBridge } from './question-bridge.js'
 import { documentActions } from './documents.js'
 import { diagnostic } from './diagnostic.js'
-import { home as tableHome, page, makerHome, makerPage } from './protocol.js'
+import { home as tableHome, page, makerHome, makerPage, platformPage } from './protocol.js'
 
 // A distributed app has a fixed component, even when passed a foreign
 // command-line flag. Development can start either app from the checkout.
 const config = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-const component = config.npComponent ?? (process.argv.includes('--maker') ? 'maker' : 'runner')
-const author = component === 'maker'
-const product = author ? 'NP Maker' : 'NP Runner'
-const home = author ? makerHome : tableHome
-
 const testing = process.argv.includes('--smoke')
+const component = config.npComponent ?? (process.argv.includes('--maker') ? 'maker' :
+  process.argv.includes('--runner') || testing && !process.argv.includes('--smoke-platform') ? 'runner' : 'platform')
+const author = component === 'maker'
+const product = author ? 'NP Maker' : component === 'runner' ? 'NP Runner' : 'NP Platform'
 const base = fileURLToPath(new URL('.', import.meta.url))
 const testPath = testing ? mkdtempSync(join(tmpdir(), 'NP-smoke-')) : null
 if (testing) {
@@ -63,30 +62,64 @@ async function startupError(message) {
   }
 }
 
-async function start() {
-  await app.whenReady()
-  protocol.handle('np', author ? makerPage : page)
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
-  const win = new BrowserWindow({
-    title: product, width: 1440, height: 900, minWidth: 1024, minHeight: 680,
-    icon: join(base, '../examples/art/panel.png'), useContentSize: true,
-    show: false, backgroundColor: '#0d1b1c', autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(base, 'preload.cjs'), additionalArguments: ['--np-component=' + component],
-      nodeIntegration: false, sandbox: true,
-      contextIsolation: true, webSecurity: true, webviewTag: false,
-      backgroundThrottling: !testing,
-    },
+function toggleFull(win) {
+  const full = !win.isFullScreen()
+  win.setFullScreen(full)
+  return full
+}
+
+function askFrame(web) {
+  const questions = questionBridge((id, question) => {
+    if (web.isDestroyed() || web.isLoadingMainFrame() || web.isCrashed()) throw Error('Окно закрыто.')
+    web.send('np:question', id, question)
   })
-  win.removeMenu()
-  const web = win.webContents
+  web.on('destroyed', questions.cancel)
+  web.on('render-process-gone', questions.cancel)
+  web.on('did-start-loading', questions.cancel)
+  web.ipc.on('np:answer', (event, id, accepted) => {
+    if (event.sender === web && event.senderFrame === web.mainFrame) questions.answer(id, accepted)
+  })
+  return questions
+}
+
+function frameOptions(component, suite) {
+  return {
+    preload: join(base, component === 'platform' ? 'platform-preload.cjs' : 'preload.cjs'),
+    additionalArguments: ['--np-component=' + component, ...(suite ? ['--np-platform'] : [])],
+    nodeIntegration: false, sandbox: true, contextIsolation: true, webSecurity: true,
+    webviewTag: false, backgroundThrottling: !testing && !suite,
+    ...(testing && suite && { offscreen: true }),
+  }
+}
+
+function protect(win, web, allowReload) {
   web.setWindowOpenHandler(() => ({ action: 'deny' }))
-  // Changing the Runner language reloads this exact document. Never follow
-  // a link to another address or reload an open Maker draft from the page.
-  web.on('will-navigate', event => {
-    if (author || event.url !== home || web.getURL() !== home) event.preventDefault()
+  const update = full => {
+    if (!web.isDestroyed() && !win.isDestroyed()) web.send('np:full', full)
+  }
+  // The Windows event may precede the update to isFullScreen().
+  const entered = () => update(true), left = () => update(false)
+  web.on('did-finish-load', () => update(win.isFullScreen()))
+  win.on('enter-full-screen', entered)
+  win.on('leave-full-screen', left)
+  web.once('destroyed', () => {
+    win.off('enter-full-screen', entered)
+    win.off('leave-full-screen', left)
   })
+  web.on('will-navigate', event => {
+    if (!allowReload || event.url !== allowReload || web.getURL() !== allowReload) event.preventDefault()
+  })
+  web.on('before-input-event', (event, input) => {
+    if (input.key !== 'F11' || input.meta || input.control || input.alt) return
+    event.preventDefault()
+    if (input.type === 'keyDown' && !input.isAutoRepeat) toggleFull(win)
+  })
+}
+
+async function setup(win, web, component, qa, suite) {
+  const author = component === 'maker'
+  const home = author ? makerHome : tableHome
+  protect(win, web, author ? null : home)
   let game
   if (!author) {
     const { gameController } = await import('./game.js')
@@ -99,17 +132,17 @@ async function start() {
     } })
   }
   let modified = false
-  let closing = false, deciding = false
-  const qa = testing ? await import('./smoke.js') : null
-  const questions = questionBridge((id, question) => {
-    if (web.isDestroyed() || web.isLoadingMainFrame() || web.isCrashed()) throw Error('Окно закрыто.')
-    web.send('np:question', id, question)
-  })
-  web.on('destroyed', questions.cancel)
-  web.on('render-process-gone', questions.cancel)
-  web.on('did-start-loading', questions.cancel)
+  const questions = askFrame(web)
   const dialogs = { ...(qa ? qa.testDialogs(testPath) : desktopDialogs(win)), confirm: questions.confirm }
-  const operations = documentActions(dialogs, game, portrait)
+  const operations = documentActions(dialogs, game, portrait, {
+    recent: suite?.recent,
+    async blankSource(options, currentSource) {
+      const { desktopBlank } = await import('./blank-source.js')
+      return desktopBlank(options, author ? currentSource : null, {
+        dialogs, portrait, root: author ? null : app.getPath('userData'),
+      })
+    },
+  })
   if (author) {
     const { inspect, parse } = await import('./inspect.js')
     const { authorPacks } = await import('./pack-inspector.js')
@@ -131,6 +164,14 @@ async function start() {
   } else {
     const { materialActions } = await import('./material-dialogs.js')
     operations.exchange = materialActions(game, dialogs, async data => {
+      if (suite) {
+        const { reviewSource } = await import('./maker-review.js')
+        const source = reviewSource(data)
+        if (!await dialogs.confirm('Открыть копию в NP Maker?', 'Партия останется открытой. В редакторе появится отдельный черновик с выбранным пакетом.', 'Открыть')) return { ok: false }
+        if (!data.valid()) throw Error('Партия изменилась. Выберите правки заново.')
+        await suite.review(source, data.valid)
+        return { ok: true }
+      }
       const { openMakerReview } = await import('./maker-review.js')
       return openMakerReview({
         ...data, root: app.getPath('userData'), version: config.version, exe: process.execPath,
@@ -151,8 +192,17 @@ async function start() {
     })
   }
   const commands = componentCommands(component, operations, game)
+  let draftName = ''
+  if (suite) {
+    if (author) {
+      commands.set('recentDocument', operations.recentDocument)
+      commands.set('draftName', name => { if (typeof name === 'string') draftName = name.slice(0, 256) })
+    } else commands.set('recentGame', operations.recentGame)
+    commands.set('platform', action => suite.navigate(component, action))
+  }
+  commands.set('fullscreen', () => toggleFull(win))
   const authorized = e => e.sender === web && e.senderFrame === web.mainFrame && e.senderFrame.url === home
-  ipcMain.handle('np:call', async (event, name, args) => {
+  web.ipc.handle('np:call', async (event, name, args) => {
     try {
       if (!authorized(event) || !commands.has(name) || !Array.isArray(args) || args.length > 3)
         throw Error('Запрос отклонён.')
@@ -161,40 +211,67 @@ async function start() {
       return { success: false, error: diagnostic(error) }
     }
   })
-  ipcMain.on('np:modified', (event, flag) => { if (author && authorized(event)) modified = !!flag })
-  ipcMain.on('np:answer', (event, id, accepted) => {
-    if (authorized(event)) questions.answer(id, accepted)
-  })
+  web.ipc.on('np:modified', (event, flag) => { if (author && authorized(event)) modified = !!flag })
+  return { web, home, questions, game, get modified() { return modified }, get draftName() { return draftName } }
+}
+
+function protectWork(win, current, work, busy) {
+  let closing = false, deciding = false
   win.on('close', event => {
-    if (closing || web.isDestroyed() || web.isCrashed()) return
-    const read = () => exitState(game, modified)
-    if (!questions.active && !deciding && !read().detail) return
+    if (closing) return
+    const active = current()
+    if (!active || active.web.isDestroyed() || active.web.isCrashed()) return
+    const read = () => exitState(work().game, work().modified)
+    if (!busy() && !deciding && !read().detail) return
     event.preventDefault()
-    if (deciding || questions.active) return
+    if (deciding || busy()) return
     deciding = true
-    confirmExit(read, questions.confirm).then(async accepted => {
+    confirmExit(read, active.questions.confirm).then(async accepted => {
       if (!accepted || win.isDestroyed()) return
-      await game?.flush()
+      await work().game?.flush()
       if (win.isDestroyed()) return
       closing = true
       win.close()
     }).catch(error => console.error(error)).finally(() => { deciding = false })
   })
-  win.on('closed', () => game?.close())
+  return () => { closing = true; win.close() }
+}
+
+async function start() {
+  await app.whenReady()
+  protocol.handle('np', component === 'platform' ? platformPage : author ? makerPage : page)
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
+  const win = new BrowserWindow({
+    title: product, width: 1440, height: 900, minWidth: 1024, minHeight: 680,
+    icon: join(base, '../examples/art/panel.png'), useContentSize: true,
+    show: false, backgroundColor: '#0d1b1c', autoHideMenuBar: true,
+    webPreferences: frameOptions(component, false),
+  })
+  win.removeMenu()
+  const web = win.webContents
+  const qa = testing ? await import('./smoke.js') : null
+  if (component === 'platform') {
+    const { runPlatform } = await import('./platform-host.js')
+    return runPlatform({ win, config, protect, askFrame, frameOptions, protectWork, toggleFull, testPath,
+      setup: (web, component, suite) => setup(win, web, component, qa, suite) })
+  }
+  const frame = await setup(win, web, component, qa)
+  const finish = protectWork(win, () => frame, () => frame, () => frame.questions.active)
+  win.on('closed', () => frame.game?.close())
   if (qa) {
     const issues = []
     web.on('console-message', event => {
       if (event.level === 'error') issues.push(event.message)
     })
-    await win.loadURL(home)
+    await win.loadURL(frame.home)
     console.log('NP smoke · renderer ' + web.getOSProcessId() + ' · ' + new Date().toISOString())
     await qa.run(win, testPath, issues, startupError, component)
     // Let the renderer and the private room close via the normal application lifecycle.
     console.log('NP smoke · closing renderer ' + web.getOSProcessId() + ' · ' + new Date().toISOString())
-    closing = true
-    win.close()
+    finish()
   } else {
-    await win.loadURL(home)
+    await win.loadURL(frame.home)
     win.show()
   }
 }

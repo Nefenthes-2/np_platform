@@ -250,8 +250,11 @@ function recentList() {
     const changed = new Date(item.updatedAt)
     const time = node('time','',item.missing ? t('Файл недоступен') : format.format(changed))
     time.dateTime = changed.toISOString()
-    entry.title = [name, item.hint, t('Изменено') + ' · ' + format.format(changed),t('Открыто') + ' · ' + format.format(item.recentAt)].filter(Boolean).join('\n')
-    entry.append(node('span','copy',node('strong','',name),time))
+    const kind = group === 'play' && !item.missing ? t(item.hasSave ? 'Сохранение' : 'С начала') : ''
+    entry.title = [name, kind, item.hint, t('Изменено') + ' · ' + format.format(changed),t('Открыто') + ' · ' + format.format(item.recentAt)].filter(Boolean).join('\n')
+    const title = node('span','recent-title',node('strong','',name))
+    if (kind) title.append(node('small',item.hasSave ? 'saved' : '',kind))
+    entry.append(node('span','copy',title,time))
     entry.disabled = item.missing === true
     entry.onclick = () => run(() => navigate(group === 'play' ? 'runner' : 'maker', 'recent', { id: item.id }))
     const remove = node('button','',icon('close'))
@@ -264,19 +267,22 @@ function recentList() {
   }
   list.scrollTop = 0
 }
-async function refresh(data) {
-  state = await api.state()
-  get('release').textContent = 'NP Platform · ' + state.version
-  button('full',state.full ? 'restore' : 'full',state.full ? 'Выйти из полного экрана' : 'Полный экран',async () => {
-    await api.fullscreen()
-    await refresh()
+function fullscreen(value) {
+  button('full',value ? 'restore' : 'full',value ? 'Выйти из полного экрана' : 'Полный экран',async () => {
+    fullscreen(await api.fullscreen())
   })
+  get('full').setAttribute('aria-pressed', String(!!value))
+}
+api.onFullscreen?.(fullscreen)
+let sequence = 0
+async function refresh() {
+  const request = ++sequence
+  const fresh = await api.state()
+  if (request !== sequence) return
+  state = fresh
+  get('release').textContent = 'NP Platform · ' + state.version
+  fullscreen(state.full)
   recentList()
-  if (data?.menu) {
-    keep(appearance,null)
-    message()
-    menu('main',false)
-  }
 }
 function profileKey() {
   try { return [localStorage.getItem('np.runner.language.v1'),localStorage.getItem('np.runner.preferences.v1')].join('|') }
@@ -286,11 +292,20 @@ const initial = profileKey()
 async function show(data) {
   if (data?.menu && profileKey() !== initial) {
     keep(appearance,null)
+    if (data.settings) sessionStorage.setItem('np.platform.openSettings', '1')
     location.reload()
     return
   }
-  await refresh(data)
+  if (data?.menu && state) {
+    // A slow disk check for recent files must not return a user who has
+    // already chosen a submenu to the first page.
+    keep(appearance,null)
+    message()
+    for (const key of ['last','game','project']) if (Object.hasOwn(data, key)) state[key] = data[key]
+    menu('main',false)
+  }
   if (data?.settings) preferences.open()
+  await refresh()
 }
 preferences = mountPreferences(get('options'), { heading: 'Настройки NP Platform', language: readLanguage(), onLanguage: changeLanguage })
 locales()
@@ -309,5 +324,9 @@ window.addEventListener('unhandledrejection', event => message(event.reason))
 await refresh()
 menu('main',false)
 document.body.dataset.ready = 'true'
+if (sessionStorage.getItem('np.platform.openSettings')) {
+  sessionStorage.removeItem('np.platform.openSettings')
+  preferences.open()
+}
 const classic = read(appearance)
 if (['maker','runner'].includes(classic) && !state.last) run(() => navigate(classic,'resume',{classic:true}))

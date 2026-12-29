@@ -9,6 +9,11 @@ for (const name of ['state','open','forget','clear','quit','guide','fullscreen']
     return result.value
   }
 }
+api.onFullscreen = listener => {
+  const update = (_event, full) => listener(full)
+  ipcRenderer.on('np:full', update)
+  return () => ipcRenderer.off('np:full', update)
+}
 api.onShow = listener => {
   const handle = (_event, data) => listener(data)
   ipcRenderer.on('np:show', handle)

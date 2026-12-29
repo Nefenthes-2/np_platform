@@ -1,3 +1,4 @@
+import { topBar, blankChoice } from './top-bar.js'
 import { readLanguage, setLanguage, t } from '../packages/runner/locale.js'
 import { mountPreferences } from '../packages/runner/ui/preferences.js'
 import { mountSound } from './sound.js'
@@ -15,14 +16,21 @@ for (const node of document.querySelectorAll('.np-head *, #library *, #np-note *
 const ui = shell(bridge, t)
 const selected = ui.selected
 const sound = mountSound($('.np-context'))
-mountPreferences($('.np-context'), { sound, language: readLanguage(), onLanguage(code, pack) {
+const languageKey = () => {
+  try { return localStorage.getItem('np.runner.language.v1') } catch { return '' }
+}
+const initialLanguage = languageKey()
+const preferences = mountPreferences($('.np-context'), { sound, heading: bridge.platform ? 'Настройки NP Platform' : undefined, language: readLanguage(), onLanguage(code, pack) {
   if (!setLanguage(code, pack, true)) return false
   // Rebuild every UI module with the same language. The table lives in main.
   location.reload()
 } })
 let status = await bridge.status()
+let hostAfter = false
+const bar = topBar({ bridge, t, ui, blank: () => beginBlank(hostAfter) })
 
 function context() {
+  bar.update(status)
   sound.update(status, ui.tab === 'runner')
   const name = ui.tab === 'runner' ? status.view?.name : ''
   $('#context').textContent = name || ''
@@ -59,11 +67,13 @@ function receive(s) {
   context()
 }
 
-async function start(result) {
+async function start(result, online = false) {
   const next = await result
   if (next) {
     status = next
+    hostAfter = false
     show('runner')
+    if (online && next.connection === 'local') await runner.showRoom()
   }
   return next
 }
@@ -82,9 +92,52 @@ bridge.onStatus(receive)
 show(status.connection !== 'offline' ? 'runner' : 'library')
 ui.ready({
   library: () => show('library'),
-  play: () => start(bridge.example(selected().key, 'play')),
+  play: () => start(bridge.example(selected().key, 'play'), hostAfter),
   practice: () => start(bridge.example(selected().key, 'practice')),
-  local: () => start(bridge.openGame()),
+  local: () => start(bridge.openGame(), hostAfter),
   runner: () => show('runner'),
   join: () => { show('runner'); return runner.showJoin() },
 })
+
+async function beginBlank(online) {
+  const options = await blankChoice(t)
+  if (options) await start(bridge.blankGame(options), online)
+}
+
+// Changing the UI language rebuilds the Runner while its game remains alive
+// in the main process. Forward one navigation request across that reload.
+const forward = 'np.platform.pending.v1'
+async function launch(data) {
+  if (languageKey() !== initialLanguage) {
+    sessionStorage.setItem(forward, JSON.stringify(data))
+    location.reload()
+    return
+  }
+  bar.style(data.classic)
+  preferences.refresh()
+  hostAfter = data.online === true
+  const destination = status.view ? 'runner' : 'library'
+  switch (data.action) {
+    case 'library': show('library'); break
+    case 'join': show('runner'); await runner.showJoin(); break
+    case 'room': show('runner'); await runner.showRoom(); break
+    case 'blank': await beginBlank(hostAfter); break
+    case 'recent': await start(bridge.recentGame(data.id)); break
+    case 'open': await start(bridge.openGame(), hostAfter); break
+    case 'load': {
+      if (!status.view && !await start(bridge.openGame())) return
+      await start(bridge.loadGame())
+      break
+    }
+    default: show(destination)
+  }
+}
+if (bridge.onShow) {
+  const showData = data => launch(data).catch(ui.note)
+  bridge.onShow(showData)
+  const pending = sessionStorage.getItem(forward)
+  if (pending) {
+    sessionStorage.removeItem(forward)
+    showData(JSON.parse(pending))
+  }
+}

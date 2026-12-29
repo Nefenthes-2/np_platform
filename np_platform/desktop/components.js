@@ -6,12 +6,12 @@ import { createSession } from '../packages/engine/index.js'
 // A project crosses the boundary only as an explicitly chosen file.
 const editor = [
   'startupReview', 'importPack', 'exportPack', 'inspectPacks', 'packReport', 'makePack',
-  'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'exportEntity', 'pickEntity',
+  'fullscreen', 'blankDocument', 'blank', 'open', 'saveDraft', 'exportProject', 'pickImage', 'exportEntity', 'pickEntity',
   'importEntity', 'importGenerator', 'exportGenerator', 'inspect', 'parse', 'readJSON',
   'format', 'tryAction', 'discard',
 ]
 const table = [
-  'exchange', 'generators', 'editionInfo', 'compareFile', 'compareSample', 'comparePrevious',
+  'fullscreen', 'blankGame', 'exchange', 'generators', 'editionInfo', 'compareFile', 'compareSample', 'comparePrevious',
   'applyEdition', 'saveEdition', 'openGame', 'saveGame', 'loadGame',
 ]
 

@@ -127,7 +127,10 @@ body[data-component=platform] main > .compass {
 #recent-list .row { display: flex; align-items: center; gap: 2px; min-height: 60px }
 #recent-list .row + .row { border-top: 1px solid color-mix(in srgb,var(--line),transparent 50%) }
 #recents .entry { display: flex; flex: 1; min-width: 0; text-align: left; padding: 10px 4px; border-radius: 3px }
-.entry .copy { display: grid; min-width: 0; gap: 3px }
+.entry .copy { display: grid; flex: 1; min-width: 0; gap: 3px; grid-template-columns: minmax(0,1fr) }
+.entry .recent-title { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.entry .recent-title small { font-size: 11px; color: var(--np-muted); margin-left: auto; flex: none }
+.entry .recent-title .saved { color: var(--np-accent) }
 .entry img, .entry .stamp { flex: none; width: 36px; height: 36px; border-radius: 3px; object-fit: cover; background: var(--dark) }
 .entry .stamp { display: grid; place-items: center }
 .entry .copy strong, .entry .copy time { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
