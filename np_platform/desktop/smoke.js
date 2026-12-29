@@ -115,7 +115,7 @@ export async function run(win, dir, issues, startupError, component) {
     await test.click('[data-operation="local"]')
     await test.until('!document.querySelector("#runner").hidden && (await window.np.status()).view')
   }
-  if (peer || resume) {
+  if (!author && (peer || resume)) {
     const { client, restore } = await import('./smoke-runner.js')
     if (peer) await client(test, Number(peer.split('=')[1]))
     else await restore(test, resume.split('=')[1], dir)
