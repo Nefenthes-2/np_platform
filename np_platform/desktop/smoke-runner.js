@@ -31,6 +31,7 @@ async function practiceResponse(test) {
   await click('[data-story="outpost"]')
   await click('[data-operation="practice"]')
   await until('document.querySelector(\'#runner [data-action="Залп"]\')')
+  await until(`document.querySelector('#runner [data-cell="5,2"]')?.getClientRects().length`)
   await js(`(() => {
     const cell = document.querySelector('#runner [data-cell="5,2"]')
     const r = cell.getBoundingClientRect()

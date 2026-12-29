@@ -19,7 +19,10 @@ export function testDialogs(dir) {
 
 function ui(win, dir, issues) {
   const web = win.webContents
-  const js = code => web.executeJavaScript('(' + code + ')', true)
+  const js = code => web.executeJavaScript('(' + code + ')', true).catch(error => {
+    const operation = code.startsWith('window.np[') ? code.split('](')[0] + ']' : code.slice(0, 170)
+    throw Error([operation, error.message, ...issues.slice(-3)].join('\n'), { cause: error })
+  })
   const invoke = (method, ...args) => js(`window.np[${JSON.stringify(method)}](...${JSON.stringify(args)})`)
   async function until(code, label = code, timeout = 18000) {
     const start = Date.now()
