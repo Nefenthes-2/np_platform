@@ -1,19 +1,20 @@
+import { t } from '../locale.js'
 import { box, button, head, icon, span } from './widgets.js'
 import { movePanels } from './panels.js'
 
 const options = {
-  party: ['Отряд', 'group', 216, 410, 145, 190],
-  quick: ['Быстрые действия', 'sword', 465, 140, 132, 112],
-  right: ['Панель вкладок', 'dock', 350, 488, 256, 200],
-  toolbar: ['Ход и карта', 'compass', 590, 86, 290, 84],
-  turn: ['Передача хода', 'flag', 228, 172, 168, 120],
-  sheet: ['Лист', 'list', 332, 430, 240, 156],
-  actions: ['Действия', 'aim', 338, 360, 248, 152],
+  party: [t('Отряд'), 'group', 216, 410, 145, 190],
+  quick: [t('Быстрые действия'), 'sword', 465, 140, 132, 112],
+  right: [t('Панель вкладок'), 'dock', 350, 488, 256, 200],
+  toolbar: [t('Ход и карта'), 'compass', 590, 86, 290, 84],
+  turn: [t('Передача хода'), 'flag', 228, 172, 168, 120],
+  sheet: [t('Лист'), 'list', 332, 430, 240, 156],
+  actions: [t('Действия'), 'aim', 338, 360, 248, 152],
 }
 const panels = Object.keys(options)
 // Chat and journal own their frames. Opening either from the top bar is
 // temporary. Detaching a tab or using the layout menu pins it to the profile.
-const channels = { journal: ['Журнал', 'book'], chat: ['Чат', 'chat'] }
+const channels = { journal: [t('Журнал'), 'book'], chat: [t('Чат'), 'chat'] }
 const choices = { ...options, ...channels }
 const sizes = { party: [124, 340], quick: [76, 182], deck: [72, 196], right: [244, 640] }
 const clamp = (x, a, b) => Math.round(Math.max(a, Math.min(x, b)))
@@ -36,11 +37,11 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
   const nodes = { party, quick, right: sidebar, toolbar, turn: handover,
     sheet: tabs.pages.sheet, actions: tabs.pages.actions }
   const locations = {}, floats = {}, toggles = {}
-  const trigger = button('Окна', 'layout', toggle, 'rn-flat rn-layout-trigger', 'Расположение окон')
+  const trigger = button(t('Окна'), 'layout', toggle, 'rn-flat rn-layout-trigger', t('Расположение окон'))
   trigger.dataset.runner = 'layout'
   const menu = box('rn-layout-menu')
   menu.setAttribute('role', 'group')
-  menu.setAttribute('aria-label', 'Расположение окон')
+  menu.setAttribute('aria-label', t('Расположение окон'))
   trigger.setAttribute('aria-expanded', 'false')
   menu.hidden = true
   screen.append(menu)
@@ -52,25 +53,25 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
 
   function save() {
     try { localStorage.setItem(storage(), JSON.stringify(current)) }
-    catch { report('Расположение сохранится только до закрытия окна.') }
+    catch { report(t('Расположение сохранится только до закрытия окна.')) }
   }
   function change(label, id, callback) {
     const b = button(label, '', callback, 'rn-layout-setting')
     b.dataset.layout = id
     return b
   }
-  const classic = change('Поменять отряд и действия местами', 'swap', () => {
+  const classic = change(t('Поменять отряд и действия местами'), 'swap', () => {
     dock('party')
     dock('quick')
     current.classic = !current.classic
     apply()
   })
-  const flip = change('Вкладки слева', 'mirror', () => {
+  const flip = change(t('Вкладки слева'), 'mirror', () => {
     dock('right')
     current.flipped = !current.flipped
     apply()
   })
-  const reset = change('Сбросить', 'reset', () => {
+  const reset = change(t('Сбросить'), 'reset', () => {
     for (const id of panels) dock(id)
     current = readLayout()
     for (const id of Object.keys(channels)) if (tabs.isWindow(id)) tabs.select(id)
@@ -79,13 +80,13 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
     tabs.reset()
     apply()
     close()
-    report('Восстановлено исходное расположение окон.')
+    report(t('Восстановлено исходное расположение окон.'))
   })
-  const done = button('Готово', 'check', close, 'rn-primary')
+  const done = button(t('Готово'), 'check', close, 'rn-primary')
   done.dataset.layout = 'done'
-  const hint = span('rn-muted', 'Тяните за точки у края панели или откройте её в отдельном окне. Двойной щелчок по разделителю вернёт исходный размер.')
-  menu.append(box('rn-line', icon('layout'), head('Расположение окон'),
-    button('', 'close', close, 'rn-flat rn-push', 'Закрыть')), hint, list, classic, flip,
+  const hint = span('rn-muted', t('Тяните за точки у края панели или откройте её в отдельном окне. Двойной щелчок по разделителю вернёт исходный размер.'))
+  menu.append(box('rn-line', icon('layout'), head(t('Расположение окон')),
+    button('', 'close', close, 'rn-flat rn-push', t('Закрыть'))), hint, list, classic, flip,
     box('rn-line', reset, span('rn-push'), done))
 
   function close() {
@@ -149,7 +150,7 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
     for (const id of Object.keys(choices)) {
       const row = toggles[id]
       const loose = Object.hasOwn(channels, id) ? tabs.isWindow(id) : floating(id)
-      const text = loose ? 'Вернуть' : 'Вынести'
+      const text = loose ? t('Вернуть') : t('Вынести')
       row.setAttribute('aria-label', text + ' · ' + choices[id][0])
       row.classList.toggle('rn-loose', loose)
       row.lastElementChild.textContent = text
@@ -204,7 +205,7 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
 
   function makeHandle(id) {
     const label = options[id][0]
-    const handle = button('', 'grip', null, 'rn-grab rn-flat', 'Переместить · ' + label + '. Нажмите, чтобы вынести в окно.')
+    const handle = button('', 'grip', null, 'rn-grab rn-flat', t('Переместить · {label}. Нажмите, чтобы вынести в окно.', { label }))
     handle.dataset.grab = id
     handle.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0 || !begin() || resize || detaching || windows.moving()) return
@@ -230,7 +231,7 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
     grip.dataset.resize = id
     grip.tabIndex = 0
     grip.setAttribute('role', 'separator')
-    grip.setAttribute('aria-label', 'Изменить размер · ' + options[id][0])
+    grip.setAttribute('aria-label', t('Изменить размер · {label}', { label: options[id][0] }))
     const key = () => slot.dataset.slot === 'deck' ? 'deck' : id
     const reverse = () => (id === 'right') !== current.flipped ? -1 : 1
     function commit(value) {
@@ -312,14 +313,14 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
       slot.append(makeHandle(id), nodes[id])
       if (id !== 'toolbar') slot.append(splitter(id, slot))
     } else if (id !== 'turn') {
-      const detach = button('', 'detach', () => togglePanel(id), 'rn-page-pop rn-flat', 'Вынести в отдельное окно · ' + label)
+      const detach = button('', 'detach', () => togglePanel(id), 'rn-page-pop rn-flat', t('Вынести в отдельное окно · {label}', { label }))
       detach.dataset.detach = id
       nodes[id].prepend(detach)
     }
     const wrap = box('rn-rack rn-rack-' + id)
     floats[id] = windows.create(wrap, {
       name: id, label, caption: head(label), glyph, min: { w: minW, h: minH },
-      close: () => togglePanel(id), switchDock: () => togglePanel(id), dockLabel: 'Вернуть на панель',
+      close: () => togglePanel(id), switchDock: () => togglePanel(id), dockLabel: t('Вернуть на панель'),
       onDrop: e => onDrop(id, e),
       defaults: area => ({
         x: id === 'right' || id === 'sheet' ? area.width - w - 24 : id === 'turn' ? 28 : 18 + i * 18,

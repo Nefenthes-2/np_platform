@@ -1,12 +1,13 @@
+import { t } from '../locale.js'
 import { box, button, el, head, icon, span } from './widgets.js'
 
 function targetKind(action) {
-  if (action.input?.kind === 'entity') return 'Выберите цель'
-  if (action.input?.movement) return 'Выберите клетку или перетащите фишку'
-  if (action.input?.kind === 'cell') return action.input.area ? 'Укажите центр области' : 'Выберите клетку'
+  if (action.input?.kind === 'entity') return t('Выберите цель')
+  if (action.input?.movement) return t('Выберите клетку или перетащите фишку')
+  if (action.input?.kind === 'cell') return action.input.area ? t('Укажите центр области') : t('Выберите клетку')
   const params = Object.values(action.params)
-  if (params.some(type => /^Set</u.test(type))) return 'Выберите несколько целей'
-  if (params.length) return 'Укажите параметры'
+  if (params.some(type => /^Set</u.test(type))) return t('Выберите несколько целей')
+  if (params.length) return t('Укажите параметры')
 }
 
 // The description is composed only from the same public offer as the button.
@@ -15,8 +16,8 @@ export function actionDescriptions(windows, blocked) {
   const panel = box('rn-description')
   const caption = head('')
   const content = box('rn-description-content')
-  const pin = button('', 'pin', () => pinned ? hide(true) : keep(), 'rn-flat', 'Закрепить описание')
-  const frame = windows.create(panel, { name: 'description', glyph: 'book', label: 'Описание действия',
+  const pin = button('', 'pin', () => pinned ? hide(true) : keep(), 'rn-flat', t('Закрепить описание'))
+  const frame = windows.create(panel, { name: 'description', glyph: 'book', label: t('Описание действия'),
     caption, tools: [pin], close: () => hide(true), min: { w: 226, h: 116 }, defaults: near,
     onDrag: () => keep(false) })
   panel.insertBefore(content, panel.lastElementChild)
@@ -57,7 +58,7 @@ export function actionDescriptions(windows, blocked) {
     pinned = true
     frame.raise()
     pin.setAttribute('aria-pressed', 'true')
-    pin.title = 'Открепить и закрыть'
+    pin.title = t('Открепить и закрыть')
     pin.setAttribute('aria-label', pin.title)
     panel.classList.add('rn-pinned')
     if (focus) frame.handle.focus({ preventScroll: true })
@@ -86,7 +87,7 @@ export function actionDescriptions(windows, blocked) {
     anchor = b
     panel.classList.remove('rn-pinned')
     pin.setAttribute('aria-pressed', 'false')
-    pin.title = 'Закрепить описание'
+    pin.title = t('Закрепить описание')
     pin.setAttribute('aria-label', pin.title)
     paint(offer)
     frame.show()
@@ -115,7 +116,7 @@ export function actionDescriptions(windows, blocked) {
       })
     }
     const info = button('', 'info', () => show(offer, info, true), 'rn-flat rn-info', null)
-    info.setAttribute('aria-label', 'Описание · ' + offer.action.label)
+    info.setAttribute('aria-label', t('Описание · {action}', { action: offer.action.label }))
     info.setAttribute('aria-haspopup', 'dialog')
     info.dataset.describe = offer.action.name
     buttons.push(info)

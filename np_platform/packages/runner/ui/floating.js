@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, icon } from './widgets.js'
 
 const clamp = (n, low, high) => Math.min(high, Math.max(low, Math.round(n)))
@@ -30,16 +31,16 @@ export function floatingWindows(body) {
   observer.observe(layer)
 
   function create(node, { name, glyph, caption, label, tools = [], close, defaults, switchDock,
-    min = { w: 246, h: 128 }, onLayout, onDrag, dockLabel = 'В правую панель', onDrop }) {
+    min = { w: 246, h: 128 }, onLayout, onDrag, dockLabel = t('В правую панель'), onDrop }) {
     const handle = box('rn-window-handle', icon(glyph, 17), caption)
     handle.tabIndex = 0
     handle.setAttribute('role', 'group')
-    handle.setAttribute('aria-label', label + '. Стрелки перемещают окно, Shift со стрелками меняет размер. Двойной щелчок возвращает на место.')
-    const reset = button('', 'fit', restore, 'rn-flat', 'Вернуть исходное положение и размер')
+    handle.setAttribute('aria-label', t('{label}. Стрелки перемещают окно, Shift со стрелками меняет размер. Двойной щелчок возвращает на место.', { label }))
+    const reset = button('', 'fit', restore, 'rn-flat', t('Вернуть исходное положение и размер'))
     reset.dataset.windowReset = name
     const dock = switchDock && button('', 'dock', () => switchDock(!attached), 'rn-flat', dockLabel)
     if (dock) dock.dataset.windowDock = name
-    const dismiss = button('', 'close', close, 'rn-flat', 'Закрыть · ' + label)
+    const dismiss = button('', 'close', close, 'rn-flat', t('Закрыть · {label}', { label }))
     dismiss.dataset.windowClose = name
     const bar = box('rn-window-bar rn-' + name + '-head', handle, ...tools, reset, dock, dismiss)
     const grip = box('rn-window-grip')
@@ -72,7 +73,7 @@ export function floatingWindows(body) {
         handle.tabIndex = fixed ? -1 : 0
         handle.setAttribute('aria-label', fixed ? label : handleHelp)
         dock.replaceChildren(icon(fixed ? 'detach' : 'dock'))
-        dock.title = fixed ? 'Вынести в отдельное окно' : dockLabel
+        dock.title = fixed ? t('Вынести в отдельное окно') : dockLabel
         dock.setAttribute('aria-label', dock.title)
         ;(slot ?? layer).append(node)
         if (fixed) for (const prop of ['left', 'top', 'width', 'height', 'z-index']) node.style.removeProperty(prop)

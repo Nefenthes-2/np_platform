@@ -1,30 +1,37 @@
 // Shared by Maker and the GM's table. No project, game state or DOM is
 // retained here. The parent owns assets and decides when to commit a copy.
-export const groups = {
-  palette: { label: 'Рельеф', add: 'Добавить покрытие', limit: 16 },
-  backgrounds: { label: 'Фоны', add: 'Добавить фон', limit: 8 },
-  sites: { label: 'Точки', add: 'Добавить точку', limit: 16, count: 'siteCount', max: 9 },
-  entities: { label: 'Объекты', add: 'Добавить объект', limit: 16, count: 'entityCount', max: 24 },
+// The exported defaults also supply new row names and Maker's captions.
+// Only the editor requests a separate, localized set of choices.
+export function generatorChoices(t = source => source) {
+  const groups = {
+    palette: { label: t('Рельеф'), add: t('Добавить покрытие'), limit: 16 },
+    backgrounds: { label: t('Фоны'), add: t('Добавить фон'), limit: 8 },
+    sites: { label: t('Точки'), add: t('Добавить точку'), limit: 16, count: 'siteCount', max: 9 },
+    entities: { label: t('Объекты'), add: t('Добавить объект'), limit: 16, count: 'entityCount', max: 24 },
+  }
+  const layouts = [
+    ['river', t('Река и переправы')], ['rooms', t('Комнаты и проходы')],
+    ['tunnels', t('Тоннели и пещеры')], ['open', t('Открытая площадка')],
+  ]
+  const surfaces = [
+    ['grass', t('Трава'), '#617a48'], ['forest', t('Лес'), '#285842'],
+    ['rock', t('Скалы'), '#707677'], ['water', t('Вода'), '#28678b'],
+    ['road', t('Дорога'), '#b08a55'], ['sand', t('Песок'), '#d2b479'],
+    ['marsh', t('Болото'), '#536c55'], ['snow', t('Снег'), '#c4d6dc'],
+    ['floor', t('Пол'), '#877053'], ['wall', t('Стена'), '#393e44'],
+    ['bridge', t('Мост'), '#9d6243'], ['ruins', t('Руины'), '#837b68'],
+  ]
+  const interactions = [
+    ['inspect', t('Изучить')], ['take', t('Подобрать')], ['talk', t('Поговорить')], ['toggle', t('Переключить')],
+  ]
+  const zones = [
+    ['any', t('Вся карта')], ['start', t('Ближе к старту')], ['far', t('Дальше от старта')],
+    ['center', t('Ближе к центру')], ['edge', t('По краям')],
+  ]
+  return { groups, layouts, surfaces, interactions, zones }
 }
-export const layouts = [
-  ['river', 'Река и переправы'], ['rooms', 'Комнаты и проходы'],
-  ['tunnels', 'Тоннели и пещеры'], ['open', 'Открытая площадка'],
-]
-export const surfaces = [
-  ['grass', 'Трава', '#617a48'], ['forest', 'Лес', '#285842'],
-  ['rock', 'Скалы', '#707677'], ['water', 'Вода', '#28678b'],
-  ['road', 'Дорога', '#b08a55'], ['sand', 'Песок', '#d2b479'],
-  ['marsh', 'Болото', '#536c55'], ['snow', 'Снег', '#c4d6dc'],
-  ['floor', 'Пол', '#877053'], ['wall', 'Стена', '#393e44'],
-  ['bridge', 'Мост', '#9d6243'], ['ruins', 'Руины', '#837b68'],
-]
-export const interactions = [
-  ['inspect', 'Изучить'], ['take', 'Подобрать'], ['talk', 'Поговорить'], ['toggle', 'Переключить'],
-]
-export const zones = [
-  ['any', 'Вся карта'], ['start', 'Ближе к старту'], ['far', 'Дальше от старта'],
-  ['center', 'Ближе к центру'], ['edge', 'По краям'],
-]
+
+export const { groups, layouts, surfaces, interactions, zones } = generatorChoices()
 
 export function effectiveGrid(template, context) {
   if (template.grid !== 'auto') return template.grid

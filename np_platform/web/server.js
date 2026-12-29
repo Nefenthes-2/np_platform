@@ -11,6 +11,8 @@ const files = new Set([
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
+  '/packages/runner/locale.js', '/packages/shared/wording.js',
+  ...['en', 'play', 'generator'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/layout.js', '/packages/runner/ui/panels.js', '/packages/runner/ui/layout.css',
   '/packages/runner/ui/ink.js', '/packages/runner/ui/ink.css', '/packages/runner/ui/brush.js',
   '/packages/runner/ui/cell-labels.js', '/packages/runner/ui/terrain.js',

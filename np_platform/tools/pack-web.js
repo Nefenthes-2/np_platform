@@ -58,6 +58,8 @@ await copy('packages/engine/wilderness.js')
 await copy('packages/engine/generator-placement.js')
 await copy('packages/project/generators.js')
 await sources('packages/shared')
+await sources('packages/runner/locales')
+await copy('packages/runner/locale.js')
 await sources('../npscript_core_engine/src', 'core')
 await writeFile(join(dir, 'script.js'), "export * from './core/index.js'\n")
 await writeFile(join(dir, 'package.json'), JSON.stringify({

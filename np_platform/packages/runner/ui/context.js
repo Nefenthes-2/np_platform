@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
 import { canShare, costText, freeMovement } from './actions.js'
 
@@ -97,17 +98,17 @@ export function targetMenu(screen, api) {
     }
     const title = text => {
       menu.setAttribute('aria-label', text)
-      menu.replaceChildren(box('rn-line', head(text), button('', 'close', () => close(true), 'rn-flat rn-push', 'Закрыть меню')))
+      menu.replaceChildren(box('rn-line', head(text), button('', 'close', () => close(true), 'rn-flat rn-push', t('Закрыть меню'))))
       menu.focus({ preventScroll: true })
     }
     function options(entity) {
       const selected = { ...target, entity }
-      title(entity?.label ?? 'Клетка ' + target.x + ', ' + target.y)
+      title(entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
       const toggle = existing && entity && existing.matches(entity)
       const offers = blocked ? [] : contextOffers(view, actor, selected)
         .filter(o => !toggle || o.action.name !== existing.name)
       if (blocked) menu.append(note(blocked))
-      else if (offers.length) menu.append(box('rn-context-by', 'Действует · ', span('', actor.label)))
+      else if (offers.length) menu.append(box('rn-context-by', t('Действует') + ' · ', span('', actor.label)))
       if (toggle) {
         menu.append(item(existing.label(entity), 'check', () => existing.use(entity)))
       }
@@ -116,7 +117,7 @@ export function targetMenu(screen, api) {
         const b = item(action.label, actionIcon(action, actor.actions.indexOf(action)), () => use(offer, selected))
         b.dataset.contextAction = action.name
         b.disabled = true
-        const cost = span('rn-context-cost', 'Проверка…')
+        const cost = span('rn-context-cost', t('Проверка…'))
         b.append(cost)
         menu.append(b)
         return async () => {
@@ -127,18 +128,18 @@ export function targetMenu(screen, api) {
             const free = freeMovement(view, action)
             cost.classList.toggle('rn-path-price', free)
             const text = answer.costs?.length ? costText(view, answer.costs, free) : ''
-            const tag = group ? 'Группа' : answer.path ? 'Шагов ' + answer.path.length : ''
-            cost.textContent = answer.ok ? [tag, text].filter(Boolean).join(' · ') || 'Доступно' : 'Недоступно'
+            const tag = group ? t('Группа') : answer.path ? t('Шагов {count}', { count: answer.path.length }) : ''
+            cost.textContent = answer.ok ? [tag, text].filter(Boolean).join(' · ') || t('Доступно') : t('Недоступно')
           } catch {
-            if (valid()) cost.textContent = 'Нет ответа'
+            if (valid()) cost.textContent = t('Нет ответа')
           }
           if (valid()) locate()
         }
       })
-      if (!blocked && !tasks.length && !toggle) menu.append(note('Для этой цели нет быстрых действий.'))
+      if (!blocked && !tasks.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
       const footer = box('rn-context-footer')
-      if (entity) footer.append(item('Открыть лист', 'list', () => choose(entity)))
-      if (mark) footer.append(item('Метка', 'eye', mark))
+      if (entity) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
+      if (mark) footer.append(item(t('Метка'), 'eye', mark))
       if (footer.childElementCount) menu.append(footer)
       locate()
       async function worker() {
@@ -148,7 +149,7 @@ export function targetMenu(screen, api) {
     }
 
     if (target.stack?.length > 1) {
-      title('Выберите фигуру')
+      title(t('Выберите фигуру'))
       for (const entity of target.stack.slice().reverse()) {
         const b = button(entity.label, 'group', () => options(entity), 'rn-context-item', '')
         b.setAttribute('role', 'menuitem')

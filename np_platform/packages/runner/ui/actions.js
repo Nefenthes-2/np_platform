@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
 import { actionArea, distance, sight } from './camera.js'
 import { isHex } from '../../engine/grid.js'
@@ -43,16 +44,16 @@ export function directionPath(origin, [dx, dy], at, passThrough, share, map) {
   // У стрелок вверх/вниз сохраняется столбец. Диагонали идут по прямой
   // через оба смещения odd-r, включая проход через занятую клетку.
   const diagonal = isHex(map) && Math.abs(dx) === 1 && Math.abs(dy) === 1
-  if (!diagonal && Math.abs(dx) + Math.abs(dy) !== 1) return { message: 'Выберите направление.' }
+  if (!diagonal && Math.abs(dx) + Math.abs(dy) !== 1) return { message: t('Выберите направление.') }
   const path = []
   let { x, y } = origin
   do {
     x += diagonal ? (y & 1) + (dx < 0 ? -1 : 0) : dx
     y += dy
     const target = at(x, y)
-    if (!target) return { message: 'Край карты. Выберите другое направление.' }
-    if (target.light !== 2) return { message: 'Клетка вне поля зрения. Выберите видимую клетку.' }
-    if (!target.cost) return { message: 'Непроходимая клетка.' }
+    if (!target) return { message: t('Край карты. Выберите другое направление.') }
+    if (target.light !== 2) return { message: t('Клетка вне поля зрения. Выберите видимую клетку.') }
+    if (!target.cost) return { message: t('Непроходимая клетка.') }
     path.push({ x, y })
     if (!target.entity || (path.length === 1 && share?.(target))) return { path, target }
     if (passThrough !== true) return { message: refusal({ code: 'OCCUPIED' }, true) }
@@ -101,28 +102,28 @@ export function freeMovement(view, action) {
 }
 
 export function costText(view, costs, travel = false) {
-  if (!costs?.length) return 'Без видимых затрат'
+  if (!costs?.length) return t('Без видимых затрат')
   const text = costs.map(({ id, field, amount }) => {
     const name = view.entities[id]?.fieldInfo?.[field]?.label ?? field
     return name + (travel ? ' ' : ' −') + amount
   }).join(' · ')
-  return travel ? 'Цена пути · ' + text : text
+  return travel ? t('Цена пути · {cost}', { cost: text }) : text
 }
 
 export function refusal(answer, movement, group) {
-  if (answer.code === 'OCCUPIED') return 'Клетка занята. Проверьте карту и выберите цель заново.'
-  if (answer.code === 'STALE') return 'Состояние изменилось. Выберите цель заново.'
-  if (answer.code === 'PAUSED') return 'Ведущий поставил игру на паузу.'
-  if (answer.code === 'TURN') return 'Дождитесь своего хода.'
-  if (answer.code === 'CONTROL') return 'Управление изменилось. Проверьте персонажа в комнате.'
+  if (answer.code === 'OCCUPIED') return t('Клетка занята. Проверьте карту и выберите цель заново.')
+  if (answer.code === 'STALE') return t('Состояние изменилось. Выберите цель заново.')
+  if (answer.code === 'PAUSED') return t('Ведущий поставил игру на паузу.')
+  if (answer.code === 'TURN') return t('Дождитесь своего хода.')
+  if (answer.code === 'CONTROL') return t('Управление изменилось. Проверьте персонажа в комнате.')
   // Уточняем только то, что видно на карте. Причины, скрытые ведущим,
   // не восстанавливаем из полей или имён правил конкретной игры.
   if (!answer.message || answer.message === 'Проверьте цель, параметры и доступные ресурсы') {
     if (group) return group.available
-      ? 'Проверьте состав группы и доступные ресурсы.'
-      : 'Сейчас действие недоступно. Список целей обновится автоматически.'
-    return movement ? 'Пройти не удалось. Выберите ближнюю клетку или проверьте запас ресурсов.'
-      : 'Цель недоступна. Проверьте расстояние и ресурсы или выберите другую цель.'
+      ? t('Проверьте состав группы и доступные ресурсы.')
+      : t('Сейчас действие недоступно. Список целей обновится автоматически.')
+    return movement ? t('Пройти не удалось. Выберите ближнюю клетку или проверьте запас ресурсов.')
+      : t('Цель недоступна. Проверьте расстояние и ресурсы или выберите другую цель.')
   }
   return answer.message
 }
@@ -135,7 +136,7 @@ function targetGroup(name, type, view, change, declared) {
   const values = new Set(), options = new Map()
   // An empty collection and an omitted optional value can trigger different rules.
   let absent = !!match[2]
-  const none = absent && button('Нет значения', '', () => {
+  const none = absent && button(t('Нет значения'), '', () => {
     absent = !absent
     changed = false
     values.clear()
@@ -145,7 +146,7 @@ function targetGroup(name, type, view, change, declared) {
   if (none) none.dataset.nullGroup = name
   const summary = note('')
   const list = box('rn-targets', none)
-  const reset = button('Сбросить', '', () => {
+  const reset = button(t('Сбросить'), '', () => {
     changed = false
     absent = false
     values.clear()
@@ -161,7 +162,8 @@ function targetGroup(name, type, view, change, declared) {
   let changed = false
 
   function paint() {
-    summary.textContent = name + (!options.size ? ' · Нет видимых целей' : absent ? ' · Без значения' : ' · Выбрано ' + values.size)
+    summary.textContent = name + ' · ' + (!options.size ? t('Нет видимых целей') : absent ? t('Без значения')
+      : t('Выбрано {count}', { count: values.size }))
     if (none) {
       none.setAttribute('aria-pressed', String(absent))
       none.classList.toggle('rn-target', absent)
@@ -211,13 +213,13 @@ function targetGroup(name, type, view, change, declared) {
   }
 
   function read() {
-    if (changed) throw Error('Одна из целей больше недоступна. Выберите состав заново или отмените действие.')
+    if (changed) throw Error(t('Одна из целей больше недоступна. Выберите состав заново или отмените действие.'))
     return absent ? null : [...values]
   }
 
   function hint(id) {
     if (!options.has(id)) return null
-    return { chosen: values.has(id), text: values.has(id) ? 'Убрать из группы' : 'Добавить в группу' }
+    return { chosen: values.has(id), text: values.has(id) ? t('Убрать из группы') : t('Добавить в группу') }
   }
 
   update(view)
@@ -255,7 +257,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     const fields = [], groups = []
     const form = el('form', 'rn-picker')
     form.append(box('rn-line', icon(actionIcon(action, entity.actions.indexOf(action))), head(action.label),
-      button('', 'close', cancel, 'rn-flat rn-push', 'Отмена (Esc)')))
+      button('', 'close', cancel, 'rn-flat rn-push', t('Отмена (Esc)'))))
     for (const [name, type] of Object.entries(action.params)) {
       if (bound.has(name)) continue
       const group = targetGroup(name, type, view, () => {
@@ -272,22 +274,22 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       form.append(row)
     }
     const mapGroup = !selector && groups.length === 1 ? groups[0] : null
-    const instructions = mapGroup && note('Выберите цели на карте или в списке. Повторный выбор снимает отметку.')
+    const instructions = mapGroup && note(t('Выберите цели на карте или в списке. Повторный выбор снимает отметку.'))
     if (mapGroup) form.append(instructions)
     const results = new Map(), buttons = new Map(), tasks = []
     const info = box('rn-preview')
     info.setAttribute('aria-live', 'polite')
-    const confirm = button('Выполнить', 'check', null, 'rn-primary')
+    const confirm = button(t('Выполнить'), 'check', null, 'rn-primary')
     confirm.dataset.runner = 'confirm'
     confirm.type = 'submit'
     confirm.disabled = true
     if (movement) {
-      confirm.title = 'Подтвердить движение (Enter)'
+      confirm.title = t('Подтвердить движение (Enter)')
       confirm.setAttribute('aria-keyshortcuts', 'Enter')
     }
     const list = box('rn-targets')
     if (reference) form.append(list)
-    if (area) form.append(note('Область · ' + area.label + '. Цели определяют правила.'))
+    if (area) form.append(note(t('Область · {area}. Цели определяют правила.', { area: area.label })))
     form.append(info, confirm)
     if (freeMovement(view, action) && action.hint) {
       if (!fields.length && !groups.length) form.classList.add('rn-simple-path')
@@ -306,15 +308,15 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         immediate = null
         queueMicrotask(pump)
       } }
-    const placeholder = reference ? 'Выберите цель на карте или в списке.' : movement
-      ? 'Выберите клетку. Бирюзой отмечен один шаг.' : 'Выберите клетку на карте.'
+    const placeholder = reference ? t('Выберите цель на карте или в списке.') : movement
+      ? t('Выберите клетку. Бирюзой отмечен один шаг.') : t('Выберите клетку на карте.')
 
     function updateTargets() {
       if (!reference) return
       const choices = targets(view, action.params[input.param])
       const ids = new Set(choices.map(item => item.id))
       for (const [id, b] of buttons) if (!ids.has(id)) { b.remove(); buttons.delete(id) }
-      if (!ids.size) return list.replaceChildren(note('Нет видимых объектов нужного типа.'))
+      if (!ids.size) return list.replaceChildren(note(t('Нет видимых объектов нужного типа.')))
       list.querySelector('.rn-note')?.remove()
       for (const { id, label } of choices) {
         if (buttons.has(id)) {
@@ -354,24 +356,24 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         b.classList.toggle('rn-allowed', !!answer?.ok)
         b.classList.toggle('rn-target', id === keyOf(choice))
         b.setAttribute('aria-pressed', String(id === keyOf(choice)))
-        b.title = answer?.text ?? 'Проверка цели'
+        b.title = answer?.text ?? t('Проверка цели')
       }
       for (const group of groups)
         for (const button of group.row.querySelectorAll('button')) button.disabled = submitted
       confirm.disabled = submitted || dragging || !result?.ok
-      confirm.querySelector('.rn-caption').textContent = submitted ? 'Выполняется…' : steps
-        ? 'Пройти маршрут' : movement ? 'Сделать шаг' : 'Выполнить'
+      confirm.querySelector('.rn-caption').textContent = submitted ? t('Выполняется…') : steps
+        ? t('Пройти маршрут') : movement ? t('Сделать шаг') : t('Выполнить')
       const title = choice ? (destination ? '(' + choice.x + ', ' + choice.y + ')' :
         buttons.get(choice.entity.id)?.textContent ?? choice.entity.label) : ''
-      const waiting = args ? 'Проверка…' : 'Укажите параметры действия.'
+      const waiting = args ? t('Проверка…') : t('Укажите параметры действия.')
       const any = [...results.values()].some(entry => entry.ok)
       const none = !any && !checking && !tasks.length && results.size
-      const fallback = none ? movement ? 'Нет доступных шагов. Проверьте ресурсы.'
-        : 'Нет доступных целей. Выберите вариант для проверки.' : placeholder
+      const fallback = none ? movement ? t('Нет доступных шагов. Проверьте ресурсы.')
+        : t('Нет доступных целей. Выберите вариант для проверки.') : placeholder
       // Подсказка соседней клетки могла прийти ещё до выбора цели.
       const together = result?.ok && movement && choice && canShare(view, entity.id, action, choice) &&
         (!steps || cellKey(steps.at(-1)) === keyOf(choice))
-      const text = chosen ? (together ? 'Вместе · ' : '') + (result?.text || waiting) : args ? fallback : waiting
+      const text = chosen ? (together ? t('Вместе') + ' · ' : '') + (result?.text || waiting) : args ? fallback : waiting
       info.classList.toggle('rn-negative', result?.ok === false || (!chosen && !!none))
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
@@ -402,8 +404,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const { ok, costs } = answer
       const path = ok && kind === 'route' ? answer.path : undefined
       const end = path?.at(-1)
-      const stop = end && key !== cellKey(end) ? 'Остановка в (' + end.x + ', ' + end.y + ') · ' : ''
-      const text = ok ? stop + (path ? 'Шагов ' + path.length + ' · ' : '') +
+      const stop = end && key !== cellKey(end) ? t('Остановка в ({x}, {y})', { x: end.x, y: end.y }) + ' · ' : ''
+      const text = ok ? stop + (path ? t('Шагов {count}', { count: path.length }) + ' · ' : '') +
         costText(view, costs, freeMovement(view, action)) : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
       return { ok, text, path, kind, free }
@@ -414,10 +416,10 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     }
 
     function blocked(target) {
-      if (destination && target.cost == null) return 'Клетка ещё не разведана.'
+      if (destination && target.cost == null) return t('Клетка ещё не разведана.')
       if (!movement) return
-      if (target.entity && !canShare(view, entity.id, action, target)) return 'Клетка занята. Выберите свободную клетку.'
-      if (!target.cost) return 'Клетка закрыта. Выберите другую.'
+      if (target.entity && !canShare(view, entity.id, action, target)) return t('Клетка занята. Выберите свободную клетку.')
+      if (!target.cost) return t('Клетка закрыта. Выберите другую.')
     }
 
     // Не даём запоздалому пакету подсказок подменить выбранную цель.
@@ -538,19 +540,19 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const result = resultFor(key)
       const chosen = !!choice && keyOf(choice) === key
       return { ...result, ok: result?.path ? undefined : result?.ok, chosen,
-        trail: path.has(key), text: result?.directMiss && chosen ? 'Проверка…' : result?.text }
+        trail: path.has(key), text: result?.directMiss && chosen ? t('Проверка…') : result?.text }
     }
 
     function select(target, drag = false, auto = false) {
       if (submitted) return
       if (mapGroup) {
         if (!mapGroup.toggle(target.entity?.id))
-          report(mapGroup.available ? 'Выберите подходящую фигуру из списка.' : 'Нет видимых целей.', true)
+          report(mapGroup.available ? t('Выберите подходящую фигуру из списка.') : t('Нет видимых целей.'), true)
         return
       }
       if (!selector) return
-      if (reference && !buttons.has(target.entity?.id)) return report('Выберите объект подходящего типа.', true)
-      if (destination && target.x == null) return report('Выберите клетку на карте.', true)
+      if (reference && !buttons.has(target.entity?.id)) return report(t('Выберите объект подходящего типа.'), true)
+      if (destination && target.x == null) return report(t('Выберите клетку на карте.'), true)
       if (drag && dragging && keyOf(choice) === keyOf(target)) return
       const release = dragging && !drag && intent?.key === keyOf(target)
       dragging = drag
@@ -648,12 +650,12 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
           const currentIds = occupants(choice)
           const changed = currentIds.length !== intent.occupants.length || currentIds.some((id, i) => intent.occupants[i] !== id)
           const lostPath = intent.result?.path?.some(step => !sight(view.map, step.x, step.y))
-          const text = blocked(choice) || ((lostPath || choice.light !== intent.light) && 'Обзор изменился. Выберите клетку заново.') ||
-            (changed && (currentIds.length ? 'Клетка занята. Выберите её заново.' : 'Клетка освободилась. Выберите её заново.'))
+          const text = blocked(choice) || ((lostPath || choice.light !== intent.light) && t('Обзор изменился. Выберите клетку заново.')) ||
+            (changed && (currentIds.length ? t('Клетка занята. Выберите её заново.') : t('Клетка освободилась. Выберите её заново.')))
           if (text || intent.result?.blocked) {
             immediate = null
             intent = { ...intent, result: { ok: false, blocked: true,
-              text: text || 'Состояние изменилось. Выберите клетку заново.' } }
+              text: text || t('Состояние изменилось. Выберите клетку заново.') } }
           }
         }
         resetHints()
@@ -696,7 +698,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     summary: () => current?.summary,
     stopAuto: () => current?.stopAuto(),
     choosingGroup: () => !!current?.mapGroup,
-    groupPrompt: () => current?.mapGroup?.available ? 'Выберите цели' : 'Нет видимых целей',
+    groupPrompt: () => current?.mapGroup?.available ? t('Выберите цели') : t('Нет видимых целей'),
     rebase: (...args) => current?.rebase(...args),
     pick: (...args) => current?.select(...args),
     hint: target => current?.hint(target),

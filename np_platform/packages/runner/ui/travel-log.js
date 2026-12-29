@@ -1,3 +1,5 @@
+import { t } from '../locale.js'
+
 // Use only the projection supplied by the host. A gap in public revisions
 // is not evidence that somebody walked, or that a hidden actor exists.
 const plural = new Intl.PluralRules('ru')
@@ -39,9 +41,11 @@ export function travelTitle(group, view) {
     people.set(id, view.entities[id]?.label ?? e.text)
   }
   const names = [...people.values()].slice(0, 5)
-  if (people.size > names.length) names.push('ещё ' + (people.size - names.length))
-  const n = group.entries.length
-  const word = plural.select(n)
-  const label = word === 'one' ? 'команда' : word === 'few' ? 'команды' : 'команд'
-  return 'Путь · ' + names.join(', ') + ' · ' + n + ' ' + label
+  if (people.size > names.length) names.push(t('ещё {count}', { count: people.size - names.length }))
+  const count = group.entries.length
+  const word = plural.select(count)
+  // 21, 31, … take the Russian singular but the English plural.
+  const commands = count === 1 ? t('1 команда') : word === 'one' ? t('{count} команда', { count })
+    : word === 'few' ? t('{count} команды', { count }) : t('{count} команд', { count })
+  return t('Путь · {names} · {commands}', { names: names.join(', '), commands })
 }

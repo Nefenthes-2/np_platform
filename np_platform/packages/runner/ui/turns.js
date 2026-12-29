@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, icon, span } from './widgets.js'
 
 const palette = [
@@ -8,7 +9,7 @@ const actorId = e => e.actor ?? e.command?.actor
 const own = e => e?.assigned ?? e?.controlled
 const team = view => Object.values(view.entities).filter(own).map(e => e.id)
 const pieces = v => Object.values(v.entities).filter(e => e.position || v.turns.participants.includes(e.id))
-const displayValue = v => typeof v === 'boolean' ? v ? 'Да' : 'Нет' : String(v)
+const displayValue = v => typeof v === 'boolean' ? v ? t('Да') : t('Нет') : String(v)
 
 // Only compare consecutive projections delivered to the same seat. No
 // guesses about intervening commands or hidden events, including AI rolls.
@@ -61,7 +62,7 @@ export function turnChanges(before, view, entry) {
     if (entity.statuses && prev.statuses) {
       for (const key of new Set([...Object.keys(entity.statuses), ...Object.keys(prev.statuses)])) {
         if (!!entity.statuses[key] !== !!prev.statuses[key])
-          add({ status: key, label: key, after: entity.statuses[key] ? 'наложен' : 'снят' }, 2)
+          add({ status: key, label: key, after: entity.statuses[key] ? t('наложен') : t('снят') }, 2)
       }
     }
     // Авторы иногда выводят тот же статус как текстовое поле листа.
@@ -97,8 +98,8 @@ export function turnDisplay(center, openJournal) {
   const body = box('rn-turn-copy')
   body.setAttribute('role', 'status')
   body.setAttribute('aria-atomic', 'true')
-  const more = button('Журнал', 'book', () => { dismiss(); openJournal() }, 'rn-flat')
-  const close = button('', 'close', () => dismiss(), 'rn-flat', 'Закрыть итог хода')
+  const more = button(t('Журнал'), 'book', () => { dismiss(); openJournal() }, 'rn-flat')
+  const close = button('', 'close', () => dismiss(), 'rn-flat', t('Закрыть итог хода'))
   const tools = box('rn-cue-actions', more, close)
   cue.append(body, tools)
   center.append(cue)
@@ -138,7 +139,7 @@ export function turnDisplay(center, openJournal) {
     for (const change of items) {
       const { before, after, label, target } = change
       if (change.status) {
-        row.append(' · ', after, ' эффект «', label, '»')
+        row.append(' · ', t('{state} эффект «{label}»', { state: after, label }))
         continue
       }
       const value = target ? name(view, target) : span(typeof after === 'number' && after < before ? 'rn-loss' : '', displayValue(after))
@@ -154,7 +155,7 @@ export function turnDisplay(center, openJournal) {
     if (actor && view.entities[actor]) row.style.setProperty('--actor-color', tint(actor))
     if (other) {
       row.classList.add('rn-foreign')
-      row.querySelector('.rn-log-title')?.append(span('rn-turn-tag', 'Чужой ход'))
+      row.querySelector('.rn-log-title')?.append(span('rn-turn-tag', t('Чужой ход')))
     }
     if (!summary?.ended && !summary?.outcome) return
     const { events, changes, next, outcome } = summary
@@ -173,7 +174,7 @@ export function turnDisplay(center, openJournal) {
     for (const item of extra.slice(0, full ? 12 : 2)) details.append(item)
     if (outcome) details.append(box('rn-turn-outcome', icon('flag', 16), outcome))
     else if (next && view.entities[next])
-      details.append(box('rn-turn-next', icon('next', 14), 'Ход переходит · ', name(view, next)))
+      details.append(box('rn-turn-next', icon('next', 14), t('Ход переходит') + ' · ', name(view, next)))
     if (details.children.length) row.append(details)
   }
   function dismiss(force = false) {
@@ -194,8 +195,8 @@ export function turnDisplay(center, openJournal) {
     dismiss(true)
     const count = span('rn-wait-count')
     const line = box('rn-cue-heading', icon('time', 20), name(view, pending.actor), count)
-    body.append(line, box('rn-wait-message', pending.failed ? 'Не удалось завершить ход. Перезапустите тренировку.' :
-      'Ждём окончания хода противника'))
+    body.append(line, box('rn-wait-message', pending.failed ? t('Не удалось завершить ход. Перезапустите тренировку.') :
+      t('Ждём окончания хода противника')))
     tools.hidden = true
     cue.dataset.phase = 'waiting'
     cue.hidden = false
@@ -203,7 +204,7 @@ export function turnDisplay(center, openJournal) {
     until = pending.until
     const tick = () => {
       const remaining = until - Date.now()
-      count.textContent = remaining > 0 ? Math.ceil(remaining / 1000) + ' с' : '…'
+      count.textContent = remaining > 0 ? t('{seconds} с', { seconds: Math.ceil(remaining / 1000) }) : '…'
       if (remaining > 0) timer = setTimeout(tick, Math.min(remaining, 200))
     }
     tick()
@@ -211,9 +212,9 @@ export function turnDisplay(center, openJournal) {
   function announce(view, summary, entry) {
     const { actor, ended, next, events, changes, outcome } = summary
     const mine = view.entities[next]?.controlled && view.role === 'player'
-    const title = outcome ? box('rn-cue-heading', icon('flag', 20), 'Тренировка завершена') : ended && next
+    const title = outcome ? box('rn-cue-heading', icon('flag', 20), t('Тренировка завершена')) : ended && next
       ? box('rn-cue-heading', icon(mine ? 'flag' : 'time', 20),
-        mine ? 'Ваш ход · ' : 'Ходит ', name(view, next), span('rn-round', 'Раунд ' + view.turns.round))
+        mine ? t('Ваш ход') + ' · ' : t('Ходит') + ' ', name(view, next), span('rn-round', t('Раунд {round}', { round: view.turns.round })))
       : box('rn-cue-heading', icon('time', 18), phrase(view, entry.text, actor))
     const list = box('rn-cue-lines')
     if (outcome) list.append(box('rn-turn-outcome', outcome))

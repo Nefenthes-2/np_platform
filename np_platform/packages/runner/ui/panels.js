@@ -1,3 +1,5 @@
+import { t } from '../locale.js'
+
 // Dialogs keep their native focus handling and their usual centering. Only
 // a user's explicit drag gives one an offset. Coordinates are fractions of
 // the available space so an old wide-screen position also works on a laptop.
@@ -140,7 +142,7 @@ export function movePanels(screen) {
   if (mini) {
     grip = document.createElement('span')
     grip.className = 'rn-mini-grip'
-    grip.title = 'Переместить мини-карту · двойной щелчок для сброса'
+    grip.title = t('Переместить мини-карту · двойной щелчок для сброса')
     mini.append(grip)
     sizes.observe(mini.parentElement)
     miniWatch = new MutationObserver(() => {

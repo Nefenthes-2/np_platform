@@ -1,3 +1,5 @@
+import { t } from '../locale.js'
+
 export function el(tag, cls, ...children) {
   const node = document.createElement(tag)
   if (cls) node.className = cls
@@ -148,7 +150,7 @@ export function portrait(status, entity, cls = '') {
 
 export function readable(view, value) {
   if (value == null) return '—'
-  if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
+  if (typeof value === 'boolean') return value ? t('Да') : t('Нет')
   if (typeof value === 'string' && Object.hasOwn(view.entities, value)) return view.entities[value].label
   if (Array.isArray(value)) return value.map(v => readable(view, v)).join(', ') || '—'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
@@ -187,7 +189,7 @@ export function targets(view, type) {
     if (positions.get(name) === 1) return { ...e, label: name }
     const index = (numbers.get(name) ?? 0) + 1
     numbers.set(name, index)
-    return { ...e, label: name + ' · №' + index }
+    return { ...e, label: t('{name} · №{index}', { name, index }) }
   })
 }
 
@@ -197,8 +199,8 @@ export function editor(view, type, value) {
   const refs = targets(view, key)
   let field, read
   if (key === 'Boolean' || refs.length) {
-    const choices = key === 'Boolean' ? [['true', 'Да'], ['false', 'Нет']] : refs.map(e => [e.id, e.label])
-    if (optional || value === undefined) choices.unshift(['', optional ? 'Нет значения' : 'Выберите…'])
+    const choices = key === 'Boolean' ? [['true', t('Да')], ['false', t('Нет')]] : refs.map(e => [e.id, e.label])
+    if (optional || value === undefined) choices.unshift(['', optional ? t('Нет значения') : t('Выберите…')])
     field = select(choices, value ?? '')
     field.required = !optional
     read = () => field.value === '' ? null : key === 'Boolean' ? field.value === 'true' : field.value
@@ -215,7 +217,7 @@ export function editor(view, type, value) {
     read = () => {
       if (!field.value && optional) return null
       try { return JSON.parse(field.value) }
-      catch { throw Error('Проверьте синтаксис JSON.') }
+      catch { throw Error(t('Проверьте синтаксис JSON.')) }
     }
   } else {
     field = input(value ?? '')

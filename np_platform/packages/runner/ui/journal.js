@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, head, note } from './widgets.js'
 import { journalRow } from './dialogs.js'
 import { travelLog } from './travel-log.js'
@@ -7,10 +8,10 @@ import { travelLog } from './travel-log.js'
 export function floatingJournal(windows, { status, tabs, menu, turns }) {
   const panel = box('rn-log')
   const entries = box('rn-entries')
-  const caption = head('Журнал')
+  const caption = head(t('Журнал'))
   const opened = new Map()
-  const expand = button('Все', '', () => show(!full), 'rn-flat rn-expand', 'Полный журнал')
-  const frame = windows.create(panel, { name: 'journal', glyph: 'book', label: 'Журнал партии',
+  const expand = button(t('Все'), '', () => show(!full), 'rn-flat rn-expand', t('Полный журнал'))
+  const frame = windows.create(panel, { name: 'journal', glyph: 'book', label: t('Журнал партии'),
     caption, tools: [expand], close, defaults, switchDock, min: { w: 228, h: 116 } })
   panel.insertBefore(entries, panel.lastElementChild)
   let full = true, dirty = true
@@ -38,7 +39,7 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
     const delta = entries.scrollHeight - top
     const focus = entries.contains(document.activeElement) && document.activeElement.dataset.travelStart
     const items = (full ? rows.reverse() : rows.slice(-35)).map(entry => journalRow(entry, view, full, members, opened, turns))
-    entries.replaceChildren(...(items.length ? items : [note('Здесь появятся события партии.')]))
+    entries.replaceChildren(...(items.length ? items : [note(t('Здесь появятся события партии.'))]))
     if (full) entries.scrollTop = reset || top < 2 ? 0 : entries.scrollHeight - delta
     else entries.scrollTop = !reset && delta - entries.clientHeight > 24 ? top : entries.scrollHeight
     if (focus) entries.querySelector('[data-travel-start="' + focus + '"]')?.focus({ preventScroll: true })
@@ -52,10 +53,10 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
     const position = entries.scrollTop
     full = detail
     panel.classList.toggle('rn-journal', full)
-    caption.textContent = full ? 'Журнал партии' : 'Журнал'
+    caption.textContent = full ? t('Журнал партии') : t('Журнал')
     expand.hidden = !!slot
-    expand.querySelector('.rn-caption').textContent = full ? 'Кратко' : 'Все'
-    expand.title = full ? 'Последние события' : 'Полный журнал'
+    expand.querySelector('.rn-caption').textContent = full ? t('Кратко') : t('Все')
+    expand.title = full ? t('Последние события') : t('Полный журнал')
     frame.attach(slot)
     frame.show(full ? 'full' : 'short')
     if (dirty || changed) render(true)

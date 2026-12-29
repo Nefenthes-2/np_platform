@@ -3,6 +3,7 @@
 import { generateLocation } from '../engine/wilderness.js'
 import { cellAt, cellCenter, gridSize, hexHeight } from '../engine/grid.js'
 import { effectiveGrid } from './generator-model.js'
+import { templateIssue, templateTranslator } from './wording.js'
 
 export function imageURL(asset) {
   return /^image\/(?:png|jpeg|webp|gif)$/.test(asset?.mime) && typeof asset?.data === 'string'
@@ -112,6 +113,7 @@ function ring(canvas, map, cell, color) {
 }
 
 export function previewPane(context, choose) {
+  const t = templateTranslator
   const node = document.createElement('aside')
   node.className = 'gen-preview'
   node.dataset.genPreview = 'pending'
@@ -123,7 +125,7 @@ export function previewPane(context, choose) {
   message.setAttribute('role', 'status')
   const keys = document.createElement('div')
   keys.className = 'gen-legend'
-  const categories = ['Герои', 'Точки', 'Объекты']
+  const categories = [t('Герои'), t('Точки'), t('Объекты')]
   const counters = categories.map(() => document.createElement('span'))
   keys.append(...counters)
   const selected = document.createElement('p')
@@ -132,7 +134,7 @@ export function previewPane(context, choose) {
   const hint = document.createElement('p')
   const notes = document.createElement('details')
   const summary = document.createElement('summary')
-  summary.textContent = 'Где что появилось'
+  summary.textContent = t('Где что появилось')
   const places = document.createElement('div')
   notes.append(summary, places)
   node.append(title, message, canvas, keys, selected, hint, notes)
@@ -151,7 +153,7 @@ export function previewPane(context, choose) {
       matches++
       ring(canvas, view.map, mark.point, '#fff7cf')
     }
-    const result = entry.weight === 0 ? 'Выключено' : matches ? 'На карте · ' + matches : 'В этом примере нет'
+    const result = entry.weight === 0 ? t('Выключено') : matches ? t('На карте · {count}', { count: matches }) : t('В этом примере нет')
     selected.textContent = entry.label + ' · ' + result
   }
   function redraw() {
@@ -188,13 +190,13 @@ export function previewPane(context, choose) {
       const tile = area.landscape.legend[area.landscape.rows[y][x]]
       const cost = area.terrain[y][x]
       const mark = view.labels.get(x + ',' + y)
-      hint.textContent = [x + ', ' + y, mark?.label || tile.label, cost ? 'Цена ' + cost : 'Преграда',
-        mark?.tab && (keyboard ? 'Enter для правки' : 'Щёлкните для правки')].filter(Boolean).join(' · ')
+      hint.textContent = [x + ', ' + y, mark?.label || tile.label, cost ? t('Цена {cost}', { cost }) : t('Преграда'),
+        mark?.tab && (keyboard ? t('Enter для правки') : t('Щёлкните для правки'))].filter(Boolean).join(' · ')
       canvas.style.cursor = mark?.tab ? 'pointer' : 'crosshair'
     } else {
       const art = !background ? '' : !image || image.complete && !image.naturalWidth
-        ? 'Фон не загружен' : 'Фон · ' + (context.assets[background]?.name || background)
-      hint.textContent = [template.fog ? 'Туман · радиус ' + template.radius : 'Без тумана', art].filter(Boolean).join(' · ')
+        ? t('Фон не загружен') : t('Фон · {name}', { name: context.assets[background]?.name || background })
+      hint.textContent = [template.fog ? t('Туман · радиус {radius}', { radius: template.radius }) : t('Без тумана'), art].filter(Boolean).join(' · ')
     }
   }
   function aim(event) {
@@ -242,18 +244,21 @@ export function previewPane(context, choose) {
     const area = generateLocation({ template, count, seed, grid })
     const labels = new Map()
     const add = (point, label, tab, index) => labels.set(point.x + ',' + point.y, { point, label, tab, index })
-    area.starts.forEach((point, i) => add(point, 'Герой ' + (i + 1)))
+    area.starts.forEach((point, i) => add(point, t('Герой {number}', { number: i + 1 })))
     area.sites.forEach((point, i) => {
       const index = siteRow(template, point)
-      add(point, '№ ' + (i + 1) + ' · ' + point.label, index >= 0 ? 'sites' : null, index)
+      add(point, t('№ {number} · {name}', { number: i + 1, name: point.label }), index >= 0 ? 'sites' : null, index)
     })
     for (const point of area.spawns) add(point, template.entities[point.index].label, 'entities', point.index)
     view = { area, map: { grid }, labels, template, signature }
-    title.textContent = 'Вид ведущего · ' + area.terrain[0].length + ' × ' + area.terrain.length +
-      (grid === 'hex' ? ' · гексы' : ' · квадраты')
+    title.textContent = t('Вид ведущего · {width} × {height} · {grid}', {
+      width: area.terrain[0].length, height: area.terrain.length, grid: grid === 'hex' ? t('гексы') : t('квадраты'),
+    })
     const counts = [area.starts.length, area.sites.length, area.spawns.length]
     counters.forEach((span, i) => { span.textContent = categories[i] + ' ' + counts[i] })
-    canvas.setAttribute('aria-label', template.name + '. ' + title.textContent + '. Стрелки перемещают курсор по клеткам.')
+    canvas.setAttribute('aria-label', t('{name}. {title}. Стрелки перемещают курсор по клеткам.', {
+      name: template.name, title: title.textContent,
+    }))
     places.replaceChildren(...Array.from(labels, ([xy, { label, tab, index }]) => {
       const p = document.createElement(tab ? 'button' : 'p')
       if (tab) {
@@ -274,7 +279,7 @@ export function previewPane(context, choose) {
     view = null
     if (mirror) mirror.hidden = true
     selected.textContent = ''
-    title.textContent = 'Предпросмотр'
+    title.textContent = t('Предпросмотр')
     message.textContent = text
     node.dataset.genPreview = 'error'
     keys.hidden = canvas.hidden = hint.hidden = notes.hidden = true
@@ -285,11 +290,11 @@ export function previewPane(context, choose) {
       cancelAnimationFrame(frame)
       selection = position
       mirror = heatCanvas
-      if (error) return issue('Исправьте указанное поле, чтобы увидеть карту.')
+      if (error) return issue(t('Исправьте указанное поле, чтобы увидеть карту.'))
       node.dataset.genPreview = 'pending'
       frame = requestAnimationFrame(() => {
         try { show(template, count, seed, effectiveGrid(template, context)) }
-        catch (err) { issue(err.message || 'Не удалось разместить объекты на карте.') }
+        catch (err) { issue(templateIssue(t, err.message) || t('Не удалось разместить объекты на карте.')) }
       })
     },
     destroy() {

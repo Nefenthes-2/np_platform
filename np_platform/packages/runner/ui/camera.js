@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { cellAt, cellBox, cellCenter, gridSize, hexDistance, hexHeight, isHex, rowStep } from '../../engine/grid.js'
 
 // Геометрия стола в пикселях CSS. Ни одна из этих функций не читает данные игры.
@@ -152,9 +153,9 @@ export function actionArea(input) {
   if (input?.kind !== 'cell' || input.movement || !input.area) return null
   const { shape, radius } = input.area
   if (!Number.isInteger(radius) || radius < 1 || radius > 32) return null
-  const names = { square: 'квадрат', diamond: 'ромб', circle: 'круг' }
+  const names = { square: t('квадрат'), diamond: t('ромб'), circle: t('круг') }
   if (!Object.hasOwn(names, shape)) return null
-  return { shape, radius, label: names[shape] + ', радиус ' + radius }
+  return { shape, radius, label: t('{shape}, радиус {radius}', { shape: names[shape], radius }) }
 }
 
 export function insideArea(area, center, target, map) {
@@ -212,14 +213,14 @@ export function boardPieces(view, selected) {
 
 export function tileInfo(map, legend, x, y, entity, group) {
   const light = sight(map, x, y)
-  if (!light) return { x, y, light, cost: null, label: 'Неизведанная клетка' }
+  if (!light) return { x, y, light, cost: null, label: t('Неизведанная клетка') }
   const cost = map.tiles[y][x]
   const surface = legend.get(map.landscape?.rows[y]?.[x])
   const figure = light === 2 ? entity : undefined
   const stack = figure && group
-  const people = stack ? stack.map(e => e.label).join(', ') + ' · Выбрать фигуру' : figure?.label
-  const label = [people, surface?.label, surface?.badge, cost ? (surface ? '×' + cost : 'Местность ×' + cost) : 'Непроходимо',
-    light === 1 && 'Вне поля зрения'].filter(Boolean).join(' · ')
+  const people = stack ? stack.map(e => e.label).join(', ') + ' · ' + t('Выбрать фигуру') : figure?.label
+  const label = [people, surface?.label, surface?.badge, cost ? (surface ? '×' + cost : t('Местность ×{cost}', { cost })) : t('Непроходимо'),
+    light === 1 && t('Вне поля зрения')].filter(Boolean).join(' · ')
   return { x, y, light, cost, surface, entity: figure, label, ...(stack && { stack }) }
 }
 
@@ -238,8 +239,8 @@ export function createOverview(stage, move) {
   canvas.dataset.runner = 'minimap'
   canvas.tabIndex = 0
   canvas.setAttribute('role', 'group')
-  canvas.setAttribute('aria-label', 'Мини-карта. Перемещайте камеру мышью или стрелками.')
-  canvas.title = 'Переместить камеру · щелчок, перетаскивание или стрелки'
+  canvas.setAttribute('aria-label', t('Мини-карта. Перемещайте камеру мышью или стрелками.'))
+  canvas.title = t('Переместить камеру · щелчок, перетаскивание или стрелки')
   // The movable title bar lives outside the projection. Every pixel of the
   // canvas, including both corners, must still navigate the main board.
   const projection = document.createElement('div')

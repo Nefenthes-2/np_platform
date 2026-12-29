@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { knownLine } from '../src/sketches.js'
 import { overBoard, pointedCell, sight } from './camera.js'
 import { gridSize, isHex } from '../../engine/grid.js'
@@ -5,10 +6,10 @@ import { arcLength, boardPoint, curvedSegments, recordPoint, seatColor, strokePo
 import { box, button, head, icon, input, span } from './widgets.js'
 
 const colors = [
-  ['#FFD166', 'Золотой'], ['#FF786E', 'Коралловый'], ['#83ED99', 'Зелёный'],
-  ['#62D9FF', 'Голубой'], ['#D7A2FF', 'Сиреневый'], ['#FFFFFF', 'Белый'],
+  ['#FFD166', t('Золотой')], ['#FF786E', t('Коралловый')], ['#83ED99', t('Зелёный')],
+  ['#62D9FF', t('Голубой')], ['#D7A2FF', t('Сиреневый')], ['#FFFFFF', t('Белый')],
 ]
-const shapes = { line: 'Линия', arrow: 'Стрелка', inward: 'К центру' }
+const shapes = { line: t('Линия'), arrow: t('Стрелка'), inward: t('К центру') }
 const length = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
 
 // Учитываем и повторное закрытие карты, например при смене прав в этой партии.
@@ -94,7 +95,7 @@ function control(key, label, title, action, glyph) {
 const pressed = (element, value) => element.setAttribute('aria-pressed', String(value))
 
 export function createInk({ stage, board, scroller, windows, send, report, begin }) {
-  const toggle = button('', 'edit', open, 'rn-flat', 'Рисование на карте')
+  const toggle = button('', 'edit', open, 'rn-flat', t('Рисование на карте'))
   toggle.dataset.runner = 'draw'
   toggle.setAttribute('aria-haspopup', 'dialog')
   toggle.hidden = true
@@ -108,13 +109,13 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   let freehand = true, assigned, paletteOwner, rosterKey, authors = new Map()
   const active = () => !destroyed && !panel.hidden
   const mine = () => lines.findLast(line => line.owner === scope?.me)
-  const free = control('freehand', 'От руки', 'Рисовать по движению указателя', () => setMode(true))
-  const straight = control('straight', 'Прямая', 'Соединить любые две точки', () => setMode(false))
+  const free = control('freehand', t('От руки'), t('Рисовать по движению указателя'), () => setMode(true))
+  const straight = control('straight', t('Прямая'), t('Соединить любые две точки'), () => setMode(false))
   const strokeMode = box('rn-ink-modes', free, straight)
   pressed(free, true)
   pressed(straight, false)
-  const tools = Object.entries({ ...shapes, eraser: 'Ластик' }).map(([key, label]) => {
-    const item = control(key, label, key === 'inward' ? 'Два наконечника внутрь' : label, () => choose(key, color))
+  const tools = Object.entries({ ...shapes, eraser: t('Ластик') }).map(([key, label]) => {
+    const item = control(key, label, key === 'inward' ? t('Два наконечника внутрь') : label, () => choose(key, color))
     item.prepend(toolIcon(key))
     return item
   })
@@ -126,31 +127,31 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   })
   const custom = input(color, 'color')
   custom.dataset.ink = 'color'
-  custom.title = 'Свой цвет'
+  custom.title = t('Свой цвет')
   custom.setAttribute('aria-label', custom.title)
   custom.addEventListener('input', () => choose(brush, custom.value.toUpperCase()))
   const palette = box('rn-ink-palette', ...swatches, box('rn-ink-custom', custom, icon('edit', 14)))
-  const personal = control('mine', 'Мой цвет', 'Вернуть цвет, назначенный за этим столом', () => choose(brush, assigned))
+  const personal = control('mine', t('Мой цвет'), t('Вернуть цвет, назначенный за этим столом'), () => choose(brush, assigned))
   const author = span('rn-ink-author')
   const identity = box('rn-ink-id', personal, author)
-  const undo = control('undo', 'Отменить', 'Убрать свой последний штрих', () => remove(mine()), 'back')
-  const clear = control('clear', 'Стереть свои', 'Стереть все свои рисунки на этой карте', () => ask('clear'))
-  const all = control('clearAll', 'Все', 'Очистить карту от рисунков всех участников', () => ask('clearAll'))
-  all.setAttribute('aria-label', 'Стереть все рисунки на карте')
+  const undo = control('undo', t('Отменить'), t('Убрать свой последний штрих'), () => remove(mine()), 'back')
+  const clear = control('clear', t('Стереть свои'), t('Стереть все свои рисунки на этой карте'), () => ask('clear'))
+  const all = control('clearAll', t('Все'), t('Очистить карту от рисунков всех участников'), () => ask('clearAll'))
+  all.setAttribute('aria-label', t('Стереть все рисунки на карте'))
   const actions = box('rn-ink-actions', undo, clear, all)
   const help = box('rn-ink-hint')
   help.setAttribute('role', 'status')
   const prompt = box('rn-ink-prompt')
-  const keep = control('cancel', 'Оставить', 'Отмена очистки', () => ask())
-  const accept = control('confirm', 'Стереть', 'Подтвердить очистку', () => {
+  const keep = control('cancel', t('Оставить'), t('Отмена очистки'), () => ask())
+  const accept = control('confirm', t('Стереть'), t('Подтвердить очистку'), () => {
     const op = question
     ask()
     if ((op === 'clear' && !clear.disabled) || (op === 'clearAll' && scope?.gm)) submit({ op })
   })
   const confirm = box('rn-ink-confirm', prompt, box('rn-ink-actions', keep, accept))
   const panel = box('rn-ink', box('rn-ink-body', strokeMode, box('rn-ink-tools', ...tools), palette, identity, actions, help, confirm))
-  const frame = windows.create(panel, { name: 'ink', glyph: 'edit', caption: head('Рисование'),
-    label: 'Рисование на карте', close: cancel, min: { w: 256, h: 150 },
+  const frame = windows.create(panel, { name: 'ink', glyph: 'edit', caption: head(t('Рисование')),
+    label: t('Рисование на карте'), close: cancel, min: { w: 256, h: 150 },
     defaults: area => {
       // Начальная подгонка учитывает и зеркальную раскладку стола.
       const map = stage.getBoundingClientRect()
@@ -179,9 +180,9 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
 
   function who(line) {
     const me = line?.owner == null || scope?.me === line.owner
-    const name = me ? 'Вы' : authors.get(line.owner) ?? 'Бывший участник'
+    const name = me ? t('Вы') : authors.get(line.owner) ?? t('Бывший участник')
     author.textContent = name
-    author.title = 'Автор штриха · ' + name
+    author.title = t('Автор штриха · {name}', { name })
     author.style.setProperty('--swatch', line?.color ?? color)
   }
 
@@ -227,9 +228,9 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   }
 
   function hint(text) {
-    const tip = tool === 'eraser' ? (scope?.gm ? 'Нажмите на штрих.' : 'Нажмите на свой штрих.')
-      : freehand ? 'Ведите по карте. Shift — прямая.' : 'От любой точки до любой другой.'
-    const message = text || tip + '\nПробел + мышь — сдвиг. ПКМ — выход.'
+    const tip = tool === 'eraser' ? (scope?.gm ? t('Нажмите на штрих.') : t('Нажмите на свой штрих.'))
+      : freehand ? t('Ведите по карте. Shift — прямая.') : t('От любой точки до любой другой.')
+    const message = text || tip + '\n' + t('Пробел + мышь — сдвиг. ПКМ — выход.')
     if (help.textContent === message) return
     help.textContent = message
     help.classList.toggle('rn-negative', !!text)
@@ -240,7 +241,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     actions.hidden = help.hidden = !!op
     confirm.hidden = !op
     if (op) {
-      prompt.textContent = op === 'clearAll' ? 'Стереть рисунки всех на этой карте?' : 'Стереть свои рисунки на этой карте?'
+      prompt.textContent = op === 'clearAll' ? t('Стереть рисунки всех на этой карте?') : t('Стереть свои рисунки на этой карте?')
       keep.focus({ preventScroll: true })
     } else hint()
   }
@@ -265,9 +266,9 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     buttons()
     try {
       const reply = await send({ kind: 'sketch', board: current.board, ...command })
-      if (scope === current && !reply.ok) report(reply.message || 'Не удалось изменить рисунок.', true)
+      if (scope === current && !reply.ok) report(reply.message || t('Не удалось изменить рисунок.'), true)
     } catch (error) {
-      if (scope === current) report(error?.message || 'Не удалось изменить рисунок.', true)
+      if (scope === current) report(error?.message || t('Не удалось изменить рисунок.'), true)
     } finally {
       if (scope === current) {
         pending--
@@ -376,7 +377,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     const line = { shape: tool, color, from, to }
     if (points.length > 2) line.via = points.slice(1, -1)
     if (!knownLine(tiles, line, surface)) {
-      const message = 'Весь штрих должен проходить по разведанным клеткам.'
+      const message = t('Весь штрих должен проходить по разведанным клеткам.')
       if (finish) report(message, true)
       else hint(message)
       return
@@ -423,7 +424,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     if (!pan && (!from || (pending && tool === 'eraser'))) return
     if (!pan) {
       const cell = pointedCell(surface, from)
-      if (!cell || !sight(surface, cell.x, cell.y)) return report('Выберите разведанную клетку.', true)
+      if (!cell || !sight(surface, cell.x, cell.y)) return report(t('Выберите разведанную клетку.'), true)
     }
     const { clientX, clientY, pointerId } = event
     try { scroller.setPointerCapture(pointerId) } catch { return }

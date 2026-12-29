@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, el, span } from './widgets.js'
 
 let counter = 0
@@ -8,8 +9,8 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
   const instance = 'rn-side-' + ++counter
   const strip = box('rn-side-tabs')
   strip.setAttribute('role', 'tablist')
-  strip.setAttribute('aria-label', 'Панель вкладок')
-  const names = { sheet: 'Лист', actions: 'Действия', journal: 'Журнал', chat: 'Чат' }
+  strip.setAttribute('aria-label', t('Панель вкладок'))
+  const names = { sheet: t('Лист'), actions: t('Действия'), journal: t('Журнал'), chat: t('Чат') }
   const ids = Object.keys(names)
   const buttons = {}, pages = {}, docks = {}, separate = new Map()
   let active, primary = 'sheet', beforeChoice, remember
@@ -42,7 +43,7 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
   pages.actions.append(picker, orders)
   const transcript = span('rn-tab-badge')
   buttons.chat.append(transcript)
-  const empty = box('rn-tabs-empty', span('rn-muted', 'Окна вынесены. Нажмите вкладку, чтобы открыть нужное окно.'))
+  const empty = box('rn-tabs-empty', span('rn-muted', t('Окна вынесены. Нажмите вкладку, чтобы открыть нужное окно.')))
   empty.hidden = true
   side.append(empty)
 
@@ -124,7 +125,7 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
         if (!active) select(id)
       }
       buttons[id].classList.toggle('rn-separated', !!raise)
-      buttons[id].title = raise ? names[id] + ' · показать отдельное окно' : names[id]
+      buttons[id].title = raise ? t('{label} · показать отдельное окно', { label: names[id] }) : names[id]
     },
     detached: id => separate.has(id),
     current: () => active,
@@ -143,7 +144,7 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
     flash(id) { if (id !== active) buttons[id].classList.add('rn-has-news') },
     chatCount(n) {
       transcript.textContent = n ? n > 99 ? '99+' : String(n) : ''
-      buttons.chat.setAttribute('aria-label', n ? 'Чат · новых сообщений ' + n : 'Чат')
+      buttons.chat.setAttribute('aria-label', n ? t('Чат · новых сообщений {count}', { count: n }) : t('Чат'))
     },
   }
 }

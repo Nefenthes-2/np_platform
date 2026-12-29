@@ -1,19 +1,11 @@
 // Standalone editor shared with NP Runner. The surrounding window owns
 // the project, party selectors, validation on commit and Save / Cancel.
 import { validateGenerator } from '../project/generators.js'
-import { GeneratorDraft, changeRows, effectiveGrid, groups, interactions, layouts, quota, sectorLine, surfaces, zones } from './generator-model.js'
+import { GeneratorDraft, changeRows, effectiveGrid, generatorChoices, quota, sectorLine } from './generator-model.js'
 import { imageURL, previewPane } from './generator-preview.js'
-import { gameIcons, gamePaths, lineIcon } from './game-symbols.js'
+import { gameIconChoices, gamePaths, lineIcon } from './game-symbols.js'
+import { templateIssue, templateTranslator } from './wording.js'
 
-const tabs = [['general', 'Карта'], ...Object.entries(groups).map(([id, group]) => [id, group.label])]
-const labels = {
-  name: 'Название шаблона', layout: 'Планировка', size: 'Размер карты', grid: 'Сетка', density: 'Плотность преград',
-  fog: 'Туман войны', radius: 'Радиус обзора', siteCount: 'Точек на карте', entityCount: 'Объектов на карте',
-  asset: 'Изображение фона', label: 'Название', kind: 'Вид покрытия', color: 'Цвет', cost: 'Цена клетки',
-  opaque: 'Обзор', badge: 'Подпись на клетке', weight: 'Вес', zone: 'Предпочтительная область', heat: 'Теплота',
-  min: 'Минимум', max: 'Максимум', interaction: 'Действие', icon: 'Значок', portrait: 'Портрет',
-  source: 'Облик из проекта', description: 'Текст для игрока', secret: 'Заметка ведущему',
-}
 const glyphs = {
   undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
   redo: 'M15 5l6 6-6 6m6-6H10q-7 0-7 8',
@@ -22,8 +14,6 @@ const glyphs = {
   copy: 'M8 8h13v13H8ZM4 16H3V3h13v1',
   remove: 'M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7',
 }
-const grids = [['square', 'Квадраты'], ['hex', 'Шестиугольники']]
-const sizes = [['small', 'Малая · 17 × 11'], ['medium', 'Средняя · 27 × 17'], ['large', 'Большая · 41 × 25']]
 const get = (obj, id) => id != null && Object.hasOwn(obj, id) ? obj[id] : undefined
 const optionLabel = (options, value) => options.find(([key]) => key === value)?.[1]
 
@@ -64,52 +54,53 @@ function input(type, key, initial, min, max) {
   return field
 }
 
-function problem(error, draft) {
-  const parts = (error.path || '').replace(/^generator\.?/, '').split(/[.[\]]+/).filter(Boolean)
-  const [key, index, name] = parts
-  const tab = key === 'siteCount' ? 'sites' : key === 'entityCount' ? 'entities' : groups[key] ? key : 'general'
-  const field = name || key
-  const section = ['heat', 'zone'].includes(name) ? 'area' :
-    ['icon', 'portrait', 'source'].includes(name) ? 'look' : 'properties'
-  const where = Number.isInteger(+index) ? groups[tab].label + ' · № ' + (+index + 1) : ''
-  let reason = error.detail || error.message
-  if (field === 'grid') reason = 'выберите сетку текущей карты или разрешённую правилами форму'
-  if (field === 'asset' && !draft.backgrounds[index]?.asset) reason = 'выберите изображение или удалите строку'
-  const message = [where, labels[field] || groups[field]?.label, reason].filter(Boolean).join(' · ')
-  return Object.assign(new Error(message), { code: error.code, path: error.path, field, tab, index: +index || 0, section })
-}
-
 export function generatorEditor({ template, context, seed = '1', count = 1, onChange, pickImage }) {
+  const t = templateTranslator
+  const { groups, interactions, layouts, surfaces, zones } = generatorChoices(t)
+  const gameIcons = gameIconChoices(t)
+  const tabs = [['general', t('Карта')], ...Object.entries(groups).map(([id, group]) => [id, group.label])]
+  const labels = {
+    name: t('Название шаблона'), layout: t('Планировка'), size: t('Размер карты'), grid: t('Сетка'), density: t('Плотность преград'),
+    fog: t('Туман войны'), radius: t('Радиус обзора'), siteCount: t('Точек на карте'), entityCount: t('Объектов на карте'),
+    asset: t('Изображение фона'), label: t('Название'), kind: t('Вид покрытия'), color: t('Цвет'), cost: t('Цена клетки'),
+    opaque: t('Обзор'), badge: t('Подпись на клетке'), weight: t('Вес'), zone: t('Предпочтительная область'), heat: t('Теплота'),
+    min: t('Минимум'), max: t('Максимум'), icon: t('Значок'), portrait: t('Портрет'),
+    interaction: t('Действие{object}', { object: '' }),
+    source: t('Облик из проекта'), description: t('Текст для игрока'), secret: t('Заметка ведущему'),
+  }
+  const grids = [['square', t('Квадраты')], ['hex', t('Шестиугольники')]]
+  const sizes = [['small', t('Малая · 17 × 11')], ['medium', t('Средняя · 27 × 17')], ['large', t('Большая · 41 × 25')]]
+
   // The host may freeze its input. Only the local asset table gains entries.
   const data = { ...context, assets: { ...context.assets }, entities: { ...context.entities } }
   const draft = new GeneratorDraft(template)
   const node = el('section', 'np-generator')
-  node.setAttribute('aria-label', 'Шаблон вылазки')
+  node.setAttribute('aria-label', t('Шаблон вылазки'))
   const preview = previewPane(data, (tab, selected) => {
     switchTo(tab, selected)
     body.querySelector('.gen-rows [aria-pressed=true]')?.focus()
   })
   const nav = box('gen-tabs')
   nav.setAttribute('role', 'tablist')
-  nav.setAttribute('aria-label', 'Настройки вылазки')
+  nav.setAttribute('aria-label', t('Настройки вылазки'))
   const body = box('gen-body')
   body.setAttribute('role', 'tabpanel')
   const errorInfo = el('span')
-  const locate = button('Показать', 'locate', () => reveal(issue))
+  const locate = button(t('Показать'), 'locate', () => reveal(issue))
   const errors = box('gen-errors', errorInfo, locate)
   errors.setAttribute('role', 'status')
   const fileError = box('gen-file-error')
   fileError.setAttribute('role', 'status')
-  const undo = button('Отменить правку', 'undo', () => travel(false))
-  const redo = button('Повторить правку', 'redo', () => travel(true))
-  const reset = button('К исходному', 'reset', () => {
+  const undo = button(t('Отменить правку'), 'undo', () => travel(false))
+  const redo = button(t('Повторить правку'), 'redo', () => travel(true))
+  const reset = button(t('К исходному'), 'reset', () => {
     if (!draft.reset(position())) return
     page = 'general'
     indices = {}
     section = 'properties'
     render(true)
   })
-  reset.title = 'Вернуть исходный шаблон. Сброс тоже можно отменить.'
+  reset.title = t('Вернуть исходный шаблон. Сброс тоже можно отменить.')
   node.append(box('gen-top', nav, row(undo, redo, reset)), box('gen-main', body, preview.node), errors, fileError)
   let page = 'general', indices = {}, section = 'properties', brush = 0
   let issue, disposed = false, picking = false, heatCanvas, cancelStroke
@@ -145,9 +136,23 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     const focus = control?.querySelector('[data-gen-heat]') || control || body.querySelector('input, select, button')
     focus?.focus()
   }
+  function problem(error) {
+    const parts = (error.path || '').replace(/^generator\.?/, '').split(/[.[\]]+/).filter(Boolean)
+    const [key, index, name] = parts
+    const tab = key === 'siteCount' ? 'sites' : key === 'entityCount' ? 'entities' : groups[key] ? key : 'general'
+    const field = name || key
+    const section = ['heat', 'zone'].includes(name) ? 'area' :
+      ['icon', 'portrait', 'source'].includes(name) ? 'look' : 'properties'
+    const where = Number.isInteger(+index) ? t('{group} · № {number}', { group: groups[tab].label, number: +index + 1 }) : ''
+    let reason = templateIssue(t, error.detail || error.message)
+    if (field === 'grid') reason = t('выберите сетку текущей карты или разрешённую правилами форму')
+    if (field === 'asset' && !draft.value.backgrounds[index]?.asset) reason = t('выберите изображение или удалите строку')
+    const message = [where, labels[field] || groups[field]?.label, reason].filter(Boolean).join(' · ')
+    return Object.assign(new Error(message), { code: error.code, path: error.path, field, tab, index: +index || 0, section })
+  }
   function read() {
     try { return structuredClone(validateGenerator(draft.value, data)) }
-    catch (err) { throw problem(err, draft.value) }
+    catch (err) { throw problem(err) }
   }
   function refresh(changed = false) {
     if (disposed) return
@@ -211,7 +216,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     field.value = initial ?? ''
     if (field.selectedIndex < 0) {
       const missing = key === 'grid' ? optionLabel(grids, initial) || initial : initial
-      field.add(new Option(initial ? 'Недоступно · ' + missing : 'Выберите…', initial ?? '', false, true))
+      field.add(new Option(initial ? t('Недоступно · {name}', { name: missing }) : t('Выберите…'), initial ?? '', false, true))
       field.lastElementChild.disabled = true
     }
     field.onchange = () => write(object, key, from(field.value), null)
@@ -226,7 +231,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     })
     if (!slider) return label(labels[key], field)
     field.setAttribute('aria-label', labels[key])
-    range.setAttribute('aria-label', labels[key] + ' · ползунок')
+    range.setAttribute('aria-label', t('{label} · ползунок', { label: labels[key] }))
     bind(range, token => {
       field.value = range.value
       write(object, key, range.valueAsNumber, token)
@@ -237,7 +242,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
   function general() {
     const doc = draft.value
     const auto = effectiveGrid({ grid: 'auto' }, data)
-    const shape = [['auto', 'Как на карте · ' + (auto === 'hex' ? 'гексы' : 'квадраты')],
+    const shape = [['auto', auto === 'hex' ? t('Как на карте · гексы') : t('Как на карте · квадраты')],
       ...grids.filter(([key]) => !data.policy || data.policy === 'both' || key === data.policy)]
     const fog = input('checkbox', 'fog')
     fog.checked = doc.fog
@@ -247,36 +252,36 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     updates.push(() => {
       radius.lastElementChild.disabled = !doc.fog && Number.isInteger(doc.radius) && doc.radius >= 1 && doc.radius <= 32
       explanation.textContent = {
-        river: 'Два берега, мост и брод. Плотность меняет густоту зарослей.',
-        rooms: 'Комнаты с проходами. Плотность меняет количество преград.',
-        tunnels: 'Ходы и залы в скалах. Чем выше плотность, тем теснее пещеры.',
-        open: 'При нулевой плотности вся площадка проходима. Увеличьте значение, чтобы добавить преграды.',
-      }[doc.layout] || 'Выберите планировку.'
+        river: t('Два берега, мост и брод. Плотность меняет густоту зарослей.'),
+        rooms: t('Комнаты с проходами. Плотность меняет количество преград.'),
+        tunnels: t('Ходы и залы в скалах. Чем выше плотность, тем теснее пещеры.'),
+        open: t('При нулевой плотности вся площадка проходима. Увеличьте значение, чтобы добавить преграды.'),
+      }[doc.layout] || t('Выберите планировку.')
     })
     return box('gen-general', text(doc, 'name', false, true),
       pair(select(doc, 'layout', layouts), select(doc, 'size', sizes)),
       number(doc, 'density', 0, 100, true), explanation,
       select(doc, 'grid', shape),
       pair(el('label', 'gen-check', fog, labels.fog), radius),
-      hint('Сначала выберите планировку. Рельеф задаёт вид и цену клеток. Во вкладках «Точки» и «Объекты» можно добавить встречи и находки.'))
+      hint(t('Сначала выберите планировку. Рельеф задаёт вид и цену клеток. Во вкладках «Точки» и «Объекты» можно добавить встречи и находки.')))
   }
 
   function weighted(entry) {
     const note = hint('')
     updates.push(() => {
       const both = page === 'palette'
-      note.textContent = entry.weight === 0 ? 'Выключено. Чтобы вернуть, задайте вес больше нуля.' :
-        both ? 'Вес сравнивается отдельно для проходов и преград. При 0 покрытие выключено.' :
-          'Вес 60 даёт вдвое больше шансов, чем 30 при равных условиях. Ноль отключает строку.'
+      note.textContent = entry.weight === 0 ? t('Выключено. Чтобы вернуть, задайте вес больше нуля.') :
+        both ? t('Вес сравнивается отдельно для проходов и преград. При 0 покрытие выключено.') :
+          t('Вес 60 даёт вдвое больше шансов, чем 30 при равных условиях. Ноль отключает строку.')
     })
     return box('gen-spacing', number(entry, 'weight', 0, 100, true), note)
   }
 
   function tile(entry) {
     const tint = input('color', null, entry.color)
-    tint.setAttribute('aria-label', 'Выбрать цвет')
+    tint.setAttribute('aria-label', t('Выбрать цвет'))
     const hex = input('text', 'color', entry.color)
-    hex.setAttribute('aria-label', 'Цвет')
+    hex.setAttribute('aria-label', t('Цвет'))
     hex.spellcheck = false
     bind(tint, token => {
       hex.value = tint.value
@@ -287,12 +292,12 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
       if (/^#[0-9a-f]{6}$/i.test(value)) tint.value = value
       write(entry, 'color', value, token)
     })
-    const sight = select(entry, 'opaque', [['', 'По цене'], ['yes', 'Закрывает'], ['no', 'Пропускает']],
+    const sight = select(entry, 'opaque', [['', t('По цене')], ['yes', t('Закрывает')], ['no', t('Пропускает')]],
       value => value ? value === 'yes' : undefined, entry.opaque === undefined ? '' : entry.opaque ? 'yes' : 'no')
     return [pair(text(entry, 'label', false, true), select(entry, 'kind', surfaces)), weighted(entry),
-      pair(box('gen-field', el('span', '', 'Цвет'), box('gen-color', tint, hex)), number(entry, 'cost', 0, 9)),
+      pair(box('gen-field', el('span', '', t('Цвет')), box('gen-color', tint, hex)), number(entry, 'cost', 0, 9)),
       pair(text(entry, 'badge'), sight),
-      hint('Цена 0 означает преграду, 1–9 — проход. По умолчанию преграда закрывает обзор. Подпись до 6 символов.')]
+      hint(t('Цена 0 означает преграду, 1–9 — проход. По умолчанию преграда закрывает обзор. Подпись до 6 символов.'))]
   }
 
   function thumbnail(id, cls = '') {
@@ -309,9 +314,9 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     const gallery = box('gen-gallery')
     function build() {
       const options = Object.entries(data.assets).map(([id, asset]) => [id, (asset.name || id) + ' · ' + id])
-      if (key === 'portrait') options.unshift(['', 'Без портрета'])
+      if (key === 'portrait') options.unshift(['', t('Без портрета')])
       const chooser = select(entry, key, options, value => value || undefined)
-      const add = pickImage && button('Выбрать файл', 'pick-image', async () => {
+      const add = pickImage && button(t('Выбрать файл'), 'pick-image', async () => {
         if (picking) return
         picking = add.disabled = true
         fileError.textContent = ''
@@ -320,7 +325,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
           if (!picked || disposed) return
           const { id, asset } = picked
           if (!id || id === '__proto__' || Object.hasOwn(data.assets, id) || !imageURL(asset))
-            throw Error('Выберите новое изображение PNG, JPEG, WebP или GIF.')
+            throw Error(t('Выберите новое изображение PNG, JPEG, WebP или GIF.'))
           data.assets[id] = asset
           if (current() === entry && node.contains(gallery)) {
             write(entry, key, id)
@@ -328,7 +333,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
             gallery.querySelector('select')?.focus()
           }
         } catch (error) {
-          if (!disposed) fileError.textContent = error.message || 'Не удалось прочитать изображение.'
+          if (!disposed) fileError.textContent = error.message || t('Не удалось прочитать изображение.')
         } finally { picking = add.disabled = false }
       })
       gallery.replaceChildren(row(chooser, ...(add ? [add] : [])))
@@ -343,10 +348,10 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     updates.push(() => {
       if (last === entry.asset && frame.childNodes.length) return
       last = entry.asset
-      frame.replaceChildren(thumbnail(last) || hint('Выберите изображение для подложки.'))
+      frame.replaceChildren(thumbnail(last) || hint(t('Выберите изображение для подложки.')))
     })
     return [artFields(entry, 'asset'), frame, weighted(entry),
-      hint('На карту выбирается один фон. При всех нулевых весах фона нет. Под туманом фон видит только ведущий.')]
+      hint(t('На карту выбирается один фон. При всех нулевых весах фона нет. Под туманом фон видит только ведущий.'))]
   }
 
   function look(entry) {
@@ -367,53 +372,53 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
       if (prior === key) return
       prior = key
       const path = get(gamePaths, symbol)
-      const mark = el('span', 'gen-sign', path && lineIcon(path, 34), optionLabel(gameIcons, symbol) || 'Авто')
+      const mark = el('span', 'gen-sign', path && lineIcon(path, 34), optionLabel(gameIcons, symbol) || t('Авто'))
       frame.replaceChildren(thumbnail(id) || mark,
-        hint(entry.source && source?.hidden ? 'Источник скрыт или находится на другой карте. Его облик сейчас недоступен.' :
-          'Свои портрет и значок заменяют облик из проекта. Если есть оба, показывается портрет.'))
+        hint(entry.source && source?.hidden ? t('Источник скрыт или находится на другой карте. Его облик сейчас недоступен.') :
+          t('Свои портрет и значок заменяют облик из проекта. Если есть оба, показывается портрет.')))
     })
-    return [select(entry, 'source', [['', 'Свой облик'], ...faces], value => value || undefined),
-      select(entry, 'icon', [['', 'Автоматически'], ...gameIcons], value => value || undefined),
+    return [select(entry, 'source', [['', t('Свой облик')], ...faces], value => value || undefined),
+      select(entry, 'icon', [['', t('Автоматически')], ...gameIcons], value => value || undefined),
       artFields(entry, 'portrait'), frame,
-      hint('Для фигуры на карте облик доступен, пока она видна на текущей доске. Для постоянного вида назначьте свой значок или портрет.')]
+      hint(t('Для фигуры на карте облик доступен, пока она видна на текущей доске. Для постоянного вида назначьте свой значок или портрет.'))]
   }
 
   function properties(entry) {
     if (page === 'palette') return tile(entry)
     if (page === 'backgrounds') return backdrop(entry)
     if (page === 'sites') return [text(entry, 'label', false, true), weighted(entry), text(entry, 'secret', true),
-      hint('Точка появляется не более одного раза. Заметку видит только ведущий.')]
+      hint(t('Точка появляется не более одного раза. Заметку видит только ведущий.'))]
     const description = hint('')
     updates.push(() => {
       description.textContent = {
-        inspect: 'Игрок может изучить объект рядом с собой.',
-        talk: 'Игрок может поговорить с персонажем рядом с собой.',
-        take: 'После подбора объект исчезает с карты вылазки.',
-        toggle: 'Игрок может переключать состояние объекта.',
-      }[entry.interaction] || 'Выберите действие.'
+        inspect: t('Игрок может изучить объект рядом с собой.'),
+        talk: t('Игрок может поговорить с персонажем рядом с собой.'),
+        take: t('После подбора объект исчезает с карты вылазки.'),
+        toggle: t('Игрок может переключать состояние объекта.'),
+      }[entry.interaction] || t('Выберите действие.')
     })
     return [pair(text(entry, 'label', false, true), select(entry, 'interaction', interactions)),
       description, weighted(entry), pair(number(entry, 'min', 0, 24), number(entry, 'max', 0, 24)),
-      hint('Сначала размещается минимум каждого вида. Остальные выбираются по весу до заданного максимума.'),
+      hint(t('Сначала размещается минимум каждого вида. Остальные выбираются по весу до заданного максимума.')),
       text(entry, 'description', true), text(entry, 'secret', true)]
   }
 
   function area(entry) {
     const zone = select(entry, 'zone', zones, value => value === 'any' ? undefined : value, entry.zone || 'any')
     const range = input('range', null, brush, 0, 100)
-    range.setAttribute('aria-label', 'Теплота кисти · ползунок')
+    range.setAttribute('aria-label', t('Теплота кисти · ползунок'))
     const field = input('number', 'brush', brush, 0, 100)
-    field.setAttribute('aria-label', 'Теплота кисти')
-    const level = box('gen-field', el('span', '', 'Теплота кисти'), box('gen-level', range, field))
+    field.setAttribute('aria-label', t('Теплота кисти'))
+    const level = box('gen-field', el('span', '', t('Теплота кисти')), box('gen-level', range, field))
     const grid = box('gen-heat-grid')
     grid.dataset.genField = 'heat'
     grid.setAttribute('role', 'group')
-    grid.setAttribute('aria-label', 'Области карты 5 × 5')
+    grid.setAttribute('aria-label', t('Области карты 5 × 5'))
     heatCanvas = el('canvas')
     heatCanvas.setAttribute('aria-hidden', 'true')
     grid.append(heatCanvas)
-    const uniform = button('Равномерно', 'heat-reset', () => write(entry, 'heat', undefined))
-    const fill = button('Залить', 'heat-fill', () => write(entry, 'heat', Array(25).fill(brush)))
+    const uniform = button(t('Равномерно'), 'heat-reset', () => write(entry, 'heat', undefined))
+    const fill = button(t('Залить'), 'heat-fill', () => write(entry, 'heat', Array(25).fill(brush)))
     const quick = [0, 50, 100].map(n => button(String(n), 'brush-' + n, () => setBrush(n)))
     const valid = () => field.value !== '' && field.validity.valid
     function setBrush(v) {
@@ -470,7 +475,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
         cell.textContent = value
         cell.dataset.empty = String(value === 0)
         cell.style.setProperty('--gen-heat', (value * .008).toFixed(3))
-        cell.title = 'Ряд ' + (Math.floor(i / 5) + 1) + ', столбец ' + (i % 5 + 1) + ' · ' + value
+        cell.title = t('Ряд {row}, столбец {col} · {value}', { row: Math.floor(i / 5) + 1, col: i % 5 + 1, value })
         cell.setAttribute('aria-label', cell.title)
       })
     }
@@ -516,8 +521,8 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     }
     grid.onlostpointercapture = grid.onpointercancel = cancelStroke
     return [pair(zone, level),
-      box('gen-heat', grid, box('gen-tools', row(...quick), fill, uniform, hint('0 исключает сектор. 100 даёт ему наибольший вес.'))),
-      hint('Область повышает шанс. Проведите кистью по карте или используйте стрелки и пробел. Esc отменяет мазок.')]
+      box('gen-heat', grid, box('gen-tools', row(...quick), fill, uniform, hint(t('0 исключает сектор. 100 даёт ему наибольший вес.')))),
+      hint(t('Область повышает шанс. Проведите кистью по карте или используйте стрелки и пробел. Esc отменяет мазок.'))]
   }
 
   function change(action) {
@@ -551,11 +556,11 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     let last
     updates.push(() => {
       const background = page === 'backgrounds'
-      const title = background ? get(data.assets, entry.asset)?.name || 'Выбрать фон' : entry.label || 'Без названия'
+      const title = background ? get(data.assets, entry.asset)?.name || t('Выбрать фон') : entry.label || t('Без названия')
       control.title = String(title)
       name.textContent = title
       control.dataset.off = String(entry.weight === 0)
-      let detail = entry.weight === 0 ? 'Выключено' : 'Вес ' + (entry.weight ?? '…')
+      let detail = entry.weight === 0 ? t('Выключено') : t('Вес {weight}', { weight: entry.weight ?? '…' })
       if (entry.heat) detail += ' · 5×5'
       info.textContent = detail
       if (page === 'palette') {
@@ -586,9 +591,9 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     const total = el('label', 'gen-total', labels[field], control)
     updates.push(() => {
       const { min, max } = quota(doc, key)
-      note.textContent = min > max ? 'Снизьте минимумы. Лимит — 24.' : 'Можно ' + min + '–' + max
+      note.textContent = min > max ? t('Снизьте минимумы. Лимит — 24.') : t('Можно {min}–{max}', { min, max })
       fix.hidden = min > max || doc[field] != null && doc[field] >= min && doc[field] <= max
-      fix.textContent = 'Поставить ' + Math.min(max, Math.max(min, doc[field] || 0))
+      fix.textContent = t('Поставить {count}', { count: Math.min(max, Math.max(min, doc[field] || 0)) })
     })
     return row(total, note, fix)
   }
@@ -596,33 +601,33 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
   function collection() {
     const doc = draft.value, list = doc[page], group = groups[page]
     if (page === 'backgrounds' && !list.length && !pickImage && !Object.keys(data.assets).length)
-      return box('gen-empty', hint('В библиотеке нет изображений. Добавьте изображение в проект и снова откройте шаблон.'))
+      return box('gen-empty', hint(t('В библиотеке нет изображений. Добавьте изображение в проект и снова откройте шаблон.')))
     indices[page] = Math.max(0, Math.min(index(), list.length - 1))
     const add = button(group.add, 'add', () => change('add'), 'gen-highlight')
     add.disabled = list.length >= group.limit
     const count = group.count ? totalControl(doc, page) : hint(page === 'palette' ?
-      'Покрытия для проходов и преград' : 'Один из включённых фонов')
+      t('Покрытия для проходов и преград') : t('Один из включённых фонов'))
     const bar = box('gen-bar', count, add)
     if (!list.length) {
       const note = {
-        palette: 'По умолчанию используются покрытия планировки. Добавьте своё, чтобы задать цвет, вид и цену клеток.',
-        backgrounds: 'Сейчас используется только рельеф. Добавьте подложку из проекта или выберите изображение с диска.',
-        sites: 'Точки — пронумерованные места с заметками для ведущего. Каждая строка может выпасть один раз.',
-        entities: 'Добавьте первый объект и выберите, что с ним можно сделать. Например, подобрать ключ или поговорить со стражем.',
+        palette: t('По умолчанию используются покрытия планировки. Добавьте своё, чтобы задать цвет, вид и цену клеток.'),
+        backgrounds: t('Сейчас используется только рельеф. Добавьте подложку из проекта или выберите изображение с диска.'),
+        sites: t('Точки — пронумерованные места с заметками для ведущего. Каждая строка может выпасть один раз.'),
+        entities: t('Добавьте первый объект и выберите, что с ним можно сделать. Например, подобрать ключ или поговорить со стражем.'),
       }[page]
       return box('gen-collection', bar, box('gen-empty', hint(note)))
     }
     const items = box('gen-rows', list.map(card))
-    const controls = [['up', 'Выше'], ['down', 'Ниже'], ['copy', 'Копировать строку'], ['remove', 'Удалить строку']]
+    const controls = [['up', t('Выше')], ['down', t('Ниже')], ['copy', t('Копировать строку')], ['remove', t('Удалить строку')]]
       .map(([action, name]) => button(name, action, () => change(action)))
     controls[0].disabled = index() === 0
     controls[1].disabled = index() === list.length - 1
     controls[2].disabled = add.disabled
     const sidebar = box('gen-lane', items, box('gen-row-actions', controls))
     const entry = current()
-    const sub = [['properties', 'Свойства']]
-    if (page !== 'backgrounds') sub.push(['area', 'Область'])
-    if (page === 'entities') sub.push(['look', 'Облик'])
+    const sub = [['properties', t('Свойства')]]
+    if (page !== 'backgrounds') sub.push(['area', t('Область')])
+    if (page === 'entities') sub.push(['look', t('Облик')])
     const parts = sub.length > 1 && box('gen-parts', sub.map(([key, title]) => {
       const pick = button(title, 'part', () => {
         switchTo(page, index(), key)
