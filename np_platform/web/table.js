@@ -1,3 +1,4 @@
+import { makeBlank } from '../desktop/blank-source.js'
 // A browser tab owns its Runner, exactly like a desktop window.
 // An invited tab enters through the regular player service, never through the GM's session.
 import { gameController } from '../desktop/game.js'
@@ -138,7 +139,7 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
       expect(before)
       return game.recover(source, save)
     }
-    if (autosave && canSave() && ['endGame', 'example', 'practice', 'npprj', 'json', 'npscript',
+    if (autosave && canSave() && ['endGame', 'example', 'practice', 'blank', 'blankFile', 'npprj', 'json', 'npscript',
       'restore', 'applyEdition', 'join', 'leave'].includes(method)) {
       expect(before)
       await autosave.save(['endGame', 'leave'].includes(method) ? 'exit' : 'replace')
@@ -161,7 +162,7 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
     }
     if (joinPort || (!current.practice && !['offline', 'host', 'local'].includes(current.connection)))
       throw Error('Сначала выйдите из комнаты игрока.')
-    if (current.practice && !['example', 'practice', 'npprj', 'json', 'npscript'].includes(method))
+    if (current.practice && !['example', 'practice', 'blank', 'blankFile', 'npprj', 'json', 'npscript'].includes(method))
       throw Error('Сначала завершите тренировку.')
     if (['generators', 'generatorImport', 'generatorExport'].includes(method)) {
       // A player's step should not discard a GM's draft. Session changes
@@ -188,6 +189,18 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
     }
     if (method === 'host') return game.table.host(localOptions(arg))
     if (method === 'restore') return game.restore(arg)
+    if (method === 'blank' || method === 'blankFile') {
+      const file = method === 'blankFile'
+      const options = file ? arg.options : arg
+      if (file ? options?.source !== 'file' : !['open', 'empty', 'example'].includes(options?.source))
+        throw Error('Выберите источник правил.')
+      const input = file ? decodeProject(arg.bytes, 'rules.' + arg.ext) : undefined
+      const fresh = await makeBlank(options, { input, portrait })
+      expect(before)
+      game.play(fresh)
+      autosave?.moved()
+      return
+    }
     if (method === 'example' || method === 'practice') {
       if (typeof arg !== 'string') throw Error('Неизвестная кампания.')
       const doc = await example(arg, portrait, new URL('./portraits/', import.meta.url))

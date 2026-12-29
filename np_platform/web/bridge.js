@@ -40,6 +40,8 @@ export async function connect({ change, network, notify, stopped }) {
 
   async function post(name, arg = null, before = stamp, image) {
     if (ended) throw Error(t('Сервер остановлен.'))
+    const metadata = name === 'blankFile' ? arg : null
+    if (metadata) arg = metadata.file
     const file = arg instanceof Blob
     const media = mediaRequest(name)
     const template = ['generators', 'generatorImport', 'generatorExport'].includes(name)
@@ -56,6 +58,10 @@ export async function connect({ change, network, notify, stopped }) {
       'Content-Type': media ? mediaType : file ? 'application/octet-stream' : 'application/json',
       'X-NP-Client': 'runner-v1', 'X-NP-Art': String(image ? arg.art : art),
       'X-NP-Media': mediaVersion,
+    }
+    if (metadata) {
+      headers['X-NP-Rules'] = arg.name.split('.').pop().toLowerCase()
+      headers['X-NP-Blank'] = encodeURIComponent(JSON.stringify(metadata.options))
     }
     if (token) headers['X-NP-Session'] = token
     if (page) headers['X-NP-Page'] = String(page)

@@ -1,3 +1,6 @@
+import { chooseBlank } from '/desktop/blank-dialog.js'
+import { library as examples } from '/desktop/catalog.js'
+import { lineIcon } from '/desktop/launch-icons.js'
 import { mountSound } from '/desktop/sound.js'
 import { mountQuestion } from '/desktop/question.js'
 import { mountLibrary } from '/desktop/library.js'
@@ -166,6 +169,7 @@ function context() {
   $('#session-state').textContent = status.practice ? t('Игрок · тренировка') : mode[status.connection] || t('Этот компьютер')
   const guest = !status.practice && ['client', 'disconnected'].includes(status.connection)
   $('#np-server').hidden = !bridge?.manage || guest
+  $('[data-operation=blank]').hidden = guest || !!bridge?.api.web.joinPort
   if (guest) $('#np-recover').hidden = true
   $('#guest-options').hidden = !guest
   $('#library .np-options:not(#guest-options)').hidden = guest
@@ -237,6 +241,16 @@ async function leaveRoom() {
     detail: t('Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.') }) || status.me !== before) return
   await bridge.api.leave()
   library()
+}
+
+async function startBlank() {
+  const before = bridge.marker()
+  const choice = await chooseBlank({ t, web: true, language: readLanguage() === 'en' ? 'en' : 'ru',
+    examples: examples.map(({ key, title }) => ({ key, name: t(title) })) })
+  if (!choice || !await confirmReplacement()) return
+  const { file, ...options } = choice
+  await bridge.invoke(file ? 'blankFile' : 'blank', file ? { file, options } : options, before)
+  show('runner')
 }
 
 async function start(kind, key) {
@@ -366,8 +380,19 @@ async function init() {
     compareSample: () => bridge.invoke('compareSample'),
     comparePrevious: () => bridge.invoke('comparePrevious'), applyEdition: token => bridge.invoke('applyEdition', token),
   })
+  const full = $('#np-full')
+  function fullIcon() {
+    const active = !!document.fullscreenElement
+    full.title = t(active ? 'Выйти из полного экрана' : 'Полный экран')
+    full.setAttribute('aria-label', full.title)
+    full.replaceChildren(lineIcon(active ? 'restore' : 'full'))
+  }
+  full.hidden = !document.fullscreenEnabled
+  fullIcon()
+  document.addEventListener('fullscreenchange', fullIcon)
   const commands = {
-    library, guide,
+    library, guide, blank: startBlank,
+    full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
     practice: () => start('practice', selected().key), leave: leaveRoom,
     play: () => start('example', selected().key), local: () => start('open'),
     runner: () => show('runner'), resume: () => show('runner'),

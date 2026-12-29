@@ -1,0 +1,174 @@
+// Real browser, Runner Web, desktop game controllers and TLS. No mocks or fixed ports.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { serveRunner } from '../../web/server.js'
+import { roomPort } from '../../test/web-client.js'
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const service = await serveRunner({ port: 0 })
+const errors = [], events = []
+let browser, host, gm, spectator
+const runner = (p, key) => p.locator('[data-runner="' + key + '"]').first()
+const pane = key => gm.locator('[data-workshop="' + key + '"]')
+const idle = () => gm.locator('dialog.rn-workshop[open][aria-busy=false]').waitFor()
+const paper = (p, key) => p.locator('[data-paper="' + key + '"]')
+const ready = p => p.locator('canvas[data-paper=canvas][data-ready=true][aria-busy=false]').waitFor()
+async function command(p, method, perform, op) {
+  const [reply] = await Promise.all([p.waitForResponse(r => r.url() === service.url + 'api/' + method &&
+    (!op || r.request().postDataJSON().op === op)), perform()])
+  const packet = await reply.json()
+  assert.equal(reply.status(), 200, packet.error || method)
+  return packet
+}
+
+async function invite(name, password) {
+  await host.bringToFront()
+  const [other] = await Promise.all([host.context().waitForEvent('page'), runner(host, 'invite').click()])
+  await other.bringToFront()
+  await other.setViewportSize({ width: 1024, height: 680 })
+  await other.locator('.rn-overlay input[name=name]').fill(name)
+  await other.locator('.rn-overlay input[name=password]').fill(password)
+  const { status } = await command(other, 'join', () => runner(other, 'join').click())
+  assert.equal(status.view.role, 'player')
+  assert.equal(await runner(other, 'workshop').count(), 0)
+  return { page: other, id: status.me }
+}
+
+async function workshop() {
+  await gm.bringToFront()
+  const { result } = await command(gm, 'exchange', () => runner(gm, 'workshop').click(), 'workshop.list')
+  await idle()
+  assert.ok(result.stamp && result.sources.length && result.formulas.length)
+  await pane('create').click()
+  return result
+}
+
+async function create(label) {
+  await pane('label').fill(label)
+  const { result: review } = await command(gm, 'exchange', () => pane('preview').click(), 'workshop.preview')
+  assert.ok(review.token && review.id && review.lines.some(line => line.includes(label)))
+  await pane('apply').waitFor()
+  const { result, status } = await command(gm, 'exchange', () => pane('apply').click(), 'workshop.apply')
+  assert.deepEqual(result, { ok: true, sessionId: status.view.sessionId })
+  assert.equal(status.view.role, 'gm')
+  assert.equal(status.view.entities[review.id].label, label)
+  await gm.locator('dialog.rn-workshop').waitFor({ state: 'detached' })
+  await gm.locator('.rn-sheet[data-actor-id="' + review.id + '"]').waitFor()
+  await gm.getByText('Правка применена.', { exact: true }).first().waitFor()
+  return { status, id: review.id }
+}
+
+try {
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
+    args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' })
+  ctx.setDefaultTimeout(10000)
+  let number = 0
+  ctx.on('page', p => {
+    const index = ++number
+    p.on('pageerror', e => errors.push(e.message))
+    p.on('response', r => {
+      const path = new URL(r.url()).pathname
+      if (r.status() >= 400) errors.push([r.status(), path])
+      if (['/api/blank', '/api/dispatch', '/api/exchange', '/api/join'].includes(path))
+        events.push([index, path, r.status()])
+    })
+  })
+
+  host = await ctx.newPage()
+  await host.goto(service.url)
+  await host.locator('[data-operation=blank]').click()
+  await host.locator('[data-blank-source=open]').click()
+  await host.locator('[data-blank=map]').check()
+  const fresh = await command(host, 'blank', () => host.locator('[data-blank=create]').click())
+  assert.equal(fresh.status.view.map.tiles.length, 16)
+  await runner(host, 'workshop').waitFor()
+  await runner(host, 'room').click()
+  const password = randomUUID()
+  await host.locator('.rn-overlay input[name=port]').fill(String(await roomPort()))
+  await host.locator('.rn-overlay input[name=password]').fill(password)
+  await runner(host, 'host').click()
+  const first = await invite('Тая', password)
+  gm = first.page
+  const second = await invite('Лев', password)
+  spectator = second.page
+  await host.bringToFront()
+  await host.locator('[data-delegate="' + first.id + '"]').click()
+  const change = await command(host, 'dispatch', () => runner(host, 'confirmDelegate').click())
+  assert.equal(change.result.ok, true)
+  assert.equal(change.status.view.role, 'player')
+  const remotePlayer = process.argv.includes('--remote-player')
+  const player = remotePlayer ? second.page : host
+  const playerId = remotePlayer ? second.id : change.status.me
+  const observer = remotePlayer ? host : second.page
+  await runner(host, 'workshop').waitFor({ state: 'detached' })
+  if (await host.locator('.rn-room').isVisible()) await host.keyboard.press('Escape')
+
+  const initial = await workshop()
+  assert.deepEqual(initial.entities, [])
+  await gm.locator('[data-workshop=source][data-id="template:fighter"]').click()
+  await pane('participant').check()
+  await pane('place').check()
+  await pane('x').fill('1')
+  await pane('y').fill('2')
+  const hero = await create('Дозорная')
+  assert.notEqual(hero.status.view.sessionId, change.status.view.sessionId)
+  assert.equal(hero.id, initial.nextId)
+  await runner(gm, 'room').click()
+  const grant = gm.locator('[data-assign="' + hero.id + '"]')
+  await grant.locator('select').selectOption({ value: playerId })
+  const assigned = await command(gm, 'dispatch', () => grant.getByRole('button', { name: 'Назначить', exact: true }).click())
+  assert.ok(assigned.result.ok)
+  await gm.keyboard.press('Escape')
+
+  await player.bringToFront()
+  await player.locator('[data-action=move]').first().waitFor()
+  await runner(player, 'paper').click()
+  await player.locator('[data-paper-page=personal]').click()
+  await ready(player)
+  const dot = await command(player, 'dispatch', () => paper(player, 'canvas').click())
+  assert.ok(dot.result.ok)
+  await ready(player)
+  await paper(player, 'close').click()
+
+  const current = await workshop()
+  assert.equal(current.entities.length, 1)
+  await pane('blank').click()
+  const note = await create('Номер пристани')
+  assert.equal(note.id, current.nextId)
+  assert.notEqual(note.status.view.sessionId, hero.status.view.sessionId)
+  assert.equal(note.status.view.assignments[hero.id], playerId)
+  assert.equal(await runner(observer, 'workshop').count(), 0)
+  await player.bringToFront()
+  const message = await player.locator('.rn-toast:not([hidden])').allTextContents()
+  await runner(player, 'paper').click()
+  await ready(player)
+  const read = await command(player, 'check', () => player.locator('[data-paper-page=personal]').click())
+  assert.equal(read.result.sheet.lines.length, 1)
+  assert.equal(read.result.sheet.lines[0].owner, playerId)
+  await paper(player, 'close').click()
+  await player.locator('[data-actor="' + hero.id + '"]').first().click()
+  const moved = await command(player, 'dispatch', () => player.keyboard.press('ArrowRight'))
+  assert.ok(moved.result.ok)
+  assert.equal(moved.status.view.entities[hero.id].position.x, 2)
+  assert.equal(moved.status.view.entities[note.id].label, 'Номер пристани')
+  assert.equal(moved.status.view.sessionId, note.status.view.sessionId)
+  assert.doesNotMatch(message.join(' '), /Дождитесь подтверждения управления/)
+  assert.deepEqual(errors, [])
+  console.log('Workshop Web OK: three tabs, delegated GM, two verified receipts, private sheet, player movement')
+} catch (error) {
+  console.error('HTTP and UI diagnostics', errors, events)
+  for (const p of [host, gm, spectator]) if (p && !p.isClosed())
+    console.error(await p.evaluate(() => ({
+      role: document.querySelector('#session-state')?.textContent,
+      error: document.querySelector('[data-workshop=error]')?.textContent,
+      selection: document.querySelector('.rn-sheet')?.dataset.actorId,
+      panel: document.querySelector('dialog[open]')?.className,
+    })).catch(() => null))
+  throw error
+} finally {
+  await browser?.close()
+  await service.close()
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n>NP Runner · Кампании</title>
   <link rel="stylesheet" href="/desktop/theme.css">
+  <link rel="stylesheet" href="/desktop/blank-dialog.css">
   <link rel="stylesheet" href="/desktop/library.css">
   <link rel="stylesheet" href="/packages/runner/style.css">
   <link rel="stylesheet" href="/desktop/panels.css">
@@ -26,12 +27,13 @@
     <symbol id="connect" viewBox="0 0 24 24"><circle cx="6" cy="8" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="13" cy="18" r="3"/><path d="m9 8 6-1m1 3-2 5m-4 1-3-5"/></symbol>
   </svg>
   <header class="np-head">
-    <div class="np-brand" aria-label="NP"><img src="/desktop/mark.svg" alt=""><span>NP <em>Runner</em></span></div>
+    <button class="np-brand" data-operation="library" aria-label="Меню NP" data-i18n-aria><img src="/desktop/mark.svg" alt=""><span>NP <em>Runner</em></span></button>
     <nav aria-label="Разделы" data-i18n-aria>
       <button data-tab="library" aria-current="page"><svg><use href="#book"/></svg><span data-i18n>Библиотека</span></button>
       <button data-tab="runner"><svg><use href="#dice"/></svg><span data-i18n>Игровой стол</span></button>
     </nav>
     <div class="np-context"><span id="context"></span><span id="session-state" data-i18n>Этот компьютер</span>
+      <button id="np-full" type="button" data-operation="full" hidden></button>
       <button id="np-server" type="button" aria-label="Управление сервером" data-i18n-aria aria-haspopup="dialog" aria-controls="server-panel" hidden>
         <svg aria-hidden="true"><use href="#server"/></svg><span data-i18n>Сервер</span>
       </button>
@@ -43,6 +45,7 @@
         <h1 id="library-title" data-i18n>Кампании</h1>
         <div class="np-shelf-list" role="group" aria-label="Выбрать кампанию" data-i18n-aria></div>
         <div class="np-shelf-tools">
+          <button data-operation="blank" hidden><svg><use href="#open"/></svg><span><b data-i18n>Пустая кампания</b><small data-i18n>Правила и карта</small></span></button>
           <button data-operation="resume" hidden><svg><use href="#dice"/></svg><span><b data-i18n>К столу</b><small></small></span></button>
           <button type="button" id="np-recover" aria-label="Восстановить последнюю партию" data-i18n-aria aria-haspopup="dialog" hidden>
             <svg aria-hidden="true"><use href="#clock"/></svg><span><b data-i18n>Восстановить последнюю партию</b><small></small></span>

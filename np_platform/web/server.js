@@ -11,13 +11,15 @@ import { library } from '../desktop/catalog.js'
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/controls.js', '/web/recovery.js', '/web/recovery.css', '/web/style.css',
   '/web/media.js', '/web/media-client.js', '/web/import-media.js',
+  '/desktop/blank-dialog.js', '/desktop/blank-dialog.css', '/desktop/launch-icons.js',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
-  ...['en', 'platform', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['en', 'platform', 'blank', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js',
-  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper'].flatMap(name => [
+  ...['forms','model','catalog'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
+  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'workshop'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',
   ]),
@@ -37,7 +39,7 @@ const files = new Set([
   ...library.map(story => '/examples/art/' + story.cover),
 ])
 const content = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' }
-const uploads = new Set(['generatorImport', 'npprj', 'json', 'npscript', 'restore', 'editionProject', 'editionJSON', 'editionScript'])
+const uploads = new Set(['blankFile', 'generatorImport', 'npprj', 'json', 'npscript', 'restore', 'editionProject', 'editionJSON', 'editionScript'])
 const json = 'application/json'
 const binary = 'application/octet-stream'
 const policies = {
@@ -149,10 +151,17 @@ export async function serveRunner({
         (Number(req.headers['content-length']) !== data.length || req.headers['x-np-sha256'] !== await sha256(data)))
       return send(res, 400, { error: generator ? 'Данные шаблона изменились при передаче.' : 'Файл изменился при передаче.' })
     const known = method === 'generators' ? new Set() : undefined
-    const arg = framed ? await decodeMedia(method, data, readJSON, known)
+    let arg = framed ? await decodeMedia(method, data, readJSON, known)
       : source ? Buffer.from(await decodeImport(data, readJSON))
       : upload ? verifyPlainImport(data) : readJSON(data.toString('utf8'))
     if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
+    if (method === 'blankFile') {
+      const ext = req.headers['x-np-rules']
+      if (!['npprj', 'npscript', 'json'].includes(ext) || !req.headers['x-np-sha256'])
+        return send(res, 400, { error: 'Выберите файл проекта или правил.' })
+      const options = readJSON(decodeURIComponent(req.headers['x-np-blank'] ?? ''))
+      arg = { ext, bytes: arg, options }
+    }
     if ((method === 'dispatch' || method === 'check') && arg?.assets !== undefined)
       return send(res, 415, { error: 'Изображения вылазки передаются отдельно от игровых команд.' })
     const art = Number(req.headers['x-np-art'])
@@ -240,9 +249,8 @@ export async function serveRunner({
       if (tab.detached) life.reconsider()
     }
     if (exchange) {
-      // Only a confirmed transfer or a priority decision may replace the
-      // current session. Their acknowledgement carries no private data.
-      const replaced = ['move.receive', 'packs.confirm', 'packs.answer'].includes(arg?.op)
+      // A confirmed change of session returns just an acknowledgement.
+      const replaced = ['move.receive', 'packs.confirm', 'packs.answer', 'workshop.apply'].includes(arg?.op)
       if (!currentPage() || (!replaced && !allowed()))
         return send(res, 410, { error: 'Сеанс документа завершён.' })
       if (arg?.op === 'copy.receive' || arg?.op === 'changes.export') {
