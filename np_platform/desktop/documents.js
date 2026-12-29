@@ -4,7 +4,9 @@ import { encodeGenerator, readGenerator, writeGenerator } from './generator-file
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
-import { readProject, writeProject, exportProject, exportEntity, readEntity, importEntity, importPack, exportPack } from '../packages/project/index.js'
+import { buildProject, readProject, readSave, writeProject, exportProject, exportEntity, readEntity, importEntity, importPack, exportPack } from '../packages/project/index.js'
+import { inspect, readBytes } from '../packages/project/src/files.js'
+import { library } from './catalog.js'
 import { example, emptyProject, sampleFor } from './examples.js'
 
 const projectTypes = [
@@ -12,14 +14,18 @@ const projectTypes = [
   { name: 'Резервная копия NP', extensions: ['bak'] },
 ]
 const progressTypes = [{ name: 'Сохранённая партия', extensions: ['npsave', 'bak'] }]
+const training = 'Тренировка'
+const personal = 'Новый стол'
 // Key order can affect rule evaluation, while pretty-printing does not.
 const stamp = source => createHash('sha256').update(JSON.stringify(source)).digest('hex')
 
 // Только основной процесс получает пути, выбранные через системный диалог.
 // Renderer может запросить операцию над открытым документом или подбор нового.
-export function documentActions(dialogs, game, portrait) {
+export function documentActions(dialogs, game, portrait, { recent, blankSource } = {}) {
+  const trackGames = !!(recent || blankSource)
   let document = null
   let activeDialog = false
+  let playing, previous, comparison
 
   async function single(operation) {
     if (activeDialog) throw Error('Сначала завершите открытый диалог.')
@@ -29,15 +35,97 @@ export function documentActions(dialogs, game, portrait) {
 
   async function choose() {
     const file = await dialogs.choose('Открыть project.json, проект или правила', projectTypes)
-    if (!file) return null
+    return file ? selection(file) : null
+  }
+
+  async function selection(file) {
     const info = {}
     const source = await readProject(file, info)
-    const folder = basename(file).toLowerCase() === 'project.json' ? dirname(file) : null
-    return { source, folder, legacy: !!info.legacy }
+    const folder = (await inspect(file)).isDirectory() ? file :
+      basename(file).toLowerCase() === 'project.json' ? dirname(file) : null
+    return { source, folder, legacy: !!info.legacy, path: file }
+  }
+
+  // History is best effort. A failure in a private profile must never turn a
+  // successful save or opening into an apparent failure of the document.
+  async function remember(section, name, ref, save) {
+    if (!recent || !ref) return
+    try {
+      const item = { section, name: typeof name === 'string' ? name : '', ...ref }
+      if (save) item.save = save
+      else if (ref.key) {
+        const file = ref.key === 'guard' ? 'guard.json' : library.find(row => row.key === ref.key)?.file
+        if (file) item.updatedAt = Math.trunc((await stat(new URL('../examples/' + file, import.meta.url))).mtimeMs)
+      }
+      await recent.remember(item)
+    } catch { /* The active document and game remain authoritative. */ }
+  }
+
+  async function edit({ source, folder, legacy, path }) {
+    document = { id: source.id, folder, legacy, saved: stamp(source) }
+    await remember('edit', source.name, { path })
+    return source
+  }
+
+  async function play(source, ref, save, bytes) {
+    // recover validates both halves, including excursions and effective pack
+    // choices, before replacing the current table. Never play then load.
+    const status = save ? game.recover(source, bytes) :
+      ref?.key ? game.play(source, { sample: sampleFor(ref.key) }) : game.play(source)
+    if (trackGames) {
+      previous = comparison = null
+      playing = { buildId: game.buildId, name: source.name, ref, save }
+      await remember('play', source.name, ref, save)
+    }
+    return status
+  }
+
+  function currentGame() {
+    if (!recent && playing?.ref?.mode !== personal) return
+    // The full ID of the distributed basis is also the ID in the save.
+    // The short edition label may refer to a different set of pack choices.
+    const buildId = game.buildId
+    if (playing?.buildId !== buildId) playing = { buildId, name: game.name }
+    return playing
+  }
+
+  async function matchesProject(ref, buildId) {
+    if (ref?.key) return true
+    if (!ref?.path || /^[/\\]{2}/.test(ref.path)) return false
+    // Another Maker window may have changed the project since it was opened.
+    try { return buildProject(await readProject(ref.path)).id === buildId }
+    catch { return false }
+  }
+
+  async function trackSave(current, save) {
+    current.save = save
+    const { buildId, name, ref } = current
+    if (!await matchesProject(ref, buildId)) return false
+    await remember('play', name, ref, save)
+    return true
+  }
+
+  async function rememberEdition(current) {
+    if (!recent || !current.ref) return
+    // A save may precede the export of its new rules, or have been
+    // overwritten since. Never attach another edition's progress.
+    if (current.save) {
+      try { await readSave(current.save, { id: current.buildId }) }
+      catch { current.save = undefined }
+    }
+    await remember('play', current.name, current.ref, current.save)
+  }
+
+  function unchanged(before, changes) {
+    const now = game.table.status()
+    if (now.connection !== before.connection || now.view?.sessionId !== before.view?.sessionId ||
+        now.view?.revision !== before.view?.revision || changes !== game.changesStamp)
+      throw Error('Пока был открыт диалог, партия изменилась. Проверьте стол перед сменой игры.')
   }
 
   async function canReplace() {
     const before = game.table.status()
+    const changes = game.changesStamp
     const online = !['local', 'offline'].includes(before.connection)
     if (!online && !game.dirty) return true
     const answer = before.practice
@@ -48,10 +136,7 @@ export function documentActions(dialogs, game, portrait) {
         game.dirty ? 'Несохранённые действия будут потеряны. Чтобы сохранить партию, нажмите «Отмена» и вернитесь к столу.' : '',
       ].filter(Boolean).join('\n'), 'Продолжить')
     if (!answer) return false
-    const now = game.table.status()
-    if (now.connection !== before.connection || now.view?.sessionId !== before.view?.sessionId ||
-        now.view?.revision !== before.view?.revision)
-      throw Error('Пока был открыт диалог, партия изменилась. Проверьте стол перед сменой игры.')
+    unchanged(before, changes)
     return true
   }
 
@@ -100,6 +185,18 @@ export function documentActions(dialogs, game, portrait) {
     return true
   }
 
+  // The generic recovery path has no built-in sample parameter. Keep the
+  // tutorial available only for the matching library edition.
+  function recoveredSample() {
+    if (playing?.ref?.key && playing.save && playing.buildId === game.buildId)
+      return sampleFor(playing.ref.key)
+  }
+
+  function compared(plan, ref) {
+    if (trackGames) comparison = { token: plan.token, undo: plan.undo, ref }
+    return plan
+  }
+
   const operations = {
     exportGenerator(payload) {
       return saveGenerator(payload.template.name, encodeGenerator(payload))
@@ -122,19 +219,21 @@ export function documentActions(dialogs, game, portrait) {
       return game.generators(op, payload)
     },
     async example(key, action) {
-      if (key === 'guard' && action === 'edit') {
-        const source = await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))
-        document = null
-        return source
-      }
-      const source = await example(key, portrait)
+      const source = key === 'guard' && action === 'edit'
+        ? await readProject(fileURLToPath(new URL('../examples/guard.json', import.meta.url)))
+        : await example(key, portrait)
       if (action === 'practice') {
         const { trainExample } = await import('./training.js')
-        return await canReplace() ? trainExample(game, key, source) : null
+        if (!await canReplace()) return null
+        const status = await trainExample(game, key, source)
+        playing = previous = comparison = null
+        await remember('play', source.name, { key, mode: training })
+        return status
       }
-      if (action === 'play') return await canReplace() ? game.play(source, { sample: sampleFor(key) }) : null
+      if (action === 'play') return await canReplace() ? play(source, { key }) : null
       if (action !== 'edit') throw Error('Неизвестный режим открытия.')
       document = null
+      await remember('edit', source.name, { key })
       return source
     },
     async blank() {
@@ -142,11 +241,8 @@ export function documentActions(dialogs, game, portrait) {
       return emptyProject('campaign-' + randomUUID().slice(0, 8))
     },
     async open() {
-      const selection = await choose()
-      if (!selection) return null
-      const { source, folder, legacy } = selection
-      document = { id: source.id, folder, legacy, saved: stamp(source) }
-      return source
+      const selected = await choose()
+      return selected ? edit(selected) : null
     },
     async saveDraft(source, asCopy = false) {
       const same = !asCopy && document?.folder && document.id === source.id
@@ -185,6 +281,7 @@ export function documentActions(dialogs, game, portrait) {
       if (!path) return null
       const result = migrating ? await verifiedCopy(source, path) : { path }
       document = { id: source.id, folder, saved: stamp(source) }
+      await remember('edit', source.name, { path })
       return result
     },
     exportProject(source) {
@@ -233,36 +330,125 @@ export function documentActions(dialogs, game, portrait) {
       checkAssets({ background: asset })
       return asset
     },
-    editionInfo: () => game.editionInfo(),
-    compareSample: () => game.compareSample(),
-    async compareFile() {
-      const selection = await choose()
-      return selection ? game.compareEdition(selection.source) : null
+    editionInfo() {
+      const info = game.editionInfo()
+      const sample = !info.sample && recoveredSample()
+      return sample ? { ...info, sample: sample.label } : info
     },
-    compareDraft: source => game.compareEdition(source),
-    comparePrevious: () => game.comparePrevious(),
-    applyEdition: token => game.applyEdition(token),
+    compareSample() {
+      const sample = recoveredSample()
+      return compared(sample ? game.compareEdition(sample.create(game.project())) : game.compareSample())
+    },
+    async compareFile() {
+      const selected = await choose()
+      return selected ? compared(game.compareEdition(selected.source), { path: selected.path }) : null
+    },
+    compareDraft: source => compared(game.compareEdition(source)),
+    comparePrevious: () => compared(game.comparePrevious()),
+    async applyEdition(token) {
+      const status = game.applyEdition(token)
+      if (!trackGames) return status
+      const plan = comparison?.token === token ? comparison : null
+      comparison = null
+      const buildId = game.buildId
+      const restored = plan?.undo && previous?.buildId === buildId
+      const next = restored ? previous : { buildId, name: game.name, ref: plan?.ref }
+      previous = playing
+      playing = next
+      if (recent && await matchesProject(next.ref, buildId)) await rememberEdition(next)
+      return status
+    },
     async saveEdition() {
       const source = game.project()
       const name = game.editionId + ' ' + source.name
-      return archive(source, 'Сохранить текущие правила и кампанию', name)
+      const current = currentGame()
+      const result = await archive(source, 'Сохранить текущие правила и кампанию', name)
+      if (result && current) {
+        current.ref = { path: result.path }
+        await rememberEdition(current)
+      }
+      return result
     },
     async openGame() {
-      const selection = await choose()
-      return selection && await canReplace() ? game.play(selection.source) : null
+      const selected = await choose()
+      return selected && await canReplace() ? play(selected.source, { path: selected.path }) : null
     },
     async preview(source) {
-      return await canReplace() ? game.play(source) : null
+      return await canReplace() ? play(source) : null
     },
     async saveGame() {
       const path = await dialogs.destination('Сохранить партию', game.editionId + ' ' + game.name, 'npsave')
-      return path ? game.save(path) : null
+      if (!path) return null
+      const current = currentGame()
+      const result = await game.save(path)
+      if (!current) return result
+      if (!await trackSave(current, path)) return { ...result, needsProject: true }
+      return current.ref.mode === personal ? { ...result, profileProject: true } : result
     },
     async loadGame() {
       const path = await dialogs.choose('Продолжить партию из файла', progressTypes)
-      return path && await canReplace() ? game.load(path) : null
+      if (!path || !await canReplace()) return null
+      const status = await game.load(path)
+      previous = comparison = null
+      const current = currentGame()
+      if (current) await trackSave(current, path)
+      return status
     },
   }
+
+  if (recent) {
+    // Only the trusted store resolves the ID. Do not pass a filesystem
+    // exception (including its path) from a private entry to the renderer.
+    async function entry(section, id) {
+      const item = await recent.resolve(section, id)
+      if (!item || (item.section !== undefined && item.section !== section) ||
+          !!item.key === !!item.path || (section === 'edit' && item.save))
+        throw Error('Запись не найдена. Обновите список недавних.')
+      return item
+    }
+
+    async function readRecent(read) {
+      try { return await read() }
+      catch { throw Error('Не удалось прочитать проект или сохранение. Проверьте файлы и обновите список недавних.') }
+    }
+
+    operations.recentDocument = async id => {
+      const item = await entry('edit', id)
+      if (item.key) return operations.example(item.key, 'edit')
+      return edit(await readRecent(() => selection(item.path)))
+    }
+
+    if (game) operations.recentGame = async id => {
+      const { key, path, save, mode } = await entry('play', id)
+      if (key && !save) return operations.example(key, mode === training ? 'practice' : 'play')
+      const source = key ? await example(key, portrait) : await readRecent(() => readProject(path))
+      const bytes = save && await readRecent(() => readBytes(save))
+      if (!await canReplace()) return null
+      const ref = key ? { key } : { path, ...(mode === personal && { mode }) }
+      return play(source, ref, save, bytes)
+    }
+  }
+
+  if (blankSource) {
+    operations.blankDocument = async (options, currentSource) => {
+      const result = await blankSource(options, currentSource)
+      if (!result) return null
+      document = null
+      return result.source
+    }
+    if (game) operations.blankGame = async options => {
+      if (!await canReplace()) return null
+      const before = game.table.status(), changes = game.changesStamp
+      const result = await blankSource(options)
+      if (!result) return null
+      const ref = result.path ? { path: result.path, mode: personal } : undefined
+      if (ref && !await matchesProject(ref, buildProject(result.source).id))
+        throw Error('Не удалось проверить проект нового стола в профиле. Создайте стол ещё раз.')
+      unchanged(before, changes)
+      return play(result.source, ref)
+    }
+  }
+
   return Object.fromEntries(Object.entries(operations).map(([key, call]) =>
     [key, (...args) => single(() => call(...args))]))
 }
