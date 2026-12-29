@@ -830,6 +830,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     function refresh() {
       const current = status()
       const { view, me, gmId, hostId, members, requests = [], pool: available = [], requested, notice, practice } = current
+      const seatName = member => member.name +
+        (member.id === hostId && hostId !== gmId ? ' · ' + t('владелец комнаты') : '')
       const gm = view.role === 'gm'
       const content = []
       const roster = view.roster ?? view.turns.participants
@@ -891,7 +893,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           const member = members.find(m => m.id === owner)
           const seat = owner?.startsWith('local:') ? owner.slice(6) : ''
           const options = [['', t('Ведущий')], ...members.filter(m => m.id !== gmId).map(m =>
-            [m.id, m.name + (!m.online ? ' · ' + t('нет связи') : '')])]
+            [m.id, seatName(m) + (!m.online ? ' · ' + t('нет связи') : '')])]
           const field = local ? input(seat, 'text', t('Ведущий')) : select(options, member && member.id !== gmId ? member.id : '')
           field.maxLength = 32
           const pending = view.pending?.includes(actor)
@@ -903,7 +905,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
               field.value = previous.field.value
             choices.set(actor, { owner, field })
             const control = pending ? t('нужно назначить заново') : !owner ? t('ведёте вы')
-              : member ? t('управляет {name}', { name: member.name }) + (member.online ? '' : ' · ' + t('нет связи'))
+              : member ? t('управляет {name}', { name: seatName(member) }) + (member.online ? '' : ' · ' + t('нет связи'))
                 : seat ? t('за столом · {name}', { name: seat }) : t('игрок вышел')
             labelText = view.entities[actor].label + ' · ' + control + (view.entities[actor].hidden ? ' · ' + t('скрыто от игроков') : '')
           }
