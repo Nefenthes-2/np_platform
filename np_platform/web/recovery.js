@@ -1,3 +1,5 @@
+import { t } from '../packages/runner/locale.js'
+
 // The installation owns snapshots. This dialog only presents what the
 // owner bridge supplies. Replacement and room setup belong to recover().
 const defaults = { turns: true, travelSeconds: 30, keep: 10 }
@@ -7,9 +9,6 @@ const reasons = new Map([
   ['turn', 'После хода'], ['travel', 'Свободный режим'], ['exit', 'Перед закрытием'],
   ['disconnect', 'Потеря связи'], ['replace', 'Перед заменой партии'], ['manual', 'Вручную'],
 ])
-const clock = new Intl.DateTimeFormat('ru-RU', {
-  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-})
 
 function tag(name, cls, ...content) {
   const node = document.createElement(name)
@@ -39,7 +38,7 @@ function sign(path) {
   return svg
 }
 
-function snapshotRow(item, selected, onSelect) {
+function snapshotRow(item, selected, onSelect, clock) {
   const choice = tag('input')
   choice.type = 'radio'
   choice.name = 'recovery-snapshot'
@@ -51,24 +50,27 @@ function snapshotRow(item, selected, onSelect) {
   if (Number.isFinite(at.getTime())) {
     time.dateTime = at.toISOString()
     time.textContent = clock.format(at)
-  } else time.textContent = 'Время неизвестно'
+  } else time.textContent = t('Время неизвестно')
   const title = tag('b', 'rec-name', String(item.name))
   title.title = title.textContent
-  const reason = reasons.get(item.reason) ?? 'Снимок'
-  const info = tag('span', 'rec-reason', item.room ? 'Комната' : 'За одним экраном', ' · ', reason)
+  const reason = t(reasons.get(item.reason) ?? 'Снимок')
+  const info = tag('span', 'rec-reason', item.room ? t('Комната') : t('За одним экраном'), ' · ', reason)
   const details = tag('span', 'rec-details', title, time, info,
-    tag('span', 'rec-revision', 'Состояние № ' + item.revision))
+    tag('span', 'rec-revision', t('Состояние № {revision}', { revision: item.revision })))
   const row = tag('label', 'rec-item', choice, details)
   row.dataset.recoveryItem = item.id
   return row
 }
 
 export function mountRecovery({ list, configure, recover }) {
+  const clock = new Intl.DateTimeFormat(t('ru-RU'), {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
   const panel = identify(tag('dialog'), 'panel')
-  const title = identify(tag('h2', '', 'Снимки партий'), 'title')
+  const title = identify(tag('h2', '', t('Снимки партий')), 'title')
   panel.setAttribute('aria-labelledby', title.id)
   const dismiss = command('close', '×')
-  dismiss.setAttribute('aria-label', 'Закрыть')
+  dismiss.setAttribute('aria-label', t('Закрыть'))
   const emblem = sign('M3 4v6h6M3.3 10a9 9 0 1 1 1.6 7.5M12 7v5l3 2')
   const heading = tag('header', 'rec-head', emblem, tag('div', '',
     tag('div', 'edition', 'NP Runner Web'), title), dismiss)
@@ -76,10 +78,10 @@ export function mountRecovery({ list, configure, recover }) {
   const views = { list: identify(tag('section'), 'list'), settings: identify(tag('form'), 'settings') }
   const nav = tag('div', 'rec-tabs')
   nav.setAttribute('role', 'tablist')
-  nav.setAttribute('aria-label', 'Разделы снимков')
+  nav.setAttribute('aria-label', t('Разделы снимков'))
   const tabs = {}
   for (const [key, view] of Object.entries(views)) {
-    const tab = tabs[key] = command('tab-' + key, key === 'list' ? 'Автосохранения' : 'Настройки')
+    const tab = tabs[key] = command('tab-' + key, key === 'list' ? t('Автосохранения') : t('Настройки'))
     tab.dataset.recoveryTab = key
     tab.setAttribute('role', 'tab')
     tab.setAttribute('aria-controls', view.id)
@@ -88,43 +90,43 @@ export function mountRecovery({ list, configure, recover }) {
     tab.onclick = () => switchTo(key)
     nav.append(tab)
   }
-  const refresh = command('refresh', 'Обновить')
+  const refresh = command('refresh', t('Обновить'))
   refresh.prepend(sign('M3 4v6h6M21 20v-6h-6M3.5 10A9 9 0 0 1 20 7M20.5 14A9 9 0 0 1 4 17'))
   const summary = tag('span', 'rec-summary')
   const rows = identify(tag('div'), 'items')
   rows.setAttribute('role', 'radiogroup')
-  rows.setAttribute('aria-label', 'Выберите снимок партии')
-  const empty = identify(tag('div', '', tag('h3', '', 'Снимков пока нет'),
-    tag('p', '', 'Начните партию за ведущего. Здесь появятся её автосохранения.')), 'empty')
+  rows.setAttribute('aria-label', t('Выберите снимок партии'))
+  const empty = identify(tag('div', '', tag('h3', '', t('Снимков пока нет')),
+    tag('p', '', t('Начните партию за ведущего. Здесь появятся её автосохранения.'))), 'empty')
   views.list.append(tag('div', 'rec-bar', summary, refresh), rows, empty)
 
   const turns = identify(tag('input'), 'turns')
   turns.type = 'checkbox'
   const travel = identify(tag('select'), 'travel')
-  for (const [value, label] of periods) travel.add(new Option(label, value))
+  for (const [value, label] of periods) travel.add(new Option(t(label), value))
   const keep = identify(tag('input'), 'keep')
   Object.assign(keep, { type: 'number', min: '1', max: '50', step: '1', required: true, inputMode: 'numeric' })
-  const intervalTitle = identify(tag('span', '', 'В свободном режиме'), 'interval-title')
-  const limitTitle = identify(tag('span', '', 'Сколько снимков хранить'), 'limit-title')
-  const intervalHint = identify(tag('small', '', 'Только если в партии что-то изменилось.'), 'interval-hint')
+  const intervalTitle = identify(tag('span', '', t('В свободном режиме')), 'interval-title')
+  const limitTitle = identify(tag('span', '', t('Сколько снимков хранить')), 'limit-title')
+  const intervalHint = identify(tag('small', '', t('Только если в партии что-то изменилось.')), 'interval-hint')
   const limitHint = identify(tag('small', '',
-    'От 1 до 50 для всех партий этой установки. Лишние снимки удалятся при следующей записи.'), 'limit-hint')
+    t('От 1 до 50 для всех партий этой установки. Лишние снимки удалятся при следующей записи.')), 'limit-hint')
   travel.setAttribute('aria-labelledby', intervalTitle.id)
   travel.setAttribute('aria-describedby', intervalHint.id)
   keep.setAttribute('aria-labelledby', limitTitle.id)
   keep.setAttribute('aria-describedby', limitHint.id)
   views.settings.noValidate = true
   views.settings.append(
-    tag('p', 'rec-note', 'Эти настройки действуют на этом компьютере. Перед закрытием партии ведущего сервер всегда делает снимок.'),
-    tag('label', 'rec-turn', turns, 'После каждого завершённого хода'),
+    tag('p', 'rec-note', t('Эти настройки действуют на этом компьютере. Перед закрытием партии ведущего сервер всегда делает снимок.')),
+    tag('label', 'rec-turn', turns, t('После каждого завершённого хода')),
     tag('label', 'rec-option', tag('span', '', intervalTitle, intervalHint), travel),
     tag('label', 'rec-option', tag('span', '', limitTitle, limitHint), keep))
 
-  const restore = command('restore', 'Восстановить')
+  const restore = command('restore', t('Восстановить'))
   const advice = identify(tag('p'), 'advice')
   restore.setAttribute('aria-describedby', advice.id)
-  const setDefaults = command('defaults', 'По умолчанию')
-  const apply = command('apply', 'Сохранить настройки')
+  const setDefaults = command('defaults', t('По умолчанию'))
+  const apply = command('apply', t('Сохранить настройки'))
   apply.type = 'submit'
   apply.setAttribute('form', views.settings.id)
   const listActions = tag('footer', 'rec-actions', advice, restore)
@@ -133,7 +135,7 @@ export function mountRecovery({ list, configure, recover }) {
   notice.setAttribute('role', 'status')
   const error = identify(tag('p'), 'error')
   error.setAttribute('role', 'alert')
-  const retry = command('retry', 'Повторить')
+  const retry = command('retry', t('Повторить'))
   const feedback = tag('div', 'rec-feedback', notice, error, retry)
 
   panel.append(heading, nav, views.list, views.settings, feedback, listActions, settingsActions)
@@ -198,8 +200,8 @@ export function mountRecovery({ list, configure, recover }) {
   function select(item) {
     selected = item
     advice.textContent = item?.room
-      ? 'Отправьте игрокам новые приглашения и заново подтвердите их героев.'
-      : 'Партия откроется на этом компьютере.'
+      ? t('Отправьте игрокам новые приглашения и заново подтвердите их героев.')
+      : t('Партия откроется на этом компьютере.')
     if (!pending) {
       message()
       revealSelection()
@@ -210,14 +212,14 @@ export function mountRecovery({ list, configure, recover }) {
     const { items, options } = result
     const previous = selected?.id
     const current = items.find(item => item.id === previous) ?? items[0]
-    const cards = items.map(item => snapshotRow(item, item === current, select))
+    const cards = items.map(item => snapshotRow(item, item === current, select, clock))
     if (!preserveDraft) fill(options)
     saved = options
     select(current)
     rows.replaceChildren(...cards)
     rows.hidden = !items.length
     empty.hidden = !!items.length
-    summary.textContent = items.length ? 'Сначала новые · время местное' : 'Автосохранения на этом компьютере'
+    summary.textContent = items.length ? t('Сначала новые · время местное') : t('Автосохранения на этом компьютере')
   }
 
   // Never apply a late response to the next opening of this dialog.
@@ -232,7 +234,7 @@ export function mountRecovery({ list, configure, recover }) {
     if (before !== dismiss) anchor.focus({ preventScroll: true })
     const preserveDraft = kind === 'list' && dirty()
     pending = kind
-    message({ list: 'Загружаем снимки…', configure: 'Сохраняем настройки…', recover: 'Восстанавливаем партию…' }[kind])
+    message({ list: t('Загружаем снимки…'), configure: t('Сохраняем настройки…'), recover: t('Восстанавливаем партию…') }[kind])
     paint()
     try {
       const result = await work()
@@ -243,9 +245,9 @@ export function mountRecovery({ list, configure, recover }) {
         return
       }
       showResult(result, preserveDraft)
-      message(kind === 'configure' ? 'Настройки сохранены для этой установки.' : '')
+      message(kind === 'configure' ? t('Настройки сохранены для этой установки.') : '')
     } catch (reason) {
-      if (active()) message(reason?.message || 'Не удалось выполнить операцию. Попробуйте ещё раз.', true)
+      if (active()) message(reason?.message || t('Не удалось выполнить операцию. Попробуйте ещё раз.'), true)
     } finally {
       if (active()) {
         pending = null
@@ -271,7 +273,7 @@ export function mountRecovery({ list, configure, recover }) {
     if (pending || !dirty()) return
     if (!keep.validity.valid) {
       keep.setAttribute('aria-invalid', 'true')
-      message('Укажите целое число снимков от 1 до 50.', true)
+      message(t('Укажите целое число снимков от 1 до 50.'), true)
       keep.focus()
       keep.scrollIntoView({ block: 'nearest' })
       return

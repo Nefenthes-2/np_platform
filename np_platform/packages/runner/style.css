@@ -3,6 +3,7 @@
 @import '../shared/generator-editor.css';
 @import './ui/excursion.css';
 @import './ui/world-palette.css';
+@import './ui/preferences.css';
 
 .np-runner {
   --bg: var(--np-bg, #0d1b1c);

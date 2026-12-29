@@ -3,12 +3,12 @@ import { mountLibrary } from './library.js'
 
 export const $ = selector => document.querySelector(selector)
 
-export function shell(bridge) {
-  bridge.onQuestion(mountQuestion())
-  const selected = mountLibrary($('#library'))
+export function shell(bridge, translate = text => text) {
+  bridge.onQuestion(mountQuestion(translate))
+  const selected = mountLibrary($('#library'), translate)
   let tab = 'library', running = false
   function note(error) {
-    $('#np-note span').textContent = error.message || String(error)
+    $('#np-note span').textContent = translate(error.message || String(error))
     $('#np-note').hidden = false
   }
   $('#np-note button').onclick = () => { $('#np-note').hidden = true }

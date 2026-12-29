@@ -1,5 +1,6 @@
 // Audio files are explicitly chosen by the local user. No path, URL,
 // recording, subtitle history or audio payload is sent to the table.
+import { t } from '../packages/runner/locale.js'
 import { packSound, unpackSound } from './sound-set.js'
 
 export function withinEarshot(view) {
@@ -36,7 +37,7 @@ function button(label, onClick) {
 export function mountSound(parent) {
   const trigger = button('', open)
   trigger.id = 'np-sound'
-  trigger.title = 'Звук и реплики'
+  trigger.title = t('Звук и реплики')
   trigger.hidden = true
   trigger.setAttribute('aria-label', trigger.title)
   trigger.setAttribute('aria-haspopup','dialog')
@@ -45,27 +46,29 @@ export function mountSound(parent) {
   parent.append(trigger)
   const notice = button('',open)
   notice.className = 'np-caption'
-  notice.title = 'Прочесть реплику целиком'
+  notice.title = t('Прочесть реплику целиком')
   notice.hidden = true
   notice.setAttribute('aria-live','polite')
   parent.before(notice)
   const dialog = node('dialog','np-sound-dialog')
-  dialog.setAttribute('aria-label','Звук и реплики')
+  dialog.setAttribute('aria-label',trigger.title)
   document.body.append(dialog)
   const tracks = new Map(), voices = new Map()
   const music = new Audio(), speech = new Audio()
   music.loop = true
-  let view, muted = false, volume = 0.4, captions = true, foreground = false
+  let view, muted = false, volume = 40, captions = true, foreground = false
+  const listeners = new Set()
   let nearby = [], current, talking, timeout
   const warning = node('p','np-audio-warning')
   const destination = node('div', 'np-audio-files')
-  const title = node('h2','', 'Звук и реплики')
+  const title = node('h2','',trigger.title)
   const level = node('input','')
   level.type = 'range'
-  level.value = String(volume * 100)
+  level.dataset.soundLevel = 'volume'
   level.min = '0'
   level.max = '100'
-  const toggle = button('', () => { muted = !muted; applyLevels(); playTrack() })
+  const toggle = button('', () => setLevels({ muted: !muted }))
+  toggle.dataset.soundLevel = 'muted'
   const read = node('input','')
   read.type = 'checkbox'
   read.checked = captions
@@ -73,7 +76,7 @@ export function mountSound(parent) {
     captions = read.checked
     if (!captions) clearCaption()
   }
-  level.oninput = () => { volume = level.valueAsNumber / 100; applyLevels() }
+  level.oninput = () => setLevels({ volume: level.valueAsNumber })
   const setFile = node('input','')
   setFile.type = 'file'
   setFile.accept = '.npaudio'
@@ -81,9 +84,9 @@ export function mountSound(parent) {
   setFile.hidden = true
   const bundle = node('div','np-sound-bundle')
   const ask = node('div','np-sound-confirm')
-  const save = button('Сохранить набор',saveSet)
+  const save = button(t('Сохранить набор'),saveSet)
   save.dataset.soundSave = ''
-  const load = button('Открыть набор',()=>setFile.click())
+  const load = button(t('Открыть набор'),()=>setFile.click())
   bundle.append(node('div','np-level',load,save,setFile),ask)
   let operation = 0
 
@@ -108,7 +111,7 @@ export function mountSound(parent) {
       download.remove()
       setTimeout(()=>URL.revokeObjectURL(download.href),60000)
     } catch (error) {
-      warning.textContent = error.message
+      warning.textContent = t(error.message)
     }
   }
   setFile.onchange = async () => {
@@ -121,7 +124,7 @@ export function mountSound(parent) {
     try {
       const clips = await unpackSound(file,view.name)
       if (ticket !== operation || !dialog.open) return
-      const confirm = button('Применить набор', () => {
+      const confirm = button(t('Применить набор'), () => {
         if (ticket !== operation) return
         clearPending()
         silence()
@@ -134,28 +137,48 @@ export function mountSound(parent) {
         playTrack()
       })
       confirm.dataset.soundApply = ''
-      const replace = tracks.size || voices.size ? ' Текущие записи будут заменены.' : ''
-      ask.append(node('p','', 'Записей в наборе — ' + clips.length + '.' + replace),
-        node('div','np-level',confirm,button('Отмена',clearPending)))
+      const summary = clips.length === 1 ? t('Записей в наборе — 1.')
+        : t('Записей в наборе — {count}.', { count: clips.length })
+      const replace = tracks.size || voices.size ? ' ' + t('Текущие записи будут заменены.') : ''
+      ask.append(node('p','', summary + replace),
+        node('div','np-level',confirm,button(t('Отмена'),clearPending)))
     } catch (error) {
-      if (ticket === operation) warning.textContent = error.message
+      if (ticket === operation) warning.textContent = t(error.message)
     }
   }
-  dialog.append(node('header','',title,button('Закрыть',()=>dialog.close())),
-    node('div','np-level',toggle,node('label','', 'Громкость',level)),
-    node('label','np-read',read,'Показывать реплику при приближении'),
+  dialog.append(node('header','',title,button(t('Закрыть'),()=>dialog.close())),
+    node('div','np-level',toggle,node('label','',t('Громкость'),level)),
+    node('label','np-read',read,t('Показывать реплику при приближении')),
     bundle,warning,destination,
-    node('p','np-audio-hint','Звук работает на этом устройстве. Сохраните набор .npaudio перед сменой партии. В файл войдут все выбранные записи. Участники стола их не получают.'))
+    node('p','np-audio-hint',t('Звук работает на этом устройстве. Сохраните набор .npaudio перед сменой партии. В файл войдут все выбранные записи. Участники стола их не получают.')))
   dialog.addEventListener('keydown', e => e.stopPropagation())
   dialog.addEventListener('close', () => {
     clearPending()
     if (!trigger.hidden) trigger.focus({ preventScroll:true })
   })
   const shown = () => !!view && foreground && !document.hidden
+  // Both panels use integer percentages. A preview drives the same two
+  // players, but cannot notify the preference writer or commit a draft.
+  function getLevels() { return { volume, muted } }
+  function onLevels(listener) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+  function setLevels(next, { preview = false } = {}) {
+    const before = getLevels()
+    if (Number.isFinite(next.volume)) volume = Math.max(0, Math.min(100, Math.round(next.volume)))
+    if (typeof next.muted === 'boolean') muted = next.muted
+    if (before.muted !== muted) playTrack()
+    else if (before.volume !== volume) applyLevels()
+    else return
+    if (!preview) for (const listener of listeners) listener(getLevels())
+  }
   function applyLevels() {
-    music.volume = speech.volume = volume
+    level.value = String(volume)
+    level.setAttribute('aria-valuetext', volume + '%')
+    music.volume = speech.volume = volume / 100
     music.muted = speech.muted = muted
-    toggle.textContent = muted ? 'Включить' : 'Выключить'
+    toggle.textContent = muted ? t('Включить') : t('Выключить')
     toggle.setAttribute('aria-pressed',String(muted))
     trigger.dataset.quiet = String(muted || volume === 0 || !current && !talking)
   }
@@ -188,8 +211,8 @@ export function mountSound(parent) {
     media.play().catch(error => {
       if (error.name === 'AbortError') return
       warning.textContent = error.name === 'NotAllowedError'
-        ? 'Нажмите «Воспроизвести», чтобы разрешить звук.'
-        : 'Не удалось прочитать запись. Попробуйте другой локальный файл.'
+        ? t('Нажмите «Воспроизвести», чтобы разрешить звук.')
+        : t('Не удалось прочитать запись. Попробуйте другой локальный файл.')
       if (media === speech) talking = null
       applyLevels()
     })
@@ -213,7 +236,7 @@ export function mountSound(parent) {
     picker.dataset.sound = list === voices ? 'voice' : id ? 'track' : 'common'
     const chosen = list.get(id)
     picker.hidden = true
-    const choose = button(chosen ? 'Заменить запись' : 'Выбрать файл',()=>picker.click())
+    const choose = button(chosen ? t('Заменить запись') : t('Выбрать файл'),()=>picker.click())
     const row = node('section','',node('div','np-level',node('strong','',label),choose),picker)
     const replace = file => {
       clearPending()
@@ -235,14 +258,14 @@ export function mountSound(parent) {
       const file = picker.files[0]
       if (!file) return
       if (!file.type.startsWith('audio/') || !file.size) {
-        warning.textContent = 'Выберите непустой аудиофайл.'
+        warning.textContent = t('Выберите непустой аудиофайл.')
         picker.value = ''
         return
       }
       replace(file)
     }
     if (chosen) row.append(node('div','np-level',node('span','',chosen.name),
-      button('Воспроизвести',playNow),button('Убрать',()=>replace(null))))
+      button(t('Воспроизвести'),playNow),button(t('Убрать'),()=>replace(null))))
     destination.append(row)
   }
   function render() {
@@ -250,25 +273,25 @@ export function mountSound(parent) {
     destination.replaceChildren()
     save.disabled = !(tracks.size || voices.size)
     const { mode } = view
-    if (mode) addFile(tracks,mode.id,'Фон · ' + mode.label, () => {
-      muted = false
+    if (mode) addFile(tracks,mode.id,t('Фон · {mode}', { mode: mode.label }), () => {
       music.currentTime = 0
-      playTrack()
+      if (muted) setLevels({ muted: false })
+      else playTrack()
     })
-    addFile(tracks,'','Общий фон для остальных режимов', () => {
+    addFile(tracks,'',t('Общий фон для остальных режимов'), () => {
       if (mode && tracks.has(mode.id)) {
-        warning.textContent = 'Для текущего режима выбран отдельный фон. Снимите его, чтобы запустить общий.'
+        warning.textContent = t('Для текущего режима выбран отдельный фон. Снимите его, чтобы запустить общий.')
         return
       }
-      muted = false
       music.currentTime = 0
-      playTrack()
+      if (muted) setLevels({ muted: false })
+      else playTrack()
     })
     for (const line of nearby) {
       destination.append(node('blockquote','',line.name + ' · ' + line.text))
-      addFile(voices,line.id,'Голос · ' + line.name, () => { muted = false; applyLevels(); say(line) })
+      addFile(voices,line.id,t('Голос · {name}', { name: line.name }), () => { setLevels({ muted: false }); say(line) })
     }
-    if (!nearby.length) destination.append(node('p','np-audio-hint','Подойдите к собеседнику, чтобы прочесть реплику и назначить ему голос.'))
+    if (!nearby.length) destination.append(node('p','np-audio-hint',t('Подойдите к собеседнику, чтобы прочесть реплику и назначить ему голос.')))
   }
   function open() {
     if (!view || dialog.open) return
@@ -332,5 +355,5 @@ export function mountSound(parent) {
   })
   window.addEventListener('pagehide', reset)
   applyLevels()
-  return { update, reset }
+  return { update, reset, getLevels, setLevels, onLevels }
 }

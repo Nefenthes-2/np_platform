@@ -2,14 +2,32 @@ import { mountSound } from '/desktop/sound.js'
 import { mountQuestion } from '/desktop/question.js'
 import { mountLibrary } from '/desktop/library.js'
 import { mountRunner } from '/packages/runner/view.js'
+import { mountPreferences } from '../packages/runner/ui/preferences.js'
+import { t, readLanguage, setLanguage } from '../packages/runner/locale.js'
 import { connect } from './bridge.js'
 import { serverControls } from './controls.js'
 import { mountRecovery } from './recovery.js'
 
 const $ = selector => document.querySelector(selector)
-const selected = mountLibrary($('#library'))
-const ask = mountQuestion()
-const sound = mountSound($('.np-context'))
+document.documentElement.lang = readLanguage()
+// Only the marked static shell is translated here, before any project or player data is mounted.
+for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.textContent)
+for (const node of document.querySelectorAll('[data-i18n-aria]'))
+  node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
+
+const selected = mountLibrary($('#library'), t)
+const ask = mountQuestion(t)
+const parent = $('.np-context')
+const sound = mountSound(parent)
+mountPreferences(parent, {
+  sound, language: readLanguage(),
+  onLanguage: next => {
+    if (next === readLanguage()) return
+    setLanguage(next)
+    location.reload()
+  },
+})
+
 const notes = {
   tidegate: [
     'Ведите Иру по мосту к отметке «Двор» (20, 8). Нажмите «Войти во двор». Оба дозорных перейдут на поле боя с шестиугольными клетками.',
@@ -46,7 +64,7 @@ const notes = {
   ],
   relay: [
     'В тренировке вы играете за обе стороны. Выберите «За игрока». Ира и Лев идут на золотые посты Запада, Нина и Борис — на голубые посты Востока.',
-    'Правой кнопкой нажмите на (4, 1), выберите «Шаг» и подтвердите маршрут Иры. Нажмите «Передать ход · Лев» и проведите Льва на (4, 5).',
+    'Правой кнопкой нажмите на (4, 1), выберите «Идти» и подтвердите маршрут Иры. Нажмите «Передать ход · Лев» и проведите Льва на (4, 5).',
     'Нажмите «Завершить ход команды». Проведите Нину на (6, 1), передайте ход Борису и отправьте его на (6, 5). Завершите ход Востока.',
     'Во втором раунде поднимите флаг за Иру, передайте ход Льву и поднимите второй флаг. Итог появится в листе отряда.',
   ],
@@ -57,7 +75,7 @@ const notes = {
     'Вернитесь в «Путешествие». Проведите Иру на (8, 2), нажмите «Зажечь фонарь» и выберите фонарь.',
   ],
   lighthouse: [
-    'Выберите «Шаг». Отведите Иру на (1, 1), затем на (2, 1). Для каждого шага нажмите «Выполнить».',
+    'Выберите «Шаг». Отведите Иру на (1, 1), затем на (2, 1). Для каждого шага нажмите «Сделать шаг».',
     'Передайте ключ Льву и завершите ход Иры.',
     'Лев выбирает «Настроить» и щит маяка. Повторите настройку, чтобы зажечь свет.',
   ],
@@ -67,7 +85,7 @@ const notes = {
     'При нуле здоровья ведущий убирает бойца из очереди через его лист. Фигура остаётся на месте.',
   ],
   workshop: [
-    'Здесь нет карты и очереди. Выберите первого мастера и действие «Работа.Показать».',
+    'Здесь нет карты и очереди. Выберите первого мастера и действие «Показать пропуск».',
     'В «Объектах» откройте лист пропуска. Поменяйте владельца на второго мастера.',
     'Проверьте, кому теперь доступно действие пропуска.',
   ],
@@ -88,17 +106,17 @@ function stopped() {
   sound.reset()
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   document.body.dataset.stopped = 'true'
-  $('#lost-title').textContent = 'Сервер остановлен'
-  $('#transport p').textContent = 'Эту вкладку можно закрыть. Чтобы снова открыть библиотеку, запустите NP Runner Web.'
+  $('#lost-title').textContent = t('Сервер остановлен')
+  $('#transport p').textContent = t('Эту вкладку можно закрыть. Чтобы снова открыть библиотеку, запустите NP Runner Web.')
   $('#transport button').hidden = true
   interrupted.showModal()
-  document.title = 'NP Runner · Сервер остановлен'
+  document.title = t('NP Runner · Сервер остановлен')
 }
 
 function network(error) {
   if (document.body.dataset.stopped) return
   if (error) {
-    $('#transport p').textContent = error.message + (error.status === 410 ? '' : ' Ждём восстановления связи.')
+    $('#transport p').textContent = error.message + (error.status === 410 ? '' : ' ' + t('Ждём восстановления связи.'))
     if (!interrupted.open) interrupted.showModal()
   } else if (interrupted.open) interrupted.close()
 }
@@ -114,7 +132,7 @@ async function latestBackup() {
     if (guest()) return
     const latest = items[0]
     button.hidden = !latest
-    if (latest) $('#np-recover small').textContent = latest.name + ' · ' + new Date(latest.time).toLocaleString('ru-RU')
+    if (latest) $('#np-recover small').textContent = latest.name + ' · ' + new Date(latest.time).toLocaleString(t('ru-RU'))
   } catch (error) {
     if (!guest() && !document.body.dataset.stopped) notify(error)
   }
@@ -123,26 +141,30 @@ async function latestBackup() {
 async function recover(item) {
   const before = bridge.marker()
   if (status.connection !== 'offline' && !await ask({
-    message: 'Восстановить партию «' + item.name + '»?', action: 'Восстановить',
-    detail: status.practice ? 'Тренировка завершится. Её прогресс будет потерян.' :
-      'Текущая партия будет сохранена и заменена выбранной копией. Игроки этой комнаты отключатся.',
+    message: t('Восстановить партию «{name}»?', { name: item.name }), action: t('Восстановить'),
+    detail: status.practice ? t('Тренировка завершится. Её прогресс будет потерян.') :
+      t('Текущая партия будет сохранена и заменена выбранной копией. Игроки этой комнаты отключатся.'),
   })) return false
   await bridge.recover(item.id, before)
   $('#server-panel').close()
   show('runner')
   if (item.room) {
-    notify('Создайте комнату с новым паролем, пригласите игроков и заново подтвердите персонажей.', true)
+    notify(t('Создайте комнату с новым паролем, пригласите игроков и заново подтвердите персонажей.'), true)
     requestAnimationFrame(() => runner.showRoom())
-  } else notify('Партия восстановлена. Вы можете продолжать игру.', true)
+  } else notify(t('Партия восстановлена. Вы можете продолжать игру.'), true)
   return true
 }
 
 function context() {
   sound.update(status,panel === 'runner')
   const title = status.view?.name || ''
-  const mode = { local: 'За столом', host: 'Ведущий', client: 'Игрок', disconnected: 'Связь прервана' }
+  const mode = {
+    local: t('За столом'), disconnected: t('Связь прервана'),
+    host: status.view?.role === 'player' ? t('Владелец · игрок') : t('Ведущий'),
+    client: status.view?.role === 'gm' ? t('Ведущий · в гостях') : t('Игрок'),
+  }
   $('#context').textContent = panel === 'runner' ? title : ''
-  $('#session-state').textContent = status.practice ? 'Игрок · тренировка' : mode[status.connection] || 'Этот компьютер'
+  $('#session-state').textContent = status.practice ? t('Игрок · тренировка') : mode[status.connection] || t('Этот компьютер')
   const guest = !status.practice && ['client', 'disconnected'].includes(status.connection)
   $('#np-server').hidden = !bridge?.manage || guest
   if (guest) $('#np-recover').hidden = true
@@ -151,8 +173,8 @@ function context() {
   $('#library').classList.toggle('np-joined', guest)
   $('#session-state').toggleAttribute('data-offline', status.connection === 'disconnected')
   $('[data-operation=resume]').hidden = !status.view && status.connection !== 'disconnected'
-  $('[data-operation=resume] small').textContent = title || 'Вернуться в комнату'
-  document.title = 'NP Runner · ' + (panel === 'library' ? 'Кампании' : title || 'Игровой стол')
+  $('[data-operation=resume] small').textContent = title || t('Вернуться в комнату')
+  document.title = 'NP Runner · ' + (panel === 'library' ? t('Кампании') : title || t('Игровой стол'))
 }
 
 function show(next) {
@@ -169,12 +191,13 @@ function show(next) {
 }
 
 function change(next) {
-  if (next.autosaveError && next.autosaveError !== status?.autosaveError) notify(next.autosaveError)
+  if (next.autosaveError && next.autosaveError !== status?.autosaveError) notify(t(next.autosaveError))
   if (notice.hasAttribute('data-info') && (next.connection === 'host' || next.view?.revision !== status?.view?.revision))
     notice.hidden = true
-  if (panel === 'library' && next.message && status?.connection === 'client' && next.connection === 'offline') notify(next.message)
+  if (panel === 'library' && next.message && status?.connection === 'client' && next.connection === 'offline') notify(t(next.message))
+  const replaced = status?.view?.sessionId !== next.view?.sessionId
   status = next
-  if (panel === 'runner' && runner) runner.update(status)
+  if ((panel === 'runner' || replaced) && runner) runner.update(status)
   context()
 }
 
@@ -182,11 +205,11 @@ function confirmReplacement() {
   if (status.connection === 'offline' || (status.connection === 'local' && !status.excursion && !status.editedGenerators && !status.view?.revision)) return true
   const hosting = status.connection === 'host'
   return ask({
-    message: status.practice ? 'Завершить тренировку?' : 'Сменить партию?',
-    detail: status.practice ? 'Прогресс этой тренировки не сохраняется. Открыть другую партию?' :
-      (hosting ? 'Комната закроется. Игроки отключатся. ' : '') +
-      (status.excursion ? 'Будут заменены вылазка и приостановленная кампания. Сначала сохраните партию, если хотите к ним вернуться.' :
-        'Прогресс на этом столе будет заменён. Если он нужен, сначала сохраните партию.'),
+    message: status.practice ? t('Завершить тренировку?') : t('Сменить партию?'),
+    detail: status.practice ? t('Прогресс этой тренировки не сохраняется. Открыть другую партию?') :
+      (hosting ? t('Комната закроется. Игроки отключатся.') + ' ' : '') +
+      (status.excursion ? t('Будут заменены вылазка и приостановленная кампания. Сначала сохраните партию, если хотите к ним вернуться.') :
+        t('Прогресс на этом столе будет заменён. Если он нужен, сначала сохраните партию.')),
   })
 }
 
@@ -210,26 +233,26 @@ function library() {
 async function leaveRoom() {
   if (!['client', 'disconnected'].includes(status.connection) || status.practice) return
   const before = status.me
-  if (!await ask({ message: 'Выйти из комнаты?', action: 'Выйти',
-    detail: 'Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.' }) || status.me !== before) return
+  if (!await ask({ message: t('Выйти из комнаты?'), action: t('Выйти'),
+    detail: t('Чтобы вернуться, придётся снова войти и получить персонажа у ведущего.') }) || status.me !== before) return
   await bridge.api.leave()
   library()
 }
 
 async function start(kind, key) {
   if (!status.practice && ['client', 'disconnected'].includes(status.connection))
-    throw Error('Сначала вернитесь к столу и выйдите из комнаты.')
+    throw Error(t('Сначала вернитесь к столу и выйдите из комнаты.'))
   const before = bridge.marker()
   let arg = key
   if (kind !== 'example' && kind !== 'practice') {
     arg = await pick(kind === 'restore')
     if (!arg) return null
-    if (arg.size > 48 * 1024 * 1024) throw Error('Выберите файл до 48 МиБ.')
+    if (arg.size > 48 * 1024 * 1024) throw Error(t('Выберите файл до 48 МиБ.'))
     const ext = arg.name.toLowerCase().replace(/\.bak$/, '').split('.').pop()
     if (kind === 'restore') {
-      if (ext !== 'npsave') throw Error('Выберите сохранение .npsave или .npsave.bak.')
+      if (ext !== 'npsave') throw Error(t('Выберите сохранение .npsave или .npsave.bak.'))
     } else {
-      if (!['npprj', 'json', 'npscript'].includes(ext)) throw Error('Выберите .npprj, .json или .npscript.')
+      if (!['npprj', 'json', 'npscript'].includes(ext)) throw Error(t('Выберите .npprj, .json или .npscript.'))
       kind = ext
     }
   }
@@ -243,16 +266,17 @@ async function compareFile() {
   const before = bridge.marker()
   const file = await pick(false)
   if (!file) return null
-  if (file.size > 48 * 1024 * 1024) throw Error('Выберите файл до 48 МиБ.')
+  if (file.size > 48 * 1024 * 1024) throw Error(t('Выберите файл до 48 МиБ.'))
   const ext = file.name.toLowerCase().replace(/\.bak$/, '').split('.').pop()
   const methods = new Map([['npprj', 'editionProject'], ['json', 'editionJSON'], ['npscript', 'editionScript']])
-  if (!methods.has(ext)) throw Error('Выберите .npprj, .json или .npscript.')
+  if (!methods.has(ext)) throw Error(t('Выберите .npprj, .json или .npscript.'))
   return bridge.invoke(methods.get(ext), file, before)
 }
 
 async function download(method = 'save') {
   const trip = status.excursion
-  const name = trip ? trip.origin + (method === 'save' ? ' · вылазка ' + trip.title : '') : status.view.name
+  const name = trip ? (method === 'save' ? t('{origin} · вылазка {title}', { origin: trip.origin, title: trip.title }) : trip.origin)
+    : status.view.name
   const title = name.replace(/[^\p{L}\p{N} _.-]/gu, '-').slice(0, 60).trim()
   const { file, edition } = await bridge.invoke(method)
   return offerFile(file, edition + ' ' + (title || 'NP') + ' ' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
@@ -275,7 +299,7 @@ async function generators(op, payload = {}) {
   if (op === 'import') {
     const file = await pick(false, '.npgen,.bak')
     if (!file) return null
-    if (file.size > 48 * 1024 * 1024) throw Error('Выберите шаблон размером до 48 МиБ.')
+    if (file.size > 48 * 1024 * 1024) throw Error(t('Выберите шаблон размером до 48 МиБ.'))
     return bridge.invoke('generatorImport', file, before)
   }
   if (op === 'export') {
@@ -287,13 +311,13 @@ async function generators(op, payload = {}) {
   if (op === 'pickImage') {
     const file = await pick(false, '.png,.jpeg,.jpg,.webp,.gif')
     if (!file) return null
-    if (file.size > 8 * 1024 * 1024) throw Error('Выберите изображение размером до 8 МиБ.')
+    if (file.size > 8 * 1024 * 1024) throw Error(t('Выберите изображение размером до 8 МиБ.'))
     const extension = file.name.split('.').at(-1).toLowerCase()
     const mime = 'image/' + (extension === 'jpg' ? 'jpeg' : extension)
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => resolve(reader.result.split(',')[1])
-      reader.onerror = () => reject(Error('Не удалось прочитать изображение.'))
+      reader.onerror = () => reject(Error(t('Не удалось прочитать изображение.')))
       reader.readAsDataURL(file)
     })
     op = 'image'
@@ -305,7 +329,7 @@ async function generators(op, payload = {}) {
 function guide() {
   const { key, title, description } = selected()
   $('#guide-title').textContent = title
-  const steps = notes[key] ?? [description]
+  const steps = notes[key]?.map(step => t(step)) ?? [description]
   $('#guide ol').replaceChildren(...steps.map(text => {
     const item = document.createElement('li')
     item.textContent = text

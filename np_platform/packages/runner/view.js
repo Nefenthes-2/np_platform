@@ -1,3 +1,4 @@
+import { t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, readable, resources, span } from './ui/widgets.js'
 import { worldPalette } from './ui/world-palette.js'
 import { worldStrokes } from './ui/world-strokes.js'
@@ -50,22 +51,22 @@ export function mountRunner(root, api) {
   const welcome = box('rn-welcome')
   const top = el('nav', 'rn-menu')
   const quick = el('aside', 'rn-quick')
-  quick.setAttribute('aria-label', 'Быстрые действия')
+  quick.setAttribute('aria-label', t('Быстрые действия'))
   const toolbar = box('rn-toolbar')
   const stage = box('rn-sea')
   const mapLabel = span('rn-map-label')
   const mapSize = span('rn-push')
-  const overview = tool('overview', '', 'map', toggleOverview, 'rn-flat', 'Мини-карта')
-  const labelTool = tool('tileLabels', '', 'labels', openLabels, 'rn-flat', 'Подписи на клетках')
+  const overview = tool('overview', '', 'map', toggleOverview, 'rn-flat', t('Мини-карта'))
+  const labelTool = tool('tileLabels', '', 'labels', openLabels, 'rn-flat', t('Подписи на клетках'))
   labelTool.setAttribute('aria-haspopup', 'dialog')
-  const centerMap = tool('center', '', 'aim', returnToActor, 'rn-flat', 'К персонажу')
+  const centerMap = tool('center', '', 'aim', returnToActor, 'rn-flat', t('К персонажу'))
   const markTool = tool('mark', '', 'eye', event => setMarking(!marking, !event.detail), 'rn-flat',
-    'Отметить клетку · также правой кнопкой мыши')
+    t('Отметить клетку · также правой кнопкой мыши'))
   markTool.hidden = true
-  const confirmTarget = tool('confirmTarget', 'Выполнить', 'check', () => picker.submit(), 'rn-primary', 'Подтвердить (Enter)')
+  const confirmTarget = tool('confirmTarget', t('Выполнить'), 'check', () => picker.submit(), 'rn-primary', t('Подтвердить (Enter)'))
   confirmTarget.setAttribute('aria-keyshortcuts', 'Enter')
   const orderLabel = span('rn-aim-label')
-  const order = box('rn-aim-order', orderLabel, confirmTarget, tool('cancelTarget', '', 'close', cancel, 'rn-flat', 'Отмена (Esc)'))
+  const order = box('rn-aim-order', orderLabel, confirmTarget, tool('cancelTarget', '', 'close', cancel, 'rn-flat', t('Отмена (Esc)')))
   order.tabIndex = -1
   order.hidden = true
   const caption = box('rn-captionbar', icon('map', 16), mapLabel, mapSize, labelTool, markTool, overview, centerMap, order)
@@ -160,17 +161,17 @@ export function mountRunner(root, api) {
     blocked: () => disposed || !!busy || modal.active() || panelOpen() || arrange.active() })
   const history = box('rn-chat-list')
   history.setAttribute('role', 'log')
-  const draft = input('', 'text', 'Сообщение')
+  const draft = input('', 'text', t('Сообщение'))
   draft.maxLength = 1000
-  draft.setAttribute('aria-label', 'Сообщение в чат')
-  const send = tool('send', '', 'send', null, 'rn-primary', 'Отправить')
+  draft.setAttribute('aria-label', t('Сообщение в чат'))
+  const send = tool('send', '', 'send', null, 'rn-primary', t('Отправить'))
   send.type = 'submit'
   const form = el('form', 'rn-line', draft, send)
-  const chatTitle = head('Чат')
+  const chatTitle = head(t('Чат'))
   let personal = false, spareDraft = ''
   const ownsTable = () => !state.practice && ['host', 'local'].includes(state.connection)
   const canReply = () => ['client', 'host'].includes(state.connection) && state.view?.role === 'player' && !state.practice
-  const replyGM = tool('replyGM', 'Ведущему', 'blind', () => changeRecipient(!personal), 'rn-reply')
+  const replyGM = tool('replyGM', t('Ведущему'), 'blind', () => changeRecipient(!personal), 'rn-reply')
   replyGM.hidden = true
 
   function changeRecipient(privateMode, reset = false) {
@@ -184,15 +185,15 @@ export function mountRunner(root, api) {
     }
     personal = privateMode
     chat.classList.toggle('rn-chat-private', personal)
-    chatTitle.textContent = personal ? 'Лично' : 'Чат'
+    chatTitle.textContent = personal ? t('Лично') : t('Чат')
     replyGM.setAttribute('aria-pressed', String(personal))
-    replyGM.title = personal ? 'Вернуться в общий чат. Личный черновик сохранится.' :
-      'Написать только ведущему. Общий черновик сохранится.'
-    replyGM.setAttribute('aria-label', personal ? 'Вернуться в общий чат' : 'Написать только ведущему')
+    replyGM.title = personal ? t('Вернуться в общий чат. Личный черновик сохранится.') :
+      t('Написать только ведущему. Общий черновик сохранится.')
+    replyGM.setAttribute('aria-label', personal ? t('Вернуться в общий чат') : t('Написать только ведущему'))
     draft.maxLength = personal ? 996 : 1000
-    draft.placeholder = personal ? 'Только ведущему' : 'Сообщение'
-    draft.setAttribute('aria-label', personal ? 'Личное сообщение ведущему' : 'Сообщение в чат')
-    send.title = personal ? 'Отправить только ведущему' : 'Отправить'
+    draft.placeholder = personal ? t('Только ведущему') : t('Сообщение')
+    draft.setAttribute('aria-label', personal ? t('Личное сообщение ведущему') : t('Сообщение в чат'))
+    send.title = personal ? t('Отправить только ведущему') : t('Отправить')
     send.setAttribute('aria-label', send.title)
     if (!reset) draft.focus()
   }
@@ -201,7 +202,7 @@ export function mountRunner(root, api) {
   peek.addEventListener('pointerleave', hidePeek)
   chat.append(history, form)
   const chatWindow = windows.create(chat, {
-    name: 'chat', glyph: 'chat', caption: chatTitle, label: 'Чат', tools: [replyGM], close: toggleChat,
+    name: 'chat', glyph: 'chat', caption: chatTitle, label: t('Чат'), tools: [replyGM], close: toggleChat,
     switchDock: dock => {
       if (dock) tabs.select('chat')
       else tabs.showWindow('chat')
@@ -219,11 +220,11 @@ export function mountRunner(root, api) {
     if (!draft.value.trim() || send.disabled) return
     const text = draft.value, trimmed = text.trim()
     const recipient = personal, session = state.view?.sessionId
-    if (personal && !canReply()) return report('Личный ответ сейчас недоступен.', true)
+    if (personal && !canReply()) return report(t('Личный ответ сейчас недоступен.'), true)
     let message = text
     if (personal && !/^\/gm\s/i.test(trimmed)) {
       if (/^[\p{Cf}\s]*[\/\\／∕⁄]/u.test(trimmed)) {
-        report('Для личного ответа напишите только текст. Чтобы бросить кубики, вернитесь в общий чат.', true)
+        report(t('Для личного ответа напишите только текст. Чтобы бросить кубики, вернитесь в общий чат.'), true)
         return draft.focus()
       }
       message = '/gm ' + trimmed
@@ -244,7 +245,7 @@ export function mountRunner(root, api) {
     clearTimeout(dismiss)
     toast.classList.toggle('rn-error', error)
     toast.hidden = false
-    toast.replaceChildren(span('', String(message)), button('', 'close', () => { toast.hidden = true }, 'rn-flat', 'Закрыть сообщение'))
+    toast.replaceChildren(span('', String(message)), button('', 'close', () => { toast.hidden = true }, 'rn-flat', t('Закрыть сообщение')))
     dismiss = setTimeout(() => { toast.hidden = true }, error ? 8500 : 5500)
   }
 
@@ -257,11 +258,11 @@ export function mountRunner(root, api) {
         if (state.view?.sessionId === before.sessionId) {
           saved = { revision: before.revision, path: result.path, turn: turnText(before) }
           renderFooter()
-          report('Сохранено · ' + saved.turn + ' · ' + result.path)
+          report(t('Сохранено · ') + saved.turn + ' · ' + result.path)
         }
       } else if (result.connection) {
         update(result)
-        if (method === 'loadGame') report('Партия восстановлена · ' + turnText(state.view))
+        if (method === 'loadGame') report(t('Партия восстановлена · ') + turnText(state.view))
       }
     } catch (error) { report(error.message, true) }
   }
@@ -276,7 +277,7 @@ export function mountRunner(root, api) {
   // dismiss a turn report or cancel an action in another player's hand.
   async function sketch(command) {
     const view = state.view
-    if (!view?.map || disposed) return { ok: false, message: 'Карта недоступна.' }
+    if (!view?.map || disposed) return { ok: false, message: t('Карта недоступна.') }
     try {
       const { ok, message } = await api.dispatch({ ...command, sessionId: view.sessionId,
         revision: view.revision, requestId: crypto.randomUUID() })
@@ -287,7 +288,7 @@ export function mountRunner(root, api) {
 
   async function dispatch(cmd, path) {
     if (!state.view) return
-    if (busy) return report('Дождитесь ответа на предыдущее действие.')
+    if (busy) return report(t('Дождитесь ответа на предыдущее действие.'))
     const { sessionId, revision } = state.view
     turns.dismiss()
     const travel = (cmd.kind === 'action' || cmd.kind === 'route') && travelAction(state.view, cmd.actor, cmd.action)
@@ -303,14 +304,14 @@ export function mountRunner(root, api) {
       if (busy !== pending || disposed) return
       if (result.view && result.view.revision > state.view.revision) update(await api.status())
       if (busy !== pending || disposed) return
-      if (!result.ok) report(travel ? refusal(result, true) : result.message || 'Команда отклонена.', true)
-      else if (result.duplicate) report('Этот запрос уже выполнен.')
+      if (!result.ok) report(travel ? refusal(result, true) : result.message || t('Команда отклонена.'), true)
+      else if (result.duplicate) report(t('Этот запрос уже выполнен.'))
       // Protect against double-clicking the handover button, but a successful
       // action by the next character already proves this is a new intent.
       else if (cmd.kind === 'action' || cmd.kind === 'route') lastEnd = -Infinity
       return result
     } catch (error) {
-      if (busy === pending) report(travel ? 'Нет подтверждения движения. Проверьте связь и журнал.' : error.message, true)
+      if (busy === pending) report(travel ? t('Нет подтверждения движения. Проверьте связь и журнал.') : error.message, true)
     } finally {
       if (busy === pending) {
         finishCommand()
@@ -321,25 +322,25 @@ export function mountRunner(root, api) {
 
   function turnText(view) {
     const { mode, current, round } = view.turns
-    if (mode === 'free') return view.mode ? 'Без очереди' : 'Свободный режим'
-    if (!current) return view.role === 'gm' ? 'Очередь пуста' : 'Ожидание ведущего'
-    return 'Раунд ' + round + ' · ' + (view.entities[current]?.label ?? 'Ожидание хода')
+    if (mode === 'free') return view.mode ? t('Без очереди') : t('Свободный режим')
+    if (!current) return view.role === 'gm' ? t('Очередь пуста') : t('Ожидание ведущего')
+    return t('Раунд ') + round + ' · ' + (view.entities[current]?.label ?? t('Ожидание хода'))
   }
 
   function landing() {
     const interrupted = state.connection === 'disconnected'
     const card = box('rn-welcome-card', icon(interrupted ? 'group' : 'compass', 64),
-      el('h1', '', interrupted ? 'Связь потеряна' : 'NP Runner'),
-      note(state.message || (api.web ? 'Откройте кампанию или войдите в комнату на этом компьютере.'
-        : 'Откройте кампанию для игры за одним столом или войдите к ведущему по сети.')))
+      el('h1', '', interrupted ? t('Связь потеряна') : 'NP Runner'),
+      note(state.message || (api.web ? t('Откройте кампанию или войдите в комнату на этом компьютере.')
+        : t('Откройте кампанию для игры за одним столом или войдите к ведущему по сети.'))))
     if (interrupted) {
       card.append(span('rn-address', endpointText(state.endpoint)),
-        tool('reconnect', 'Вернуться в комнату', 'load', () => perform('reconnect'), 'rn-primary'),
-        tool('leave', 'Выйти', 'back', () => perform('leave')))
+        tool('reconnect', t('Вернуться в комнату'), 'load', () => perform('reconnect'), 'rn-primary'),
+        tool('leave', t('Выйти'), 'back', () => perform('leave')))
     } else {
-      card.append(tool('open', 'Открыть кампанию', 'open', () => perform('openGame'), 'rn-primary'),
-        tool('showJoin', 'Войти в комнату', 'group', modal.showJoin),
-        tool('library', 'Библиотека', 'book', () => perform('library'), 'rn-flat'))
+      card.append(tool('open', t('Открыть кампанию'), 'open', () => perform('openGame'), 'rn-primary'),
+        tool('showJoin', t('Войти в комнату'), 'group', modal.showJoin),
+        tool('library', t('Библиотека'), 'book', () => perform('library'), 'rn-flat'))
     }
     welcome.replaceChildren(card)
   }
@@ -347,26 +348,26 @@ export function mountRunner(root, api) {
   function renderMenu() {
     const gm = state.view.role === 'gm'
     const requests = state.requests?.length ?? 0
-    const title = requests ? 'Запросы · ' + requests : state.connection === 'local' ? 'Комната' : 'В сети · ' + state.members.filter(m => m.online).length
+    const title = requests ? t('Запросы · ') + requests : state.connection === 'local' ? t('Комната') : t('В сети · ') + state.members.filter(m => m.online).length
     const key = [gm, title, unread, state.connection, !!state.excursion].join('/')
     if (menuKey === key) return
     menuKey = key
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
     top.replaceChildren(
-      tool('library', '', 'back', () => perform('library'), 'rn-flat', 'В библиотеку'),
-      ...(ownsTable() ? [tool('open', 'Открыть', 'open', () => perform('openGame')),
-        tool('save', 'Сохранить', 'save', () => perform('saveGame'), '', 'Сохранить (Ctrl + S)'),
-        tool('load', 'Загрузить', 'load', () => perform('loadGame'))] : []),
-      tool('objects', 'Объекты', 'chest', modal.objects, '', withKey('Все объекты', 'objects')),
-      tool('journal', 'Журнал', 'book', journal.toggle, '', withKey('Журнал партии', 'journal')),
+      tool('library', '', 'back', () => perform('library'), 'rn-flat', t('В библиотеку')),
+      ...(ownsTable() ? [tool('open', t('Открыть'), 'open', () => perform('openGame')),
+        tool('save', t('Сохранить'), 'save', () => perform('saveGame'), '', t('Сохранить (Ctrl + S)')),
+        tool('load', t('Загрузить'), 'load', () => perform('loadGame'))] : []),
+      tool('objects', t('Объекты'), 'chest', modal.objects, '', withKey(t('Все объекты'), 'objects')),
+      tool('journal', t('Журнал'), 'book', journal.toggle, '', withKey(t('Журнал партии'), 'journal')),
       ...(gm ? [state.excursion
-        ? tool('tools', 'Вылазка', 'compass', modal.tools, 'rn-primary', 'Ведущий · подсказки и возврат к кампании')
-        : tool('tools', 'Ведущий', 'crown', modal.tools)] : []),
-      tool('chat', unread ? 'Чат · ' + unread : 'Чат', 'chat', toggleChat, 'rn-push', 'Чат (Ctrl + Enter)'),
+        ? tool('tools', t('Вылазка'), 'compass', modal.tools, 'rn-primary', t('Ведущий · подсказки и возврат к кампании'))
+        : tool('tools', t('Ведущий'), 'crown', modal.tools)] : []),
+      tool('chat', unread ? t('Чат · ') + unread : t('Чат'), 'chat', toggleChat, 'rn-push', t('Чат (Ctrl + Enter)')),
       tool('room', title, 'group', modal.room, state.connection === 'local' ? '' : 'rn-network'),
       arrange.button,
-      tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey('Настроить клавиши', 'bindings')),
-      tool('help', '', 'help', modal.help, 'rn-flat', 'Справка (F1)'))
+      tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey(t('Настроить клавиши'), 'bindings')),
+      tool('help', '', 'help', modal.help, 'rn-flat', t('Справка (F1)')))
     journal.sync()
     top.querySelector('[data-runner="chat"]').setAttribute('aria-expanded', String(!chat.hidden))
     if (focus) top.querySelector('[data-runner="' + focus + '"]')?.focus({ preventScroll: true })
@@ -391,21 +392,21 @@ export function mountRunner(root, api) {
 
   function waiting(view, actor) {
     if (state.practiceResult) return state.practiceResult.text
-    if (view.paused) return intervention(view) ? '' : 'Пауза у ведущего'
-    if (!actor && Object.values(view.entities).some(e => e.assigned)) return 'Ваш персонаж вне текущего состава'
-    if (view.role === 'player' && !actor) return 'Ждём назначения персонажа'
+    if (view.paused) return intervention(view) ? '' : t('Пауза у ведущего')
+    if (!actor && Object.values(view.entities).some(e => e.assigned)) return t('Ваш персонаж вне текущего состава')
+    if (view.role === 'player' && !actor) return t('Ждём назначения персонажа')
     if (view.turns.mode === 'free' || view.turns.current === actor?.id) return ''
     const current = view.entities[view.turns.current]
-    return current ? 'Сейчас ходит ' + current.label : 'Ожидайте ведущего'
+    return current ? t('Сейчас ходит ') + current.label : t('Ожидайте ведущего')
   }
 
   function explainWait(view, actor) {
     const reason = waiting(view, actor)
     if (!reason) return ''
-    if (view.paused) return reason + '. Можно открыть чат или лист.'
+    if (view.paused) return reason + t('. Можно открыть чат или лист.')
     if (actor || Object.values(view.entities).some(e => e.assigned)) return reason + '.'
-    if (state.requested) return 'Запрос отправлен. Дождитесь решения ведущего.'
-    return reason + (state.pool?.length ? '. Попросите героя в комнате.' : '. Ведущий выдаст управление в комнате.')
+    if (state.requested) return t('Запрос отправлен. Дождитесь решения ведущего.')
+    return reason + (state.pool?.length ? t('. Попросите героя в комнате.') : t('. Ведущий выдаст управление в комнате.'))
   }
 
   function renderToolbar() {
@@ -413,24 +414,24 @@ export function mountRunner(root, api) {
     const actor = acting(), player = view.role === 'player'
     toolbar.dataset.flow = view.turns.mode
     const canSwitch = (!player && typeof view.paused === 'boolean') || (view.modes?.length && (!player || actor))
-    const mode = view.mode?.label ?? (view.turns.mode === 'free' ? 'Путешествие' : 'Бой')
-    const tag = canSwitch ? tool('mode', mode, 'compass', modal.modes, 'rn-mode', 'Сменить режим · ' + mode)
+    const mode = view.mode?.label ?? (view.turns.mode === 'free' ? t('Путешествие') : t('Бой'))
+    const tag = canSwitch ? tool('mode', mode, 'compass', modal.modes, 'rn-mode', t('Сменить режим · ') + mode)
       : span('rn-mode rn-line', icon('compass', 18), mode)
     tag.dataset.mode = view.mode?.id ?? view.turns.mode
     const finished = state.practiceResult
     const away = !finished && player && !view.paused && actor && view.turns.mode === 'turns' && !view.entities[view.turns.current]?.controlled
     toolbar.classList.toggle('rn-other-turn', !!away)
-    const whose = finished ? '' : view.paused ? 'Пауза' : !player ? '' : away ? 'Чужой ход' : !actor ? Object.values(view.entities).some(e => e.assigned) ? 'Вне состава' : 'Ждём назначения'
-      : inspecting(view, actor) ? 'Осмотр · ' + view.entities[selected]?.label
-      : view.turns.mode === 'turns' && view.turns.current === actor.id ? 'Ваш ход' : 'Вы · ' + actor.label
+    const whose = finished ? '' : view.paused ? t('Пауза') : !player ? '' : away ? t('Чужой ход') : !actor ? Object.values(view.entities).some(e => e.assigned) ? t('Вне состава') : t('Ждём назначения')
+      : inspecting(view, actor) ? t('Осмотр · ') + view.entities[selected]?.label
+      : view.turns.mode === 'turns' && view.turns.current === actor.id ? t('Ваш ход') : t('Вы · ') + actor.label
     const clock = timer.control(view)
-    const goal = view.description && tool('goal', 'Цель', 'aim', modal.help, 'rn-flat rn-goal', 'Открыть описание партии')
-    toolbar.replaceChildren(tag, span('rn-turn-name', finished ? 'Тренировка завершена' : turnText(view)),
+    const goal = view.description && tool('goal', t('Цель'), 'aim', modal.help, 'rn-flat rn-goal', t('Открыть описание партии'))
+    toolbar.replaceChildren(tag, span('rn-turn-name', finished ? t('Тренировка завершена') : turnText(view)),
       ...(whose ? [span('rn-good rn-whose', whose)] : []), clock,
       ...(goal ? [goal] : []),
-      ...(view.map ? [tool('zoomOut', '', 'minus', () => board.scale(0.8), 'rn-flat', withKey('Уменьшить', 'zoomOut')),
-        tool('zoomFit', '', 'fit', () => board.scale(0), 'rn-flat', 'Исходный масштаб и центр'),
-        tool('zoomIn', '', 'plus', () => board.scale(1.25), 'rn-flat', withKey('Увеличить', 'zoomIn'))] : []))
+      ...(view.map ? [tool('zoomOut', '', 'minus', () => board.scale(0.8), 'rn-flat', withKey(t('Уменьшить'), 'zoomOut')),
+        tool('zoomFit', '', 'fit', () => board.scale(0), 'rn-flat', t('Исходный масштаб и центр')),
+        tool('zoomIn', '', 'plus', () => board.scale(1.25), 'rn-flat', withKey(t('Увеличить'), 'zoomIn'))] : []))
     const tiles = view.map?.tiles
     const size = tiles ? tiles[0].length + ' × ' + tiles.length : ''
     const currentBoard = view.map?.board
@@ -447,7 +448,7 @@ export function mountRunner(root, api) {
     labelTool.hidden = !tiles
     markTool.setAttribute('aria-pressed', String(marking))
     centerMap.hidden = !tiles || !(actor?.position ?? view.entities[selected]?.position)
-    for (const [b, label, id] of [[centerMap, 'К персонажу', 'center'], [overview, 'Мини-карта', 'minimap']]) {
+    for (const [b, label, id] of [[centerMap, t('К персонажу'), 'center'], [overview, t('Мини-карта'), 'minimap']]) {
       b.title = withKey(label, id)
       b.setAttribute('aria-label', b.title)
     }
@@ -458,7 +459,7 @@ export function mountRunner(root, api) {
     mapLabels.set(mapProfile, mode)
     board.labels(mode, redraw)
     labelTool.dataset.labels = mode
-    labelTool.title = 'Подписи на клетках · ' + labelModes.find(([id]) => id === mode)[1]
+    labelTool.title = t('Подписи на клетках · ') + labelModes.find(([id]) => id === mode)[1]
     labelTool.setAttribute('aria-label', labelTool.title)
   }
 
@@ -472,7 +473,7 @@ export function mountRunner(root, api) {
     modal.cellLabels(mapLabels.get(profile), mode => {
       if (profile !== mapProfile || !state.view?.map) return
       applyLabels(mode, true)
-      if (!writeLabelMode(profile, mode)) report('Настройка действует до закрытия окна. Сохранить её на устройстве не удалось.')
+      if (!writeLabelMode(profile, mode)) report(t('Настройка действует до закрытия окна. Сохранить её на устройстве не удалось.'))
     })
   }
 
@@ -482,7 +483,7 @@ export function mountRunner(root, api) {
   }
 
   function toggleOverview() {
-    if (!board.toggleOverview()) report('Карта уже помещается целиком.')
+    if (!board.toggleOverview()) report(t('Карта уже помещается целиком.'))
   }
 
   function returnToActor() {
@@ -506,7 +507,7 @@ export function mountRunner(root, api) {
     renderToolbar()
     renderSheet()
     renderFooter()
-    report(saved ? 'Клавиши сохранены на этом устройстве.' : 'Хранилище недоступно. Клавиши действуют до закрытия приложения.', !saved)
+    report(saved ? t('Клавиши сохранены на этом устройстве.') : t('Хранилище недоступно. Клавиши действуют до закрытия приложения.'), !saved)
   }
 
   function refreshHints() {
@@ -533,40 +534,40 @@ export function mountRunner(root, api) {
     const hint = target && picker.hint(target)
     let text
     if (busy?.travel) {
-      text = (busy.cmd.kind === 'route' ? 'Маршрут' : 'Шаг') + ' · ждём подтверждения ведущего'
+      text = (busy.cmd.kind === 'route' ? t('Маршрут') : t('Шаг')) + t(' · ждём подтверждения ведущего')
     } else if (checkingStep) {
-      text = checkingStep.kind === 'route' ? 'Проверяем прямой путь…' : 'Проверяем шаг…'
+      text = checkingStep.kind === 'route' ? t('Проверяем прямой путь…') : t('Проверяем шаг…')
     } else if (target?.x != null) {
-      const name = target.label ?? target.entity?.label ?? 'Клетка'
+      const name = target.label ?? target.entity?.label ?? t('Клетка')
       text = '(' + target.x + ', ' + target.y + ')  ·  ' + name + (hint?.text ? '  ·  ' + hint.text : '')
-      if (marking) text = 'Отметка · ' + text
-      else if (placing || gesture === 'place') text = 'Расстановка · ' + text
-    } else if (marking) text = 'Выберите клетку мышью или стрелками и Enter. Esc для отмены.'
-    else if (placing) text = 'Расстановка · выберите фигуру и свободную клетку. Esc для выхода.'
+      if (marking) text = t('Отметка · ') + text
+      else if (placing || gesture === 'place') text = t('Расстановка · ') + text
+    } else if (marking) text = t('Выберите клетку мышью или стрелками и Enter. Esc для отмены.')
+    else if (placing) text = t('Расстановка · выберите фигуру и свободную клетку. Esc для выхода.')
     else if (picker.area()?.choice) {
       const {x,y} = picker.area().choice
-      text = selectedAction.label + ' · центр (' + x + ', ' + y + ') · Esc для отмены'
+      text = selectedAction.label + t(' · центр (') + x + ', ' + y + t(') · Esc для отмены')
     } else if (selectedAction) text = selectedAction.label + '  ·  ' +
-      (selectedAction.input?.kind === 'cell' ? 'Выберите клетку' : selectedAction.input?.kind === 'entity' ? 'Выберите цель' :
-        picker.choosingGroup() ? picker.groupPrompt() : 'Проверьте параметры') + '  ·  Esc для отмены'
-    else if (intervention(view)) text = 'Пауза · выберите любую фигуру и действуйте за неё по правилам.'
-    else if (view.paused) text = 'Пауза. Игроки могут осматривать карту и общаться в чате.'
-    else if (view.role === 'player' && !acting()) text = state.requested ? 'Запрос отправлен ведущему.'
-      : Object.values(view.entities).some(e => e.assigned) ? 'Персонаж назначен, но сейчас вне состава.' : 'Ведущий ещё не назначил вам персонажа.'
-    else if (view.role === 'player' && waiting(view, acting())) text = waiting(view, acting()) + '. Можно осмотреть карту и листы.'
-    else if (inspecting(view, acting())) text = 'Осмотр. Для движения выберите своего персонажа или нажмите «К персонажу».'
+      (selectedAction.input?.kind === 'cell' ? t('Выберите клетку') : selectedAction.input?.kind === 'entity' ? t('Выберите цель') :
+        picker.choosingGroup() ? picker.groupPrompt() : t('Проверьте параметры')) + t('  ·  Esc для отмены')
+    else if (intervention(view)) text = t('Пауза · выберите любую фигуру и действуйте за неё по правилам.')
+    else if (view.paused) text = t('Пауза. Игроки могут осматривать карту и общаться в чате.')
+    else if (view.role === 'player' && !acting()) text = state.requested ? t('Запрос отправлен ведущему.')
+      : Object.values(view.entities).some(e => e.assigned) ? t('Персонаж назначен, но сейчас вне состава.') : t('Ведущий ещё не назначил вам персонажа.')
+    else if (view.role === 'player' && waiting(view, acting())) text = waiting(view, acting()) + t('. Можно осмотреть карту и листы.')
+    else if (inspecting(view, acting())) text = t('Осмотр. Для движения выберите своего персонажа или нажмите «К персонажу».')
     else if (isHex(view.map) && dragAction(acting())) {
       const diagonals = hexKeyHint(keys)
-      text = 'Шаг · стрелки' + (diagonals ? '  ' + diagonals : '') +
-        (view.turns.mode === 'turns' ? '  ·  Enter подтвердить' : '  ·  Маршрут перетаскиванием')
+      text = t('Шаг · стрелки') + (diagonals ? '  ' + diagonals : '') +
+        (view.turns.mode === 'turns' ? t('  ·  Enter подтвердить') : t('  ·  Маршрут перетаскиванием'))
     }
     else if (view.turns.mode === 'turns' && dragAction(view.entities[selected]))
-      text = 'Выберите шаг стрелкой или перетащите фишку. Enter подтверждает, Esc отменяет.'
+      text = t('Выберите шаг стрелкой или перетащите фишку. Enter подтверждает, Esc отменяет.')
     else if (dragAction(acting()) && acting().id === selected) {
       const row = ['west','north','south','east'].map(id => keyLabel(keys[id], true)).filter(Boolean).join(' ')
-      text = 'Шаг · щелчок' + (row ? ' или ' + row : '') + '. Маршрут · перетащите фигуру.'
+      text = t('Шаг · щелчок') + (row ? t(' или ') + row : '') + t('. Маршрут · перетащите фигуру.')
     }
-    else text = view.map ? 'ЛКМ · лист персонажа    ПКМ · действия по цели' : 'Выберите объект сцены. ПКМ · действия по цели'
+    else text = view.map ? t('ЛКМ · лист персонажа    ПКМ · действия по цели') : t('Выберите объект сцены. ПКМ · действия по цели')
     if (mapLabel.textContent !== text) {
       mapLabel.title = text
       mapLabel.textContent = text
@@ -602,7 +603,7 @@ export function mountRunner(root, api) {
     hidePeek()
     const { view } = state
     const actor = acting(view)
-    const blocked = waiting(view, actor) || (!canAct(view, actor) && 'Выберите своего персонажа.')
+    const blocked = waiting(view, actor) || (!canAct(view, actor) && t('Выберите своего персонажа.'))
     const existing = !blocked && picker.choosingGroup() && {
       name: selectedAction.name,
       matches: entity => !!picker.hint({ entity }),
@@ -655,7 +656,7 @@ export function mountRunner(root, api) {
     if (aim) {
       order.hidden = false
       order.dataset.aimed = action.name
-      orderLabel.textContent = action.label + ' · Проверка…'
+      orderLabel.textContent = action.label + t(' · Проверка…')
       confirmTarget.disabled = true
       if (aim.pick) picker.pick(aim.point)
       refreshHints()
@@ -684,14 +685,14 @@ export function mountRunner(root, api) {
       ink.cancel()
       if (state.view?.role !== 'gm' || !state.view.map || busy) return
       if (gesture || picker.active() || placing)
-        return report('Для отметки завершите текущее действие или отмените его клавишей Esc.')
+        return report(t('Для отметки завершите текущее действие или отмените его клавишей Esc.'))
       stopSteps()
       hidePeek()
     }
     marking = value
     game.classList.toggle('rn-marking', value)
     markTool.setAttribute('aria-pressed', String(value))
-    markTool.title = value ? 'Отменить выбор клетки (Esc)' : 'Отметить клетку · также правой кнопкой мыши'
+    markTool.title = value ? t('Отменить выбор клетки (Esc)') : t('Отметить клетку · также правой кнопкой мыши')
     markTool.setAttribute('aria-label', markTool.title)
     if (value && keyboard) board.focusCursor()
     inspect(board.inspected())
@@ -717,13 +718,13 @@ export function mountRunner(root, api) {
     placing = value
     game.classList.toggle('rn-placing', value)
     renderScene()
-    if (value) report('Расстановка включена. Перенесите фигуру или укажите клетку для выбранной. Esc для выхода.')
+    if (value) report(t('Расстановка включена. Перенесите фигуру или укажите клетку для выбранной. Esc для выхода.'))
   }
 
   function place(entity, target) {
     if (state.view?.role !== 'gm' || !entity?.position || busy) return
     if (target.entity?.id === entity.id) return
-    if (target.entity || !target.cost) return report(target.entity ? 'Клетка занята. Выберите свободную.' : 'Сюда нельзя поставить фигуру.', true)
+    if (target.entity || !target.cost) return report(target.entity ? t('Клетка занята. Выберите свободную.') : t('Сюда нельзя поставить фигуру.'), true)
     return dispatch({ kind: 'place', actor: entity.id, x: target.x, y: target.y })
   }
 
@@ -788,13 +789,13 @@ export function mountRunner(root, api) {
     if (target.entity) return choose(target.entity.id, false)
     const entity = acting()
     if (placing && state.view.role === 'gm') {
-      if (!entity?.position) return report('Сначала выберите фигуру на карте.')
+      if (!entity?.position) return report(t('Сначала выберите фигуру на карте.'))
       return place(entity, target)
     }
     const block = explainWait(state.view, entity)
     if (block) return report(block)
-    if (inspecting(state.view, entity)) return report('Для движения выберите своего персонажа на карте или в отряде.')
-    if (target.cost == null) return report('Клетка ещё не разведана.')
+    if (inspecting(state.view, entity)) return report(t('Для движения выберите своего персонажа на карте или в отряде.'))
+    if (target.cost == null) return report(t('Клетка ещё не разведана.'))
     const moves = quickActions(entity).filter(a => a.input?.movement === true)
     if (moves.length === 1) {
       const auto = entity.id === selected && canAct(state.view, entity) && state.view.turns.mode === 'free' &&
@@ -802,7 +803,7 @@ export function mountRunner(root, api) {
         distance(state.view.map, entity.position, target) === 1
       start(moves[0])
       picker.pick(target, false, auto)
-    } else if (entity?.actions.some(a => a.input?.kind === 'cell')) report('Сначала выберите действие.')
+    } else if (entity?.actions.some(a => a.input?.kind === 'cell')) report(t('Сначала выберите действие.'))
     else inspect(target)
   }
 
@@ -839,14 +840,14 @@ export function mountRunner(root, api) {
     if (!e) {
       description.hide()
       sheet.append(note(view.role === 'player' && view.map?.fog
-        ? 'Карта откроется после назначения персонажа ведущим.' : 'Нет доступных объектов.'))
-      if (view.role === 'player') actions.append(tool('openRoom', 'Открыть комнату', 'group', modal.room))
+        ? t('Карта откроется после назначения персонажа ведущим.') : t('Нет доступных объектов.')))
+      if (view.role === 'player') actions.append(tool('openRoom', t('Открыть комнату'), 'group', modal.room))
       return
     }
-    const show = tool('sheet', '', 'list', () => modal.sheet(e), 'rn-flat rn-push', 'Открыть полный лист')
+    const show = tool('sheet', '', 'list', () => modal.sheet(e), 'rn-flat rn-push', t('Открыть полный лист'))
     const title = box('rn-line rn-profile', portrait(state, e),
       box('rn-identity', span('rn-type', e.type,
-        e.position && (' · ' + e.position.x + ', ' + e.position.y), e.hidden && ' · скрыто'), el('h2', '', e.label)), show)
+        e.position && (' · ' + e.position.x + ', ' + e.position.y), e.hidden && t(' · скрыто')), el('h2', '', e.label)), show)
     sheet.append(title)
     const bars = resources(e)
     const represented = new Set(bars.flatMap(([k, m]) => [k, m.maxField]))
@@ -857,57 +858,57 @@ export function mountRunner(root, api) {
     for (const [field, value] of Object.entries(e.fields)) {
       if (represented.has(field) || e.fieldInfo[field].compact === false) continue
       const label = e.fieldInfo[field].label
-      const text = Array.isArray(value) && value.length > 30 ? 'Значений · ' + value.length : readable(view, value)
+      const text = Array.isArray(value) && value.length > 30 ? t('Значений · ') + value.length : readable(view, value)
       const row = box('rn-detail', span('', label), span('', text || '—'))
       if (e.fieldInfo[field].type === 'String' && text.length > 10) row.classList.add('rn-summary')
       row.title = label + ' · ' + text
       details.append(row)
     }
     for (const [key, s] of Object.entries(e.statuses ?? {})) {
-      details.append(box('rn-detail', span('', key), span('rn-good', s.remaining ?? 'Постоянно')))
+      details.append(box('rn-detail', span('', key), span('rn-good', s.remaining ?? t('Постоянно'))))
     }
     sheet.append(details)
     const link = view.assignments?.[e.id]
     const owner = state.members.find(m => m.id === link)?.name ?? (link?.startsWith('local:') ? link.slice(6) : null)
     if (link) {
-      const ownerText = view.pending?.includes(e.id) ? 'подтвердите назначение' : owner ?? 'прежний игрок'
+      const ownerText = view.pending?.includes(e.id) ? t('подтвердите назначение') : owner ?? t('прежний игрок')
       title.querySelector('.rn-type').append(' · ' + ownerText)
     }
-    const control = tool('details', view.role === 'gm' ? 'Лист и правка' : 'Полный лист', view.role === 'gm' ? 'edit' : 'list',
+    const control = tool('details', view.role === 'gm' ? t('Лист и правка') : t('Полный лист'), view.role === 'gm' ? 'edit' : 'list',
       () => modal.sheet(e), 'rn-flat')
-    if (e.rulings?.length) control.append(span('rn-muted', ' · Записей ' + e.rulings.length))
+    if (e.rulings?.length) control.append(span('rn-muted', t(' · Записей ') + e.rulings.length))
     sheet.append(control)
     tabs.pages.sheet.scrollTop = detailsScroll || 0
     const offers = inspecting(view, actor) ? [] : quickActions(actor)
     if (actor) {
       actions.append(box('rn-line rn-profile', portrait(state, actor),
-        box('rn-identity', span('rn-type', block ? 'Персонаж' : 'Действует'), el('h2', '', actor.label))))
+        box('rn-identity', span('rn-type', block ? t('Персонаж') : t('Действует')), el('h2', '', actor.label))))
       const meters = resources(actor)
       if (meters.length) actions.append(box('rn-action-pool', ...meters.map(([field, meta]) =>
         span('', meta.label + ' ', el('b', '', actor.fields[field] + ' / ' + actor.fields[meta.maxField])))))
     }
     if (view.role === 'player' && actor && actor.id !== selected) {
-      const back = id => tool(id, 'К персонажу · ' + actor.label, 'back', () => choose(actor.id), 'rn-return')
+      const back = id => tool(id, t('К персонажу · ') + actor.label, 'back', () => choose(actor.id), 'rn-return')
       title.after(back('returnActor'))
       if (inspecting(view, actor)) actions.append(back('resumeActor'))
     }
     if (view.role === 'gm' && view.map) {
-      const placeTool = tool('place', 'Ставить', 'place', () => setPlacement(!placing), 'rn-place',
-        withKey('Расстановка без затрат и очереди · также Shift + перетаскивание', 'place'))
+      const placeTool = tool('place', t('Ставить'), 'place', () => setPlacement(!placing), 'rn-place',
+        withKey(t('Расстановка без затрат и очереди · также Shift + перетаскивание'), 'place'))
       placeTool.setAttribute('aria-pressed', String(placing))
       quick.append(placeTool)
-      if (placing) actions.append(note('Расстановка без затрат и очереди. Нажмите на свободную клетку или перетащите любую фигуру.'))
-      else if (block && e.position) actions.append(note(block + '. Для расстановки перетащите с Shift.'))
+      if (placing) actions.append(note(t('Расстановка без затрат и очереди. Нажмите на свободную клетку или перетащите любую фигуру.')))
+      else if (block && e.position) actions.append(note(block + t('. Для расстановки перетащите с Shift.')))
     }
-    if (intervention(view) && !placing) actions.append(note('Пауза · можно действовать за любую фигуру. Затраты сохраняются.'))
+    if (intervention(view) && !placing) actions.append(note(t('Пауза · можно действовать за любую фигуру. Затраты сохраняются.')))
     if (block && view.role === 'player') actions.append(note(explainWait(view, actor)))
-    else if (offers.length) actions.append(head('Действия'))
+    else if (offers.length) actions.append(head(t('Действия')))
     for (const [i, action] of offers.entries()) {
       const glyph = actionIcon(action, i)
       const source = view.entities[action.via?.source]?.label
       const direct = keys[actionKey(view, actor, action)], slot = keys['slot' + (i + 1)]
       const code = direct || slot
-      const names = [direct, slot].filter(Boolean).map(key => keyLabel(key)).join(' или ')
+      const names = [direct, slot].filter(Boolean).map(key => keyLabel(key)).join(t(' или '))
       const shortcut = button('', '', () => start(action), 'rn-shortcut')
       shortcut.dataset.action = action.name
       shortcut.setAttribute('aria-pressed', String(action.name === selectedAction?.name))
@@ -927,10 +928,10 @@ export function mountRunner(root, api) {
     }
     description.refresh()
     if (!offers.length && !block && !panels) {
-      const text = view.role === 'player' && !e.controlled ? 'Объект доступен для просмотра.' : 'У объекта нет действий.'
+      const text = view.role === 'player' && !e.controlled ? t('Объект доступен для просмотра.') : t('У объекта нет действий.')
       actions.append(note(text))
     }
-    quick.append(tool('catalog', '', 'chest', modal.objects, 'rn-flat rn-last', withKey('Все объекты', 'objects')))
+    quick.append(tool('catalog', '', 'chest', modal.objects, 'rn-flat rn-last', withKey(t('Все объекты'), 'objects')))
     quick.scrollTop = quickScroll
     quick.scrollLeft = quickLeft
   }
@@ -962,7 +963,7 @@ export function mountRunner(root, api) {
       }
       const mine = player && e.controlled
       const now = !state.practiceResult && view.turns.current === id
-      b.title = e.label + (mine ? ' · ваш персонаж' : '') + (now ? ' · текущий ход' : '')
+      b.title = e.label + (mine ? t(' · ваш персонаж') : '') + (now ? t(' · текущий ход') : '')
       b.setAttribute('aria-label', b.title)
       b.classList.toggle('rn-mark', selected === id)
       b.classList.toggle('rn-turn', now)
@@ -971,7 +972,7 @@ export function mountRunner(root, api) {
       const name = box('rn-hero-title', e.label, e.hidden && icon('blind', 15))
       const face = b.querySelector('.rn-portrait') ?? portrait(state, e)
       b.replaceChildren(face, box('rn-hero-body', name, ...stats.map((s, i) => meter(e, s, i)),
-        !stats.length && span('rn-type', e.type)), ...(mine ? [span('rn-you', 'Вы')] : []))
+        !stats.length && span('rn-type', e.type)), ...(mine ? [span('rn-you', t('Вы'))] : []))
       if (strip.children[i] !== b) strip.insertBefore(b, strip.children[i] ?? null)
       if (peekId === id) showPeek(id, b)
     }
@@ -984,14 +985,14 @@ export function mountRunner(root, api) {
     if (team && !state.practiceResult) handover.append(span('rn-team-label', team.label))
     if (state.practiceResult) {
       const done = tool('result', state.practiceResult.text, 'flag', () => tabs.select('journal'), 'rn-result',
-        state.practiceResult.text + ' · Открыть журнал')
+        state.practiceResult.text + t(' · Открыть журнал'))
       handover.append(done)
-    } else if (view.paused && player) handover.append(span('rn-muted', 'Пауза у ведущего'))
+    } else if (view.paused && player) handover.append(span('rn-muted', t('Пауза у ведущего')))
     else if (view.turns.mode === 'turns' && current?.controlled) {
       const last = !!team?.canEnd && !team.nextActor
       const target = view.entities[team?.nextActor]?.label
-      const label = !team ? 'Завершить ход' : last ? 'Завершить ход команды'
-        : target ? 'Передать ход · ' + target : 'Передать ход'
+      const label = !team ? t('Завершить ход') : last ? t('Завершить ход команды')
+        : target ? t('Передать ход · ') + target : t('Передать ход')
       const end = tool('endTurn', label, last ? 'flag' : 'next', event => {
         if (event.detail > 1 || busy || performance.now() - lastEnd < 350) return
         lastEnd = performance.now()
@@ -1000,28 +1001,28 @@ export function mountRunner(root, api) {
       end.dataset.turn = last ? 'team' : 'actor'
       handover.append(end)
       if (team && !last) {
-        const label = 'Завершить ход команды'
+        const label = t('Завершить ход команды')
         const all = tool('endTeam', label, 'flag', () => {
           if (!busy && team.canEnd) modal.finishTeam(view)
         }, 'rn-end rn-end-team', team.canEnd ? withKey(label, 'endTeam') :
-          'Вы не можете пропускать ходы других игроков')
+          t('Вы не можете пропускать ходы других игроков'))
         all.disabled = !team.canEnd
         handover.append(all)
       }
     } else if (player && !actor) {
-      const label = state.requested ? 'Запрос отправлен' : state.pool?.length ? 'Попросить героя'
-        : Object.values(view.entities).some(e => e.assigned) ? 'Вне состава' : 'Ждём назначения'
-      handover.append(tool('request', label, 'group', modal.room, 'rn-request', 'Открыть комнату и проверить назначение'))
+      const label = state.requested ? t('Запрос отправлен') : state.pool?.length ? t('Попросить героя')
+        : Object.values(view.entities).some(e => e.assigned) ? t('Вне состава') : t('Ждём назначения')
+      handover.append(tool('request', label, 'group', modal.room, 'rn-request', t('Открыть комнату и проверить назначение')))
     } else if (!ids.length && !player) {
-      strip.append(note('Участников нет. Выберите фигуру на карте или откройте объекты.'))
-      handover.append(tool('objectsEmpty', 'Объекты', 'chest', modal.objects))
+      strip.append(note(t('Участников нет. Выберите фигуру на карте или откройте объекты.')))
+      handover.append(tool('objectsEmpty', t('Объекты'), 'chest', modal.objects))
     } else if (view.turns.mode === 'turns') {
       const notice = box('rn-waiting', icon('time', 20),
-        box('', span('', 'Ждём окончания хода'), turns.name(view, current?.id, 'Ведущий')))
+        box('', span('', t('Ждём окончания хода')), turns.name(view, current?.id, t('Ведущий'))))
       notice.setAttribute('role', 'status')
       handover.append(notice)
     }
-    else handover.append(tool('objectsFree', 'Объекты', 'chest', modal.objects))
+    else handover.append(tool('objectsFree', t('Объекты'), 'chest', modal.objects))
     if (strip.nextSibling !== handover && !arrange.floating('turn')) party.append(handover)
     if (strip.dataset.selected !== selected) {
       strip.dataset.selected = selected
@@ -1042,7 +1043,7 @@ export function mountRunner(root, api) {
     for (const [field, value] of fields) {
       if (!listed.has(field) && e.fieldInfo[field].compact !== false) peek.append(box('rn-detail', span('', e.fieldInfo[field].label), span('', readable(state.view, value))))
     }
-    peek.append(button('Полный лист', 'list', () => { hidePeek(); modal.sheet(e) }, 'rn-flat'))
+    peek.append(button(t('Полный лист'), 'list', () => { hidePeek(); modal.sheet(e) }, 'rn-flat'))
     peek.hidden = false
     // Keep the preview next to its portrait in either rail, a deck or a floating party.
     const a = b.getBoundingClientRect(), main = screen.getBoundingClientRect()
@@ -1068,12 +1069,12 @@ export function mountRunner(root, api) {
 
   function renderFooter() {
     const { view } = state
-    const role = view.role === 'gm' ? 'Ведущий' : state.members.find(m => m.id === state.me)?.name ?? 'Игрок'
-    const stamp = saved ? 'Сохранено · ' + saved.revision : state.connection === 'local' ? 'За столом' : 'В сети'
+    const role = view.role === 'gm' ? t('Ведущий') : state.members.find(m => m.id === state.me)?.name ?? t('Игрок')
+    const stamp = saved ? t('Сохранено · ') + saved.revision : state.connection === 'local' ? t('За столом') : t('В сети')
     footer.replaceChildren(icon(view.role === 'gm' ? 'crown' : 'group'), span('', role),
       span('rn-push', stamp + ' / ' + view.revision),
-      tool('dice', 'Кубики', 'dice', modal.dice, 'rn-flat rn-dice-tool', withKey('Бросить кубики', 'dice')))
-    footer.title = saved ? saved.path + ' · ' + saved.turn : 'Версия состояния · ' + view.revision
+      tool('dice', t('Кубики'), 'dice', modal.dice, 'rn-flat rn-dice-tool', withKey(t('Бросить кубики'), 'dice')))
+    footer.title = saved ? saved.path + ' · ' + saved.turn : t('Версия состояния · ') + view.revision
   }
 
   function renderScene(path) {
@@ -1117,22 +1118,22 @@ export function mountRunner(root, api) {
       if (entry.whisper) {
         line.dataset.whisper = 'true'
         const outgoing = entry.from === state.me
-        const label = !outgoing ? 'Лично вам' : entry.whisper.id === state.gmId ? 'Лично → ведущему' : 'Лично → ' + entry.whisper.name
+        const label = !outgoing ? t('Лично вам') : entry.whisper.id === state.gmId ? t('Лично → ведущему') : t('Лично → ') + entry.whisper.name
         const badge = box('rn-private', icon('blind', 15), label)
         if (!outgoing && canReply()) {
-          const answer = button('Ответить', '', () => changeRecipient(true), 'rn-flat rn-push', 'Лично ответить ведущему')
+          const answer = button(t('Ответить'), '', () => changeRecipient(true), 'rn-flat rn-push', t('Лично ответить ведущему'))
           answer.dataset.replyGm = 'true'
           badge.append(answer)
         }
         line.append(badge)
       }
-      const name = (entry.from === state.gmId && entry.name !== 'Ведущий' ? 'Ведущий · ' : '') + entry.name
+      const name = (entry.from === state.gmId && entry.name !== 'Ведущий' ? t('Ведущий · ') : '') + entry.name
       line.append(el('strong', '', name + '  '))
       if (entry.roll) {
         const { formula, values, bonus, total } = entry.roll
         line.dataset.roll = formula
         line.append(icon('dice', 16), el('strong', 'rn-total', formula + ' = ' + total),
-          box('rn-values', 'Кости · ' + values.join(', ') + (bonus ? (bonus < 0 ? ' − ' : ' + ') + Math.abs(bonus) : '')))
+          box('rn-values', t('Кости · ') + values.join(', ') + (bonus ? (bonus < 0 ? ' − ' : ' + ') + Math.abs(bonus) : '')))
       } else line.append(entry.text)
       line.title = new Date(entry.at).toLocaleTimeString('ru')
       return line
@@ -1301,14 +1302,14 @@ export function mountRunner(root, api) {
       const announcement = !replacement && player && changedText(previous, mine)
       if (!toast.classList.contains('rn-error')) toast.hidden = true
       if (boardChanged && view.map?.board)
-        report('Карта · ' + view.map.board.label + (announcement ? ' · ' + announcement : ''))
+        report(t('Карта · ') + view.map.board.label + (announcement ? ' · ' + announcement : ''))
       else if (announcement && !state.practiceTurn && !state.practiceResult) report(announcement)
-      else if (dragged && !gesture && !replacement) report('Партия изменилась. Перетащите фигуру заново.')
+      else if (dragged && !gesture && !replacement) report(t('Партия изменилась. Перетащите фигуру заново.'))
       else if (!replacement && player && gained && !previous?.entities[gained.id]?.assigned)
-        report('Вам передано управление · ' + gained.label)
+        report(t('Вам передано управление · ') + gained.label)
       else if (!replacement && player && !own && acting(previous) && !Object.values(view.entities).some(e => e.assigned))
-        report('Управление изменилось. Откройте комнату.')
-      else if (!replacement && modeChanged) report('Режим · ' + (view.mode?.label ?? turnText(view)))
+        report(t('Управление изменилось. Откройте комнату.'))
+      else if (!replacement && modeChanged) report(t('Режим · ') + (view.mode?.label ?? turnText(view)))
       journal.render()
     } else if (roster) {
       renderParty()
@@ -1330,8 +1331,8 @@ export function mountRunner(root, api) {
     if (state.recovery && state.recovery.requestId !== lastRecovery) {
       lastRecovery = state.recovery.requestId
       const ok = state.recovery.ok
-      report(ok == null ? 'Подтверждения нет. Проверьте текущее состояние и журнал.'
-        : ok ? 'Связь восстановлена. Ведущий подтвердил последнее действие.' : 'Последнее действие отклонено.', !ok)
+      report(ok == null ? t('Подтверждения нет. Проверьте текущее состояние и журнал.')
+        : ok ? t('Связь восстановлена. Ведущий подтвердил последнее действие.') : t('Последнее действие отклонено.'), !ok)
     }
   }
 
@@ -1413,7 +1414,7 @@ export function mountRunner(root, api) {
           }
         }
         catch {
-          if (current() && valid()) report('Не удалось проверить движение. Проверьте связь с ведущим.', true)
+          if (current() && valid()) report(t('Не удалось проверить движение. Проверьте связь с ведущим.'), true)
           return false
         } finally {
           if (checkingStep === cmd) {
@@ -1431,10 +1432,10 @@ export function mountRunner(root, api) {
         const latest = scan(jump)
         if (!latest.target) return report(latest.message, true)
         if (!samePath(path, latest.path) || (cmd.kind === 'route' && !samePath(path, answer.path)))
-          return report('Путь изменился или требует обхода. Выберите маршрут на карте.', true)
+          return report(t('Путь изменился или требует обхода. Выберите маршрут на карте.'), true)
         const costs = answer.costs ?? []
         if (higherCost(previousCosts, costs))
-          return report('Дальше дороже · ' + costText(view, costs, true) + '. Для шага нажмите направление ещё раз.')
+          return report(t('Дальше дороже · ') + costText(view, costs, true) + t('. Для шага нажмите направление ещё раз.'))
         previousCosts = costs
         result = await dispatch(cmd, answer.path)
       }
@@ -1450,7 +1451,7 @@ export function mountRunner(root, api) {
           const label = entity.fieldInfo?.[field]?.label ?? field
           return [(payer === id ? '' : entity.label + ' · ') + label + ' ' + value]
         })
-        const summary = balances.length ? 'После шага · ' + balances.join(' · ') : costText(view, previousCosts, true)
+        const summary = balances.length ? t('После шага · ') + balances.join(' · ') : costText(view, previousCosts, true)
         mapLabel.textContent = mapLabel.title = actor.label + ' · (' + after.x + ', ' + after.y + ') · ' + summary
       }
       expected = { x, y }
@@ -1581,7 +1582,7 @@ export function mountRunner(root, api) {
       else if (id === 'walk') {
         const steps = quickActions(actor).filter(a => a.input?.movement)
         if (steps.length === 1) start(steps[0], { keyboard: true })
-        else report(steps.length ? 'Выберите способ перемещения на панели.' : 'У этой фигуры нет действия ходьбы.')
+        else report(steps.length ? t('Выберите способ перемещения на панели.') : t('У этой фигуры нет действия ходьбы.'))
       } else if (id.startsWith('action:')) {
         const action = quickActions(actor).find(action => actionKey(view, actor, action) === id)
         if (!action || actor.id !== selected) return

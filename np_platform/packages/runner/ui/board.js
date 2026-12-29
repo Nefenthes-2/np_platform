@@ -1,3 +1,4 @@
+import { t } from '../locale.js'
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
 import { cellLabel, fontSize, isLabelMode } from './cell-labels.js'
 import { terrainLayer, backgroundLayer } from './terrain.js'
@@ -316,7 +317,7 @@ export function createBoard(stage, controls) {
       controls.mapControls(false, false)
       frame.removeAttribute('style')
       board.removeAttribute('style')
-      board.setAttribute('aria-label', 'Объекты сцены')
+      board.setAttribute('aria-label', t('Объекты сцены'))
       for (const [id, cell] of cells) {
         if (Object.hasOwn(view.entities, id)) continue
         cell.button.remove()
@@ -340,8 +341,8 @@ export function createBoard(stage, controls) {
       return
     }
     board.setAttribute('aria-label', view.turns.mode === 'turns' && !view.paused
-      ? 'Карта. В свой ход выберите шаг стрелкой. Enter подтверждает, Esc отменяет.'
-      : 'Карта. Стрелки для движения, при выборе цели — для курсора. Выбор клетки клавишей Enter.')
+      ? t('Карта. В свой ход выберите шаг стрелкой. Enter подтверждает, Esc отменяет.')
+      : t('Карта. Стрелки для движения, при выборе цели — для курсора. Выбор клетки клавишей Enter.'))
     const resized = width !== map.tiles[0].length || height !== map.tiles.length
     if (resized) terrain.reset()
     width = map.tiles[0].length
@@ -597,7 +598,7 @@ export function createBoard(stage, controls) {
     const mark = marks.get(key(x, y))
     if (mark) {
       target.mark = mark
-      target.label = (mark.shared ? 'Общая отметка' : 'Только ведущему') + ' · ' + mark.text + ' · ' + target.label
+      target.label = (mark.shared ? t('Общая отметка') : t('Только ведущему')) + ' · ' + mark.text + ' · ' + target.label
     }
     cell.generation = generation
     tile.classList.toggle('rn-mark', !!entity && entity.id === selected)

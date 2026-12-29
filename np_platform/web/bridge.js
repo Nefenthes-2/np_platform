@@ -1,3 +1,5 @@
+import { t } from '../packages/runner/locale.js'
+
 // Browser-side replacement for the desktop IPC bridge. The session key stays in this tab.
 export async function connect({ change, network, notify, stopped }) {
   // A launch ticket is used once, never saved in history or copied to a room invitation.
@@ -6,7 +8,7 @@ export async function connect({ change, network, notify, stopped }) {
   const invite = new URL(location.href).searchParams.get('join')
   const joinPort = invite == null ? null : Number(invite)
   if (invite != null && (!/^\d+$/.test(invite) || joinPort < 1024 || joinPort > 65535))
-    throw Error('Проверьте ссылку приглашения. Укажите номер порта комнаты.')
+    throw Error(t('Проверьте ссылку приглашения. Укажите номер порта комнаты.'))
   const key = 'np.runner.' + (joinPort || 'table')
   const nav = performance.getEntriesByType('navigation')[0]
   let token, page, latest, stamp, art = -1, seq = -1, ended = false, leaving = false
@@ -15,7 +17,7 @@ export async function connect({ change, network, notify, stopped }) {
   }
 
   async function post(name, arg = null, before = stamp) {
-    if (ended) throw Error('Сервер остановлен.')
+    if (ended) throw Error(t('Сервер остановлен.'))
     const file = arg instanceof Blob
     const headers = {
       'Content-Type': file ? 'application/octet-stream' : 'application/json',
@@ -31,11 +33,12 @@ export async function connect({ change, network, notify, stopped }) {
         body: file ? arg : JSON.stringify(arg), signal: AbortSignal.timeout(file ? 90000 : 30000),
       })
     } catch {
-      throw Error('Нет ответа приложения. Перед повтором действия проверьте журнал.')
+      throw Error(t('Нет ответа приложения. Перед повтором действия проверьте журнал.'))
     }
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}))
-      const error = Error(problem.error || 'Не удалось получить ответ от NP Runner.')
+      // Only the HTTP error text goes through exact lookup. Keep all game packets intact.
+      const error = Error(t(problem.error || 'Не удалось получить ответ от NP Runner.'))
       error.status = response.status
       throw error
     }
@@ -54,7 +57,7 @@ export async function connect({ change, network, notify, stopped }) {
     if (!packet.status || packet.seq <= seq) return
     const next = packet.status
     if (!next.portraits) {
-      if (packet.art !== art) throw Error('Обновите портреты повторной загрузкой стола.')
+      if (packet.art !== art) throw Error(t('Обновите портреты повторной загрузкой стола.'))
       next.portraits = latest.portraits
     }
     art = packet.art
@@ -70,14 +73,14 @@ export async function connect({ change, network, notify, stopped }) {
     if (error.status !== 410) throw error
     token = null
     first = await post('start', { joinPort, watch: true })
-    notify(joinPort ? 'Прежний сеанс завершился. Попросите ведущего прислать новое приглашение.' :
-      'Прежний сеанс завершился. Для доступа к автосохранениям снова запустите NP Runner Web из той же папки.')
+    notify(joinPort ? t('Прежний сеанс завершился. Попросите ведущего прислать новое приглашение.') :
+      t('Прежний сеанс завершился. Для доступа к автосохранениям снова запустите NP Runner Web из той же папки.'))
   }
   token = first.token
   page = first.page
-  if (first.resumed) notify('Вы снова за своим столом. Партия продолжалась на этом компьютере.')
+  if (first.resumed) notify(t('Вы снова за своим столом. Партия продолжалась на этом компьютере.'))
   try { sessionStorage.setItem(key, token) }
-  catch { notify('Вкладка не может запомнить сеанс. Сохраняйте партию перед обновлением страницы.') }
+  catch { notify(t('Вкладка не может запомнить сеанс. Сохраняйте партию перед обновлением страницы.')) }
   accept(first)
   window.addEventListener('pagehide', () => {
     leaving = true

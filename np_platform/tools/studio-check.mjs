@@ -272,6 +272,64 @@ async function leadership(p) {
   console.log('OK · host → 1 → 2 → host, guest GM disconnect, owner controls, both turn autosaves')
 }
 
+async function preferences(p) {
+  const ui = field => p.locator('[data-pref="' + field + '"]')
+  const change = value => click(p, '[data-pref-option="' + value + '"]')
+  const act = id => click(p, '[data-pref-action="' + id + '"]')
+  const { view } = await campaign(p, 'crossing')
+  const face = p.locator(cell(1, 2) + ' .rn-portrait')
+  const style = () => face.evaluate(el => {
+    const css = getComputedStyle(el)
+    return [css.borderRadius, css.borderTopWidth, css.clipPath.includes('polygon'), css.outlineStyle]
+  })
+  assert.deepEqual(await style(), ['0px', '0px', false, 'none'])
+  await click(p, '#np-preferences')
+  await change('circle')
+  assert.equal((await style())[0], '50%')
+  await change('night')
+  await act('cancel')
+  assert.equal(await p.locator('html').getAttribute('data-np-theme'), 'emerald')
+  assert.deepEqual(await style(), ['0px', '0px', false, 'none'])
+  await click(p, '#np-preferences')
+  await change('hex')
+  await change('garnet')
+  await ui('brightness').focus()
+  await press(p, 'ArrowLeft')
+  await ui('volume').focus()
+  await press(p, 'Home')
+  for (let i = 0; i < 6; i++) await press(p, 'ArrowRight')
+  const volume = await ui('volume').inputValue()
+  const brightness = await ui('brightness').inputValue()
+  assert.ok(+brightness < 100 && +volume > 0)
+  assert.deepEqual(await style(), ['0px', '0px', true, 'none'])
+  await ui('language').selectOption('en')
+  await shot(p, '13-settings')
+  const fresh = await packet(p, 'start', () => act('apply'))
+  assert.equal(fresh.status.view.sessionId, view.sessionId)
+  assert.equal(fresh.status.view.revision, view.revision)
+  await visible(p, 'html[lang=en] body[data-ready=true]')
+  await visible(p, tool('paint'))
+  assert.deepEqual(await style(), ['0px', '0px', true, 'none'])
+  assert.equal(await p.locator('html').getAttribute('data-np-brightness'), brightness)
+  assert.equal(await p.locator('html').getAttribute('data-np-theme'), 'garnet')
+  assert.equal(await p.locator(menu('save')).innerText(), 'Save')
+  assert.equal(await p.locator('#context').innerText(), view.name)
+  await click(p, tool('paint'))
+  await shot(p, '14-en')
+  await press(p, 'Escape')
+  await click(p, '#np-preferences')
+  assert.equal(await ui('volume').inputValue(), volume)
+  assert.equal(await ui('language').inputValue(), 'en')
+  await shot(p, '15-settings-en')
+  await act('reset')
+  const restored = await packet(p, 'start', () => act('apply'))
+  assert.equal(restored.status.view.sessionId, view.sessionId)
+  await visible(p, 'html[lang=ru] body[data-ready=true]')
+  await visible(p, tool('paint'))
+  assert.deepEqual(await style(), ['0px', '0px', false, 'none'])
+  console.log('OK · local shapes, themes, brightness, volume, cancel, EN, RU, same session and revision')
+}
+
 let p
 try {
   p = await open(server.ownerURL())
@@ -280,6 +338,10 @@ try {
   if (!group || group === 'roles') {
     if (!group) p = await open(server.ownerURL())
     await leadership(p)
+  }
+  if (!group || group === 'preferences') {
+    if (!group) p = await open(server.ownerURL())
+    await preferences(p)
   }
   assert.deepEqual(errors, [])
 } catch (error) {

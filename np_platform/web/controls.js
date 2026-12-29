@@ -1,3 +1,5 @@
+import { t } from '../packages/runner/locale.js'
+
 // Server controls are deliberately separate from the Runner room menu.
 // A host can close a room, keep playing locally and leave other tables alone.
 export function serverControls({ bridge, ask, download, show, status, notify }) {
@@ -18,19 +20,19 @@ export function serverControls({ bridge, ask, download, show, status, notify }) 
     field('rooms').textContent = info.rooms
     background.checked = info.background
     field('mode').textContent = info.background
-      ? 'Сервер продолжит работу без вкладок. Если ведущий не вернётся за 20 секунд, его комната закроется.'
-      : 'Без активных партий сервер остановится через ' + info.idleSeconds + ' с после закрытия последней вкладки.'
+      ? t('Сервер продолжит работу без вкладок. Если ведущий не вернётся за 20 секунд, его комната закроется.')
+      : t('Без активных партий сервер остановится через {seconds} с после закрытия последней вкладки.', { seconds: info.idleSeconds })
     panel.querySelector('.server-current').hidden = !info.playing
-    field('game').textContent = status().view?.name || 'Текущая партия'
+    field('game').textContent = status().view?.name || t('Текущая партия')
     field('advice').textContent = info.canSave
-      ? (bridge.recover ? 'После закрытия вкладки есть 20 с на возврат. Затем Runner сохранит партию и закроет стол. ' : '') +
-        'Для отдельной копии скачайте файл.'
-      : 'Тренировку нельзя сохранить. При завершении прогресс будет потерян.'
+      ? (bridge.recover ? t('После закрытия вкладки есть 20 с на возврат. Затем Runner сохранит партию и закроет стол.') + ' ' : '') +
+        t('Для отдельной копии скачайте файл.')
+      : t('Тренировку нельзя сохранить. При завершении прогресс будет потерян.')
     field('save').hidden = !info.canSave
-    field('end').textContent = info.canSave ? 'Завершить партию' : 'Завершить тренировку'
+    field('end').textContent = info.canSave ? t('Завершить партию') : t('Завершить тренировку')
     field('impact').textContent = info.otherTables || info.rooms || info.otherTabs
-      ? 'Остановка затронет все вкладки, комнаты и партии на этом сервере.'
-      : info.playing ? 'Остановка завершит текущую партию и отключит сервер.' : 'Сервер работает только на этом компьютере.'
+      ? t('Остановка затронет все вкладки, комнаты и партии на этом сервере.')
+      : info.playing ? t('Остановка завершит текущую партию и отключит сервер.') : t('Сервер работает только на этом компьютере.')
   }
   async function refresh() { display(await bridge.manage('serverInfo')) }
 
@@ -57,28 +59,29 @@ export function serverControls({ bridge, ask, download, show, status, notify }) 
     if (busy) { background.checked = current.background; return }
     void run(async () => {
       display(await bridge.manage('serverBackground', { background: background.checked }))
-      note('Настройка сохранена для этой установки.')
+      note(t('Настройка сохранена для этой установки.'))
     })
   }
   field('save').onclick = () => run(async () => {
     const before = bridge.marker()
     const { path } = await download()
     downloaded = before
-    note('Проверьте файл в загрузках браузера — ' + path)
+    note(t('Проверьте файл в загрузках браузера — {path}', { path }))
   })
   function warning() {
     if (!current.playing) return ''
-    if (!current.canSave) return 'Прогресс тренировки будет потерян. '
-    if (downloaded === bridge.marker()) return 'Проверьте скачанный файл .npsave перед выходом. '
-    return (bridge.recover ? 'Runner сохранит партию на этом компьютере. ' : 'Несохранённый прогресс будет потерян. ') +
-      'Чтобы скачать .npsave, нажмите «Отмена». '
+    if (!current.canSave) return t('Прогресс тренировки будет потерян.')
+    if (downloaded === bridge.marker()) return t('Проверьте скачанный файл .npsave перед выходом.')
+    return (bridge.recover ? t('Runner сохранит партию на этом компьютере.') : t('Несохранённый прогресс будет потерян.')) +
+      ' ' + t('Чтобы скачать .npsave, нажмите «Отмена».')
   }
   field('end').onclick = () => run(async () => {
     const before = bridge.marker()
     const room = status().connection === 'host'
     const ok = await ask({
-      section: 'Текущий стол', message: field('end').textContent + '?', action: 'Завершить',
-      detail: (room ? 'Игроки этой комнаты отключатся. ' : '') + warning() + 'Сервер и остальные столы продолжат работу.',
+      section: t('Текущий стол'), message: field('end').textContent + '?', action: t('Завершить'), cancel: t('Отмена'),
+      detail: [room && t('Игроки этой комнаты отключатся.'), warning(), t('Сервер и остальные столы продолжат работу.')]
+        .filter(Boolean).join(' '),
     })
     if (!ok) return
     await bridge.invoke('endGame', null, before)
@@ -90,11 +93,11 @@ export function serverControls({ bridge, ask, download, show, status, notify }) 
     await refresh()
     if (!panel.open) return
     const { otherTables, otherTabs, rooms, nonce } = current
-    const others = otherTables ? 'Других активных партий — ' + otherTables + '. Попросите ведущих сохранить их. ' : ''
-    const impact = otherTabs || rooms ? 'Отключатся другие вкладки (' + otherTabs + ') и комнаты (' + rooms + '). ' : ''
+    const others = otherTables ? t('Других активных партий — {count}. Попросите ведущих сохранить их.', { count: otherTables }) : ''
+    const impact = otherTabs || rooms ? t('Отключатся другие вкладки ({tabs}) и комнаты ({rooms}).', { tabs: otherTabs, rooms }) : ''
     const ok = await ask({
-      section: 'Локальный сервер', message: 'Остановить сервер?', action: 'Остановить',
-      detail: others + impact + warning() + 'Для нового запуска откройте NP Runner Web ещё раз.',
+      section: t('Локальный сервер'), message: t('Остановить сервер?'), action: t('Остановить'), cancel: t('Отмена'),
+      detail: [others, impact, warning(), t('Для нового запуска откройте NP Runner Web ещё раз.')].filter(Boolean).join(' '),
     })
     if (ok) await bridge.manage('serverStop', { nonce, confirm: true })
   })

@@ -12,6 +12,13 @@ import { buildProject } from '../../project/index.js'
 import { serveRunner } from '../../../web/server.js'
 import { createRunnerService } from '../index.js'
 
+function hasPrediction(e) {
+  const shape = document.documentElement.dataset.npShape
+  return shape === 'square' || shape === 'hex'
+    ? getComputedStyle(e).outlineStyle === 'none' && getComputedStyle(e, '::after').backgroundImage.includes('repeating-linear-gradient')
+    : getComputedStyle(e).outlineStyle === 'dashed'
+}
+
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const source = JSON.parse(await readFile(new URL('../../../examples/travel-five.json', import.meta.url), 'utf8'))
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true, args: [
@@ -104,7 +111,7 @@ async function room(project, exercise) {
   }
   const faceAt = async (sx, sy, x, y) => {
     await see(cell(sx, sy) + '.rn-mine[data-predicted="' + x + ',' + y + '"]')
-    assert.equal(await page.locator(cell(sx, sy) + ' .rn-portrait').evaluate(e => getComputedStyle(e).outlineStyle), 'dashed')
+    assert.equal(await page.locator(cell(sx, sy) + ' .rn-portrait').evaluate(hasPrediction), true)
     await page.waitForFunction(([from, to]) => {
       const face = document.querySelector(from + ' .rn-portrait')?.getBoundingClientRect()
       const dest = document.querySelector(to)?.getBoundingClientRect()
@@ -509,7 +516,7 @@ async function disconnect({ page, see, click, key, hold, status, cut, commands }
   await see(cell(2, 2) + '[data-predicted="3,2"]')
   const face = page.locator(cell(2, 2) + ' .rn-portrait')
   assert.equal(await face.evaluate(e => getComputedStyle(e).transform), 'none')
-  assert.equal(await face.evaluate(e => getComputedStyle(e).outlineStyle), 'dashed')
+  assert.equal(await face.evaluate(hasPrediction), true)
   cut()
   await see('[data-runner=reconnect]')
   step.drop()

@@ -1,0 +1,341 @@
+/* Loaded after the shell and Runner sheets. Neither the board nor a
+   floating panel becomes a new containing block for fixed descendants.
+   A modal in the top layer is composited separately from the page. */
+:root[data-np-brightness]:not([data-np-brightness="100"]) {
+  &:not(:has(body > main > #maker:not([hidden]))),
+  & :is(body > dialog, .np-runner dialog):modal {
+    filter: brightness(var(--np-brightness));
+  }
+}
+
+/* The hit area is always the cell. Only the portrait changes shape. */
+:root[data-np-shape=hex] { --np-face: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%) }
+:root[data-np-shape=circle] {
+  & .np-runner .rn-portrait, & .np-pref-portrait { border-radius: 50% !important }
+  & .np-pref-portrait { border: 2px solid var(--np-gold) }
+}
+:root:is([data-np-shape=square],[data-np-shape=hex]) {
+  /* Counter the specific border and shadow rules on both docked strips,
+     the drag ghost, the active turn and the movement prediction. */
+  & .np-runner .rn-portrait, & .np-pref-portrait {
+    border: 0 !important; border-radius: 0 !important;
+    outline: none !important; box-shadow: none !important;
+    clip-path: var(--np-face, none);
+  }
+  /* Use the free space above the picture. The cell's before layer belongs
+     to the template, path or moving hex hit area while those are active. */
+  & .np-runner .rn-grid[data-grid=hex] { --np-marker-top: 8% }
+  & .np-runner .rn-cell.rn-piece:is(.rn-turn,.rn-mine):not(.rn-area,.rn-trail,.rn-moving,[data-predicted]) {
+    &::before {
+      content: ''; position: absolute; pointer-events: none; z-index: 1;
+      left: 50%; top: var(--np-marker-top, 4%); transform: translateX(-50%); width: clamp(9px,23%,28px);
+      height: clamp(2px,5%,4px); background: var(--accent); box-shadow: 0 1px 3px #000b;
+    }
+    &.rn-turn::before {
+      height: clamp(5px,10%,13px); background: var(--gold);
+      clip-path: polygon(0 0,50% 32%,100% 0,100% 45%,50% 100%,0 45%);
+    }
+  }
+  & .np-runner .rn-cell[data-predicted] .rn-portrait { position: relative }
+  & .np-runner .rn-cell[data-predicted] .rn-portrait::after {
+    content: ''; position: absolute; pointer-events: none; left: 29%; bottom: 11%;
+    width: 42%; height: max(2px, 7%); box-shadow: 0 0 2px 1px #041311;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 24%, #121314 24% 38%);
+  }
+  & .np-runner .rn-cell.rn-mine .rn-tag { color: var(--accent) }
+  & .np-runner .rn-cell.rn-turn .rn-tag { background: var(--gold); color: var(--bg) }
+  & .np-runner .rn-hero.rn-turn { box-shadow: inset 3px 0 var(--gold), var(--shade) }
+  & .np-runner .rn-hero.rn-mark .rn-hero-title { color: var(--accent) }
+}
+
+/* Keep all controls reachable with a long campaign name, a caption, or a
+   server button. The tab text stays in the accessibility tree. */
+.np-head #np-preferences {
+  flex: none; justify-content: center; padding: 5px 7px; width: 36px; min-height: 36px;
+  color: var(--np-gold); border: 1px solid transparent; border-radius: 4px;
+  &:hover, &:focus-visible { background: var(--np-surface); border-color: var(--np-line) }
+  & svg { width: 21px; height: 21px }
+}
+.np-head:has(#np-preferences) {
+  & .np-context { gap: 5px; flex-shrink: 1 }
+  & #np-sound { flex: none; justify-content: center; width: 36px; min-height: 36px }
+  & #session-state { margin-inline: 5px; text-overflow: ellipsis; overflow: hidden }
+  & .np-caption:not([hidden]) ~ .np-context { flex: none }
+}
+@media (max-width: 980px) {
+  .np-head:has(#np-preferences) {
+    padding-inline: 10px; gap: 8px;
+    & nav button { padding-inline: 10px; gap: 6px }
+    & .np-caption:not([hidden]) ~ .np-context #session-state { display: none }
+    & .np-context:has(#np-sound:not([hidden])) #np-server span { display: none }
+  }
+}
+@media (max-width: 720px) {
+  .np-head:has(#np-preferences) {
+    gap: 5px; padding-inline: 6px;
+    & .np-context { gap: 1px }
+    & .np-brand span, & #context, & nav svg { display: none }
+    & nav button { font-size: 13px; padding-inline: 6px }
+    & #np-server span { display: none }
+  }
+}
+@media (max-width: 550px) {
+  .np-head:has(#np-preferences) {
+    & .np-brand, & #session-state { display: none }
+    &:is(:has([data-tab=maker]),:has(.np-caption:not([hidden]))) nav button {
+      font-size: 0; gap: 0; width: 39px; justify-content: center;
+      & svg { display: block }
+    }
+  }
+}
+@media (max-width: 359px) {
+  .np-head:has(#np-preferences) nav button { font-size: 0; gap: 0; width: 38px; justify-content: center }
+  .np-head:has(#np-preferences) nav button svg { display: block }
+}
+
+.np-pref-warning:empty { display: none }
+.np-pref-warning {
+  position: fixed; z-index: 9998; top: 60px; right: 12px; max-width: min(390px, 92vw);
+  background: var(--np-panel); color: var(--np-ink); padding: 10px 14px; pointer-events: none;
+  border: 1px solid var(--np-gold); border-radius: 3px; box-shadow: 0 4px 18px #0009;
+}
+#np-preferences-panel {
+  --side: 24px;
+  --hairline: color-mix(in srgb, var(--np-gold) 28%, transparent);
+  --active: color-mix(in srgb, var(--np-gold) 13%, var(--np-panel));
+  --metal: color-mix(in srgb, var(--np-gold), var(--np-ink) 32%);
+  color-scheme: dark; color: var(--np-ink); font: 14px/1.35 var(--np-sans);
+  width: min(558px, calc(100vw - 20px)); max-width: none; max-height: calc(100dvh - 20px);
+  padding: 0; margin: auto; overflow: hidden; overflow-wrap: anywhere;
+  border: 1px solid var(--np-gold); border-radius: 6px;
+  background: linear-gradient(132deg, var(--np-panel) 52%, var(--np-bg));
+  box-shadow: 0 14px 80px #000b, 0 0 0 4px #0107076b, inset 0 1px #fff3;
+  &[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr) }
+  &::backdrop { background: #02080dc2 }
+  & :is(input, select, button) { font: inherit; color: inherit; cursor: pointer; margin: 0; accent-color: var(--np-gold) }
+  & :focus-visible { outline: 2px solid var(--np-accent); outline-offset: 2px }
+  & header, & footer, & .np-pref-extra, & .np-pref-extra label { display: flex; align-items: center; gap: 10px }
+  & header {
+    justify-content: space-between; padding: 17px var(--side); border-bottom: 1px solid var(--hairline);
+    background: linear-gradient(110deg, var(--np-surface), transparent);
+  }
+  & h2 { font: 25px/1.15 var(--np-serif); color: var(--metal); margin: 0 }
+  & p { font-size: 13px; color: var(--np-muted); margin: 4px 0 0 }
+  & button, & select {
+    min-height: 36px; border: 1px solid var(--np-line); border-radius: 3px; padding: 6px 15px;
+    background: linear-gradient(var(--np-surface),var(--np-panel));
+  }
+  & button:hover, & select:hover { border-color: var(--np-gold); color: var(--metal) }
+  & [data-pref-action=close] {
+    flex: none; display: grid; place-items: center; width: 36px; padding: 0;
+    background: transparent; color: var(--metal); border-color: transparent; margin-right: -6px;
+  }
+  & [data-pref-action=close]:hover { background: var(--np-bg) }
+  & .np-pref-body {
+    min-height: 0; padding: 20px var(--side) 18px; overflow: auto; overscroll-behavior: contain;
+    scrollbar-color: var(--np-line) var(--np-bg);
+  }
+  & .np-pref-looks { display: grid; grid-template-columns: 31% minmax(0,1fr); gap: 22px; margin-bottom: 17px }
+  & .np-pref-options { display: grid; gap: 14px }
+  & fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+  & legend { padding: 0; margin: 0 0 7px; font-weight: 600 }
+  & .np-pref-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px }
+  & .np-pref-choices label {
+    position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
+    gap: 7px; padding: 7px 4px; background: var(--np-bg); min-height: 42px; cursor: pointer;
+    border: 1px solid var(--np-line); border-radius: 3px; font-size: 13px;
+    &:hover { background: var(--np-surface) }
+    &:has(:checked) {
+      background: var(--active); border-color: var(--np-gold); color: var(--metal);
+      box-shadow: inset 0 -2px var(--np-gold);
+    }
+    &:has(:focus-visible) { outline: 2px solid var(--np-accent); outline-offset: 2px }
+    & input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0 }
+  }
+  & .np-pref-shape .np-pref-sample { flex: none; height: 15px; width: 15px; background: currentColor }
+  & [data-pref-option=circle] .np-pref-sample { border-radius: 50% }
+  & [data-pref-option=hex] .np-pref-sample { clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%) }
+  & .np-pref-theme label { flex-direction: column; gap: 4px; padding-block: 9px }
+  & .np-pref-theme .np-pref-sample {
+    width: 69%; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px #fff2;
+    background: linear-gradient(115deg, var(--tile) 0 45%, var(--tint) 45% 77%, var(--trim) 77%);
+  }
+  & [data-pref-option=emerald] { --tile: #235149; --tint: #76c6ae; --trim: #e5bc70 }
+  & [data-pref-option=night] { --tile: #23395f; --tint: #75dffa; --trim: #b7caff }
+  & [data-pref-option=garnet] { --tile: #73354c; --tint: #ffa8bd; --trim: #ffcb89 }
+  & .np-pref-slider {
+    display: grid; align-items: center; gap: 12px; grid-template-columns: 94px minmax(0,1fr) 45px;
+    min-height: 44px; font-weight: 600;
+    & input { width: 100%; min-width: 0; height: 30px }
+    & output { font-variant-numeric: tabular-nums; color: var(--metal); text-align: right }
+  }
+  & .np-pref-extra { justify-content: space-between; flex-wrap: wrap; margin-top: 12px }
+  & .np-pref-extra label { cursor: pointer }
+  & .np-pref-extra input { width: 18px; height: 18px }
+  & select { min-width: 118px; background: var(--np-bg); padding: 4px 8px }
+  & footer { padding: 14px var(--side); border-top: 1px solid var(--hairline); background: #0002 }
+  & [data-pref-action=reset] {
+    margin-right: auto; padding-inline: 4px; border-color: transparent; color: var(--np-muted); background: transparent;
+    &:hover { color: var(--np-gold); text-decoration: underline }
+  }
+  & [data-pref-action=apply] {
+    font-weight: 600; background: linear-gradient(var(--metal),var(--np-gold)); color: var(--np-bg);
+    border-color: var(--metal); box-shadow: inset 0 0 0 2px #1116;
+    &:hover { background: var(--np-ink) }
+  }
+}
+.np-pref-board {
+  background:
+    linear-gradient(#c4f9ef1c 1px, transparent 1px) center / 34px 34px,
+    linear-gradient(90deg,#c4f9ef1c 1px, transparent 1px) center / 34px 34px,
+    radial-gradient(ellipse at 38% 25%,var(--np-surface),var(--np-bg));
+  position: relative; overflow: hidden; border: 1px solid var(--hairline); border-radius: 4px;
+  display: grid; justify-items: center; align-content: center; gap: 7px;
+  & > svg { position: absolute; color: var(--np-accent); opacity: .43; top: 4px; left: 6px }
+  & > svg + svg { top: auto; left: auto; bottom: 9px; right: 3px }
+  & > span:last-child { color: var(--metal); font: 16px/1.25 var(--np-serif); text-shadow: 0 1px 3px #000 }
+}
+.np-pref-portrait {
+  display: block; width: 88px; height: 88px; color: var(--np-gold); overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, var(--np-surface), color-mix(in srgb,var(--np-bg),var(--np-accent) 39%));
+  & svg { display: block; width: 100%; height: 100% }
+}
+@media (max-width: 480px) {
+  #np-preferences-panel {
+    --side: 14px;
+    & header { padding-block: 12px }
+    & h2 { font-size: 21px }
+    & .np-pref-body { padding-block: 12px }
+    & .np-pref-looks { grid-template-columns: minmax(0,1fr); gap: 10px; margin-bottom: 8px }
+    & .np-pref-board { display: flex; align-items: center; gap: 14px; justify-content: center; padding: 6px }
+    & .np-pref-portrait { width: 58px; height: 58px }
+    & .np-pref-options { gap: 9px }
+    & legend { margin-bottom: 5px }
+    & .np-pref-choices label { gap: 5px; padding-inline: 2px }
+    & .np-pref-slider { grid-template-columns: 84px minmax(0,1fr) 39px; gap: 8px; min-height: 40px }
+    & .np-pref-extra { margin-top: 6px; gap: 5px; font-size: 13px }
+    & .np-pref-extra label { gap: 6px }
+    & select { min-width: 0 }
+    & footer { padding-block: 10px; gap: 5px }
+    & button { padding-inline: 8px; font-size: 13px }
+  }
+}
+@media (max-height: 440px) {
+  #np-preferences-panel {
+    & header, & footer { padding-block: 6px }
+    & h2 { font-size: 20px }
+    & header p { display: none }
+    & .np-pref-body { padding-block: 12px }
+  }
+}
+
+/* Preserve the authored terrain, maps, portraits, player colours and ink.
+   The palette belongs to the Runner, library and shell, never Maker. */
+:root[data-np-theme=night] :where(.np-head,#library,.np-runner,body > dialog,#np-note) {
+  --np-bg: #0a1020; --np-panel: #131f38; --np-surface: #25395b;
+  --np-ink: #edf4ff; --np-muted: #b7c8e3; --np-line: #5e769c;
+  --np-gold: #b7caff; --np-accent: #75dffa; --np-danger: #ff9a94;
+}
+:root[data-np-theme=garnet] :where(.np-head,#library,.np-runner,body > dialog,#np-note) {
+  --np-bg: #1a0e17; --np-panel: #331b29; --np-surface: #512838;
+  --np-ink: #ffefee; --np-muted: #e6c6d0; --np-line: #a26d71;
+  --np-gold: #ffcb89; --np-accent: #ffa8bd; --np-danger: #ffa18b;
+}
+:root:is([data-np-theme=night],[data-np-theme=garnet]) {
+  & :where(.np-head,#library,.np-runner,body > dialog) {
+    --np-raise: linear-gradient(160deg, var(--np-surface), var(--np-panel));
+    --np-shadow: linear-gradient(160deg, var(--np-panel), var(--np-bg));
+    --np-chosen: color-mix(in srgb, var(--np-gold) 19%, var(--np-panel));
+    --np-rule: color-mix(in srgb, var(--np-line) 50%, transparent);
+    color: var(--np-ink);
+    & :focus-visible { outline-color: var(--np-accent) }
+    & * { scrollbar-color: var(--np-line) var(--np-bg) }
+  }
+  & .np-head {
+    background: var(--np-shadow); border-color: var(--np-line); box-shadow: inset 0 1px #fff2;
+    & nav button { color: var(--np-muted); border-color: var(--np-rule) }
+    & :is(nav button:hover,#np-server:hover) { background: var(--np-surface); color: var(--np-ink) }
+    & nav button[aria-current] {
+      color: var(--np-gold); background: var(--np-raise); box-shadow: inset 0 -3px var(--np-gold);
+      &::after { background: var(--np-surface); border-color: var(--np-gold) }
+    }
+    & :is(.np-brand em,#np-server) { color: var(--np-gold) }
+    & #context { color: var(--np-muted) }
+    & #session-state:not([data-offline]) { color: var(--np-accent) }
+  }
+  & #library {
+    background: radial-gradient(ellipse at 68% 32%, var(--np-surface), var(--np-bg) 86%);
+    & .np-shelf { background: var(--np-bg); border-color: var(--np-line); box-shadow: 4px 0 16px #0003 }
+    & :is(.np-cover, .np-shelf-list img, #scene-art) { border-color: var(--np-line) }
+    & .np-cover { background: var(--np-panel); outline-color: var(--np-rule) }
+    & .np-cover::before { background: linear-gradient(90deg, var(--np-panel) 57%, transparent 76%) }
+    & :is(h1, .np-edition, #np-recover, button svg, .local-note svg) { color: var(--np-gold) }
+    & :is(#story-title,#story-description,.np-stats) { color: var(--np-ink) }
+    & :is(#story-hint,.local-note) { color: var(--np-muted) }
+    & button:not(.np-primary) {
+      color: var(--np-ink); background: var(--np-raise); border-color: var(--np-rule); box-shadow: inset 0 1px #fff1;
+      &:hover, &[aria-pressed=true] { border-color: var(--np-gold); background: var(--np-chosen) }
+    }
+    & button.np-primary { background: var(--np-gold); color: var(--np-bg); border-color: var(--np-ink); box-shadow: inset 0 0 0 2px #1115 }
+    & button.np-primary:hover { background: var(--np-ink) }
+    & button.np-primary svg { color: inherit }
+  }
+  & body > dialog:is(.np-question,#guide,#transport,#server-panel,#recovery-panel) {
+    --soft: var(--np-muted);
+    background: var(--np-shadow); border-color: var(--np-line);
+    & :is(h2,h3,.np-question-section,.server-stats strong) { color: var(--np-gold) }
+    & :is(p,#server-mode,#server-impact,#server-notice) { color: var(--np-muted) }
+    & :is(.np-question-section,.rec-tabs,.server-stats,.rec-item) { background: var(--np-bg) }
+    & button:not(#server-stop,[value=close],#recovery-close,#server-close) {
+      color: var(--np-ink); border-color: var(--np-line); background: var(--np-raise);
+      &:hover, &[aria-selected=true], &[value=agree] { border-color: var(--np-gold); background: var(--np-chosen) }
+    }
+    & :is(select,input[type=number]) { background: var(--np-bg); color: var(--np-ink) }
+    & .rec-item:has(input:checked) { border-color: var(--np-gold); background: var(--np-chosen) }
+  }
+  & .np-runner {
+    --rule: 1px solid var(--np-rule);
+    & :is(.rn-menu,.rn-party,.rn-quick,.rn-right,.rn-toolbar,.rn-window-bar,.rn-floats .rn-window-bar) {
+      background: var(--np-shadow);
+    }
+    & :is(.rn-footer,.rn-captionbar,.rn-side-tabs,.rn-grab,.rn-preview,.rn-check-outcome,.rn-chat-list,
+          .rn-status-ask,.rn-invitation,.rn-wish,.rn-mini-grip) { background: var(--bg) }
+    & :is(.rn-window,.rn-dialog,.rn-welcome-card,.rn-layout-menu,.rn-target-menu,.rn-peek,
+          .rn-toast:not(.rn-error),.rn-turn-cue) {
+      background: var(--np-shadow); border-color: var(--line); box-shadow: 0 7px 25px #0008, inset 0 1px #fff1;
+    }
+    & .rn-turn-cue[data-phase=mine] { border-color: var(--accent) }
+    & :is(.rn-toolbar.rn-other-turn,.rn-waiting,.rn-turn-cue[data-phase=waiting]) {
+      background: var(--np-chosen); border-color: var(--gold);
+    }
+    & :is(.rn-turn-tag,.rn-turn-outcome,.rn-other-turn .rn-whose,.rn-wait-message,.rn-waiting span,
+          .rn-private,.rn-party .rn-result,.rn-grab svg) { color: var(--gold) }
+    & :is(.rn-change,.rn-rev,.rn-turn-line,.rn-label-options button > div > span) { color: var(--muted) }
+    & :is(.rn-cue-heading,.rn-toast:not(.rn-error)) { color: var(--ink) }
+    & :is(.rn-welcome,.rn-sea) {
+      background: radial-gradient(ellipse, transparent 22%, #04071499),
+        url('./chart.svg') center / cover, var(--surface);
+    }
+    & .rn-portrait { background: radial-gradient(var(--surface),var(--bg)) }
+    & .rn-cell:not(.rn-turn) .rn-tag { background: var(--bg); border-color: var(--line); color: var(--ink) }
+    & .rn-hero .rn-you { color: var(--accent); background: var(--bg); border-color: var(--line) }
+    & :is(select,textarea,input:not([type=color],[type=range],[type=checkbox],[type=radio])) {
+      background: var(--bg); color: var(--ink); border-color: var(--line); accent-color: var(--accent);
+    }
+    & button:not(.rn-cell,.rn-flat,.rn-grab,.rn-ink-color,.rn-split,.rn-side-tab) {
+      background: var(--np-raise);
+      &:not(.rn-network,.rn-allowed,.rn-mark,.rn-turn,.rn-target) { border-color: var(--line) }
+      &:hover:enabled { color: var(--ink); background: var(--surface); border-color: var(--gold) }
+      &:is(.rn-primary,.rn-mark,.rn-target,[aria-pressed=true]) {
+        color: var(--gold); border-color: var(--gold); background: var(--np-chosen);
+        &:hover:enabled { background: color-mix(in srgb,var(--gold) 30%,var(--panel)) }
+      }
+    }
+    & button.rn-side-tab[aria-selected=true] { background: var(--np-raise); color: var(--gold) }
+    & button:is(.rn-flat,.rn-side-tab):hover:enabled { background: var(--surface); color: var(--ink) }
+    & .rn-target-menu .rn-context-item:disabled { background: var(--bg); color: var(--muted) }
+    & meter::-webkit-meter-bar { background: var(--bg); border-color: var(--line) }
+    & meter::-webkit-meter-optimum-value { background: var(--accent) }
+    & meter.rn-alt::-webkit-meter-optimum-value { background: var(--gold) }
+  }
+}

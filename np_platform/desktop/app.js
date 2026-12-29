@@ -1,22 +1,38 @@
+import { readLanguage, setLanguage, t } from '../packages/runner/locale.js'
+import { mountPreferences } from '../packages/runner/ui/preferences.js'
 import { mountSound } from './sound.js'
 import { shell, $ } from './shell.js'
 import { mountRunner } from '../packages/runner/view.js'
 
 const bridge = window.np
-const ui = shell(bridge)
+// Translate the static shell before attaching any author or player content.
+document.documentElement.lang = readLanguage()
+for (const node of document.querySelectorAll('.np-head *, #library *, #np-note *')) {
+  if (node.hasAttribute('aria-label')) node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
+  for (const child of node.childNodes)
+    if (child.nodeType === Node.TEXT_NODE && child.data.trim()) child.data = t(child.data)
+}
+const ui = shell(bridge, t)
 const selected = ui.selected
 const sound = mountSound($('.np-context'))
+mountPreferences($('.np-context'), { sound, language: readLanguage(), onLanguage(code) {
+  setLanguage(code)
+  // Rebuild every UI module with the same language. The table lives in main.
+  location.reload()
+} })
 let status = await bridge.status()
 
 function context() {
   sound.update(status, ui.tab === 'runner')
   const name = ui.tab === 'runner' ? status.view?.name : ''
   $('#context').textContent = name || ''
-  const mode = { local: 'За столом', host: 'Ведущий', client: 'Игрок', disconnected: 'Связь прервана' }[status.connection]
+  const mode = { local: 'За столом', disconnected: 'Связь прервана',
+    host: status.view?.role === 'player' ? 'Владелец · игрок' : 'Ведущий',
+    client: status.view?.role === 'gm' ? 'Ведущий · в гостях' : 'Игрок' }[status.connection]
   const state = $('#session-state')
   state.hidden = !mode
-  state.textContent = status.practice ? 'Игрок · тренировка' : mode || ''
-  document.title = 'NP Runner · ' + (name || (ui.tab === 'library' ? 'Библиотека' : 'Стол'))
+  state.textContent = t(status.practice ? 'Игрок · тренировка' : mode || '')
+  document.title = 'NP Runner · ' + (name || t(ui.tab === 'library' ? 'Библиотека' : 'Стол'))
 }
 
 function show(next) {
@@ -35,8 +51,9 @@ function receive(s) {
     }
     s = { ...s, portraits: status.portraits }
   }
+  const replaced = status.view?.sessionId !== s.view?.sessionId
   status = s
-  if (ui.tab === 'runner') runner.update(s)
+  if (ui.tab === 'runner' || replaced) runner.update(s)
   context()
 }
 

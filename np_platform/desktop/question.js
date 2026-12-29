@@ -1,6 +1,6 @@
 // Shared by the Windows application and Web Runner. Titles, campaign names
 // and paths stay text. The initial focus and every implicit dismissal cancel.
-export function mountQuestion() {
+export function mountQuestion(translate = text => text) {
   const panel = document.createElement('dialog')
   panel.className = 'np-question'
   panel.id = 'replace'
@@ -26,7 +26,7 @@ export function mountQuestion() {
   cancel.autofocus = true
   const agree = button('agree')
   const close = button('close')
-  close.setAttribute('aria-label', 'Закрыть без изменений')
+  close.setAttribute('aria-label', translate('Закрыть без изменений'))
   close.textContent = '×'
   actions.append(cancel, agree)
   panel.append(where, title, detail, actions, close)
@@ -46,11 +46,11 @@ export function mountQuestion() {
   return function ask({ message, detail: text, action = 'Продолжить', cancel: back = 'Отмена',
     section = 'Игровой стол' }) {
     if (pending) return Promise.resolve(false)
-    where.textContent = section
-    title.textContent = message
-    detail.textContent = text
-    agree.textContent = action
-    cancel.textContent = back
+    where.textContent = translate(section)
+    title.textContent = translate(message)
+    detail.textContent = String(text ?? '').split('\n').map(line => translate(line)).join('\n')
+    agree.textContent = translate(action)
+    cancel.textContent = translate(back)
     panel.returnValue = 'cancel'
     panel.showModal()
     return new Promise(resolve => { pending = resolve })
