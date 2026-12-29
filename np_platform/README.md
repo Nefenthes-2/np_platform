@@ -6,6 +6,14 @@
 
 **NP 0.8.5 · Windows x64** ships as two standalone apps. Launch **NP Maker.exe** to create a campaign. Use **NP Runner.exe** or Runner Web to host or join a game. Authors define the rules.
 
+**Try expansion packs.** Open `packs/lighthouse-packs.npprj` in a packaged app. In [the lighthouse exercise](docs/PACK-EXAMPLES.md), two packs set the cost of the same action. Increase the lens priority from 10 to 20 to change the cost from 2 to 1 without replaying previous turns. **NP-Packs-guide.html** walks through the exercise with screenshots.
+
+- [Maker](packages/maker/PACKS.md) lets authors choose pack order and priority. The header field `conflict_policy` defaults to `fluid`, which keeps independent edits. Choose `atomic` to skip the entire pack if another pack wins a conflict. Only different values tied for the effective top priority trigger a warning. A [full report](docs/samples/lighthouse-conflicts.txt) records the source of each change.
+- [Runner](packages/runner/RUNNER-PACKS.md) lets the GM try a priority change and [reuse selected edits](docs/SESSION-CHANGES.md) in another campaign. The room owner approves a guest GM’s proposal, grants [copies](packages/runner/COPIES.md) separately and can [transfer the host](docs/HOST-TRANSFER.md) to a willing participant. Rejoin using the new invitation.
+- [Project files](packages/project/ARCHIVES.md) store media separately from source text, with one binary per unique image. Use **Export** for a self-contained archive. Convert older projects on a copy and retain the original with its saves. Install the same Runner version on both ends for [binary media](packages/runner/PICTURES.md).
+
+[Pack format and examples](docs/PACKS.md) · [Requirements](docs/PACKS-SPEC.md) · [43 acceptance cases](docs/PACKS-CHECK.md)
+
 **[Playtest a draft](packages/maker/PREVIEW.md)** · In Maker press **F5** for an offline copy and **Esc** to return. Export a `.npprj` with **Ctrl+E**. Open it in Runner with **Your campaign**.
 
 **[GM tools](packages/runner/WORLD-PALETTE.md)** · Open the bridge example as GM. Use the left palette to change terrain and movement cost, stamp copies or edit groups on and off the board. A cost of zero blocks a tile. See [saving world edits](docs/WORLD-SAVE.md).
@@ -84,9 +92,10 @@ Open **NP Maker.exe**. Choose “Открыть копию” to work on a copy 
 
 | File | Operation | Use |
 |---|---|---|
-| `project.json` | Save in Maker | Source draft in a chosen folder, including incomplete formulas |
+| `project.json` + `assets/` | Save in Maker | Source draft in a chosen folder, including incomplete formulas |
 | `.npprj` | Export in Maker | A checked, portable starting project with its assets |
-| `.npsave` | Save in Runner | Host progress, including the current turn and random generator state |
+| `.nppack` | Export a pack from Maker or selected GM edits from Runner | Reusable changes and assets for a compatible project |
+| `.npsave` | Save in Runner | Current turn, world, GM edits, pack choices and random generator state |
 | `.npent` | Export a template in Maker | Copy a character, relink references and place it in a compatible project |
 | `.npaudio` | Use the speaker button | Local media set for the selected campaign. Each user can load their own copy |
 | `.bak` | Created on replacement | The previous version. Select the corresponding file type when opening |

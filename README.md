@@ -7,8 +7,10 @@
 - Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
 - The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.
 - [Personal settings](np_platform/packages/runner/PREFERENCES.md) cover token shape, theme, brightness, audio and interface language. The `languages` folder contains sample JSON dictionaries.
+- [Try the lighthouse exercise](np_platform/docs/PACK-EXAMPLES.md) in **NP-Packs-guide.html**. Change one priority and compare the cost of the same action before and after the change. The demo and three packs ship in `packs/`.
+- [Maker](np_platform/packages/maker/PACKS.md) exports self-contained `.npprj` and `.nppack` archives. Use [Runner](np_platform/packages/runner/RUNNER-PACKS.md) to reuse GM edits, grant individual copies or [transfer a live game](np_platform/docs/HOST-TRANSFER.md). [Acceptance scenarios](np_platform/docs/PACKS-CHECK.md) cover the project and both clients.
 
-The previous stable version is available separately.
+The previous public release is available separately.
 
 [0.7.0 source](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Download the source ZIP](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
 

@@ -7,8 +7,10 @@
 - В Maker нажмите **F5** для [пробы на копии черновика](np_platform/packages/maker/PREVIEW.md). Передайте проект через **Экспорт → .npprj**. В Runner выберите **Своя кампания**.
 - Ведущий может [менять клетки, создавать копии и править группы объектов](np_platform/packages/runner/WORLD-PALETTE.md). В комнате [роль ведущего можно передать](np_platform/packages/runner/LEADERSHIP.md) другому участнику. Файлы партии остаются у владельца.
 - [Личные настройки Runner](np_platform/packages/runner/PREFERENCES.md) меняют форму фигур, тему, яркость, звук и язык интерфейса. Для собственного перевода есть примеры в папке `languages`.
+- Откройте [упражнение с маяком](np_platform/docs/PACK-EXAMPLES.md) и **NP-Packs-guide.html**. Измените один приоритет и сравните цену настройки до и после. Проект и три пакета лежат в папке `packs/` готовой поставки.
+- [Maker](np_platform/packages/maker/PACKS.md) экспортирует автономные архивы `.npprj` и `.nppack`. В [Runner](np_platform/packages/runner/RUNNER-PACKS.md) можно перенести правки ведущего, выдать отдельную копию или [передать хост](np_platform/docs/HOST-TRANSFER.md). Доступны [сценарии приёмки](np_platform/docs/PACKS-CHECK.md) для проверки проекта и обоих клиентов.
 
-Предыдущая стабильная версия доступна отдельно.
+Предыдущая опубликованная версия доступна отдельно.
 
 [Исходники 0.7.0](https://github.com/Nefenthes-2/np_platform/tree/v0.7.0) · [Скачать ZIP с исходниками](https://github.com/Nefenthes-2/np_platform/archive/refs/tags/v0.7.0.zip)
 
