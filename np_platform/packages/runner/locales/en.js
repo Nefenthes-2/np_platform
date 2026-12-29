@@ -1,10 +1,11 @@
 import play from './play.js'
+import palette from './palette.js'
 import generator from './generator.js'
 
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...play, ...generator,
+  ...play, ...palette, ...generator,
   'Настройки': 'Settings',
   'Закрыть': 'Close',
   'Отмена': 'Cancel',

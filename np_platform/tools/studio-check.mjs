@@ -1,0 +1,182 @@
+// Run against the actual Web UI, with an isolated room and no pre-set browser profile.
+// Pass --shots=folder to keep screenshots of the walkthrough.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdir } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import { autosaves } from '../web/autosave.js'
+
+const option = key => process.argv.find(item => item.startsWith('--' + key + '='))?.slice(key.length + 3)
+const shots = option('shots'), dist = option('dist')
+if (shots) await mkdir(shots, { recursive: true })
+const { serveRunner } = await import(dist ? pathToFileURL(resolve(dist, 'web/server.js')) : '../web/server.js')
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const browser = await chromium.launch({
+  headless: true, executablePath: process.env.BROWSER_PATH,
+  args: ['--disable-background-networking', '--disable-sync', '--disable-component-update',
+    '--disable-extensions', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+})
+const copies = []
+const backups = autosaves({ store: {
+  write: async data => copies.push(data),
+  list: async () => [],
+} })
+const server = await serveRunner({ port: 0, background: true, backups })
+const errors = []
+const menu = name => '[data-runner="' + name + '"]'
+const tool = (id, value) => '[data-world="' + id + '"]' + (value == null ? '' : '[data-id="' + value + '"]')
+const cell = (x, y) => '[data-cell="' + x + ',' + y + '"]'
+const click = (p, selector) => p.locator(selector).first().click()
+const visible = (p, selector) => p.locator(selector).first().waitFor({ state: 'visible' })
+const hidden = (p, selector) => p.locator(selector).first().waitFor({ state: 'hidden' })
+const press = (p, key) => p.keyboard.press(key)
+const wait = (p, method) => p.waitForResponse(r => r.url().endsWith('/api/' + method))
+const idle = p => hidden(p, '.rn-game[aria-busy=true]')
+async function packet(p, method, operation) {
+  const [response] = await Promise.all([wait(p, method), operation()])
+  assert.ok(response.ok(), method + ' HTTP ' + response.status())
+  const data = await response.json()
+  if (method === 'dispatch') {
+    assert.ok(data.result.ok, data.result.message)
+    await idle(p)
+  }
+  return data
+}
+async function shot(p, file) {
+  if (!shots) return
+  await p.screenshot({ path: join(shots, file + '.png'), animations: 'disabled' })
+}
+async function open(url, width = 1366, height = 768) {
+  const p = await browser.newPage({ viewport: { width, height }, locale: 'ru-RU', serviceWorkers: 'block' })
+  p.setDefaultTimeout(11000)
+  p.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
+  p.on('response', r => { if (r.status() >= 400 && r.status() !== 410) errors.push(r.status() + ' ' + r.url()) })
+  await p.goto(url)
+  await visible(p, 'body[data-ready=true]')
+  return p
+}
+async function campaign(p, key) {
+  await click(p, '[data-story="' + key + '"]')
+  const result = await packet(p, 'example', () => click(p, '[data-operation="play"]'))
+  assert.equal(result.status.view.role, 'gm')
+  await visible(p, tool('paint'))
+  return result.status
+}
+async function xy(p, x, y) {
+  const loc = p.locator(cell(x, y))
+  await loc.waitFor()
+  const b = await loc.boundingBox()
+  return [b.x + b.width / 2, b.y + b.height / 2]
+}
+async function stroke(p, from, to = from) {
+  const start = await xy(p, ...from), end = await xy(p, ...to)
+  await p.mouse.move(...start)
+  await p.mouse.down()
+  await p.mouse.move(...end)
+  await visible(p, '.rn-world-stroke')
+}
+const dispatch = (p, selector) => packet(p, 'dispatch', () => click(p, selector)).then(reply => reply.status.view)
+const drop = p => packet(p, 'dispatch', () => p.mouse.up()).then(reply => reply.status.view)
+
+async function paint(p) {
+  const origin = await campaign(p, 'crossing')
+  const { map } = origin.view
+  const requests = []
+  p.on('request', r => { if (r.url().endsWith('/api/dispatch')) requests.push(r.postDataJSON()) })
+  await shot(p, '01-table')
+  await click(p, tool('paint'))
+  await click(p, tool('material', 'b'))
+  await p.locator(tool('change-cost')).check()
+  await p.locator(tool('cost')).fill('1')
+  await shot(p, '02-bridge')
+  await click(p, tool('arm'))
+  await stroke(p, [3, 0], [6, 0])
+  await shot(p, '03-stroke')
+  await press(p, 'Escape')
+  await p.mouse.up()
+  assert.equal(requests.length, 0, 'Escape submitted a stroke')
+  await hidden(p, '.rn-world-stroke')
+  await stroke(p, [3, 0], [6, 0])
+  let view = await drop(p)
+  assert.equal(view.revision, 1)
+  assert.equal(requests.length, 1)
+  assert.deepEqual(view.map.tiles[0].slice(3, 7), [1, 1, 1, 1])
+  assert.equal(view.map.landscape.rows[0].slice(3, 7), 'bbbb')
+  await shot(p, '04-new-bridge')
+  view = await dispatch(p, tool('undo'))
+  assert.deepEqual(view.map.tiles, map.tiles)
+  assert.deepEqual(view.map.landscape, map.landscape)
+  await click(p, tool('stamp'))
+  await p.locator(tool('source')).selectOption('ira')
+  await p.locator(tool('visibility')).selectOption('hidden')
+  await shot(p, '05-stamp')
+  await click(p, tool('arm'))
+  await stroke(p, [2, 3], [4, 3])
+  view = await drop(p)
+  const copies = view.worldTools.created
+  assert.equal(copies.length, 3)
+  for (const [i, id] of copies.entries()) {
+    assert.ok(view.entities[id].hidden)
+    assert.deepEqual(view.entities[id].position, { x: 2 + i, y: 3 })
+  }
+  await press(p, 'Escape')
+  await click(p, tool('pieces'))
+  await p.locator(tool('operation')).selectOption('show')
+  await click(p, tool('arm'))
+  await stroke(p, [4, 3], [2, 3])
+  view = await drop(p)
+  for (const id of copies) assert.ok(!view.entities[id].hidden)
+  await click(p, tool('stamp'))
+  await click(p, tool('outside'))
+  await p.locator(tool('count')).fill('4')
+  await shot(p, '06-outside')
+  view = await dispatch(p, tool('create'))
+  assert.equal(view.worldTools.created.length, 7)
+  const outside = view.worldTools.created.filter(id => !view.entities[id].position)
+  assert.equal(outside.length, 4)
+  await click(p, tool('list'))
+  await p.locator(tool('filter')).selectOption('copies')
+  await click(p, tool('all'))
+  await p.locator(tool('operation')).selectOption('set')
+  const option = p.locator(tool('field') + ' option').filter({ hasText: /силы/i }).first()
+  await p.locator(tool('field')).selectOption(await option.getAttribute('value'))
+  await p.locator(tool('value')).fill('2')
+  await shot(p, '07-list')
+  view = await dispatch(p, tool('batch'))
+  for (const id of view.worldTools.created) assert.equal(view.entities[id].fields.силы, 2)
+  await click(p, tool('pieces'))
+  await p.locator(tool('operation')).selectOption('erase')
+  await click(p, tool('arm'))
+  await stroke(p, [2, 3], [4, 3])
+  await p.mouse.up()
+  await visible(p, tool('confirm'))
+  await shot(p, '08-erase')
+  view = await dispatch(p, tool('confirm'))
+  assert.deepEqual(view.worldTools.created, outside)
+  view = await dispatch(p, tool('undo'))
+  assert.equal(view.worldTools.created.length, 7)
+  assert.equal(view.revision, 8)
+  await press(p, 'Escape')
+  assert.equal(requests.length, 8)
+  console.log('OK · wall brush, cancel, undo, stamp, hide and reveal, off-map, batch, erase, undo')
+}
+
+let p
+try {
+  p = await open(server.ownerURL())
+  await paint(p)
+  assert.deepEqual(errors, [])
+} catch (error) {
+  if (p && !p.isClosed()) {
+    await shot(p, 'error')
+    console.error(await p.locator('.rn-world-panel:visible, .rn-toast:visible, #np-note:visible').allTextContents())
+  }
+  throw error
+} finally {
+  await browser.close()
+  await server.close()
+  await backups.drain()
+}

@@ -1,4 +1,6 @@
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, readable, resources, span } from './ui/widgets.js'
+import { worldPalette } from './ui/world-palette.js'
+import { worldStrokes } from './ui/world-strokes.js'
 import { createBoard } from './ui/board.js'
 import { boardLeader, distance } from './ui/camera.js'
 import { isHex } from '../engine/grid.js'
@@ -80,7 +82,8 @@ export function mountRunner(root, api) {
   const layer = box('rn-overlay')
   const toast = box('rn-toast')
   toast.setAttribute('role', 'status')
-  const center = box('rn-center', toolbar, stage, caption)
+  const mapArea = box('rn-map-area', stage)
+  const center = box('rn-center', toolbar, mapArea, caption)
   const sidebar = el('aside', 'rn-right', side, footer)
   toolbar.setAttribute('aria-live', 'polite')
   const game = box('rn-game', top, quick, center, sidebar, party)
@@ -105,6 +108,7 @@ export function mountRunner(root, api) {
     placing: () => placing, canMark, mark: openMark, context: openContext })
   const ink = createInk({ stage, ...board.surface, windows, report, send: sketch, begin() {
     if (busy || gesture || modal.active() || panelOpen() || !state.view?.map) return false
+    palette.cancel()
     arrange.close()
     context.close()
     suspendInput()
@@ -130,10 +134,30 @@ export function mountRunner(root, api) {
       context.close()
       suspendInput()
       ink.cancel()
+      palette.cancel()
       hidePeek()
       description.dismiss()
       return true
     }, report })
+  const palette = worldPalette({
+    status: () => state, dispatch, report, select: id => choose(id),
+    change() {
+      strokes.update()
+      if (!palette.active) return
+      suspendInput()
+      context.close()
+      arrange.close()
+      ink.cancel()
+      if (picker.active()) cancel()
+      if (placing) setPlacement(false)
+      if (marking) setMarking(false)
+      hidePeek()
+      description.dismiss()
+    },
+  })
+  mapArea.prepend(palette.node)
+  const strokes = worldStrokes({ ...board.surface, palette, status: () => state,
+    blocked: () => disposed || !!busy || modal.active() || panelOpen() || arrange.active() })
   const history = box('rn-chat-list')
   history.setAttribute('role', 'log')
   const draft = input('', 'text', 'Сообщение')
@@ -567,6 +591,7 @@ export function mountRunner(root, api) {
   }
 
   function openContext(target, anchor, event) {
+    if (palette.active) return palette.cancel()
     if (ink.active()) return ink.cancel()
     if (!state.view || busy || gesture || modal.active() || panelOpen()) return
     if (marking && target.x != null) return openMark(target)
@@ -607,6 +632,7 @@ export function mountRunner(root, api) {
   }
 
   function start(action, { keyboard = false, dragging = false, aim } = {}) {
+    palette.cancel()
     ink.cancel()
     const { view } = state
     const entity = acting()
@@ -653,6 +679,7 @@ export function mountRunner(root, api) {
 
   function setMarking(value, keyboard = false) {
     if (value) {
+      palette.cancel()
       ink.cancel()
       if (state.view?.role !== 'gm' || !state.view.map || busy) return
       if (gesture || picker.active() || placing)
@@ -678,7 +705,10 @@ export function mountRunner(root, api) {
   }
 
   function setPlacement(value) {
-    if (value) ink.cancel()
+    if (value) {
+      palette.cancel()
+      ink.cancel()
+    }
     if (state.view?.role !== 'gm' || !state.view.map || busy) return
     if (marking) setMarking(false)
     cancel()
@@ -776,6 +806,7 @@ export function mountRunner(root, api) {
   }
 
   function choose(id, locate = true) {
+    palette.cancel()
     ink.cancel()
     const e = state.view?.entities[id]
     if (!e) return
@@ -1135,7 +1166,11 @@ export function mountRunner(root, api) {
     const boardChanged = !replacement && view?.map?.board?.id !== old.view?.map?.board?.id
     const connection = old.connection !== state.connection
     const change = replacement || boardChanged || connection || view?.revision !== old.view?.revision
-    if (change || !view || view.role !== old.view?.role) context.close()
+    palette.update()
+    if (change || !view || view.role !== old.view?.role) {
+      strokes.update()
+      context.close()
+    }
     if (replacement || !view || connection) finishCommand()
     if (marking && (replacement || boardChanged || !view?.map || view.role !== 'gm' || old.connection !== state.connection)) setMarking(false)
     if (boardChanged) {
@@ -1446,6 +1481,7 @@ export function mountRunner(root, api) {
   }
 
   function suspendInput() {
+    strokes.cancel()
     stopSteps()
     board.panKey(false)
     if (gesture) cancel()
@@ -1472,6 +1508,7 @@ export function mountRunner(root, api) {
       else if (board.panning()) board.cancelDrag()
       else if (modal.active()) modal.close()
       else if (arrange.active()) arrange.close()
+      else if (strokes.cancel() || palette.cancel()) { /* Escape cancels the stroke first. */ }
       else if (ink.active()) ink.cancel()
       else if (marking) setMarking(false)
       else if (chat.contains(event.target) && !chat.hidden) toggleChat()
@@ -1493,7 +1530,7 @@ export function mountRunner(root, api) {
       board.panKey(true)
       if (event.target.closest?.('button')) return
     }
-    else if (ink.active()) return
+    else if (ink.active() || palette.active) return
     else if ((marking || picker.active()) && state.view.map && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
       const direction = ownerOf(keys, event.code || event.key, state.view.map)
       if (!Object.hasOwn(directions, direction) || !walkKey(event.code, direction)) board.step(event.key)
@@ -1583,6 +1620,8 @@ export function mountRunner(root, api) {
       context.close()
       description.hide()
       turns.reset()
+      palette.cancel()
+      strokes.destroy()
       ink.destroy()
       arrange.destroy()
       windows.destroy()
