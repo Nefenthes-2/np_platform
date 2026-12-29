@@ -256,3 +256,22 @@ test('PK-41/43 · каталог и экспорт без текстовых м�
   assert.equal(after.stamp, before.stamp)
   assert.deepEqual(after.templates, before.templates)
 })
+
+test('PK-42 · проверенное скачивание владельцем и закрытие потока при смене документа', async t => {
+  const gm = seat(await open(t))
+  await gm.send('start')
+  await gm.send('example', 'tidegate')
+  for (const method of ['project', 'save']) {
+    const response = await gm.post(method)
+    assert.equal(response.status, 200)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    assert.equal(response.headers.get('content-type'), binary)
+    assert.equal(response.headers.get('x-np-sha256'), hash(bytes))
+    assert.equal(response.headers.get('content-length'), String(bytes.length))
+    if (method === 'project') {
+      assert.ok(bytes.includes(png) && bytes.includes(jpeg))
+      assert.equal(bytes.includes(png.toString('base64')), false)
+    }
+  }
+  await revokeDuring(await gm.post('project'), () => gm.send('start'))
+})

@@ -192,10 +192,18 @@ export async function serveRunner({
     }
     if (method === 'save' || method === 'project') {
       const bytes = method === 'save' ? table.download(before) : table.project(before)
-      res.setHeader('X-NP-Edition', table.editionId)
-      res.setHeader('Content-Disposition', 'attachment; filename="NP-' + table.editionId +
+      const { editionId, viewer } = table
+      // An accepted command can advance the table during a large download.
+      // Keep that coherent snapshot, but never finish it for a new document
+      // or a different session, owner or role.
+      const permitted = () => !stopping && tabs.get(token) === tab && tab.page === page &&
+        !tab.detached && !tab.finalizing && table.canSave && viewer === table.viewer
+      const hash = await sha256(bytes)
+      if (!permitted()) return send(res, 403, { error: 'Доступ к материалам изменился.' })
+      res.setHeader('X-NP-Edition', editionId)
+      res.setHeader('Content-Disposition', 'attachment; filename="NP-' + editionId +
         (method === 'save' ? '.npsave"' : '.npprj"'))
-      return send(res, 200, bytes, binary)
+      return sendMedia(res, bytes, binary, hash, permitted)
     }
     if (method === 'sync') {
       const controller = new AbortController()

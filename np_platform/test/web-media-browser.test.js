@@ -245,6 +245,8 @@ test('PK-41 · Edge отделяет картинки старого проек�
   const [response] = await Promise.all([page.waitForResponse(app.url + 'api/save'), page.locator('[data-runner=save]').first().click()])
   const copy = await response.body()
   assert.equal(response.status(), 200)
+  assert.equal(response.headers()['x-np-sha256'], hash(copy))
+  assert.equal(response.headers()['content-length'], String(copy.length))
   assert.ok(copy.includes(file) && !copy.includes(asset.data))
   assert.deepEqual(decodeSave(copy, build).generatorLibrary, state.generatorLibrary)
   await page.close()

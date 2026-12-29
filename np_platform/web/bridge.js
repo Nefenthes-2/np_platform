@@ -44,8 +44,9 @@ export async function connect({ change, network, notify, stopped }) {
     const media = mediaRequest(name)
     const template = ['generators', 'generatorImport', 'generatorExport'].includes(name)
     const exchange = name === 'exchange'
+    const download = name === 'save' || name === 'project'
     const material = exchange && ['copy.receive', 'changes.export'].includes(arg?.op)
-    const viewer = template || material ? viewerScope(latest) : undefined
+    const viewer = template || material || download ? viewerScope(latest) : undefined
     const checkViewer = () => {
       if (ended || leaving || latest?.view?.role !== 'gm' || viewer !== viewerScope(latest))
         throw Error(t('Стол изменился. Откройте шаблоны заново.'))
@@ -92,12 +93,16 @@ export async function connect({ change, network, notify, stopped }) {
       error.status = response.status
       throw error
     }
-    if ((name === 'start' || image || template || media || exchange) && response.headers.get('X-NP-Media') !== mediaVersion) {
+    if ((name === 'start' || image || template || media || exchange || download) && response.headers.get('X-NP-Media') !== mediaVersion) {
       await response.body?.cancel()
       throw Error(t('Обновите NP Runner Web для двоичной передачи изображений.'))
     }
-    if (name === 'save' || name === 'project')
-      return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
+    if (download) {
+      const type = 'application/octet-stream'
+      const bytes = await mediaBytes(response, type)
+      if (ended || leaving || viewer !== viewerScope(latest)) throw Error(t('Доступ к материалам изменился.'))
+      return { file: new Blob([bytes], { type }), edition: response.headers.get('X-NP-Edition') }
+    }
     if (material && response.headers.get('Content-Type') === 'application/octet-stream') {
       const fileName = decodeURIComponent(response.headers.get('X-NP-Name') ?? '')
       if (!/^[\p{L}\p{N}_. -]{1,248}\.(?:npprj|npsave|nppack)$/u.test(fileName)) {
