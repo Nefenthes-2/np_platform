@@ -21,7 +21,7 @@ function pictures(assets, view) {
 }
 
 export function createRunnerService({ onChange = () => {} } = {}) {
-  let engine, assets, room, link, lost, operation
+  let engine, gameId, assets, room, link, lost, operation
   let gridPolicy, excursion
   let message = ''
   let localChat = []
@@ -36,23 +36,27 @@ export function createRunnerService({ onChange = () => {} } = {}) {
         ...structuredClone({
           connection: link ? 'client' : 'disconnected', me: current.id, endpoint: current.endpoint,
           view: link?.view ?? null, members: link?.members ?? [],
+          gmId: link?.gmId ?? null, hostId: link?.hostId ?? null,
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
+          ...(link?.view.role === 'gm' && { requests: link.requests }),
           chat: link?.chat ?? [], sketches: link?.sketches ?? [], recovery: link?.recovery ?? null, message,
         }),
         portraits: { ...link?.portraits },
       }
     }
-    const view = engine?.view('gm') ?? null
+    const id = engine ? 'gm' : null
+    const { view, ...seat } = room?.local() ?? {
+      me: id, gmId: id, hostId: id, view: engine?.view('gm') ?? null,
+      members: engine ? [gm] : [], chat: localChat,
+    }
     return {
-      connection: room ? 'host' : engine ? 'local' : 'offline', me: engine ? 'gm' : null,
+      connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
       view, portraits: view ? pictures(assets, view) : {}, message,
-      ...(view && gridPolicy && { gridPolicy }),
-      ...(view && excursion && { excursion: structuredClone(excursion) }),
+      ...(view?.role === 'gm' && gridPolicy && { gridPolicy }),
+      ...(view?.role === 'gm' && excursion && { excursion: structuredClone(excursion) }),
       sketches: view ? structuredClone(sketches.visible(view)) : [],
       endpoint: room ? { ...room.endpoint } : null,
       addresses: engine && !room ? [...bindings] : [],
-      ...structuredClone(room?.offers() ?? {}),
-      ...structuredClone(room?.lobby() ?? { members: engine ? [gm] : [], chat: localChat }),
     }
   }
 
@@ -79,7 +83,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
 
   function close() {
     resetNetwork()
-    engine = assets = null
+    engine = gameId = assets = null
     gridPolicy = excursion = undefined
     sketches.reset()
     localChat = []
@@ -90,6 +94,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     if (session.view('gm')?.role !== 'gm') throw Error('Для открытия партии требуется сессия ведущего.')
     resetNetwork()
     engine = session
+    gameId = randomUUID()
     sketches.reset()
     gridPolicy = build.grid
     excursion = context.excursion
@@ -102,7 +107,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   // Смена редакции сохраняет подключение и чат. Старая команда не может
   // попасть в новую сессию даже при одинаковом номере ревизии.
   function replace(session, build, commit, context = {}) {
-    requireGM()
+    requireOwner()
     if (operation) throw Error('Дождитесь подключения к комнате.')
     room?.checkEdition()
     const previous = engine.view('gm').sessionId
@@ -111,6 +116,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
       throw Error('Нужна новая сессия ведущего.')
     commit()
     engine = session
+    gameId = randomUUID()
     sketches.reset(next.sessionId)
     gridPolicy = build.grid
     excursion = context.excursion
@@ -120,12 +126,26 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return status()
   }
 
-  function requireGM() {
+  function requireOwner() {
     if (!engine || link || lost) throw Error('Доступно только ведущему открытой партии.')
   }
 
+  // Только для локального процесса владельца. Транспорт не экспортирует
+  // этот метод. Для экрана всегда используем status().view.
+  function ownerView() {
+    requireOwner()
+    return engine.view('gm')
+  }
+
+  // Одна открытая партия или вылазка до open/replace. Не меняется при
+  // выдаче роли и не служит идентификатором сессии для игровых команд.
+  function ownerGameId() {
+    requireOwner()
+    return gameId
+  }
+
   function save() {
-    requireGM()
+    requireOwner()
     return engine.save()
   }
 
@@ -133,39 +153,41 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     if (lost) throw Error('Нет связи. Вернитесь в комнату.')
     if (!link && !engine) throw Error('Сначала откройте партию.')
     if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) throw Error('Проверьте параметры команды.')
-    const { sessionId, revision } = link?.view ?? (cmd.sessionId && cmd.revision != null ? cmd : engine.view('gm'))
+    const { sessionId, revision } = link?.view ?? (cmd.sessionId && cmd.revision != null
+      ? cmd : engine.view(room?.localUser ?? 'gm'))
     const request = { sessionId, revision, requestId: randomUUID(), ...cmd }
     if (link) return link.request(method, { cmd: request })
+    if (room) return room.localCommand(method, request)
     if (method === 'dispatch' && request.kind === 'sketch') {
       const view = engine.view('gm')
       const result = sketches.dispatch('gm', view, request)
-      if (result.ok && !result.duplicate) {
-        if (room) room.publishSketches()
-        else changed()
-      }
+      if (result.ok && !result.duplicate) changed()
       return { ...result, view }
     }
-    if (room && method === 'dispatch' && ['pool', 'declineControl'].includes(request.kind)) return room.manage(request)
     const answer = engine[method]('gm', request)
-    if (method === 'dispatch' && answer.ok && !answer.duplicate) {
-      if (room) room.publish()
-      else changed()
-    }
+    if (method === 'dispatch' && answer.ok && !answer.duplicate) changed()
     return answer
   }
 
   async function sendChat(text) {
-    // Только локальный вызов ведущего через тот же мост. Проверку роли
-    // выполняем до обращения к каналу, результат не попадает в историю.
     if (text?.kind === 'gmRoll') {
-      requireGM()
-      return { ok: true, roll: freeRoll(chatText(text.formula)) }
+      if ((link && link.view.role !== 'gm') || (room && room.localUser !== 'gm'))
+        throw Error('Доступно только ведущему.')
+      if (link) return link.request('gmRoll', { formula: chatText(text.formula), sessionId: link.view.sessionId })
+      requireOwner()
+      const current = engine, sessionId = room?.sessionId
+      const roll = freeRoll(chatText(text.formula))
+      // Даже локальный закрытый бросок возвращается через Promise.
+      await Promise.resolve()
+      if (current !== engine || sessionId !== room?.sessionId || link || lost)
+        throw Error('Сессия сменилась. Проверьте стол перед следующим действием.')
+      return { ok: true, roll }
     }
     const value = chatText(text)
-    if (link) await link.request('chat', { text: guestMessage(value) })
+    if (link) await link.request('chat', { text: guestMessage(value), sessionId: link.view.sessionId })
     else if (room) room.say(value)
     else {
-      requireGM()
+      requireOwner()
       localChat.push(chatEntry((localChat.at(-1)?.id ?? 0) + 1, gm, value))
       if (localChat.length > 200) localChat.shift()
       changed()
@@ -197,10 +219,11 @@ export function createRunnerService({ onChange = () => {} } = {}) {
   }
 
   async function host(opts) {
-    requireGM()
+    requireOwner()
     const config = options(opts, true)
     const game = {
       view: id => engine.view(id),
+      resume: () => engine.resume(),
       sketches,
       portraits: view => pictures(assets, view),
       check: (id, cmd) => engine.check(id, cmd),
@@ -245,6 +268,7 @@ export function createRunnerService({ onChange = () => {} } = {}) {
     return begin(signal => enterRoom({ ...prior.endpoint, name: prior.name }, prior, callbacks, signal), true)
   }
 
-  return { open, replace, save, status, dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
+  return { open, replace, save, status, ownerView, ownerGameId,
+    dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
     host, join, reconnect, sendChat, leave, close }
 }

@@ -27,7 +27,7 @@ function whispered(text, peers) {
       rest.normalize('NFC').toLowerCase().startsWith(p.name.toLowerCase() + ' ')))
     throw Error('Заключите имя в кавычки, например /w "Имя игрока" текст.')
   const target = candidates.find(p => p.name.toLowerCase() === name)
-  if (!target?.wire) throw Error('Игрока с таким именем сейчас нет в комнате. Сообщение не отправлено.')
+  if (!target?.wire && !target?.online) throw Error('Игрока с таким именем сейчас нет в комнате. Сообщение не отправлено.')
   return { whisper: { id: target.id, name: target.name }, text: chatText(match[3]) }
 }
 
@@ -58,9 +58,9 @@ export function guestMessage(text) {
 export function chatEntry(id, member, message, peers, host) {
   const base = { id, from: member.id, name: member.name, at: Date.now() }
   function toHost(body) {
-    if (member.id === 'gm' || !peers?.has(member.id) || !host)
+    if (!host || member.id === host.id || !peers?.has(member.id))
       throw Error('Сообщение не отправлено. Команда /gm доступна игроку в комнате.')
-    return { ...base, whisper:{ id:'gm', name:host.name }, text:chatText(body) }
+    return { ...base, whisper:{ id:host.id, name:host.name }, text:chatText(body) }
   }
   if (message?.to === 'gm') return toHost(message.body)
   const text = chatText(message)
@@ -71,7 +71,7 @@ export function chatEntry(id, member, message, peers, host) {
     return { ...base, roll, text: roll.formula + ' → ' + roll.total }
   }
   if (scope === 'player') {
-    if (member.id !== 'gm' || !peers) throw Error('Личное сообщение игроку может отправить ведущий сетевой комнаты.')
+    if (member.id !== host?.id || !peers) throw Error('Личное сообщение игроку может отправить ведущий сетевой комнаты.')
     return { ...base, ...whispered(text, peers) }
   }
   return { ...base, text }

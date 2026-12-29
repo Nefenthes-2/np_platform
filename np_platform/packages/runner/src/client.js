@@ -41,7 +41,31 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     }
     socket.once('error', error => { reason ??= networkError(error.code) })
     socket.once('close', finish)
-    function request(type, payload) {
+    const sessionChanged = () => ({
+      ok: false, code: 'SESSION', message: 'Сессия сменилась. Проверьте стол перед следующим действием.',
+    })
+
+    // Подтверждение и передача роли могут оказаться в одной порции TLS.
+    // К моменту возврата Promise роль могла смениться. Сохраняем факт
+    // исполнения, но не закрытое представление, цену, ошибку или бросок.
+    async function request(type, payload) {
+      const sessionId = link.view.sessionId
+      let answer
+      try { answer = await exchange(type, payload) }
+      catch (error) {
+        if (sessionId !== link.view.sessionId) throw Error(sessionChanged().message)
+        throw error
+      }
+      if (leaving || ended || socket.destroyed) throw Error('Нет связи с ведущим.')
+      if (sessionId === link.view.sessionId) return answer
+      if (type === 'dispatch' && answer.ok)
+        return { ok: true, ...(answer.duplicate && { duplicate: true }), view: structuredClone(link.view) }
+      if (type === 'chat' && answer.ok) return { ok: true }
+      if (type === 'dispatch' || type === 'check') return sessionChanged()
+      throw Error(sessionChanged().message)
+    }
+
+    function exchange(type, payload) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed || leaving || ended) return reject(Error('Нет связи с ведущим.'))
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
@@ -51,10 +75,13 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         const msg = { type, rpc, ...payload }
         if (Buffer.byteLength(JSON.stringify(msg)) > commandLimit) return reject(Error('Запрос слишком большой.'))
         if (!send(msg)) return reject(Error('Не удалось отправить запрос.'))
-        if (drawing) link.drawing = { rpc, requestId: payload.cmd.requestId }
-        else if (type === 'dispatch') link.unsure = { rpc, requestId: payload.cmd.requestId }
+        if (type === 'dispatch') {
+          const sent = { rpc, requestId: payload.cmd.requestId, sessionId: link.view.sessionId }
+          if (drawing) link.drawing = sent
+          else link.unsure = sent
+        }
         const timer = setTimeout(() => socket.destroy(), 25000)
-        pending.set(rpc, { timer, resolve, reject, drawing })
+        pending.set(rpc, { type, timer, resolve, reject, drawing, delegate: payload.cmd?.kind === 'delegate' })
       })
     }
     function leave() {
@@ -63,38 +90,74 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       socket.end()
       setTimeout(() => socket.destroy(), 1000).unref()
     }
+    function clearFragments() {
+      fragments.clear()
+      received = fragmentCount = 0
+    }
+
+    function pictures(view, fresh) {
+      const keys = new Set(Object.values(view.entities).map(e => e.portrait).filter(Boolean))
+      if (typeof view.map?.background === 'string') keys.add(view.map.background)
+      const available = { ...link.portraits, ...fresh }
+      for (const [id, parts] of fragments) {
+        if (!keys.has(id)) throw Error('Портрет не относится к доступным объектам.')
+        Object.defineProperty(available, id, { value: parts.join(''), enumerable: true })
+      }
+      clearFragments()
+      link.portraits = Object.fromEntries([...keys].filter(k => Object.hasOwn(available, k)).map(k => [k, available[k]]))
+    }
+
+    function retire(msg) {
+      // На новую роль не переносим ни ожидающие цены, ни результаты
+      // закрытых бросков. Только отправитель получает подтверждение передачи.
+      link.unsure = link.drawing = link.recovery = null
+      for (const [rpc, wait] of pending) {
+        clearTimeout(wait.timer)
+        if (wait.delegate && rpc === msg.delegateRpc) wait.resolve({ ok: true })
+        else if (wait.type === 'dispatch' || wait.type === 'check') wait.resolve(sessionChanged())
+        else wait.reject(Error(sessionChanged().message))
+      }
+      pending.clear()
+    }
+
     function update(msg) {
       if (msg.view) {
         const switching = msg.type === 'edition'
+        const handoff = switching && msg.handoff === true
         const allowed = switching
           ? link.view && msg.previous === link.view.sessionId && typeof msg.view.sessionId === 'string' &&
             msg.view.sessionId && msg.view.sessionId !== msg.previous
           : !link.view || msg.view.sessionId === link.view.sessionId
-        if (msg.view.role !== 'player' || !allowed) throw Error('Некорректное представление игрока.')
+        if (handoff || !link.view) {
+          const hostId = msg.hostId ?? 'gm', gmId = msg.gmId ?? 'gm'
+          if (hostId === link.id || !Array.isArray(msg.members) ||
+              !msg.members.some(p => p.id === hostId && p.online) ||
+              !msg.members.some(p => p.id === gmId && p.online) ||
+              !msg.members.some(p => p.id === link.id && p.online))
+            throw Error('Некорректный состав комнаты.')
+          link.hostId = hostId
+          link.gmId = gmId
+        }
+        if (!allowed || msg.view.role !== (link.gmId === link.id ? 'gm' : 'player'))
+          throw Error('Некорректное представление участника.')
         if (switching) {
           link.portraits = {}
           link.recovery = null
+          if (handoff) clearFragments()
         }
-        const keys = new Set(Object.values(msg.view.entities).map(e => e.portrait).filter(Boolean))
-        if (typeof msg.view.map?.background === 'string') keys.add(msg.view.map.background)
-        const available = { ...link.portraits, ...msg.portraits }
-        for (const [id, parts] of fragments) {
-          if (!keys.has(id)) throw Error('Портрет не относится к доступным объектам.')
-          Object.defineProperty(available, id, { value: parts.join(''), enumerable: true })
-        }
-        fragments.clear()
-        received = 0
-        fragmentCount = 0
-        link.portraits = Object.fromEntries([...keys].filter(k => Object.hasOwn(available, k)).map(k => [k, available[k]]))
+        pictures(msg.view, msg.portraits)
         link.view = msg.view
         link.sketches = receivedSketches(link.view, msg.sketches)
         link.pool = msg.pool ?? []
+        link.requests = link.view.role === 'gm' ? msg.requests ?? [] : undefined
         link.requested = msg.requested ?? null
         link.notice = msg.notice ?? ''
+        if (handoff) retire(msg)
       }
       if (msg.members) {
         link.members = msg.members
         link.chat = msg.chat
+        if (msg.type === 'lobby' && link.view.role === 'gm') link.requests = msg.requests ?? []
       }
       if (msg.type === 'chat') link.chat = [...link.chat.slice(-199), msg.entry]
     }
@@ -128,7 +191,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'authorized' && step === 'authorized') {
         if (!matches(proof(key, 'host', fingerprint, challenge), msg.proof)) return fail('Ведущий не подтверждён.')
         step = 'welcome'
-        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true })
+        send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket, editions: true, delegation: true })
         return
       }
       if (msg.type === 'portrait' && (step === 'welcome' || step === 'active')) {
@@ -147,7 +210,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (!validHex(msg.ticket) || typeof msg.id !== 'string' || msg.id === 'gm' || msg.view?.role !== 'player')
           return fail('Не удалось войти в комнату.')
         step = 'active'
-        const unsure = previous?.unsure
+        const unsure = previous?.unsure?.sessionId === msg.view.sessionId ? previous?.unsure : null
         const last = msg.lastSketch?.rpc === unsure?.rpc ? msg.lastSketch : msg.last
         const recovery = unsure ? {
           requestId: unsure.requestId,
@@ -163,6 +226,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       }
       if (!link) return fail('Неожиданный ответ ведущего.')
       if (msg.type === 'ping') return send({ type: 'pong' })
+      if (msg.type === 'art') {
+        if (msg.sessionId !== link.view.sessionId) return clearFragments()
+        pictures(link.view)
+        return callbacks.changed(link)
+      }
       if (msg.type === 'sketches') {
         const view = link.view
         if (msg.sessionId !== view.sessionId || msg.revision !== view.revision || !view.map ||

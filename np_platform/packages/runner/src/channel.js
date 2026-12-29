@@ -77,16 +77,19 @@ function* packets(msg) {
     yield msg
     return
   }
+  // При смене роли старый экран закрывается до передачи крупных картинок.
+  // Клиент примет только изображения нового представления.
+  if (msg.handoff) yield { ...msg, portraits: {} }
   for (const [id, url] of Object.entries(msg.portraits)) {
     for (let offset = 0; offset < url.length; offset += fragmentSize)
       yield { type: 'portrait', id, data: url.slice(offset, offset + fragmentSize) }
   }
-  yield { ...msg, portraits: {} }
+  yield msg.handoff ? { type: 'art', sessionId: msg.view.sessionId } : { ...msg, portraits: {} }
 }
 
 export function orderedSender(socket, write) {
   const queue = []
-  let busy = false, sketchTail = false
+  let busy = false, sketchTail = false, welcoming = false, delivered
   function flush() {
     if (socket.destroyed || !socket.writable) return
     while (queue.length) {
@@ -95,7 +98,11 @@ export function orderedSender(socket, write) {
         queue.shift()
         continue
       }
+      // Несколько смен роли могут заменить друг друга до записи в TLS.
+      if (value.handoff && delivered) value.previous = delivered
       if (!write(value)) return
+      if (value.type === 'welcome') welcoming = false
+      if (value.view) delivered = value.view.sessionId
       if (socket.writableNeedDrain) {
         socket.once('drain', flush)
         return
@@ -112,6 +119,10 @@ export function orderedSender(socket, write) {
       queue.length = 0
       return write(msg)
     }
+    // Сбросить ещё не отправленные ответы, личные сообщения и остатки
+    // изображений, но не прерывать сам вход в комнату.
+    if (msg.handoff) queue.splice(welcoming ? 1 : 0)
+    if (msg.type === 'welcome') welcoming = true
     // В конце очереди достаточно последнего полного рисунка получателя.
     // Через ответ, смену состояния или другую рамку объединять нельзя.
     if (msg.type === 'sketches' && sketchTail && queue.length) queue.pop()

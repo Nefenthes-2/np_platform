@@ -1,7 +1,8 @@
 import { createServer } from 'node:tls'
 import { randomUUID } from 'node:crypto'
-import { VERSION, certificate, channel, commandLimit, displayName, matches, nonce, orderedSender, proof, roomKey } from './channel.js'
-import { chatEntry } from './chat.js'
+import { VERSION, certificate, channel, chatText, commandLimit, displayName, matches, nonce, orderedSender, proof, roomKey } from './channel.js'
+import { freeRoll } from './chat.js'
+import { createLobby } from './lobby.js'
 import { sketchBoard } from './sketches.js'
 
 function rate(capacity, perSecond = capacity) {
@@ -21,80 +22,24 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const salt = nonce()
   const key = await roomKey(password, salt)
   signal.throwIfAborted()
-  const peers = new Map(), wires = new Set(), sockets = new Set(), chat = []
-  const gm = { id: 'gm', name, online: true, inkSlot: 0 }
-  let stopped = false, sequence = 0
-  let pool = []
+  const peers = new Map(), wires = new Set(), sockets = new Set()
+  const lobby = createLobby(name, peers)
+  const { owner } = lobby
+  let stopped = false, sessionId = game.view('gm').sessionId
 
-  // Запросы живут только в комнате. Состав предлагает ведущий явно.
-  // Никакое сообщение игрока не является командой назначения.
-  function prune(view) {
-    const roster = view.roster ?? view.turns.participants
-    pool = pool.filter(id => roster.includes(id) && view.entities[id] && !view.entities[id].hidden && !view.assignments[id])
-    for (const p of peers.values()) {
-      if (p.wish && !pool.includes(p.wish)) {
-        p.notice = view.assignments[p.wish] === p.id ? '' : 'Запрошенный персонаж больше недоступен.'
-        p.wish = null
-      }
-    }
+  function local() {
+    const view = game.view(lobby.user(owner))
+    return { me: owner.id, view, ...lobby.roster(owner), ...lobby.offers(owner, view) }
   }
 
-  function offers() {
-    const requests = []
-    for (const p of peers.values()) if (p.wish) requests.push({ player: p.id, actor: p.wish })
-    return { pool, requests }
-  }
-
-  function privateOffer(p, view) {
-    const visible = pool.filter(id => Object.hasOwn(view.entities, id))
-    return { pool: visible, requested: visible.includes(p.wish) ? p.wish : null, notice: p.notice || '' }
-  }
-
-  function manage(cmd) {
-    const view = game.view('gm')
-    const stale = { ok: false, code: 'STALE', message: 'Состав изменился. Проверьте список игроков.', view }
-    if (cmd.sessionId !== view.sessionId || cmd.revision !== view.revision) return stale
-    if (cmd.kind === 'pool') {
-      const roster = view.roster ?? view.turns.participants
-      if (!Array.isArray(cmd.participants) || cmd.participants.some(id =>
-        !roster.includes(id) || view.entities[id].hidden || view.assignments[id])) return stale
-      pool = [...new Set(cmd.participants)]
-      prune(view)
-      publish()
-    } else {
-      const p = peers.get(cmd.player)
-      if (!p?.wish || p.wish !== cmd.actor) return stale
-      p.wish = null
-      p.notice = 'Ведущий отклонил запрос. Можно выбрать другого персонажа или написать в чат.'
-      if (p.wire) p.wire.send({ type: 'state', ...state(p) })
-      game.changed()
-    }
-    return { ok: true, view }
-  }
-
-  function members() {
-    return [gm, ...Array.from(peers.values(), p => ({ id: p.id, name: p.name, online: !!p.wire, inkSlot: p.inkSlot }))]
-  }
-
-  function lobby() {
-    return { members: members(), chat }
-  }
-
-  function historyFor(player) {
-    return chat.filter(e => !e.whisper || e.whisper.id === player.id || e.from === player.id)
-  }
-
-  // A roster update replaces the chat as well, including on earlier clients.
   function updateLobby(except) {
-    const roster = members()
     for (const p of peers.values()) {
-      if (p.wire && p !== except) p.wire.send({ type: 'lobby', members: roster, chat: historyFor(p) })
+      if (!p.wire || p === except) continue
+      // Заявка ушедшего игрока исчезает одновременно с ним, даже без
+      // следующего хода. Сами заявки получает только ведущий.
+      const requests = p === lobby.leader ? lobby.offers(p).requests : undefined
+      p.wire.send({ type: 'lobby', ...lobby.roster(p), requests })
     }
-    game.changed()
-  }
-
-  function broadcast(msg, except) {
-    for (const p of peers.values()) if (p.wire && p !== except) p.wire.send(msg)
     game.changed()
   }
 
@@ -105,34 +50,51 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
   }
 
-  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.') {
-    pool = []
-    for (const player of peers.values()) {
-      player.wish = null
-      player.last = null
-      player.lastSketch = null
-      player.notice = ''
-      if (!player.wire) continue
-      player.wire.sent.clear()
-      player.wire.send({ type: 'edition', previous, ...state(player), notice })
+  function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff) {
+    sessionId = game.view('gm').sessionId
+    lobby.reset(handoff?.next)
+    for (const p of peers.values()) {
+      if (!p.wire) continue
+      p.wire.sent.clear()
+      const change = handoff && p.wire.canLead
+        ? { handoff: true, delegateRpc: p === handoff.sender ? handoff.rpc : undefined } : {}
+      p.wire.send({ type: 'edition', previous, ...change, ...lobby.roster(p), ...state(p), notice })
     }
     game.changed()
   }
 
+  // Ротация выполняется целиком в одном вызове, без ожидания ввода-вывода.
+  // Делегирование не даёт хода, не изменяет мир и не переносит частные ответы.
+  function transfer(next, sender, rpc) {
+    const previous = sessionId
+    const view = game.resume()
+    game.sketches.reset(view.sessionId)
+    edition(previous, 'Ведущий теперь ' + next.name + '.', { next, sender, rpc })
+  }
+
+  function detach(p) {
+    p.wire = null
+    if (p === lobby.leader) transfer(owner)
+    else updateLobby()
+  }
+
   function publish(except) {
-    if (pool.length) prune(game.view('gm'))
     for (const p of peers.values()) {
       if (p.wire && p !== except) p.wire.send({ type: 'state', ...state(p) })
     }
     game.changed()
   }
 
+  function notify(p) {
+    if (p === owner) game.changed()
+    else if (p?.wire) p.wire.send({ type: 'state', ...state(p) })
+  }
+
   // Не рассылаем ни содержимое, ни сам факт добавления скрытой линии.
-  // Полный state заново фильтрует рисунок при каждой смене карты и обзора.
   function publishSketches() {
     for (const p of peers.values()) {
       if (!p.wire) continue
-      const view = game.view(p.id)
+      const view = game.view(lobby.user(p))
       const sketches = game.sketches.visible(view)
       const before = p.wire.sketches
       if (before.length === sketches.length && before.every((s, i) => s === sketches[i])) continue
@@ -143,45 +105,92 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     game.changed()
   }
 
-  // Кэш направлен в одну сторону и привязан к одному сокету. После
-  // скрытия объекта обе стороны забывают его больше не нужный портрет.
-  function state(p, view = game.view(p.id)) {
+  // Никогда не сериализуем исходный проект или снимок Engine.
+  function state(p, view = game.view(lobby.user(p))) {
     const portraits = game.portraits(view)
     const fresh = Object.fromEntries(Object.entries(portraits).filter(([id]) => !p.wire.sent.has(id)))
     p.wire.sent = new Set(Object.keys(portraits))
     p.wire.sketches = game.sketches.visible(view)
-    return { view, portraits: fresh, sketches: p.wire.sketches, ...privateOffer(p, view) }
+    return { view, portraits: fresh, sketches: p.wire.sketches, ...lobby.offers(p, view) }
   }
 
-  function say(member, text) {
-    const entry = chatEntry(sequence + 1, member, text, peers, gm)
-    sequence++
-    chat.push(entry)
-    if (chat.length > 200) chat.shift()
-    if (entry.whisper) {
-      // Локальный ведущий читает историю напрямую. На сеть выходит
-      // ровно одна копия для участника переписки, в том числе его ответ.
-      const id = entry.whisper.id === gm.id ? entry.from : entry.whisper.id
-      peers.get(id).wire.send({ type: 'chat', entry })
-      game.changed()
-    } else broadcast({ type: 'chat', entry })
+  function say(p, text, bound) {
+    const entry = lobby.say(p, text, bound)
+    const visible = id => !entry.whisper || entry.from === id || entry.whisper.id === id
+    for (const peer of peers.values()) {
+      if (peer.wire && visible(peer.id)) peer.wire.send({ type: 'chat', entry })
+    }
+    if (visible(owner.id)) game.changed()
   }
 
-  function request(p, { type, rpc, cmd, text }) {
+  // У локального владельца в роли игрока и у гостя один список разрешений.
+  // Ведущий вызывает только Engine. Файловые операции и смена сборки не
+  // проходят через этот канал независимо от роли отправителя.
+  function execute(p, type, cmd, rpc) {
+    const user = lobby.user(p)
+    const dispatch = type === 'dispatch'
+    const denied = (code, message) => ({ ok: false, code, message })
+    if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) return denied('INVALID', 'Проверьте параметры команды.')
+    if (dispatch && cmd.kind === 'delegate') {
+      const result = lobby.successor(p, cmd, game.view(user))
+      if (!result.next) return result
+      try { checkEdition() }
+      catch (error) { return denied('UNAVAILABLE', error.message) }
+      transfer(result.next, p, rpc)
+      return { ok: true, transferred: true }
+    }
+    if (dispatch && cmd.kind === 'sketch')
+      return game.sketches.dispatch(p.id, game.view(user), cmd)
+    if (dispatch && ['pool', 'declineControl', 'requestControl'].includes(cmd.kind))
+      return lobby.manage(p, cmd, game.view(user))
+
+    const playerMode = dispatch && cmd.kind === 'mode' &&
+      typeof cmd.actor === 'string' && !Object.hasOwn(cmd, 'participants')
+    const allowed = cmd.kind === 'action' || cmd.kind === 'route' || (!dispatch && cmd.kind === 'cells') ||
+      (dispatch && (cmd.kind === 'endTurn' || cmd.kind === 'endTeam')) || playerMode
+    if (p !== lobby.leader && !allowed) return denied('FORBIDDEN', 'Команда недоступна игроку.')
+    const answer = game[type](user, cmd)
+    if (dispatch && answer.ok && !answer.duplicate && lobby.hasPool) lobby.prune(game.view('gm'))
+    return answer
+  }
+
+  function announce(p, cmd, answer) {
+    if (!answer.ok || answer.duplicate || answer.transferred) return
+    if (cmd.kind === 'sketch') return publishSketches()
+    if (cmd.kind === 'requestControl' || cmd.kind === 'declineControl') {
+      const target = cmd.kind === 'requestControl' ? lobby.leader
+        : cmd.player === owner.id ? owner : peers.get(cmd.player)
+      notify(target)
+      if (p === owner) game.changed()
+      return
+    }
+    publish(p)
+  }
+
+  function localCommand(type, cmd) {
+    const answer = execute(owner, type, cmd)
+    if (type === 'check') return answer
+    announce(owner, cmd, answer)
+    const { transferred, ...result } = answer
+    // Обработчик onChange может сразу передать роль ещё до возврата
+    // исходной команды синхронному вызывающему коду владельца.
+    if (result.view && result.view.sessionId !== sessionId)
+      return { ok: result.ok, view: game.view(lobby.user(owner)) }
+    return { ...result, view: result.view ?? game.view(lobby.user(owner)) }
+  }
+
+  function request(p, { type, rpc, cmd, text, formula, sessionId: before }) {
     const wire = p.wire
     if (type === 'pong') return
     if (type === 'leave') {
       peers.delete(p.id)
       game.sketches.forget(p.id)
-      p.wire = null
       wire.socket.end()
-      updateLobby()
+      detach(p)
       return
     }
-    if (typeof rpc !== 'string' || rpc.length > 64 || !['chat', 'check', 'dispatch'].includes(type))
+    if (typeof rpc !== 'string' || rpc.length > 64 || !['chat', 'gmRoll', 'check', 'dispatch'].includes(type))
       return wire.socket.destroy()
-    // Учитываем размер пачки. Расчёт маршрута имеет отдельный бюджет,
-    // поэтому подсветка большой карты не мешает подтвердить действие.
     const batch = type === 'check' && cmd?.kind === 'cells'
     const route = type === 'check' && cmd?.kind === 'route'
     const drawing = type === 'dispatch' && cmd?.kind === 'sketch'
@@ -189,44 +198,24 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       : route ? wire.routeRate : batch ? wire.cellRate : wire.checkRate
     if (!rate(batch && Array.isArray(cmd.cells) ? Math.max(8, cmd.cells.length) : 1))
       return wire.send({ type: 'error', rpc, message: 'Слишком много запросов. Повторите через секунду.' })
-    if (type === 'chat') {
-      try { say(p, text) }
-      catch (error) { return wire.send({ type: 'error', rpc, message: error.message }) }
+    if (type === 'chat' || type === 'gmRoll') {
+      if ((before !== undefined || type === 'gmRoll' || wire.canLead) && before !== sessionId)
+        return wire.send({ type: 'error', rpc, message: 'Стол изменился. Проверьте адресата.' })
+      try {
+        if (type === 'gmRoll') {
+          if (p !== lobby.leader) throw Error('Доступно только ведущему.')
+          return wire.send({ type: 'result', rpc, result: { ok: true, roll: freeRoll(chatText(formula)) } })
+        }
+        say(p, text, before === sessionId)
+      } catch (error) { return wire.send({ type: 'error', rpc, message: error.message }) }
       return wire.send({ type: 'result', rpc, result: { ok: true } })
     }
 
-    // Данные входа, имя и поля команды не определяют роль пользователя.
-    // Команды администрирования не передаются движку с удалённого сокета.
-    if (drawing) {
-      const result = game.sketches.dispatch(p.id, game.view(p.id), cmd)
-      p.lastSketch = { rpc, ok: result.ok }
-      if (result.ok && !result.duplicate) publishSketches()
-      return wire.send({ type: 'result', rpc, result })
-    }
-    if (type === 'dispatch' && cmd?.kind === 'requestControl') {
-      const view = game.view(p.id)
-      const ok = cmd.sessionId === view.sessionId && cmd.revision === view.revision &&
-        (cmd.actor === null || (pool.includes(cmd.actor) && Object.hasOwn(view.entities, cmd.actor)))
-      if (ok) {
-        p.wish = cmd.actor
-        p.notice = ''
-        game.changed()
-      }
-      p.last = { rpc, ok }
-      const result = ok ? { ok } : { ok, code: 'UNAVAILABLE', message: 'Обновите список свободных персонажей.' }
-      return wire.send({ type: 'result', rpc, result, ...state(p, view) })
-    }
-    const playerMode = type === 'dispatch' && cmd?.kind === 'mode' &&
-      typeof cmd.actor === 'string' && !Object.hasOwn(cmd, 'participants')
-    const allowed = cmd?.kind === 'action' || cmd?.kind === 'route' || batch ||
-      (type === 'dispatch' && (cmd?.kind === 'endTurn' || cmd?.kind === 'endTeam')) || playerMode
     let answer
-    try {
-      if (allowed) answer = game[type](p.id, cmd)
-      else answer = { ok: false, code: 'FORBIDDEN', message: 'Команда недоступна игроку.' }
-    } catch {
-      answer = { ok: false, code: 'RULE', message: 'Не удалось обработать запрос.' }
-    }
+    try { answer = execute(p, type, cmd, rpc) }
+    catch { answer = { ok: false, code: 'RULE', message: 'Не удалось обработать запрос.' } }
+    // Подтверждение самой передачи идёт вместе с новым представлением.
+    if (answer.transferred) return
     const { ok, code, message, costs, duplicate } = answer
     const result = { ok, code, message, costs, duplicate }
     if (type === 'check') {
@@ -235,11 +224,16 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       if (ok && (batch || route)) result.revision = answer.revision
       return wire.send({ type: 'result', rpc, result })
     }
-    // Подтверждение сохраняем до записи в сокет. При возврате не повторяем
-    // действие и не возвращаем ни старое представление, ни старую причину.
-    p.last = { rpc, ok, duplicate: !!duplicate }
+    if (cmd?.sessionId === sessionId) {
+      if (drawing) p.lastSketch = { rpc, ok }
+      else p.last = { rpc, ok, duplicate: !!duplicate }
+    }
+    if (drawing) {
+      announce(p, cmd, answer)
+      return wire.send({ type: 'result', rpc, result })
+    }
     wire.send({ type: 'result', rpc, result, ...state(p, answer.view) })
-    if (ok && !duplicate) publish(p)
+    announce(p, cmd, answer)
   }
 
   function accept(socket) {
@@ -269,16 +263,23 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       }
       if (msg.type !== 'enter') return socket.destroy()
       wire.canChangeEdition = msg.editions === true
+      wire.canLead = wire.canChangeEdition && msg.delegation === true
+      if (!wire.canChangeEdition && lobby.leader !== owner)
+        return reject('Для игры со сменой ведущего обновите NP Runner.')
       if (msg.id !== undefined) {
         const prior = peers.get(msg.id)
         if (!prior || !matches(prior.ticket, msg.ticket)) return reject('Не удалось подтвердить прежнего участника.')
-        prior.wire?.socket.destroy()
+        if (prior.wire) {
+          prior.wire.socket.destroy()
+          // Повторное подключение восстанавливает место, но не права ведущего.
+          if (prior === lobby.leader) detach(prior)
+        }
         player = prior
       } else {
         let label
         try { label = displayName(msg.name) }
         catch (error) { return reject(error.message) }
-        if (members().some(m => m.name.toLowerCase() === label.toLowerCase()))
+        if (lobby.members().some(m => m.name.toLowerCase() === label.toLowerCase()))
           return reject('Имя уже занято. Выберите другое имя или вернитесь в свою партию.')
         if (peers.size >= 24) return reject('В комнате нет свободных мест.')
         // Потеря связи сохраняет место и цвет. Освобождает номер только
@@ -293,17 +294,14 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       clearTimeout(timeout)
       socket.setTimeout(35000)
       wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
-        members: members(), chat: historyFor(player), ...state(player) })
+        ...lobby.roster(player), ...state(player) })
       updateLobby(player)
     })
     wire.send = orderedSender(socket, write)
     socket.once('close', () => {
       clearTimeout(timeout)
       wires.delete(wire)
-      if (!stopped && player?.wire === wire) {
-        player.wire = null
-        updateLobby()
-      }
+      if (!stopped && player?.wire === wire) detach(player)
     })
     wire.send({ type: 'hello', version: VERSION, salt, challenge })
   }
@@ -325,6 +323,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   function stop(reason) {
     if (stopped) return
     stopped = true
+    if (lobby.leader !== owner) game.resume()
     clearInterval(pulse)
     server.close()
     // Сохраняем рамку v1. Причину передаём только вошедшим участникам.
@@ -337,6 +336,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     for (const id of peers.keys()) game.sketches.forget(id)
     peers.clear()
   }
-  return { endpoint: { host, port: server.address().port }, lobby, offers, manage, stop, publish, publishSketches,
-    checkEdition, edition, say: text => say(gm, text) }
+  return { endpoint: { host, port: server.address().port }, local, localCommand, stop, checkEdition, edition,
+    get sessionId() { return sessionId }, get localUser() { return lobby.user(owner) },
+    say: text => say(owner, text, true) }
 }

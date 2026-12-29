@@ -219,11 +219,11 @@ export function createSketches(newId) {
       next = [...list, stroke]
     } else if (op === 'remove') {
       const target = list.find(s => s.id === id)
-      if (!target || (target.owner !== owner && owner !== 'gm')) return fail('FORBIDDEN', 'Штрих недоступен.')
+      if (!target || (target.owner !== owner && view.role !== 'gm')) return fail('FORBIDDEN', 'Штрих недоступен.')
       next = list.filter(s => s !== target)
     } else if (op === 'clear') next = list.filter(s => s.owner !== owner)
     else {
-      if (owner !== 'gm') return fail('FORBIDDEN', 'Общую доску может очистить только ведущий.')
+      if (view.role !== 'gm') return fail('FORBIDDEN', 'Общую доску может очистить только ведущий.')
       next = []
     }
 
