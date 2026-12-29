@@ -151,7 +151,7 @@ export async function launchRunner({
       store: backupStore(join(config.folder, 'autosaves')),
       options: settings.options, configure: options => config.write({ options }),
     })
-    const options = { port, desktopPort, idleMs, returnWindowMs, heartbeatMs, backups,
+    const options = { port, desktopPort, idleMs, returnWindowMs, heartbeatMs, backups, storageRoot: config.folder,
       background: settings.background, saveBackground: background => config.write({ background }) }
     ready = serveRunner(options).catch(error => {
       if (error.code !== 'EADDRINUSE') throw error

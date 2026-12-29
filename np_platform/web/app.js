@@ -348,8 +348,17 @@ async function init() {
     $('#server-backups').onclick = () => recovery.open('settings')
   }
   const guest = bridge.api.web.joinPort
+  async function exchange(op, payload, sessionId) {
+    if (!sessionId || status.view?.sessionId !== sessionId) throw Error(t('Стол изменился. Проверьте адресата.'))
+    const result = await bridge.invoke('exchange', { op, payload, sessionId })
+    if (!['copy.receive', 'changes.export'].includes(op)) return result
+    if (!result?.file || status.view?.sessionId !== sessionId)
+      throw Error(t('Доступ к материалам изменился.'))
+    offerFile(result.file, result.name)
+    return { ok: true }
+  }
   runner = mountRunner($('#runner'), {
-    ...bridge.api, library, generators,
+    ...bridge.api, library, generators, exchange,
     openGame: () => guest ? library() : start('open'),
     loadGame: () => start('restore'), saveGame: () => download(),
     editionInfo: () => bridge.invoke('editionInfo'), compareFile, saveEdition: () => download('project'),

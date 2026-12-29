@@ -42,7 +42,9 @@ export async function connect({ change, network, notify, stopped }) {
     const file = arg instanceof Blob
     const media = mediaRequest(name)
     const template = ['generators', 'generatorImport', 'generatorExport'].includes(name)
-    const viewer = template ? viewerScope(latest) : undefined
+    const exchange = name === 'exchange'
+    const material = exchange && ['copy.receive', 'changes.export'].includes(arg?.op)
+    const viewer = template || material ? viewerScope(latest) : undefined
     const checkViewer = () => {
       if (ended || leaving || latest?.view?.role !== 'gm' || viewer !== viewerScope(latest))
         throw Error(t('Стол изменился. Откройте шаблоны заново.'))
@@ -67,7 +69,7 @@ export async function connect({ change, network, notify, stopped }) {
         throw Error(t('Нет такого действия с шаблонами.'))
       body = file ? arg : JSON.stringify(arg)
     }
-    const timeout = AbortSignal.timeout(file || media ? 90000 : 30000)
+    const timeout = AbortSignal.timeout(exchange ? 180000 : file || media ? 90000 : 30000)
     let response
     try {
       response = await fetch('/api/' + name, {
@@ -84,12 +86,22 @@ export async function connect({ change, network, notify, stopped }) {
       error.status = response.status
       throw error
     }
-    if ((name === 'start' || image || template || media) && response.headers.get('X-NP-Media') !== mediaVersion) {
+    if ((name === 'start' || image || template || media || exchange) && response.headers.get('X-NP-Media') !== mediaVersion) {
       await response.body?.cancel()
       throw Error(t('Обновите NP Runner Web для двоичной передачи изображений.'))
     }
     if (name === 'save' || name === 'project')
       return { file: await response.blob(), edition: response.headers.get('X-NP-Edition') }
+    if (material && response.headers.get('Content-Type') === 'application/octet-stream') {
+      const fileName = decodeURIComponent(response.headers.get('X-NP-Name') ?? '')
+      if (!/^[\p{L}\p{N}_. -]{1,248}\.(?:npprj|npsave|nppack)$/u.test(fileName)) {
+        await response.body?.cancel()
+        throw Error(t('Неверное имя файла.'))
+      }
+      const bytes = await mediaBytes(response, 'application/octet-stream')
+      if (ended || leaving || viewer !== viewerScope(latest)) throw Error(t('Доступ к материалам изменился.'))
+      return { file: new Blob([bytes], { type: 'application/octet-stream' }), name: fileName }
+    }
     if (image && !response.headers.get('Content-Type')?.startsWith('application/json'))
       return mediaBytes(response, image.ref.mime, image.ref)
     if (template && response.headers.get('Content-Type') === mediaType) {
@@ -108,7 +120,7 @@ export async function connect({ change, network, notify, stopped }) {
       try { sessionStorage.removeItem(key) } catch {}
       stopped()
     }
-    if (!packet.stopped && (template || image)) throw Error(t('Неверные параметры передачи изображений.'))
+    if (!packet.stopped && (template || image || material)) throw Error(t('Неверные параметры передачи изображений.'))
     return packet
   }
 
@@ -180,10 +192,10 @@ export async function connect({ change, network, notify, stopped }) {
   async function invoke(method, arg, before) {
     const trip = method === 'dispatch' && arg?.options?.template && ['excursion', 'replaceTrip'].includes(arg.kind)
     const response = await post(trip ? 'detour' : method, arg, before)
-    if (method === 'save' || method === 'project' || method === 'generatorExport') return response
+    if ((method === 'exchange' && response.file) || method === 'save' || method === 'project' || method === 'generatorExport') return response
     accept(response)
     if (method === 'dispatch') return { ...response.result, view: latest.view }
-    if (['generators', 'generatorImport', 'check', 'sendChat', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionJSON', 'editionScript']
+    if (['exchange', 'generators', 'generatorImport', 'check', 'sendChat', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionJSON', 'editionScript']
       .includes(method)) return response.result
     return latest
   }

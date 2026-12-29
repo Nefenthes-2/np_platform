@@ -7,7 +7,7 @@ const stale = () => failure(409, 'Состав столов или партия 
 
 // A document, a seat in a room and a game have different lifetimes.
 // Only the launcher can mint a ticket. It never appears in HTTP paths or invitations.
-export function lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, background, backups, saveBackground, stop }) {
+export function lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, background, backups, storageRoot, saveBackground, stop }) {
   const tabs = new Map(), tickets = new Map()
   const all = () => [...tabs.values()]
   const canJoin = number => number === desktopPort || all().some(t => t.table.port === number)
@@ -143,7 +143,9 @@ export function lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, ba
           if (idle) release(idle[0])
           else if (!owner || tabs.size >= 33) throw Error('Слишком много открытых столов. Закройте лишние вкладки и подождите.')
         }
-        tab = { owner, joinPort, page: 0, pending: 0, table: browserTable({ joinPort, canJoin, backups: owner ? backups : null }) }
+        tab = { owner, joinPort, page: 0, pending: 0, table: browserTable({
+          joinPort, canJoin, backups: owner ? backups : null, storageRoot: owner ? storageRoot : undefined,
+        }) }
       }
       token = secret()
       tabs.set(token, tab)

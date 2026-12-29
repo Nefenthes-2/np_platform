@@ -25,7 +25,7 @@ function localOptions(opts) {
   return { host: loopback, port: opts.port, name: opts.name, password: opts.password }
 }
 
-export function browserTable({ joinPort, canJoin, backups }) {
+export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
   let seq = 0, activity = 0, art = 0, imageIndex, current, closed = false, busy = false
   let autosave, warning = ''
   const awaiting = new Set()
@@ -33,7 +33,12 @@ export function browserTable({ joinPort, canJoin, backups }) {
     seq++
     for (const ready of awaiting) ready()
   }
-  const game = gameController({ onChange(status) {
+  const storage = {
+    root: storageRoot, canHost: !!storageRoot && !joinPort,
+    checkpoint: backups ? () => autosave.save('manual') : undefined,
+    flush: () => backups?.drain(),
+  }
+  const game = gameController({ storage, onChange(status) {
     if (closed) return
     if (status.view?.map?.board?.id !== current.view?.map?.board?.id ||
         viewerScope(status) !== viewerScope(current) || !sameArt(status.portraits, current.portraits)) {
@@ -52,7 +57,8 @@ export function browserTable({ joinPort, canJoin, backups }) {
   const canSave = () => !joinPort && !current.practice && !!current.view && ['local', 'host'].includes(current.connection)
 
   function currentMarker() {
-    return marker(current) + (game.libraryStamp ? ':' + game.libraryStamp : '')
+    const changes = canSave() && game.changesStamp
+    return marker(current) + (changes ? ':' + changes : '')
   }
 
   function snapshot(knownArt) {
@@ -103,6 +109,23 @@ export function browserTable({ joinPort, canJoin, backups }) {
   }
 
   async function change(method, arg, before) {
+    if (method === 'exchange') {
+      const { op, payload, sessionId } = arg ?? {}
+      if (op === 'changes.open') throw Error('Для открытия в Maker сохраните файл пакета.')
+      if (op === 'move.receive') {
+        if (!storage.canHost) throw Error('Для приёма партии откройте NP Runner Web из своей папки.')
+        // A Web client can never bind a listener on an external interface.
+        const host = localOptions(payload?.host)
+        const result = await game.exchange(op, { id: payload.id, host }, sessionId)
+        autosave?.moved()
+        return result
+      }
+      const result = await game.exchange(op, payload, sessionId)
+      if ((op === 'packs.answer' || op === 'packs.confirm') && sessionId !== current.view?.sessionId && canSave())
+        autosave?.moved()
+      return result
+    }
+    if (game.transferring) throw Error('Выполняется передача хоста. Дождитесь её завершения.')
     if (method === 'backupRestore') {
       if (!backups || joinPort || (!current.practice && !['offline', 'host', 'local'].includes(current.connection)))
         throw Error('Только владелец может открыть автосохранение.')
@@ -156,6 +179,7 @@ export function browserTable({ joinPort, canJoin, backups }) {
     if (method === 'comparePrevious') return game.comparePrevious()
     if (method === 'applyEdition') {
       game.applyEdition(arg)
+      autosave?.moved()
       return
     }
     if (['editionProject', 'editionScript', 'editionJSON'].includes(method)) {
@@ -204,7 +228,7 @@ export function browserTable({ joinPort, canJoin, backups }) {
     busy = true
     try {
       const output = await change(method, arg, before)
-      if (['generators', 'generatorImport', 'generatorExport', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionScript', 'editionJSON'].includes(method))
+      if (['exchange', 'generators', 'generatorImport', 'generatorExport', 'editionInfo', 'compareSample', 'comparePrevious', 'editionProject', 'editionScript', 'editionJSON'].includes(method))
         return output
     } finally { busy = false }
   }
@@ -222,7 +246,8 @@ export function browserTable({ joinPort, canJoin, backups }) {
     hostOffline() {
       if (current.connection === 'host') game.table.leave('hostOffline')
     },
-    get busy() { return busy },
+    get busy() { return busy || game.transferring },
+    get viewer() { return closed ? null : viewerScope(current) },
     get editionId() { return game.editionId },
     snapshot, wait, call, readImage, canReadGenerators,
     get art() { return art },

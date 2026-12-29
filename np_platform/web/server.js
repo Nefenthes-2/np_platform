@@ -99,12 +99,12 @@ async function staticPage(path, res) {
 // All browser traffic stays on this computer. There is deliberately no "listen on all" option.
 export async function serveRunner({
   port = 0, desktopPort = 47821, returnWindowMs = 20000,
-  idleMs = 30000, heartbeatMs = 25000, background = false, saveBackground = () => {}, backups,
+  idleMs = 30000, heartbeatMs = 25000, background = false, saveBackground = () => {}, backups, storageRoot,
 } = {}) {
   let origin, host, stopping = false, complete
   const finished = new Promise(resolve => { complete = resolve })
   let pendingPolls = 0, lastInput = 0
-  const life = lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, background, backups, saveBackground, stop: close })
+  const life = lifecycle({ desktopPort, returnWindowMs, idleMs, heartbeatMs, background, backups, storageRoot, saveBackground, stop: close })
   const { tabs } = life
 
   async function handle(req, res) {
@@ -119,7 +119,8 @@ export async function serveRunner({
     res.setHeader('X-NP-Media', mediaVersion)
     const framed = mediaRequest(method)
     const generator = framed || method === 'generatorImport'
-    const media = generator || method === 'image'
+    const exchange = method === 'exchange'
+    const media = generator || method === 'image' || exchange
     if ((media || req.headers['x-np-media'] !== undefined) && req.headers['x-np-media'] !== mediaVersion)
       return send(res, 415, { error: 'Обновите NP Runner Web для двоичной передачи изображений.' })
     const upload = uploads.has(method)
@@ -209,12 +210,29 @@ export async function serveRunner({
       return
     }
     if (method === 'status') return send(res, 200, table.snapshot(art))
+    const viewer = exchange ? table.viewer : undefined
+    const allowed = () => currentPage() && viewer === table.viewer
+    if (exchange && !allowed()) return send(res, 410, { error: 'Сеанс документа завершён.' })
     let result
     tab.pending++
     try { result = await table.call(method, arg, before) }
     finally {
       tab.pending--
       if (tab.detached) life.reconsider()
+    }
+    if (exchange) {
+      // Only a confirmed transfer or a priority decision may replace the
+      // current session. Their acknowledgement carries no private data.
+      const replaced = ['move.receive', 'packs.confirm', 'packs.answer'].includes(arg?.op)
+      if (!currentPage() || (!replaced && !allowed()))
+        return send(res, 410, { error: 'Сеанс документа завершён.' })
+      if (arg?.op === 'copy.receive' || arg?.op === 'changes.export') {
+        if (!Buffer.isBuffer(result?.bytes)) throw Error('Нет файла для передачи.')
+        const hash = await sha256(result.bytes)
+        if (!allowed()) return send(res, 403, { error: 'Доступ к материалам изменился.' })
+        res.setHeader('X-NP-Name', encodeURIComponent(result.name))
+        return sendMedia(res, result.bytes, binary, hash, allowed)
+      }
     }
     if (generator && method !== 'detour') {
       if (!generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
