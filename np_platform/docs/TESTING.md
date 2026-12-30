@@ -1,12 +1,27 @@
-# Проверка NP Platform 0.9.0
+# Проверка NP Platform 0.9.4
 
 В готовой поставке выберите «Руководства» или откройте `guides/index.html#np9-start` без подключения к сети. В [общем сборнике](GUIDES.md) есть первые шаги в новом меню, примеры создания кампании и главы «От черновика к игре». Сохраните отметку к шагу, закройте окно справки и снова откройте его. Восстановится запись текущего профиля.
+
+## Карточки, подсказки и клавиатура
+
+[Права доступа и проверка двух ролей](CARD-ACCESS.md) · [Защита данных на стороне хоста](../packages/engine/VISIBILITY.md)
+
+После настройки браузера и Playwright из корня NP Platform выполните следующие проверки.
+
+```powershell
+node --preserve-symlinks --test test/workshop-access.test.js packages/engine/test/access.test.js packages/engine/test/access-workshop.test.js packages/engine/test/access-cost.test.js
+node --preserve-symlinks packages/runner/qa/entity-preview.mjs
+node --preserve-symlinks packages/runner/qa/board-layout.mjs
+node --preserve-symlinks packages/runner/qa/action-access.mjs
+node --preserve-symlinks tools/qa/workshop-wire.mjs --remote-player --access
+node --preserve-symlinks tools/qa/platform-menu.mjs
+```
 
 ## Новое меню и пустой стол
 
 | Что проверить | Действия | Ожидаемый результат |
 | --- | --- | --- |
-| Меню и [история](RECENT.md) | Измените проект в Maker. Кнопкой NP перейдите в меню и откройте игру. Проверьте два раздела «Недавних», даты, переключение на «Прежний вид», F11 и отмену выхода | Партия не перезапускается. Несохранённые правки в Maker остаются на месте. Удаление записи оставляет файл на диске |
+| Меню и [история](RECENT.md) | Измените проект в Maker. Кнопкой Maker перейдите в меню и откройте игру. Проверьте два раздела «Недавних», даты, переключение на «Прежний вид», F11 и отмену выхода | Партия не перезапускается. Несохранённые правки в Maker остаются на месте. Удаление записи оставляет файл на диске |
 | Личные настройки | Смените язык кнопкой справа внизу, из меню выберите тему, яркость, громкость и форму фигур. Вернитесь к обеим вкладкам | Оформление меняется без новых ходов и изменений проекта. Подписи автора и интерфейс другого игрока прежние |
 | [Пустая кампания](BLANK-SOURCE.md) | В Maker откройте правила «Заслона». Создайте `empty_0`, выберите Иру и разверните связанную группу. Сохраните собственный образец, создайте по нему объект и отмените это действие | У шести объектов восстановлены связи. После повторного открытия проекта доступны семь образцов |
 | [Мастерская](WORKSHOP.md) | Начните без карты по открытым правилам. Создайте заготовку и заполните по типу бойца. Добавьте карту. Замените формулу `Character.damage` на `self.power + 5` | При силе 4 получится 9. Предыдущие действия сохранят результат. Та же партия откроется из пары проекта и сохранения |
@@ -25,7 +40,7 @@ node tools/guide/platform-capture.mjs qa/platform
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
 ```powershell
-$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.0').Path
+$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.4').Path
 node --preserve-symlinks tools/qa/platform-web.mjs --replace
 node --preserve-symlinks tools/qa/workshop-wire.mjs
 node --preserve-symlinks tools/qa/workshop-wire.mjs --remote-player
@@ -52,7 +67,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.0 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.4 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.
@@ -79,9 +94,9 @@ node tools/guide/build.mjs pack-shots NP-Packs-guide.html --packs
 node tools/guide/check.mjs NP-Packs-guide.html --packs
 ```
 
-Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.0 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
+Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.4 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
 
-В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.0 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.4 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
 
 ---
 

@@ -4,11 +4,13 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP Platform 0.9.0 for Windows x64** starts in **NP Platform.exe**. The menu opens NP Maker, NP Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+**NP Platform 0.9.4 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
 
-**Start an improvised game.** Choose **NP Runner → New game → Local game → Blank campaign**. Choose a ruleset or leave the table empty. In the [Workshop](docs/WORKSHOP.md), turn `empty_0` into a fighter, create a reusable template and preview a change to the damage formula. To continue on another machine, take both the starting `.npprj` and the matching `.npsave`.
+In Maker, drag a piece with the left mouse button. In Runner, hover over a piece to see its description and the stats you can read. The GM can [change access](docs/CARD-ACCESS.md) under **Workshop → Objects → Card and access**. **Esc** clears a selection first, then exits fullscreen.
 
-**Move between tools.** Click **NP** to return to the menu with your table and draft still open. Switch the recent list between games and projects. Use the language button at the bottom right and **Classic view** at the top right. **F11** toggles fullscreen. In a game, open the [Sketchbook](packages/runner/PAPER.md) for a shared, personal or group drawing. Drawings last for the current room.
+**Start an improvised game.** Choose **Runner → New game → Local game → Blank campaign**. Choose a ruleset or leave the table empty. In the [Workshop](docs/WORKSHOP.md), turn `empty_0` into a fighter, create a reusable template and preview a change to the damage formula. To continue on another machine, take both the starting `.npprj` and the matching `.npsave`.
+
+**Move between tools.** Click **Maker** or **Runner** at the top left to return to the menu with your table and draft still open. Switch the recent list between games and projects. Use the language button at the bottom right and **Classic view** at the top right. **F11** toggles fullscreen. In a game, open the [Sketchbook](packages/runner/PAPER.md) for a shared, personal or group drawing. Drawings last for the current room.
 
 **Try expansion packs.** Open `packs/lighthouse-packs.npprj` in a packaged app. In [the lighthouse exercise](docs/PACK-EXAMPLES.md), two packs set the cost of the same action. Increase the lens priority from 10 to 20 to change the cost from 2 to 1 without replaying previous turns. See **Пакеты и обмен** in `guides/index.html` for screenshots.
 
@@ -69,7 +71,7 @@ For actions that accept a set of visible characters, select several names in the
 
 For a live change, try **Северный тракт → За ведущего → Ведущий → Правила партии → Пример с ракетницей**. Compare the versions and save the current project and progress before confirming. Launch a flare from Ira's backpack. Use **Ведущий → Параметры партии** to set the next flare's duration. Remove the active light from the full character sheet. See the [walkthrough and recovery guide](docs/EDITIONS.en.md).
 
-Extract the entire Windows package. In Platform choose **NP Runner → New game → Local game**. In the standalone version run **NP Runner.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
+Extract the entire Windows package. In Platform choose **Runner → New game → Local game**. In the standalone version run **NP Runner.exe**. Keep the libraries and `resources` folder beside the executable. The portable package includes its runtime.
 
 1. Select “Маяк перед туманом” (Lighthouse) and click “За ведущего” (Host). Ira carries a key and has four energy points.
 2. Select “Шаг” (Step), click (1, 1), review the cost and confirm the step. The wet tile costs two points. Step again to (2, 1), hand the key to Lev and end Ira's turn.
@@ -92,7 +94,7 @@ The Windows folder `campaigns` contains the eleven library projects and three ad
 
 ## Create and share
 
-Select **NP Maker** in the main menu or open **NP Maker.exe**. Choose “Открыть копию” to work on a copy or “Создать проект” for a blank project. There are tabs for rules, entities, maps and campaign assembly. Use “Проба” to start a separate local playtest. Its moves leave the initial layout intact.
+Select **Maker** in the main menu or open **NP Maker.exe**. Choose “Открыть копию” to work on a copy or “Создать проект” for a blank project. There are tabs for rules, entities, maps and campaign assembly. Use “Проба” to start a separate local playtest. Its moves leave the initial layout intact.
 
 | File | Operation | Use |
 |---|---|---|
@@ -134,7 +136,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.0` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.4` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 
