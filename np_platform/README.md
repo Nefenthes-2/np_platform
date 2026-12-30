@@ -4,7 +4,9 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP Platform 0.9.4 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+**NP Platform 0.9.5 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+
+Right-click a free cell as GM to add a token from your ruleset, create an empty one or place a note. You can also [drop a character file](docs/IMPORT-FILES.md) on the map, then assign control in **Players**. The [tool palette](packages/runner/WORLD-PALETTE.md) lets you paint walls, reveal cells and pin favorite templates. Open the music button to [set tracks for all modes](packages/runner/SOUND.md). Each player controls their own volume.
 
 In Maker, drag a piece with the left mouse button. In Runner, hover over a piece to see its description and the stats you can read. The GM can [change access](docs/CARD-ACCESS.md) under **Workshop → Objects → Card and access**. **Esc** clears a selection first, then exits fullscreen.
 
@@ -103,7 +105,7 @@ Select **Maker** in the main menu or open **NP Maker.exe**. Choose “Откры
 | `.nppack` | Export a pack from Maker or selected GM edits from Runner | Reusable changes and assets for a compatible project |
 | `.npsave` | Save in Runner | Current turn, world, GM edits, pack choices and random generator state |
 | `.npent` | Export a template in Maker | Copy a character, relink references and place it in a compatible project |
-| `.npaudio` | Use the speaker button | Local media set for the selected campaign. Each user can load their own copy |
+| `.npaudio` | GM music controls | Tracks and voices for a campaign. The GM loads one set for the room |
 | `.bak` | Created on replacement | The previous version. Select the corresponding file type when opening |
 
 To resume, open the **same campaign build** and select “Загрузить” (Load) in Runner. Keep the original export with the save. Changing rules, scenes, assets or meaningful key order can change the build identifier. The source project and host save contain private data.
@@ -136,7 +138,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.4` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.5` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 
