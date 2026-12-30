@@ -424,6 +424,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
   }
 
   function sheet(entity) {
+    if (!entity || entity.anonymous) return
     const state = status(), { view } = state
     const actor = entity.id
     const heading = box('rn-line rn-wrap', portrait(state, entity), box('', head(entity.type), note(actor)))
@@ -480,7 +481,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     }
     if (view.role === 'player') live = () => {
       const current = status().view.entities[actor]
-      if (!current) return close()
+      if (!current || current.anonymous) return close()
       if (JSON.stringify(current) !== JSON.stringify(entity)) {
         const scroll = layer.querySelector('.rn-dialog-body').scrollTop
         sheet(current)
@@ -697,7 +698,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     function filter() {
       const query = find.value.toLocaleLowerCase().trim()
       const current = status()
-      const visible = Object.values(current.view.entities).filter(e =>
+      const visible = Object.values(current.view.entities).filter(e => !e.anonymous &&
         [e.label, e.id, e.type].some(s => s.toLocaleLowerCase().includes(query)))
       const key = JSON.stringify(visible.map(e => [e.id, e.label, e.type, e.portrait, e.hidden]))
       if (key === lastList) return
@@ -1026,6 +1027,11 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         choose(e.id, false)
       }, 'rn-stack-choice')
       b.dataset.stackActor = e.id
+      if (e.anonymous && !targeting) {
+        b.disabled = true
+        b.dataset.npHint = t('Карточка недоступна.')
+        b.setAttribute('aria-description', b.dataset.npHint)
+      }
       const mine = view.role === 'player' && e.controlled
       b.setAttribute('aria-label', e.label + (mine ? ' · ' + t('ваш персонаж') : ''))
       b.append(portrait(status(), e), box('rn-identity', head(e.label), span('rn-type', e.type)),
@@ -1040,7 +1046,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
       if (next?.map?.board?.id !== view.map.board?.id || !group || group.ids.length !== ids.length ||
           group.ids.some((id, i) => ids[i] !== id || next.entities[id]?.controlled !== stack[i].controlled)) close()
     }
-    options.querySelector('button').focus({ preventScroll: true })
+    options.querySelector('button:enabled')?.focus({ preventScroll: true })
   }
 
   function referee() {

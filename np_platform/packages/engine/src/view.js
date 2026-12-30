@@ -102,6 +102,10 @@ export function projectView(build, live, sessionId, user) {
       for (const [param, type] of Object.entries(action.params)) {
         const element = /^Set<([^<>?]+)>\??$/u.exec(type)?.[1]
         if (element && Object.hasOwn(schema.types, element)) (action.groupParams ??= []).push(param)
+        // The player can target an unnamed visible piece even when there is
+        // no public example of the expected type. Never identify its type.
+        if (state.anonymous?.size && Object.hasOwn(schema.types, type.replace(/\?$/, '')))
+          (action.referenceParams ??= []).push(param)
       }
     }
     const controlled = canControl(state, user, id) && turns.participants.includes(id) &&

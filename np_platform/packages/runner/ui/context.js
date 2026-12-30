@@ -24,14 +24,14 @@ export function contextOffers(view, actor, target) {
       args = { [input.x]: target.x, [input.y]: target.y }
       pick = true
     } else if (input?.kind === 'entity') {
-      if (keys.length !== 1 || !matches(who, params[input.param])) return []
+      if (keys.length !== 1 || (!who?.anonymous && !matches(who, params[input.param]))) return []
       args = { [input.param]: who.id }
       pick = true
     } else if (!input && who && keys.length === 1) {
       const field = keys[0], type = params[field]
       const element = /^Set<([^<>?]+)>\??$/u.exec(type)?.[1]
       group = !!element && action.groupParams?.includes(field) === true
-      if (!matches(who, group ? element : type)) return []
+      if (who.anonymous ? !group && !action.referenceParams?.includes(field) : !matches(who, group ? element : type)) return []
       args = { [field]: group ? [who.id] : who.id }
       pick = group
     } else if (!input && who?.id === actor.id && !keys.length) {
@@ -105,7 +105,7 @@ export function targetMenu(screen, api, access) {
     }
     function options(entity) {
       const selected = { ...target, entity }
-      title(entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
+      title(entity?.anonymous ? t('Неизвестная фигура') : entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
       const toggle = existing && entity && existing.matches(entity)
       const offers = contextOffers(view, actor, selected)
         .filter(o => !toggle || o.action.name !== existing.name)
@@ -148,7 +148,7 @@ export function targetMenu(screen, api, access) {
       }
       if (!blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
       const footer = box('rn-context-footer')
-      if (entity) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
+      if (entity && !entity.anonymous) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
       if (mark) footer.append(item(t('Метка'), 'eye', mark))
       if (footer.childElementCount) menu.append(footer)
       locate()
@@ -161,7 +161,7 @@ export function targetMenu(screen, api, access) {
     if (target.stack?.length > 1) {
       title(t('Выберите фигуру'))
       for (const entity of target.stack.slice().reverse()) {
-        const b = button(entity.label, 'group', () => options(entity), 'rn-context-item', '')
+        const b = button(entity.anonymous ? t('Неизвестная фигура') : entity.label, 'group', () => options(entity), 'rn-context-item', '')
         b.setAttribute('role', 'menuitem')
         b.tabIndex = -1
         b.dataset.contextEntity = entity.id

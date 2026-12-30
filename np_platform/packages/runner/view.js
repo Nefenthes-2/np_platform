@@ -841,6 +841,7 @@ export function mountRunner(root, api) {
       const { x, y } = e.position
       return picker.pick({ x, y, entity: e, cost: state.view.map.tiles[y][x] })
     }
+    if (e.anonymous) return report(t('Карточка недоступна.'))
     selected = id
     cancel()
     tabs.select('sheet')
@@ -862,7 +863,7 @@ export function mountRunner(root, api) {
     actions.replaceChildren()
     if (!e) {
       description.hide()
-      if (selected === '' && Object.keys(view.entities).length) {
+      if (selected === '' && Object.values(view.entities).some(item => !item.anonymous)) {
         sheet.append(note(t('Выберите фигуру на карте или в списке.')))
         quick.append(tool('catalog', t('Все объекты'), 'chest', modal.objects))
         return
@@ -1312,11 +1313,11 @@ export function mountRunner(root, api) {
         const lastActor = player && modeChanged && !replacement && view.turns.mode === 'free'
           ? acting(previous)?.id : null
         const retained = lastActor && view.entities[lastActor]?.controlled && lastActor
-        selected = (ownTurn && current) || retained || own || current || Object.keys(view.entities)[0]
+        selected = (ownTurn && current) || retained || own || current || Object.values(view.entities).find(item => !item.anonymous)?.id
       }
       if (view.map?.board && (replacement || boardChanged)) {
         const leader = boardLeader(view, selected)
-        if (leader) selected = leader
+        if (leader && !view.entities[leader]?.anonymous) selected = leader
       }
       const pauseChanged = !!previous?.paused !== !!view.paused
       if (lost || pauseChanged || modeChanged) stopSteps()

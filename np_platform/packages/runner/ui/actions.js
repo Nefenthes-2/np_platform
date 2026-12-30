@@ -191,7 +191,7 @@ function targetGroup(name, type, view, change, declared) {
   }
 
   function update(next) {
-    const choices = targets(next, match[1])
+    const choices = targets(next, match[1], declared)
     const visible = new Set(choices.map(e => e.id))
     for (const [id, b] of options) {
       if (visible.has(id)) continue
@@ -269,7 +269,8 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
         form.append(group.row)
         continue
       }
-      const control = editor(view, type, prefill && Object.hasOwn(prefill, name) ? prefill[name] : undefined)
+      const control = editor(view, type, prefill && Object.hasOwn(prefill, name) ? prefill[name] : undefined,
+        action.referenceParams?.includes(name))
       const row = label(name + ' · ' + type, control.field)
       fields.push({ ...control, row, name, type })
       form.append(row)
@@ -311,7 +312,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
 
     function updateTargets() {
       if (!reference) return
-      const choices = targets(view, action.params[input.param])
+      const choices = targets(view, action.params[input.param], true)
       const ids = new Set(choices.map(item => item.id))
       for (const [id, b] of buttons) if (!ids.has(id)) { b.remove(); buttons.delete(id) }
       if (!ids.size) return list.replaceChildren(note(t('Нет видимых объектов нужного типа.')))
@@ -635,7 +636,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       for (const group of groups) group.update(view)
       for (const item of fields) {
         if (item.field.tagName !== 'SELECT' || item.type === 'Boolean') continue
-        const edit = editor(view, item.type, item.field.value)
+        const edit = editor(view, item.type, item.field.value, action.referenceParams?.includes(item.name))
         if (item.field.isEqualNode(edit.field)) continue
         const focused = document.activeElement === item.field
         item.field.replaceWith(edit.field)

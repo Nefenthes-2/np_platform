@@ -93,6 +93,8 @@ export default {
   'Для этой цели нет быстрых действий.': 'No quick actions for this target.',
   'Открыть лист': 'Open sheet',
   'Метка': 'Marker',
+  'Неизвестная фигура': 'Unknown piece',
+  'Карточка недоступна.': 'You cannot view this card.',
   'Выберите фигуру': 'Choose a token',
   'Выберите фигуру на карте или в списке.': 'Select a token on the map or in the list.',
 
