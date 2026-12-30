@@ -164,3 +164,37 @@ test('PK-31 · кэш по содержимому, возврат на карт�
   assert.deepEqual(errors, [])
   loader.clear()
 })
+
+test('Оборванный портрет проверяется по прежнему допуску, отзыв и подмена не дают запись в кэш', async () => {
+  const dropped = () => { throw TypeError('Failed to fetch') }
+  const gone = status => { throw Object.assign(Error('stale'), { status }) }
+  for (const [responses, outcome] of [
+    [[dropped, () => gone(410)], 'retired'],
+    [[dropped, () => bytes], 'restored'],
+    [[dropped, dropped], 'reported'],
+    [[() => gone(403)], 'reported'],
+    [[() => bytes.subarray(1)], 'reported'],
+  ]) {
+    const reads = [], updates = [], errors = []
+    let settle
+    const finished = new Promise(resolve => { settle = resolve })
+    const loader = imageLoader({
+      async read(query, _, signal) {
+        signal.addEventListener('abort', () => settle(), { once: true })
+        reads.push({ ...query })
+        return responses[reads.length - 1]()
+      },
+      update(version, portraits) { updates.push([version, Object.keys(portraits)]); settle() },
+      report(error) { errors.push(error.message) },
+    })
+    loader.show(frame('court', { ira: ref }), 8)
+    await finished
+    assert.equal(reads.length, responses.length)
+    for (const read of reads) assert.deepEqual(read, { id: 'ira', sha256: ref.sha256, sessionId: 'a', art: 8 })
+    assert.deepEqual(updates, outcome === 'retired' ? [] : [[8, outcome === 'restored' ? ['ira'] : []]])
+    assert.equal(errors.length, outcome === 'reported' ? 1 : 0)
+    assert.ok(!errors.includes('Failed to fetch'))
+    assert.equal(loader.inventory().size, outcome === 'restored' ? 1 : 0)
+    loader.clear()
+  }
+})

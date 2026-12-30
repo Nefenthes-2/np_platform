@@ -83,11 +83,23 @@ export function imageLoader({ read, update, report }) {
       .map(([id, ref]) => [id, ready.get(ref.sha256)]))
     const queue = missing.values()
     let problem
+    async function fetchPicture(id, ref) {
+      const query = { id, sha256: ref.sha256, sessionId: status.view.sessionId, art }
+      try {
+        return await read(query, ref, batch.signal)
+      } catch (error) {
+        // A grant can be revoked after HTTP 200. Chromium then rejects the
+        // truncated body with TypeError. Recheck that exact read once. Never
+        // follow an ID to a new grant or retry a refusal or a hash failure.
+        if (batch.signal.aborted || !(error instanceof TypeError)) throw error
+        return read(query, ref, batch.signal)
+      }
+    }
     async function worker() {
       for (const { id, ref } of queue) {
         if (batch.signal.aborted) return
         try {
-          const bytes = await read({ id, sha256: ref.sha256, sessionId: status.view.sessionId, art }, ref, batch.signal)
+          const bytes = await fetchPicture(id, ref)
           if (batch.signal.aborted) return
           const data = await verifiedData(bytes, ref)
           if (batch.signal.aborted) return
@@ -95,7 +107,9 @@ export function imageLoader({ read, update, report }) {
           remember(ref, url)
           ready.set(ref.sha256, url)
         } catch (error) {
-          if (!batch.signal.aborted) problem ??= error
+          if (error.status === 410) batch.abort()
+          if (!batch.signal.aborted)
+            problem ??= error instanceof TypeError ? Error('Не удалось прочитать изображение.') : error
         }
       }
     }
