@@ -44,7 +44,7 @@ function sceneOf(options, rules) {
 // A campaign may already contain a user template and a live object under
 // the same ID. Preserve both, reserving existing names before adding suffixes.
 // Only actual relationship values follow the renamed specimen.
-function collectTemplates(existing, entities, display) {
+function collectTemplates(existing, entities, display, hidden) {
   const ids = new Set(existing.map(row => row.id))
   const reserved = new Set([...ids, ...Object.keys(entities)])
   const renamed = new Map()
@@ -69,7 +69,10 @@ function collectTemplates(existing, entities, display) {
       }
     }
     const ui = Object.hasOwn(display, id) ? display[id] : undefined
-    result.push({ id: target(id), label: ui?.label ?? id, entity, ...(ui && { ui }) })
+    // The old scene names the original object, even when its new template
+    // must use a suffix. Existing templates keep their own placement flags.
+    result.push({ id: target(id), label: ui?.label ?? id, entity, ...(ui && { ui }),
+      ...(hidden.has(id) && { hidden: true }) })
   }
   return result
 }
@@ -85,7 +88,7 @@ export function blankProject(input, options = {}) {
   if (!Object.keys(rules.types).length) rules.types[blankTypeName(rules)] = { fields: {} }
   const scene = sceneOf(options, rules)
   const { entities: display = {}, fields = {}, actions = {}, panels } = base.ui ?? {}
-  const templates = collectTemplates(base.templates ?? [], entities, display)
+  const templates = collectTemplates(base.templates ?? [], entities, display, new Set(base.scene?.hidden))
   const ui = { entities: {}, fields, actions, ...(panels !== undefined && { panels }) }
   const portraits = new Set(templates.map(row => row.ui?.portrait))
   const assets = Object.fromEntries(Object.entries(base.assets ?? {}).filter(([id]) => portraits.has(id)))

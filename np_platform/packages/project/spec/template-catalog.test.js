@@ -7,6 +7,7 @@ import {
   blankProject, buildProject, encodeProject, decodeProject, exportProject, importProject,
   writeProject, readProject, encodeSave, decodeSave,
 } from '../index.js'
+import { encodeArchive } from '../src/archive.js'
 import { folder, sample } from './sample.js'
 
 function workshop() {
@@ -173,6 +174,18 @@ test('Ошибки образца указывают на точный путь.
   assert.throws(() => encodeProject(copy), { code: 'MISSING_REF', path: 'campaign.templates[1].ui.portrait' })
 })
 
+test('Флаг скрытия образца проверяется и при импорте архива с корректными контрольными суммами', () => {
+  for (const hidden of ['false', 'true', 0, 1, null]) {
+    const doc = blankProject(workshop())
+    doc.campaign.templates[1].hidden = hidden
+    const expected = { code: 'INPUT', path: 'campaign.templates[1].hidden' }
+    assert.throws(() => buildProject(doc), expected)
+    assert.throws(() => encodeProject(doc), expected)
+    const archive = encodeArchive(doc, 'np-project')
+    assert.throws(() => decodeProject(archive, 'Мастерская.npprj'), expected)
+  }
+})
+
 test('До появления каталога старые метки сохраняются. Редакция образца входит в новую сборку', () => {
   const doc = {
     format: 1, id: 'empty', name: 'Пустая', version: '1', rules: { types: { NPBlank: { fields: {} } } },
@@ -186,7 +199,14 @@ test('До появления каталога старые метки сохр�
   assert.equal(Object.hasOwn(legacy, 'templates'), false)
   doc.campaign.templates = [{ id: 'знак', label: 'Знак', entity: { type: 'NPBlank' } }]
   const edition = buildProject(doc)
+  assert.equal(edition.id, '8d3b6d285f0fa183f44d0d324a40c184fd96d4bd4d767141e2fd8957625225e6')
+  const restored = decodeProject(encodeProject({ ...doc, pack_format: 2 }))
+  assert.equal(buildProject(restored).id, 'ac92bd3f8f9d9b1de8ef8852d0e5e4dd1a75f95d5d3a2982ed61d378905d1551')
+  assert.equal(Object.hasOwn(restored.campaign.templates[0], 'hidden'), false)
   const save = encodeSave(edition, createSession(edition, { seed: 1 }).save())
+  doc.campaign.templates[0].hidden = true
+  assert.throws(() => decodeSave(save, buildProject(doc)), { code: 'BUILD_MISMATCH' })
+  delete doc.campaign.templates[0].hidden
   doc.campaign.templates[0].label = 'Другой знак'
   assert.throws(() => decodeSave(save, buildProject(doc)), { code: 'BUILD_MISMATCH' })
 })

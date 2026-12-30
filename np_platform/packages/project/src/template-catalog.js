@@ -60,11 +60,14 @@ export function checkTemplates(templates, { types, world, assets, entities }) {
   // Resolve types first so that forward references and self references work.
   templates.forEach((row, i) => {
     const path = root + '[' + i + ']'
-    record(row, path, ['id', 'label', 'entity', 'ui'])
+    record(row, path, ['id', 'label', 'entity', 'ui', 'hidden'])
     key(row.id, path + '.id')
     ensure(!ids.has(row.id), 'DUPLICATE', path + '.id', 'повтор ID образца «' + row.id + '»')
     ids.add(row.id)
     text(row.label, path + '.label')
+    if (row.hidden !== undefined) {
+      ensure(typeof row.hidden === 'boolean', 'INPUT', path + '.hidden', 'ожидается true или false')
+    }
     const at = path + '.entity'
     record(row.entity, at, ['type', 'fields', 'relations', 'constants', 'statuses'])
     const type = reference(types, row.entity.type, at + '.type')

@@ -129,6 +129,42 @@ test('Правила и образы из трёх слоёв. Обложка, �
   assert.deepEqual(source, before)
 })
 
+test('Скрытая вещь из пакета сохраняет флаг у своей копии, даже если исходный ID уже занят образцом', async t => {
+  const dir = await folder(t)
+  for (const source of [sample(), upgradePacks(sample()).upgraded]) {
+    const id = 'письмо.1'
+    const { campaign } = source
+    source.packs[0].entities[id] = campaign.entities[id]
+    delete campaign.entities[id]
+    campaign.scene.hidden.push(id)
+    campaign.ui.entities[id] = { label: 'Закрытое письмо', ownerField: 'owner', visibility: 'public' }
+    campaign.ui.entities.вика.visibility = 'gm'
+    campaign.templates = [
+      { id, label: 'Открытый образец', entity: { type: 'Письмо' }, hidden: false },
+      { id: 'архив', label: 'Архив', entity: { type: 'Письмо' }, hidden: true },
+    ]
+    const input = decodeProject(encodeProject(source))
+    const draft = blankProject(input)
+    assert.deepEqual(input, source)
+    const archive = join(dir, 'Письма-' + (source.pack_format ?? 1) + '.npprj')
+    await exportProject(archive, draft)
+    const reopened = await importProject(archive)
+    assert.deepEqual(reopened, draft)
+    const build = buildProject(reopened)
+    const templates = new Map(build.templates.map(row => [row.id, row]))
+    assert.deepEqual(build.templates.slice(0, 2), campaign.templates)
+    const letter = templates.get(id + '_1')
+    assert.equal(letter.hidden, true)
+    assert.deepEqual(letter.ui, campaign.ui.entities[id])
+    assert.equal(letter.entity.relations.owner, 'вика')
+    assert.equal(templates.get('порт:почта').hidden, true)
+    assert.equal(Object.hasOwn(templates.get('вика'), 'hidden'), false)
+    assert.equal(templates.get('вика').ui.visibility, 'gm')
+    assert.deepEqual(blankProject(reopened).campaign.templates, build.templates)
+    assert.doesNotMatch(JSON.stringify(emptyTable(build).view('guest')), /Закрытое письмо|письмо\.1/)
+  }
+})
+
 test('Новая кампания наследует изменения видимости и не теряет настройки действий после удаления последнего образца', () => {
   for (const original of [sample(), upgradePacks(sample()).upgraded]) {
     const doc = blankProject(original)
@@ -164,6 +200,8 @@ test('Все демонстрационные правила открывают�
         for (const sample of loaded.templates) {
           assert.deepEqual(sample.entity, entities[sample.id])
           assert.deepEqual(sample.ui, build.ui.entities[sample.id])
+          if (build.scene.hidden.includes(sample.id)) assert.equal(sample.hidden, true)
+          else assert.equal(Object.hasOwn(sample, 'hidden'), false)
         }
         assert.equal(loaded.scene.map !== null, map)
         assert.equal(loaded.scene.modes, undefined)
