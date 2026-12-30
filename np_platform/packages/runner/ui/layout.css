@@ -311,3 +311,34 @@
     & .rn-layout-menu { top: 40px }
   }
 }
+
+/* Character labels are independent of the terrain captions and zoom preset.
+   The face and its label stay inside the hit area, even on adjacent hexes. */
+.np-runner .rn-grid {
+  &:not(.rn-named) button.rn-cell .rn-tag { display: none }
+  &.rn-named button.rn-cell .rn-tag { display: block }
+  &.rn-named.rn-small button.rn-cell .rn-tag {
+    bottom: 2%; max-width: 98%; padding: 1px 3px;
+    font: 600 clamp(10px, calc(var(--rn-unit) * .22), 13px)/1.1 var(--sans);
+  }
+  &.rn-named.rn-small button.rn-cell .rn-portrait { margin-bottom: 15% }
+  &.rn-named.rn-tiny button.rn-cell {
+    & .rn-tag { bottom: 0; max-width: 100%; padding: 0 1px; border: 0; box-shadow: none }
+    & .rn-stack-size {
+      padding: 0 1px; min-width: 10px; border: 0;
+      font: bold 10px/1 var(--sans); border-radius: 2px;
+    }
+  }
+  /* At 21% from the bottom the hex is 84% wide. Keep a little margin. */
+  &[data-grid=hex].rn-named button.rn-cell .rn-tag { max-width: 80%; bottom: 21% }
+  &[data-grid=hex].rn-named.rn-small button.rn-cell .rn-portrait { margin-bottom: 22% }
+  &[data-grid=hex].rn-named.rn-small button.rn-cell .rn-stack-size { font-size: 12px }
+  &[data-grid=hex].rn-named.rn-tiny button.rn-cell {
+    & .rn-tag { padding: 0; line-height: 1; bottom: 20.5% }
+    & .rn-stack-size { left: 50%; top: 10%; transform: translateX(-50%); font-size: 10px }
+  }
+}
+.np-runner .rn-scroll.rn-free {
+  & .rn-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)) }
+  & .rn-object > div { min-width: 0; overflow-wrap: anywhere; white-space: normal }
+}

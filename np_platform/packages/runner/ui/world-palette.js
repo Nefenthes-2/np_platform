@@ -12,8 +12,14 @@ const glyphs = {
   undo: 'M3 9h11a7 7 0 0 1 0 14H8m0-19L3 9l5 5',
 }
 
+function describe(node, text) {
+  node.dataset.npHint = text
+  node.setAttribute('aria-label', text)
+}
+
 function tool(name, title, action, glyph, caption = '', cls = '') {
-  const b = button(caption, glyph, action, 'rn-world-button ' + cls, title)
+  const b = button(caption, glyph, action, 'rn-world-button ' + cls, '')
+  describe(b, title)
   if (Object.hasOwn(glyphs, glyph)) b.querySelector('path').setAttribute('d', glyphs[glyph])
   b.dataset.world = name
   return b
@@ -80,8 +86,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
   function createRail() {
     language = t('Инструменты ведущего')
     node.setAttribute('aria-label', language)
-    back.title = t('Свернуть')
-    back.setAttribute('aria-label', back.title)
+    describe(back, t('Свернуть'))
     labels = {
       paint: t('Покрытие и цена'), stamp: t('Копии объектов'),
       pieces: t('Кисть по фигурам'), list: t('Список объектов'),
@@ -104,16 +109,15 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     buttons.paint.hidden = !view.map || (!tools.canPaintCost && !Object.keys(materialsOf(view)).length)
     buttons.pieces.hidden = !view.map
     buttons.undo.disabled = !tools.canUndo || !!pending || !!confirmation
-    buttons.undo.title = tools.canUndo ? t('Отменить последнюю правку') :
-      t('Отмена доступна сразу после правки ведущего.')
+    describe(buttons.undo, tools.canUndo ? t('Отменить последнюю правку') :
+      t('Отмена доступна сразу после правки ведущего.'))
     buttons.pointer.setAttribute('aria-pressed', String(!armed && !tab))
     for (const [key, label] of Object.entries(labels)) {
       const b = buttons[key], on = armed?.tab === key
       b.setAttribute('aria-expanded', String(tab === key))
       b.setAttribute('aria-pressed', String(on))
       b.querySelector('.rn-world-badge').textContent = on ? String(armed.radius) : ''
-      b.title = on ? armed.label + ' · ' + t('Радиус {n}', { n: armed.radius }) + ' · Esc' : label
-      b.setAttribute('aria-label', b.title)
+      describe(b, on ? armed.label + ' · ' + t('Радиус {n}', { n: armed.radius }) + ' · Esc' : label)
     }
     node.dataset.mode = armed?.mode ?? ''
     node.setAttribute('aria-busy', String(!!pending))
@@ -127,14 +131,26 @@ export function worldPalette({ status, dispatch, report, change, select }) {
 
   function measure() {
     if (panel.hidden || !node.isConnected) return
-    const { right } = node.getBoundingClientRect()
+    const rail = node.getBoundingClientRect()
     let owner = node.parentElement
     while (owner && owner.clientWidth <= node.offsetWidth + 2) owner = owner.parentElement
     // Some layouts give the rail a 40px slot of its own. Track the board
     // container too when resizing the sidebar changes only the board width.
     if (owner) sizeObserver.observe(owner)
-    const end = Math.min(owner?.getBoundingClientRect().right ?? innerWidth, innerWidth)
-    panel.style.setProperty('--world-room', Math.max(0, end - right) + 'px')
+    // On a short table the map can be just a strip between the docks. Let
+    // the flyout cover a dock without changing the map size or moving the rail.
+    const table = node.closest('.rn-game')
+    if (table) sizeObserver.observe(table)
+    const bounds = (table ?? owner ?? node.parentElement).getBoundingClientRect()
+    const top = Math.max(0, bounds.top)
+    const bottom = Math.min(innerHeight, bounds.bottom)
+    const height = Math.max(0, Math.min(Math.max(bottom - rail.top, 320), bottom - top))
+    const width = Math.max(256, (owner?.clientWidth ?? 0) - node.offsetWidth)
+    const room = Math.min(width, Math.min(innerWidth, bounds.right) - rail.right)
+    panel.style.setProperty('--world-room', Math.max(0, room) + 'px')
+    panel.style.setProperty('--world-height', height + 'px')
+    const y = Math.max(top, Math.min(rail.top, bottom - panel.offsetHeight))
+    panel.style.setProperty('--world-top', y - rail.top + 'px')
   }
 
   function closePanel() {
@@ -169,9 +185,10 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     feedback.textContent = ''
     sizeObserver ??= new ResizeObserver(measure)
     sizeObserver.observe(node.parentElement)
-    measure()
+    sizeObserver.observe(panel)
     refreshRail()
     redraw(true)
+    measure()
     if (key === 'list') body.querySelector('[data-world=search]').focus({ preventScroll: true })
     else back.focus({ preventScroll: true })
     if (wasActive) change()
@@ -300,6 +317,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     title.textContent = confirmation ? t('Удаление копий') : labels[tab]
     panel.setAttribute('aria-label', title.textContent)
     panel.dataset.section = confirmation ? 'confirm' : tab
+    if (fresh) panel.scrollTop = 0
     body.replaceChildren()
     footer.replaceChildren()
     if (confirmation) confirmRemoval()
@@ -349,7 +367,6 @@ export function worldPalette({ status, dispatch, report, change, select }) {
         for (const item of options) item.setAttribute('aria-pressed', String(item === b))
       }, null, String(n))
       b.dataset.id = String(n)
-      b.setAttribute('aria-label', b.title)
       b.setAttribute('aria-pressed', String(draft.radius === n))
       return b
     })
@@ -549,7 +566,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
           created.has(id) && t('Копия')].filter(Boolean).join(' · ')
         const text = span('rn-world-name', span('', hidden && icon('blind', 15), label || id), span('', detail))
         const caption = el('label', '', check, text)
-        caption.title = [titleOf(entity), type, hidden && t('Скрыт'), created.has(id) && t('Копия')].filter(Boolean).join(' · ')
+        describe(caption, [titleOf(entity), type, hidden && t('Скрыт'), created.has(id) && t('Копия')].filter(Boolean).join(' · '))
         rows.append(box('rn-world-row', caption, locate, copy))
       }
       if (matches.length > draft.shown) {

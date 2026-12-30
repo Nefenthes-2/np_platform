@@ -9,6 +9,9 @@ import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWind
   containsCell, distance, pointedCell } from './camera.js'
 
 const key = (x, y) => x + ',' + y
+// tileInfo joins the labels of every member of a stack. Keep the opaque
+// targeting handle but never use it (or an old label) as a display name.
+const visiblePiece = e => e?.anonymous === true ? { ...e, label: '?' } : e
 const moved = (a, b) => !!a && !!b && (a.x !== b.x || a.y !== b.y)
 const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -317,21 +320,24 @@ export function createBoard(stage, controls) {
       controls.mapControls(false, false)
       frame.removeAttribute('style')
       board.removeAttribute('style')
+      board.classList.remove('rn-named')
       board.setAttribute('aria-label', t('Объекты сцены'))
       for (const [id, cell] of cells) {
-        if (Object.hasOwn(view.entities, id)) continue
+        if (Object.hasOwn(view.entities, id) && view.entities[id].anonymous !== true) continue
         cell.button.remove()
         cells.delete(id)
       }
       for (const entity of Object.values(view.entities)) {
+        if (entity.anonymous === true) continue
         let cell = cells.get(entity.id)
         if (!cell) {
-          const card = button('', '', () => controls.pick(cell.target), 'rn-object', entity.label)
+          const card = button('', '', () => controls.pick(cell.target), 'rn-object')
           card.dataset.objectId = entity.id
-          cell = { button: card, label: entity.label }
+          cell = { button: card }
           cells.set(entity.id, cell)
           board.append(card)
         }
+        cell.label = entity.label
         cell.target = { entity }
         cell.button.replaceChildren(portrait(status, entity), box('', span('rn-type', entity.type), box('rn-name', entity.label),
           ...resources(entity).map((stat, i) => meter(entity, stat, i))))
@@ -440,6 +446,8 @@ export function createBoard(stage, controls) {
     if (!map || !stage.clientWidth || !stage.clientHeight) return
     const limits = scaleLimits(width, height, { width: stage.clientWidth, height: stage.clientHeight }, map)
     const next = clamp(custom ? desired ?? size : limits.initial, limits.min, limits.max)
+    // Resizing a dock can change the minimum without changing the cell size.
+    board.classList.toggle('rn-named', next > limits.min)
     if (desired != null && size === next) return
     const resizing = area && (area.width !== scroller.clientWidth || area.height !== scroller.clientHeight)
     if (!anchor && resizing && reference) anchor = reference
@@ -590,10 +598,15 @@ export function createBoard(stage, controls) {
     return cell
   }
 
+  function infoAt(x, y, entity) {
+    const stack = stacks.get(key(x, y))
+    return tileInfo(map, legend, x, y, visiblePiece(entity), stack?.map(visiblePiece))
+  }
+
   function paint(cell, entity) {
     const { button: tile, target: old } = cell
     const { x, y } = old
-    const target = cell.target = tileInfo(map, legend, x, y, entity, stacks.get(key(x, y)))
+    const target = cell.target = infoAt(x, y, entity)
     const { cost, surface, light } = target
     const mark = marks.get(key(x, y))
     if (mark) {
@@ -612,6 +625,7 @@ export function createBoard(stage, controls) {
         mark?.shared === old.mark?.shared && mark?.text === old.mark?.text &&
         old.surface?.kind === surface?.kind && old.surface?.color === surface?.color &&
         old.entity?.id === entity?.id && old.entity?.hidden === entity?.hidden &&
+        old.entity?.anonymous === entity?.anonymous && old.entity?.label === target.entity?.label &&
         old.entity?.portrait === entity?.portrait && old.entity?.icon === entity?.icon) {
       if (cell.raster !== raster && surface) {
         if (raster) tile.style.removeProperty('--rn-land')
@@ -653,7 +667,8 @@ export function createBoard(stage, controls) {
     if (entity) {
       tile.classList.add('rn-piece')
       if (entity.hidden) tile.append(span('rn-veil', icon('blind', 15)))
-      tile.append(portrait(status, entity), span('rn-tag', entity.label))
+      if (entity.anonymous === true) tile.append(span('rn-portrait', span('rn-initial', '?')))
+      else tile.append(portrait(status, entity), span('rn-tag', entity.label))
     } else if (raster) return
     else if (cost === 0 && !surface) {
       tile.classList.add('rn-wall')
@@ -796,10 +811,10 @@ export function createBoard(stage, controls) {
     button.classList.toggle('rn-allowed', hint?.ok === true)
     button.classList.toggle('rn-target', !!hint?.chosen)
     button.classList.toggle('rn-trail', !!hint?.trail)
-    const title = hint?.text ? label + ' · ' + hint.text : label
-    if (button.title !== title) {
-      button.title = title
-      button.setAttribute('aria-label', title)
+    const text = hint?.text ? label + ' · ' + hint.text : label
+    if (button.dataset.npHint !== text) {
+      button.dataset.npHint = text
+      button.setAttribute('aria-label', text)
     }
   }
 
@@ -834,7 +849,7 @@ export function createBoard(stage, controls) {
     cancelPiece: () => { if (drag?.actor) cancelDrag() },
     panning: () => !!drag?.started && !drag.actor,
     at: (x, y) => map && x >= 0 && x < width && y >= 0 && y < height
-      ? tileInfo(map, legend, x, y, pieces.get(key(x, y)), stacks.get(key(x, y))) : null,
+      ? infoAt(x, y, pieces.get(key(x, y))) : null,
     focusCursor: () => board.querySelector('.rn-cell[tabindex="0"]')?.focus({ preventScroll: true }),
     inspected: () => hover?.target,
     visible: () => Array.from(cells.values(), item => item.target),

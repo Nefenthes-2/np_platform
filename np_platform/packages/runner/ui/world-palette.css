@@ -1,5 +1,6 @@
 /* This sibling of the board takes only the width of the rail. The flyout
    covers the near edge of the board without changing the camera or zoom. */
+.np-runner .rn-center:has(.rn-world-panel:not([hidden])) { z-index: 8 }
 .np-runner .rn-world-palette {
   position: relative; z-index: 8; flex: 0 0 40px; isolation: isolate;
   width: 40px; height: 100%; min-height: 0; overflow: visible;
@@ -32,10 +33,13 @@
     border-radius: 3px; box-shadow: 0 0 0 1px #0e2222;
   }
   & .rn-world-panel {
-    display: flex; flex-direction: column; position: absolute; inset: 0 auto 0 100%;
+    display: flex; flex-direction: column; position: absolute; inset: var(--world-top, 0px) auto auto 100%;
     width: min(302px, var(--world-room, calc(100vw - 42px)));
+    max-height: var(--world-height, 100%);
+    &[data-section=list] { height: max(100%, 320px) }
     border-right: 1px solid #977b4b; background: var(--panel);
-    box-shadow: inset 1px 0 #f1d09a12, 8px 0 20px #0006;
+    border-bottom: 1px solid #977b4b; border-bottom-right-radius: 5px;
+    box-shadow: inset 1px 0 #f1d09a12, 6px 6px 18px #0007;
     container: world-panel / inline-size;
     & > * { min-width: 0 }
     & button { min-width: 0; padding: 5px 8px }
@@ -52,7 +56,7 @@
   }
   & .rn-world-heading {
     padding: 5px 6px 5px 12px; justify-content: space-between;
-    & h3 { font-size: 18px; color: var(--gold) }
+    & h3 { min-width: 0; overflow-wrap: anywhere; font-size: 18px; color: var(--gold) }
     & button { padding: 0; width: 32px; flex: none; border: 0; background: none; box-shadow: none }
   }
   & .rn-world-footer {
@@ -67,7 +71,7 @@
     &:not(.rn-negative) { color: var(--accent) }
   }
   & .rn-world-body {
-    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px;
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px;
     overflow: hidden auto; padding: 11px; overscroll-behavior: contain;
     & > * { min-width: 0; flex: none }
   }
@@ -92,6 +96,7 @@
   }
   & .rn-world-cost {
     border-top: var(--rule); padding-top: 10px;
+    &:first-child { border-top: 0; padding-top: 0 }
     & label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere }
     & input[type=number] { width: 40% }
     & input:disabled { opacity: .48 }
@@ -165,7 +170,7 @@
 @container world-rail (height < 208px) {
   .np-runner .rn-world-palette {
     & .rn-world-panel { overflow: hidden auto; overscroll-behavior: contain }
-    & .rn-world-body { flex: none; overflow: visible }
+    & .rn-world-body { flex-shrink: 0; overflow: visible }
     & .rn-world-feedback { max-height: none }
   }
 }

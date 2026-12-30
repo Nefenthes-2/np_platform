@@ -1,0 +1,334 @@
+// All requests are fulfilled from the checkout, with a fresh browser context per profile.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { example } from '../../../desktop/examples.js'
+import { buildProject } from '../../project/index.js'
+import { createSession } from '../../engine/index.js'
+import { makeBlank } from '../../../desktop/blank-source.js'
+import { gameController } from '../../../desktop/game.js'
+import { page as resource } from '../../../desktop/protocol.js'
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const origin = 'https://board-layout.invalid'
+const errors = []
+const html = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/desktop/theme.css">' +
+  '<link rel="stylesheet" href="/packages/runner/style.css"><header></header><main><section id="runner"></section></main>'
+const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+const at = (page, name) => page.locator('[data-world="' + name + '"]')
+
+async function render(browser, width, height, dpr, language, web) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, serviceWorkers: 'block', reducedMotion: 'reduce' })
+  page.on('pageerror', e => errors.push(e.message))
+  page.setDefaultTimeout(5000)
+  await page.route('**/*', async route => {
+    const { origin: from, pathname } = new URL(route.request().url())
+    if (from !== origin || pathname === '/favicon.ico') return route.abort()
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
+    const response = await resource({ url: 'np://desktop' + pathname, method: 'GET' })
+    if (!response.ok) { errors.push(pathname); return route.abort() }
+    return route.fulfill({ contentType: response.headers.get('content-type'), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  const game = gameController()
+  page.on('close', () => game.close())
+  await page.exposeFunction('issue', async cmd => {
+    const result = await game.table.dispatch(cmd)
+    return { result, status: game.table.status() }
+  })
+  await page.goto(origin)
+  await page.evaluate(async ({ language, web }) => {
+    const { setLanguage } = await import('/packages/runner/locale.js')
+    setLanguage(language)
+    document.documentElement.dataset.npTheme = language === 'en' ? 'night' : 'classic'
+    const { mountRunner } = await import('/packages/runner/view.js')
+    window.show = data => {
+      window.state = data
+      window.runner.update(data)
+    }
+    window.runner = mountRunner(document.querySelector('#runner'), {
+      web, status: async () => window.state,
+      dispatch: async cmd => {
+        const { result, status } = await window.issue(cmd)
+        window.show(status)
+        return result
+      },
+      check: async () => ({ ok: false }),
+    })
+  }, { language, web })
+  async function load(source) {
+    const status = game.play(source, { seed: 1 })
+    await page.evaluate(next => window.show(next), status)
+    await settle(page)
+    return status
+  }
+  return { page, game, load }
+}
+
+async function shot(page, selector) {
+  if (!process.argv.includes('--frames')) return
+  const image = await page.locator(selector).screenshot({ type: 'jpeg', quality: 87, scale: 'css' })
+  console.log('FRAME ' + image.toString('base64'))
+}
+
+async function panel(page, controls, scroll = false) {
+  await settle(page)
+  const pane = page.locator('.rn-world-panel')
+  const problems = await pane.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    const table = el.closest('.rn-game').getBoundingClientRect()
+    const errors = []
+    if (rect.left < table.left || rect.top < table.top - 1 ||
+        rect.right > table.right + 1 || rect.bottom > table.bottom + 1) errors.push('outside table')
+    for (const part of [el, ...el.children]) {
+      if (part.scrollWidth > part.clientWidth + 1) errors.push('overflow ' + part.className)
+    }
+    for (const b of el.closest('aside').querySelectorAll('button[data-world]')) {
+      if (!b.dataset.npHint || b.dataset.npHint !== b.getAttribute('aria-label')) errors.push(b.dataset.world)
+    }
+    return errors
+  })
+  assert.deepEqual(problems, [], JSON.stringify(page.viewportSize()))
+  for (const name of controls) {
+    const nodes = await at(page, name).all()
+    assert.ok(nodes.length)
+    for (const locator of nodes) {
+      if (scroll) await locator.scrollIntoViewIfNeeded()
+      const visible = await locator.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return width > 10 && height > 10 && [0.1, 0.5, 0.9].every(n =>
+          el.contains(document.elementFromPoint(x + width * n, y + height * n)))
+      })
+      assert.ok(visible, name + ' inaccessible at ' + JSON.stringify(page.viewportSize()))
+    }
+  }
+}
+
+async function palette({ page, load }, grid, sizes) {
+  await load(await makeBlank({ source: 'open', map: true, grid }))
+  await at(page, 'paint').click()
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await panel(page, ['collapse', 'change-cost', 'cost', 'radius', 'arm'])
+    if ([571, 360].includes(width)) await shot(page, '.rn-game')
+  }
+  await at(page, 'cost').fill('0')
+  await at(page, 'radius').last().click()
+  await at(page, 'arm').click()
+  assert.equal(await at(page, 'paint').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.rn-world-panel').isVisible(), false)
+  await page.locator('[data-cell="12,8"]').click()
+  await page.waitForFunction(() => window.state.view.map.tiles[8][12] === 0)
+  assert.deepEqual(await page.evaluate(() => window.state.view.map.tiles[8].slice(9, 17)), [0,0,0,0,0,0,0,1])
+  await page.keyboard.press('Escape')
+  assert.equal(await at(page, 'paint').getAttribute('aria-pressed'), 'false')
+  await at(page, 'undo').click()
+  await page.waitForFunction(() => window.state.view.map.tiles[8][12] === 1)
+  await load(await makeBlank({ source: 'empty', map: false }))
+  assert.equal(await at(page, 'paint').isVisible(), false)
+  await at(page, 'stamp').click()
+  await shot(page, '.rn-world-panel')
+  await panel(page, ['collapse', 'source', 'visibility', 'count', 'create'], true)
+  await page.keyboard.press('Escape')
+  await at(page, 'list').click()
+  await panel(page, ['search', 'filter', 'all', 'operation', 'batch'], true)
+  await page.keyboard.press('Escape')
+}
+
+const long = 'Следопыт из Северного дозора'
+const png = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
+const portraits = new URL('../../../web/portraits/', import.meta.url)
+const expedition = await example('expedition', png, portraits)
+
+async function walkers(grid) {
+  const source = await example('travel-five')
+  source.rules.grid = grid
+  const { entities, ui, scene } = source.campaign
+  delete scene.map.fog
+  for (const [id, x, y] of [['p1',16,8], ['p2',17,8], ['p3',18,8], ['p4',17,9]])
+    Object.assign(entities[id].fields, { x, y })
+  ui.entities.p3.label = long
+  ui.entities.p1.portrait = 'ira'
+  source.assets.ira = expedition.assets.ira
+  return source
+}
+
+function command(session, cmd) {
+  const { sessionId, revision } = session.view('gm')
+  const result = session.dispatch('gm', { ...cmd, sessionId, revision, requestId: 'layout-' + revision })
+  assert.equal(result.ok, true, result.error?.message)
+}
+
+async function project(page, status) {
+  await page.evaluate(next => window.show(next), status)
+  await settle(page)
+}
+
+async function zoom(page, expected, stacked = false) {
+  const report = await page.evaluate(async ({ expected, stacked }) => {
+    const { scaleLimits } = await import('/packages/runner/ui/camera.js')
+    const map = window.state.view.map
+    const board = document.querySelector('.rn-scroll .rn-grid')
+    const stage = board.closest('.rn-sea')
+    const { min, max } = scaleLimits(map.tiles[0].length, map.tiles.length,
+      { width: stage.clientWidth, height: stage.clientHeight }, map)
+    const size = () => parseInt(board.style.getPropertyValue('--rn-unit'))
+    const steps = new Set()
+    const issues = []
+    function check(ok, text) {
+      if (!ok) issues.push((map.grid ?? 'square') + ' ' + size() + 'px ' + text)
+    }
+    function inspect() {
+      if (steps.has(size())) return
+      steps.add(size())
+      for (const [key, name] of Object.entries(expected)) {
+        const cell = board.querySelector('[data-cell="' + key + '"]')
+        const tag = cell?.querySelector('.rn-tag')
+        check(tag?.textContent === name, key + ' tag')
+        if (!tag) continue
+        check(cell.dataset.npHint === cell.getAttribute('aria-label') &&
+          cell.ariaLabel.includes(name), key + ' hint')
+        const visible = tag.getClientRects().length > 0
+        check(visible === (size() > min), key + ' visibility')
+        const badge = cell.querySelector('.rn-stack-size')
+        if (stacked && key === '17,8') check(badge?.textContent === '2' && cell.ariaLabel.includes('Лев'), 'stack')
+        if (!visible) continue
+        const rect = tag.getBoundingClientRect()
+        const box = cell.getBoundingClientRect()
+        const dy = Math.min(rect.top - box.top, box.bottom - rect.bottom)
+        const dx = Math.min(rect.left - box.left, box.right - rect.right)
+        const inset = map.grid === 'hex' ? box.width * Math.max(0, .5 - 2 * dy / box.height) : 0
+        check(dy >= -0.1 && dx >= inset - 0.1, key + ' clipped')
+        check(rect.height > 8 && parseFloat(getComputedStyle(tag).fontSize) >= 10, key + ' too small')
+        if (name.length <= 3) check(tag.scrollWidth <= tag.clientWidth + 1, key + ' truncated')
+        if (badge) check(badge.getBoundingClientRect().bottom <= rect.top + .1, 'overlap')
+      }
+    }
+    inspect()
+    for (const op of ['zoomOut', 'zoomIn', 'zoomOut']) {
+      const button = document.querySelector('[data-runner="' + op + '"]')
+      const limit = op === 'zoomOut' ? min : max
+      for (let i = 0; i < 32 && size() !== limit; i++) {
+        button.click()
+        inspect()
+      }
+      check(size() === limit, 'missed ' + limit)
+    }
+    return { issues, steps: [...steps].sort((a, b) => a - b) }
+  }, { expected, stacked })
+  console.log(page.viewportSize(), await page.evaluate(() => window.state.view.map.grid ?? 'square'), report.steps.join(' '))
+  assert.deepEqual(report.issues, [])
+}
+
+async function mapChecks({ page, game }, grid) {
+  const source = await walkers(grid)
+  const status = game.play(source, { seed: 1 })
+  const session = createSession(buildProject(source))
+  command(session, { kind: 'route', actor: 'p1', action: 'Walk', args: { x: 17, y: 8 } })
+  await project(page, { ...status, view: session.view('gm') })
+  await zoom(page, { '17,8': 'Ира', '18,8': long, '17,9': 'Борис' }, true)
+  await page.locator('[data-runner=zoomIn]').click()
+  if (process.argv.includes('--frames')) {
+    await shot(page, '.rn-sea')
+    await page.locator('[data-runner=zoomIn]').click({ clickCount: 3 })
+    await shot(page, '.rn-sea')
+  }
+}
+
+async function permissions({ game, page }, grid) {
+  const source = await walkers(grid)
+  source.campaign.ui.entities.p1.visibility = 'owner'
+  source.campaign.ui.entities.p3.visibility = 'private'
+  const session = createSession(buildProject(source))
+  const status = game.play(source, { seed: 1 })
+  command(session, { kind: 'route', actor: 'p1', action: 'Walk', args: { x: 17, y: 8 } })
+  // Keep the focus on a third figure after revocation. Selecting Lev would
+  // correctly show his face on the shared cell instead of the top marker.
+  command(session, { kind: 'assign', actor: 'p4', player: 'user' })
+  const guest = { ...status, connection: 'client', me: 'user', gmId: 'host', hostId: 'host' }
+  const cell = page.locator('[data-cell="17,8"]')
+  const single = page.locator('[data-cell="18,8"]')
+  for (const player of ['user', null, 'user', null]) {
+    command(session, { kind: 'assign', actor: 'p1', player })
+    const view = session.view('user')
+    await project(page, { ...guest, view })
+    if (!await cell.locator('.rn-tag').isVisible() && player) await page.locator('[data-runner=zoomIn]').click()
+    assert.equal(await at(page, 'paint').isVisible(), false)
+    assert.equal(await cell.getAttribute('data-stack-size'), '2')
+    assert.match(await cell.evaluate(el => el.dataset.npHint), /Лев/)
+    if (player) {
+      assert.equal(await cell.locator('.rn-tag').innerText(), 'Ира')
+      assert.equal(await cell.locator('img').count(), 1)
+    } else {
+      assert.equal(await cell.locator('.rn-tag,img').count(), 0, await cell.evaluate(el => el.outerHTML))
+      assert.doesNotMatch(await cell.evaluate(el => el.outerHTML), /Ира|anon_|p1/)
+    }
+    assert.equal(await single.locator('.rn-tag,img').count(), 0)
+    assert.doesNotMatch(await single.evaluate(el => el.outerHTML), /Следопыт|anon_|p3/)
+  }
+}
+
+async function cards({ load, page }) {
+  const source = await example('workshop')
+  source.campaign.ui.entities.а.label = long
+  const first = await load(source)
+  const card = page.locator('[data-object-id="а"]')
+  assert.equal(await card.locator('.rn-name').innerText(), long)
+  assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  const next = structuredClone(first)
+  next.view.revision++
+  next.view.entities.а.label = 'После правки'
+  await project(page, next)
+  assert.equal(await card.locator('.rn-name').innerText(), 'После правки')
+  assert.equal(await card.evaluate(el => el.dataset.npHint), 'После правки')
+  assert.equal(await card.getAttribute('aria-label'), 'После правки')
+}
+
+async function resizeAtMinimum({ page, load }) {
+  await load(expedition)
+  await zoom(page, { '12,47': 'Ира', '12,48': 'Лев', '13,46': 'Смотритель' })
+  await page.locator('[data-runner=zoomIn]').click()
+  const tag = page.locator('[data-cell="12,47"] .rn-tag')
+  assert.equal(await tag.isVisible(), true)
+  const size = () => page.locator('.rn-grid').evaluate(el => parseInt(el.style.getPropertyValue('--rn-unit')))
+  assert.equal(await size(), 30)
+  await shot(page, '.rn-sea')
+  // Resize to the area where the same 30px cells become the new minimum.
+  const before = page.viewportSize()
+  await page.setViewportSize({ width: 2048, height: 1180 })
+  await settle(page)
+  const { width, height } = await page.locator('.rn-sea').boundingBox()
+  await page.setViewportSize({ width: 2048, height: 1180 - height + Math.round(1500 * 29.5 ** 2 / width) })
+  await settle(page)
+  assert.equal(await size(), 30)
+  assert.equal(await tag.count(), 1)
+  assert.equal(await tag.isVisible(), false)
+  await page.setViewportSize(before)
+  await settle(page)
+  assert.equal(await size(), 30)
+  assert.equal(await tag.isVisible(), true)
+}
+
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
+  args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'] })
+try {
+  const desktop = await render(browser, 1366, 768, 1.75, 'en', false)
+  const narrow = await render(browser, 360, 760, 2, 'ru', true)
+  await palette(desktop, 'square', [[820,545], [571,380], [546,320], [1024,680], [1366,768]])
+  await palette(narrow, 'hex', [[412,796], [360,640], [320,500], [375,812]])
+  for (const grid of ['square', 'hex']) {
+    await mapChecks(desktop, grid)
+    await mapChecks(narrow, grid)
+  }
+  await permissions(desktop, 'hex')
+  await permissions(narrow, 'square')
+  await cards(desktop)
+  await cards(narrow)
+  const fresh = await render(browser, 1024, 680, 1, 'en', false)
+  await fresh.page.evaluate(() => { document.documentElement.dataset.npShape = 'square' })
+  await resizeAtMinimum(fresh)
+  await fresh.page.close()
+  await desktop.page.close()
+  await narrow.page.close()
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
