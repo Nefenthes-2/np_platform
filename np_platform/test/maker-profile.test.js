@@ -69,15 +69,30 @@ test('local refresh keeps preferences, clamps brightness, and supports a custom 
   const profile = mountMakerProfile({ t: key => key, readLanguage: () => selected,
     readPreferences: raw => { assert.equal(typeof raw, 'string'); return readPreferences(raw) } })
   assert.deepEqual(preference(), ['en', 'night', '60', '60%', true])
+  assert.equal(document.documentElement.dataset.npShape, 'hex')
   assert.equal(values.get(settings), value)
   selected = 'fr-CA'
   values.set(language, JSON.stringify({ language: selected, pack: { language: selected, base: 'en', strings: {} } }))
   values.set(settings, JSON.stringify({ theme: 'garnet', brightness: 127.6 }))
   profile.refresh()
   assert.deepEqual(preference(), ['fr-CA', 'garnet', '128', '128%', true])
+  assert.equal(document.documentElement.dataset.npShape, 'square')
   selected = 'ru'
   profile.refresh()
   assert.deepEqual(preference(), ['ru', 'garnet', '128', '128%', false])
+  profile.destroy()
+})
+
+test('Maker follows the personal portrait shape without changing the table or profile', t => {
+  const { values, emit } = shell(t)
+  const profile = mountMakerProfile({ readPreferences, readLanguage: () => 'ru' })
+  for (const [shape, expected] of [['circle', 'circle'], ['hex', 'hex'], ['square', 'square'], ['invalid', 'square']]) {
+    const raw = JSON.stringify({ shape })
+    values.set(settings, raw)
+    emit(settings)
+    assert.equal(document.documentElement.dataset.npShape, expected)
+    assert.equal(values.get(settings), raw)
+  }
   profile.destroy()
 })
 
