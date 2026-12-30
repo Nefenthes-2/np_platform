@@ -12,6 +12,14 @@ const commands = author ? [
   'status', 'dispatch', 'check', 'host', 'join', 'reconnect', 'leave', 'sendChat',
 ]
 const suite = process.argv.includes('--np-platform')
+if (suite && typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    const root = document.documentElement
+    const send = () => ipcRenderer.send('np:guide-theme', root.dataset.npTheme)
+    new MutationObserver(send).observe(root, { attributes: true, attributeFilter: ['data-np-theme'] })
+    send()
+  }, { once: true })
+}
 commands.push('fullscreen')
 if (suite) commands.push('platform', ...(author ? ['recentDocument', 'draftName'] : ['recentGame']))
 const api = Object.fromEntries(commands.map(name => [name, async (...args) => {

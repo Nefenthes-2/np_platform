@@ -1,7 +1,7 @@
 import { app, BrowserWindow, WebContentsView } from 'electron'
 import { join, dirname } from 'node:path'
 import { access } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { platformHome } from './protocol.js'
 import { diagnostic } from './diagnostic.js'
 import { recentStore } from './recent.js'
@@ -28,6 +28,20 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
   const recent = recentStore(app.getPath('userData'), { examples: [...library.map(row => row.key), 'guard'] })
   const frames = new Map(), issues = []
   let current = menu, last, opening = false, guide
+  // Guides have their own storage partition. Pass only a validated palette
+  // name to that window. Detached views must not override the active view.
+  function syncTheme() {
+    if (guide && !guide.isDestroyed()) guide.webContents.send('np:guide-theme', current.theme ?? 'emerald')
+  }
+  function followTheme(frame, address) {
+    frame.web.ipc.on('np:guide-theme', (event, name) => {
+      if (event.senderFrame !== frame.web.mainFrame || event.senderFrame.url !== address ||
+          !['emerald', 'night', 'garnet'].includes(name)) return
+      frame.theme = name
+      if (frame === current) syncTheme()
+    })
+  }
+  followTheme(menu, platformHome)
   function logErrors(web) {
     if (!testPath) return
     web.on('console-message', event => {
@@ -61,6 +75,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
     }
     const title = current.name === 'runner' ? 'NP Runner' : current.name === 'maker' ? 'NP Maker' : 'NP Platform'
     win.setTitle(title)
+    syncTheme()
     current.web.focus()
     current.web.send('np:show', { ...data, full: win.isFullScreen() })
   }
@@ -80,6 +95,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
           frame = Object.assign(binding, { view, name: component })
           const [width, height] = win.getContentSize()
           view.setBounds({ x: 0, y: 0, width, height })
+          followTheme(frame, frame.home)
           await web.loadURL(frame.home)
           frames.set(component, frame)
         } catch (error) {
@@ -120,11 +136,14 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
     const file = join(root, 'guides', 'index.html')
     try { await access(file) }
     catch { throw Error('Рядом с приложением нет сборника. Положите папку guides рядом с NP Platform.exe.') }
-    const address = pathToFileURL(file).href
+    const url = pathToFileURL(file)
+    url.searchParams.set('theme', current.theme ?? 'emerald')
+    const address = url.href
     const next = new BrowserWindow({
       parent: win, width: 1260, height: 830, minWidth: 700, minHeight: 540,
       show: false, title: 'NP · Руководства', backgroundColor: '#0d1b1c',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false,
+        preload: fileURLToPath(new URL('./guide-preload.cjs', import.meta.url)),
         webSecurity: true, partition: 'persist:np-guides' },
     })
     next.removeMenu()
@@ -137,6 +156,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
     try {
       await next.loadURL(address)
       guide = next
+      syncTheme()
       if (!testPath) next.show()
       return true
     } catch (error) {

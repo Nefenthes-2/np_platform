@@ -83,7 +83,7 @@ async function assemble(component) {
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',
   ]
   const specific = suite ? [...editor, ...table, 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js',
-    'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs',
+    'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs', 'guide-preload.cjs',
     'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js', 'smoke-platform-access.js',
   ] : component === 'maker' ? editor : table
   await mkdir(join(app, 'desktop'))

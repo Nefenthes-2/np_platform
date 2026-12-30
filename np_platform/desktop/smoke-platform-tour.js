@@ -253,12 +253,29 @@ export async function fullTour({ win, home, table, maker, at, frames, guide, tes
       assert.fail('Guide could not open the first illustrated lesson')
     }
     const page = await readLesson()
+    async function checkTheme(expected) {
+      for (let i = 0; i < 80; i++) {
+        if (await page('document.documentElement.dataset.npTheme') === expected) return
+        await pause(40)
+      }
+      assert.fail('Guide did not follow theme ' + expected)
+    }
+    await checkTheme('night')
+    await run('settings')
+    await home.click('[data-pref-option=garnet]')
+    await checkTheme('garnet')
+    await home.click('[data-pref-option=emerald]')
+    await checkTheme('emerald')
+    await home.click('[data-pref-action=cancel]')
+    await checkTheme('night')
+    assert.equal(await page('location.hash'), '#np9-start')
     await page(`document.querySelector('[data-score="ok"]').click()
       document.querySelector('#memo').value = 'Проверка меню'
       document.querySelector('#memo').dispatchEvent(new Event('input'))`)
     guide().webContents.session.flushStorageData()
     guide().destroy()
     const again = await readLesson()
+    assert.equal(await again('document.documentElement.dataset.npTheme'), 'night')
     assert.equal(await again('document.querySelector("#memo").value'), 'Проверка меню')
     assert.equal(await again('document.querySelector("[data-score=ok]").getAttribute("aria-pressed")'), 'true')
     guide().destroy()

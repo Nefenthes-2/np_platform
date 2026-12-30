@@ -1,6 +1,14 @@
 const { ipcRenderer, contextBridge } = require('electron')
 
 // The menu never has the Maker or the Runner command bridge.
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    const root = document.documentElement
+    const send = () => ipcRenderer.send('np:guide-theme', root.dataset.npTheme)
+    new MutationObserver(send).observe(root, { attributes: true, attributeFilter: ['data-np-theme'] })
+    send()
+  }, { once: true })
+}
 const api = {}
 for (const name of ['state','open','forget','clear','quit','guide','fullscreen']) {
   api[name] = async (...args) => {
