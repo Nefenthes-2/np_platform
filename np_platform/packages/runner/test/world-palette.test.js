@@ -162,7 +162,7 @@ test('world palette · coordinates on other atlas boards and reserves are protec
 })
 
 test('world palette · English strings preserve each interpolation slot', async () => {
-  for (const name of ['world-palette', 'world-tools']) {
+  for (const name of ['world-palette', 'world-tools', 'palette-catalog', 'palette-terrain']) {
     const source = await readFile(new URL('../ui/' + name + '.js', import.meta.url), 'utf8')
     for (const [, phrase] of source.matchAll(/\bt\('([^']+)'/g)) {
       assert.ok(translations[phrase], phrase)

@@ -83,7 +83,15 @@ function requireTools(view) {
   return tools
 }
 
-export function paintOptions(view, cost, material) {
+export function materialPrice(view, material) {
+  const tools = toolsOf(view)
+  if (tools?.canPaintCost && material !== undefined && Object.hasOwn(tools.materialCosts ?? {}, material))
+    return tools.materialCosts[material]
+}
+
+const sightCodes = { auto: '0', hide: '1', show: '2' }
+
+export function paintOptions(view, cost, material, visibility) {
   const tools = requireTools(view)
   const options = {}
   if (cost !== undefined) {
@@ -94,6 +102,11 @@ export function paintOptions(view, cost, material) {
   if (material !== undefined) {
     if (!Object.hasOwn(materialsOf(view), material)) throw Error(t('Покрытие недоступно на этой карте.'))
     options.material = material
+  }
+  if (visibility !== undefined) {
+    if (!view.map || typeof visibility !== 'string' || !Object.hasOwn(sightCodes, visibility))
+      throw Error(t('Ручная видимость клеток недоступна.'))
+    options.visibility = visibility
   }
   if (!Object.keys(options).length) throw Error(t('Выберите покрытие или задайте цену.'))
   return options
@@ -117,6 +130,7 @@ export function stampOptions(view, source, visibility, count) {
 
 export function batchCommand(view, ids, { op, field, value }) {
   const tools = requireTools(view)
+  if (!['hide', 'show', 'set', 'erase'].includes(op)) throw Error(t('Выберите действие.'))
   const actors = [...new Set(ids)]
   if (!actors.length) throw Error(t('Выберите объекты.'))
   if (actors.length > limits.batch) throw Error(t('За раз можно изменить до {limit} объектов.', { limit: limits.batch }))
@@ -136,13 +150,20 @@ export function batchCommand(view, ids, { op, field, value }) {
   return command
 }
 
+export function chosenCell(view, point) {
+  if (!view.map || !point) throw Error(t('Выберите клетки на карте.'))
+  const { x, y } = point
+  if (!Number.isInteger(x) || !Number.isInteger(y) || view.map.tiles[y]?.[x] == null)
+    throw Error(t('Клетка за границей карты.'))
+  return { x, y }
+}
+
 export function brushCommand(view, brush, input) {
   const tools = requireTools(view)
   if (!view.map || !input?.length) throw Error(t('Выберите клетки на карте.'))
   const keys = new Set(), cells = []
-  for (const { x, y } of input) {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || view.map.tiles[y]?.[x] == null)
-      throw Error(t('Клетка за границей карты.'))
+  for (const point of input) {
+    const { x, y } = chosenCell(view, point)
     const key = x + ',' + y
     if (keys.has(key)) continue
     keys.add(key)
@@ -150,10 +171,14 @@ export function brushCommand(view, brush, input) {
   }
   if (brush.mode === 'paint') {
     if (cells.length > limits.paint) throw Error(t('За раз можно изменить до {limit} клеток.', { limit: limits.paint }))
-    const options = paintOptions(view, brush.cost, brush.material)
-    const { cost, material } = options
+    const options = paintOptions(view, brush.cost, brush.material, brush.visibility)
+    const { material, visibility } = options
+    // A standard tile can reset a manually overridden price even if its
+    // symbol is unchanged. The engine supplies the default, not the client.
+    const cost = options.cost ?? materialPrice(view, material)
     if (cells.every(({ x, y }) => (cost === undefined || view.map.tiles[y][x] === cost) &&
-        (material === undefined || view.map.landscape?.rows[y]?.[x] === material)))
+        (material === undefined || view.map.landscape?.rows?.[y]?.[x] === material) &&
+        (visibility === undefined || (tools.visibility?.[y]?.[x] ?? '0') === sightCodes[visibility])))
       throw Error(t('Такие значения уже заданы.'))
     return { kind: 'paint', cells, ...options }
   }

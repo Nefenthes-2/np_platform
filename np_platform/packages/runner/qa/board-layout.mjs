@@ -31,6 +31,11 @@ async function render(browser, width, height, dpr, language, web) {
   const game = gameController()
   page.on('close', () => game.close())
   await page.exposeFunction('checkAction', cmd => game.table.check(cmd))
+  await page.exposeFunction('workshopRequest', async (op, data, session) => {
+    assert.match(op, /^workshop\.(list|preview|apply)$/)
+    const answer = await game.exchange(op, data, session)
+    return { answer, next: game.table.status() }
+  })
   await page.exposeFunction('issue', async cmd => {
     const result = await game.table.dispatch(cmd)
     return { result, status: game.table.status() }
@@ -57,6 +62,11 @@ async function render(browser, width, height, dpr, language, web) {
         return result
       },
       check: cmd => window.checkAction(cmd),
+      exchange: async (...args) => {
+        const { answer, next } = await window.workshopRequest(...args)
+        if (args[0] === 'workshop.apply') window.show(next)
+        return answer
+      },
     })
   }, { language, web })
   async function load(source) {
@@ -147,17 +157,28 @@ async function palette({ page, load, language }, grid, sizes) {
 
   await load(await makeBlank({ source: 'open', map: true, grid }))
   await at(page, 'pieces').click()
+  await panel(page, ['visibility-cells', 'visibility-pieces', 'fog', 'arm'], true)
+  assert.equal(await at(page, 'visibility-cells').getAttribute('aria-pressed'), 'true')
+  await at(page, 'visibility-pieces').click()
   const noPieces = en ? 'No pieces on the map.' : 'На карте нет фигур.'
   await blocked('arm', noPieces)
   await at(page, 'operation').selectOption('set')
   await blocked('arm', noPieces)
+  await at(page, 'shapes').click()
+  await panel(page, ['shape', 'material', 'price-settings', 'arm'], true)
   await at(page, 'paint').click()
+  assert.equal(await at(page, 'material').count(), 8)
+  const priceReason = en ? 'Select “Step cost” to change the cost.' : 'Включите «Цена шага», чтобы изменить стоимость.'
+  await at(page, 'price-settings').click()
+  await blocked('cost', priceReason)
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
-    await panel(page, ['collapse', 'change-cost', 'cost', 'radius', 'arm'])
+    await panel(page, ['collapse', 'material', 'price-settings', 'change-cost', 'cost', 'radius', 'pin-brush', 'arm'], true)
     if ([571, 360].includes(width)) await shot(page, '.rn-game')
   }
-  await at(page, 'cost').fill('0')
+  await page.locator('[data-world=material][data-id=x]').click()
+  assert.equal(await at(page, 'change-cost').isChecked(), false)
+  assert.equal(await at(page, 'cost').inputValue(), '0')
   await at(page, 'radius').last().click()
   await at(page, 'arm').click()
   assert.equal(await at(page, 'paint').getAttribute('aria-pressed'), 'true')
@@ -165,18 +186,25 @@ async function palette({ page, load, language }, grid, sizes) {
   await page.locator('[data-cell="12,8"]').click()
   await page.waitForFunction(() => window.state.view.map.tiles[8][12] === 0)
   assert.deepEqual(await page.evaluate(() => window.state.view.map.tiles[8].slice(9, 17)), [0,0,0,0,0,0,0,1])
+  assert.equal(await page.evaluate(() => window.state.view.map.landscape.rows[8][12]), 'x')
   await page.keyboard.press('Escape')
   assert.equal(await at(page, 'paint').getAttribute('aria-pressed'), 'false')
   await at(page, 'undo').click()
   await page.waitForFunction(() => window.state.view.map.tiles[8][12] === 1)
+  await shapeAndFog(page, grid)
   await load(await makeBlank({ source: 'empty', map: false }))
   assert.equal(await at(page, 'paint').isVisible(), false)
   await at(page, 'stamp').click()
   await shot(page, '.rn-world-panel')
-  await panel(page, ['collapse', 'source', 'visibility', 'count', 'create'], true)
-  const noSample = en ? 'There are no objects to copy in this game.' : 'В партии нет объектов для копирования.'
-  await blocked('create', noSample)
-  assert.equal(await at(page, 'source').getAttribute('aria-description'), noSample)
+  if (await at(page, 'add').isVisible()) {
+    await panel(page, ['collapse', 'recent'], true)
+    assert.equal(await at(page, 'create').count(), 0)
+  } else {
+    await panel(page, ['collapse', 'source', 'visibility', 'count', 'create'], true)
+    const noSample = en ? 'There are no objects to copy in this game.' : 'В партии нет объектов для копирования.'
+    await blocked('create', noSample)
+    assert.equal(await at(page, 'source').getAttribute('aria-description'), noSample)
+  }
   await page.keyboard.press('Escape')
   await at(page, 'list').click()
   await panel(page, ['search', 'filter', 'all', 'operation', 'batch'], true)
@@ -184,6 +212,148 @@ async function palette({ page, load, language }, grid, sizes) {
   await blocked('clear', en ? 'No objects selected.' : 'Нет выбранных объектов.')
   await blocked('batch', en ? 'Select objects.' : 'Выберите объекты.')
   await page.keyboard.press('Escape')
+}
+
+// Same workshop and status path for the rail and the cell menu. No mocks
+// for the catalog, placement, active board or the returned session.
+async function creationAndPointer({ page, game, load }, grid) {
+  const source = await makeBlank({ source: 'open', map: true, grid })
+  await load(source)
+  const cell = (x, y) => page.locator('[data-cell="' + x + ',' + y + '"]')
+  const go = (key, id) => page.locator('[data-world="' + key + '"]' +
+    (id == null ? '' : '[data-id="' + id + '"]')).click()
+  async function placed(id, x, y) {
+    await page.waitForFunction(key => !!window.state.view.entities[key]?.position, id)
+    await settle(page)
+    const entity = game.table.status().view.entities[id]
+    assert.deepEqual(entity.position, { x, y })
+    return entity
+  }
+  async function menu(x, y) {
+    await cell(x, y).click({ button: 'right' })
+    await page.locator('[data-context-add]').click()
+    await page.locator('[data-context-source="template:fighter"]').waitFor()
+    return page.locator('[data-context-source]').evaluateAll(rows => rows.map(b => b.dataset.contextSource))
+  }
+  await go('add')
+  await go('pin-source', 'template:fighter')
+  await go('blank')
+  assert.equal(await page.locator('.rn-world-palette').getAttribute('data-mode'), 'create')
+  await cell(12, 8).click()
+  assert.match((await placed('empty_0', 12, 8)).type, /^NPBlank/)
+  assert.equal(await page.locator('.rn-world-palette').getAttribute('data-mode'), '')
+  const rows = await menu(13, 8)
+  assert.deepEqual(rows.slice(0, 2), ['', 'template:fighter'])
+  await page.locator('[data-context-source="template:fighter"]').click()
+  assert.equal((await placed('empty_1', 13, 8)).type, 'Character')
+  await go('stamp')
+  await go('recent')
+  await page.locator('[data-world=use-source][data-id="template:fighter"]').waitFor()
+  assert.equal(await at(page, 'use-source').count(), 1)
+  await go('collapse')
+  await menu(11, 8)
+  await page.locator('[data-context-source=""]').click()
+  assert.match((await placed('empty_2', 11, 8)).type, /^NPBlank/)
+  await go('add')
+  await go('use-source', 'type:Target')
+  await cell(12, 7).click()
+  assert.equal((await placed('empty_3', 12, 7)).type, 'Target')
+  for (const [mode, ink] of [['arrow', 'arrow'], ['line', 'line'], ['pen', 'line'], ['erase', 'eraser'], ['mark']]) {
+    await go('draw')
+    await go('drawing', mode)
+    if (ink) {
+      await page.locator('[data-ink-tool="' + ink + '"]').waitFor()
+      if (ink === 'line') assert.equal(await page.locator('[data-ink=freehand]').getAttribute('aria-pressed'), String(mode === 'pen'))
+    } else await page.locator('.rn-game.rn-marking').waitFor()
+    await settle(page)
+    assert.equal(await at(page, 'draw').getAttribute('aria-pressed'), 'true')
+    assert.equal(await at(page, 'pointer').getAttribute('aria-pressed'), 'false')
+    if (mode === 'arrow') await shot(page, '.rn-game')
+    const hit = await at(page, 'pointer').evaluate(b => {
+      const r = b.getBoundingClientRect()
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      if (b.contains(top)) return null
+      const rect = el => {
+        if (!el) return null
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return [x, y, width, height]
+      }
+      return { cursor: rect(b), blockedBy: top?.className, overlay: rect(top) }
+    })
+    assert.equal(hit, null, JSON.stringify({ grid, mode, size: page.viewportSize(), hit }))
+    await go('pointer')
+    assert.equal(await page.locator('[data-ink-tool], .rn-game.rn-marking').count(), 0)
+    assert.equal(await at(page, 'draw').getAttribute('aria-pressed'), 'false')
+    assert.equal(await at(page, 'pointer').getAttribute('aria-pressed'), 'true')
+  }
+  console.log('Palette · ' + grid + ' · blank, pinned template from cell menu, recent, type, drawing and pointer')
+}
+
+// Drive the real scroller. The preview must match the affected cells and
+// releasing the mouse must produce exactly one command per gesture.
+async function shapeAndFog(page, grid) {
+  const button = (name, id) => page.locator('[data-world="' + name + '"][data-id="' + id + '"]')
+  const cell = (x, y) => page.locator('[data-cell="' + x + ',' + y + '"]')
+  const center = async (x, y) => cell(x, y).evaluate(node => {
+    const r = node.getBoundingClientRect()
+    const point = [r.x + r.width / 2, r.y + r.height / 2]
+    if (!document.elementFromPoint(...point)?.closest('.rn-grid')) throw Error('Cell covered ' + node.dataset.cell)
+    return point
+  })
+  const baseline = () => page.evaluate(() => [window.sent, window.state.view.revision])
+  const committed = async ([sent, revision]) => {
+    await page.waitForFunction(n => window.state.view.revision === n + 1, revision)
+    assert.deepEqual(await baseline(), [sent + 1, revision + 1])
+  }
+  async function undo() {
+    await page.keyboard.press('Escape')
+    const before = await baseline()
+    await at(page, 'undo').click()
+    await committed(before)
+    assert.equal(await at(page, 'undo').isDisabled(), true)
+  }
+  for (const [shape, count] of [['line', 3], ['rect', 8], ['area', 9]]) {
+    await at(page, 'shapes').click()
+    await button('shape', shape).click()
+    await button('material', 'h').click()
+    await at(page, 'change-cost').uncheck()
+    await button('radius', '0').click()
+    await at(page, 'arm').click()
+    const before = await baseline()
+    const line = shape === 'line'
+    const a = await center(11, line ? 8 : 7)
+    const b = await center(13, line ? 8 : 9)
+    await page.mouse.move(...a)
+    await page.mouse.down()
+    await page.mouse.move(...b, { steps: 4 })
+    await page.waitForFunction(n =>
+      document.querySelector('.rn-world-stroke path')?.getAttribute('d')?.split('M').length === n + 1, count)
+    assert.deepEqual(await baseline(), before)
+    await page.mouse.up()
+    await committed(before)
+    const tiles = await page.evaluate(() => window.state.view.map.tiles)
+    assert.equal(tiles.flat().filter(x => x === 2).length, count)
+    assert.equal(tiles[8][12], shape === 'rect' ? 1 : 2)
+    assert.equal(tiles[7][11], line ? 1 : 2)
+    await undo()
+    assert.equal(await page.evaluate(() => window.state.view.map.tiles.flat().every(cost => cost === 1)), true)
+  }
+  for (const kind of ['hide', 'show', 'auto']) {
+    await at(page, 'pieces').click()
+    await at(page, 'visibility-cells').click()
+    await button('fog', kind).click()
+    await at(page, 'arm').click()
+    const before = await baseline()
+    await cell(12, 8).click()
+    await committed(before)
+    assert.equal(await cell(12, 8).getAttribute('data-visibility'), kind === 'auto' ? null : kind)
+    assert.equal(await page.evaluate(() => window.state.view.map.tiles[8][12]), 1)
+    if (kind === 'auto') {
+      await undo()
+      assert.equal(await cell(12, 8).getAttribute('data-visibility'), 'show')
+    }
+  }
+  console.log('Palette · ' + grid + ' · line, outline, area, hide, show, auto and undo')
 }
 
 // Run against the actual disabled shortcut and a captured pointer. The two
@@ -447,13 +617,19 @@ try {
   const narrow = await render(browser, 360, 760, 2, 'ru', true)
   await rail(desktop, 'square')
   await rail(narrow, 'hex')
-  if (!process.argv.includes('--rail')) {
+  if (process.argv.includes('--creation')) {
+    await narrow.page.setViewportSize({ width: 375, height: 812 })
+    await creationAndPointer(desktop, 'square')
+    await creationAndPointer(narrow, 'hex')
+  } else if (!process.argv.includes('--rail')) {
     await coveredBrush(desktop, 'square')
     const overlay = await render(browser, 1366, 768, 1, 'ru', true)
     await coveredBrush(overlay, 'hex')
     await overlay.page.close()
     await palette(desktop, 'square', [[820,545], [571,380], [546,320], [1024,680], [1366,768]])
     await palette(narrow, 'hex', [[412,796], [360,640], [320,500], [375,812]])
+    await creationAndPointer(desktop, 'square')
+    await creationAndPointer(narrow, 'hex')
     for (const grid of ['square', 'hex']) {
       await mapChecks(desktop, grid)
       await mapChecks(narrow, grid)

@@ -5,44 +5,59 @@
   position: relative; z-index: 8; flex: 0 0 40px; isolation: isolate;
   width: 40px; height: 100%; min-height: 0; overflow: visible;
   container: world-rail / size;
+  & .rn-world-rail, & .rn-world-track {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0;
+  }
   & .rn-world-rail {
-    display: flex; flex-direction: column; align-items: center; gap: 5px;
-    height: 100%; padding: 6px 0; overflow: hidden auto; overscroll-behavior: contain;
-    scrollbar-width: none; border-right: var(--edge);
-    background: linear-gradient(90deg, #162e2c, #102223 82%, #0d1d1d);
+    height: 100%; padding: 5px 0; overflow: hidden; border-right: var(--edge);
+    background: linear-gradient(90deg, var(--panel), var(--bg));
     box-shadow: inset 1px 0 #f1d09a16, 2px 0 6px #05101150;
     & button {
-      position: relative; flex: 0 0 32px; width: 32px; padding: 0;
+      position: relative; flex: 0 0 32px; width: 32px; height: 32px; min-height: 32px; padding: 0;
       border-color: transparent; background: none; box-shadow: none;
     }
-    & button svg { width: 20px; height: 20px; color: #dec697 }
+    & button svg { width: 20px; height: 20px; color: color-mix(in srgb, var(--ink) 50%, var(--gold)) }
+    & button:hover:enabled { background: var(--surface); border-color: var(--gold) }
     & button[aria-expanded=true], & button[aria-pressed=true] {
-      border-color: #9c8152; background: linear-gradient(#58472a, #3e311e); box-shadow: var(--shade);
-      & svg { color: #ffda8b }
+      border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel));
+      box-shadow: var(--shade);
+      & svg { color: var(--gold) }
     }
     & button:has(.rn-world-badge:not(:empty)) {
-      border-color: var(--accent); background: linear-gradient(#2b594c, #1d423a);
-      & svg { color: #b6f1d7 }
+      border-color: var(--accent); background: color-mix(in srgb, var(--accent) 23%, var(--panel));
+      & svg { color: var(--accent) }
     }
     & [data-world=undo]:enabled svg { color: var(--accent) }
+    & [data-world=settings] svg { color: var(--muted) }
   }
-  & .rn-world-rule { flex: 0 0 1px; width: 23px; margin: 2px 0; background: #92805b77 }
+  & .rn-world-track {
+    width: 100%; flex: 1 1 0; border-block: var(--rule); padding: 4px 0;
+    overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+    scroll-snap-type: y proximity; scroll-padding-block: 4px;
+    & button { scroll-snap-align: start }
+    & button:last-child { scroll-snap-align: end }
+  }
   & .rn-world-badge:not(:empty) {
     position: absolute; bottom: -3px; right: -3px; padding: 0 3px; min-width: 14px;
-    font: 600 12px/14px var(--sans); color: #092421; background: var(--accent);
-    border-radius: 3px; box-shadow: 0 0 0 1px #0e2222;
+    font: 600 12px/14px var(--sans); color: var(--bg); background: var(--accent);
+    border-radius: 3px; box-shadow: 0 0 0 1px var(--bg);
   }
   & .rn-world-panel {
     display: flex; flex-direction: column; position: absolute; inset: var(--world-top, 0px) auto auto 100%;
     width: min(302px, var(--world-room, calc(100vw - 42px)));
     max-height: var(--world-height, 100%);
-    &[data-section=list] { height: max(100%, 320px) }
+    &:is([data-section=list],[data-section=add],[data-section=settings]) { height: max(100%, 320px) }
     border-right: 1px solid #977b4b; background: var(--panel);
     border-bottom: 1px solid #977b4b; border-bottom-right-radius: 5px;
     box-shadow: inset 1px 0 #f1d09a12, 6px 6px 18px #0007;
     container: world-panel / inline-size;
     & > * { min-width: 0 }
     & button { min-width: 0; padding: 5px 8px }
+    & button:not(.rn-flat, .rn-primary, [aria-pressed=true]) {
+      background: linear-gradient(var(--surface), var(--panel));
+      &:hover:enabled { background: var(--surface); border-color: var(--gold) }
+    }
+    & :is(input:not([type=checkbox]), textarea, select) { background: var(--bg) }
     & :is(input, select, textarea) { min-width: 0; max-width: 100% }
     & input[type=checkbox] {
       width: 17px; height: 17px; flex: none; min-height: 17px; margin: 0;
@@ -52,7 +67,7 @@
   }
   & .rn-world-heading, & .rn-world-footer, & .rn-world-feedback {
     flex: none; padding: 8px 11px; display: flex; gap: 7px; align-items: center;
-    background: linear-gradient(110deg, #263d39, #1d3331); border-bottom: var(--edge);
+    background: linear-gradient(110deg, var(--surface), var(--panel)); border-bottom: var(--edge);
   }
   & .rn-world-heading {
     padding: 5px 6px 5px 12px; justify-content: space-between;
@@ -60,12 +75,13 @@
     & button { padding: 0; width: 32px; flex: none; border: 0; background: none; box-shadow: none }
   }
   & .rn-world-footer {
-    border-bottom: 0; border-top: var(--edge); background: #102324;
+    border-bottom: 0; border-top: var(--edge); background: var(--bg);
     & button { flex: 1; min-height: 34px }
+    &:empty { display: none }
     & .rn-world-danger { background: linear-gradient(#60342a, #442720); border-color: #b66f55; color: #ffdfc8 }
   }
   & .rn-world-feedback {
-    border: 0; background: #102324; overflow-wrap: anywhere;
+    border: 0; background: var(--bg); overflow-wrap: anywhere;
     font-size: 13px; max-height: 24%; overflow: auto; display: block; user-select: text;
     &:empty { display: none }
     &:not(.rn-negative) { color: var(--accent) }
@@ -94,6 +110,12 @@
     & .rn-caption { white-space: normal; overflow-wrap: anywhere; text-align: left }
     & svg { width: 17px; height: 17px }
   }
+  & .rn-world-price {
+    border-block: var(--rule);
+    & summary { padding: 8px 0; color: var(--gold); cursor: pointer; font-size: 13px }
+    & .rn-world-cost { border: 0; padding: 0 }
+    & .rn-world-hint { margin-block: 6px }
+  }
   & .rn-world-cost {
     border-top: var(--rule); padding-top: 10px;
     &:first-child { border-top: 0; padding-top: 0 }
@@ -107,7 +129,7 @@
     & button { width: 32px; padding: 0 }
   }
   & .rn-world-sample {
-    background: #0e20208c; padding: 8px; border: var(--rule); gap: 10px;
+    background: color-mix(in srgb, var(--bg) 60%, transparent); padding: 8px; border: var(--rule); gap: 10px;
     overflow-wrap: anywhere; color: var(--muted); font-size: 13px;
     & .rn-portrait { width: 36px; height: 36px; font-size: 17px }
   }
@@ -123,7 +145,7 @@
     & button { min-height: 28px; font-size: 13px; padding: 3px 6px }
   }
   & .rn-world-body .rn-world-rows {
-    flex: 1 1 0; min-height: 103px; overflow: hidden auto; background: #0e1e1e;
+    flex: 1 1 0; min-height: 103px; overflow: hidden auto; background: var(--bg);
     border: var(--rule); border-radius: 3px;
     & > .rn-world-hint { padding: 10px }
     & > button { width: 100% }
@@ -131,8 +153,8 @@
   & .rn-world-row {
     display: grid; grid-template-columns: minmax(0,1fr) 30px 30px; align-items: center;
     padding: 0 3px 0 8px; border-bottom: var(--rule);
-    &:hover { background: #203d3b }
-    &:has(:checked) { background: #283f35; box-shadow: inset 2px 0 var(--accent) }
+    &:hover { background: var(--surface) }
+    &:has(:checked) { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); box-shadow: inset 2px 0 var(--accent) }
     & > button { padding: 2px }
     & label { display: flex; gap: 7px; min-width: 0; align-items: center; padding: 5px 0 }
   }
@@ -141,6 +163,53 @@
     & > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
     & > span + span { font-size: 13px; color: var(--muted) }
     & svg { vertical-align: middle; margin-right: 4px }
+  }
+  & .rn-world-body .rn-world-links, & .rn-world-shapes {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px;
+  }
+  & .rn-world-links button:last-child:nth-child(odd) { grid-column: 1 / -1 }
+  & .rn-world-shapes {
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    & button { flex-direction: column; gap: 3px; font-size: 13px; padding-inline: 3px }
+  }
+  & .rn-world-panel button .rn-caption { white-space: normal; overflow-wrap: anywhere }
+  & .rn-world-panel .rn-world-name { flex: 1; text-align: left }
+  & .rn-world-panel .rn-world-choices, & .rn-world-presets {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: 4px;
+    & button { justify-content: flex-start }
+  }
+  & .rn-world-panel :is([data-world=drawing],[data-world=use-source],[data-world=use-brush]) {
+    justify-content: flex-start; text-align: left; gap: 7px;
+  }
+  & .rn-world-setting, & .rn-world-candidate {
+    display: grid; grid-template-columns: minmax(0,1fr) 32px; align-items: center;
+    border-bottom: var(--rule); padding-block: 2px; min-width: 0;
+    &:hover { background-color: var(--surface) }
+    & > button:has(> svg:only-child) { justify-content: center; padding: 0 }
+    & > button:has(.rn-world-name) { justify-content: flex-start }
+  }
+  & .rn-world-body .rn-world-catalog { min-height: 148px }
+  & .rn-world-body .rn-world-presets {
+    max-height: 140px; min-height: 0; overflow: hidden auto; border: var(--rule); background: var(--bg);
+  }
+  & .rn-world-setting {
+    grid-template-columns: minmax(0,1fr) 32px 32px;
+    & label { display: flex; align-items: center; gap: 7px; min-width: 0; padding-block: 5px }
+    & label span { overflow-wrap: anywhere }
+    & label:has(:not(:checked)[type=checkbox]) { color: var(--muted) }
+  }
+  & .rn-world-panel button:is([data-world=pin-brush],[data-world=pin-source],[data-world=unpin-brush]) {
+    padding: 3px; width: 31px; min-height: 31px; border: none; box-shadow: none; background: transparent;
+    & svg { color: var(--muted) }
+    &[aria-pressed=true] svg { color: var(--gold); fill: var(--gold) }
+    &:hover:enabled { background: var(--surface) }
+  }
+  & .rn-world-panel [data-world=blank] { min-height: 36px }
+  & :is([data-section=paint],[data-section=shapes],[data-section=add]) .rn-world-body { gap: 7px }
+  & :is([data-section=paint],[data-section=shapes]) .rn-world-radius {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 6px;
+    & > span { grid-column: 1/-1; color: var(--muted); font-size: 13px }
+    & .rn-world-line button { flex: 1; width: auto }
   }
   & .rn-world-removal {
     margin: 0; padding-left: 19px; overflow-wrap: anywhere;
@@ -151,7 +220,10 @@
 @container world-panel (width < 256px) {
   .np-runner .rn-world-palette {
     & .rn-world-query { grid-template-columns: minmax(0,1fr) min(108px,50%) }
-    & .rn-world-materials { grid-template-columns: minmax(0,1fr) }
+    & .rn-world-materials, & .rn-world-body .rn-world-links { grid-template-columns: minmax(0,1fr) }
+    & .rn-world-panel button { font-size: 13px }
+    & .rn-world-segments button { padding-inline: 3px; gap: 4px }
+    & .rn-world-body .rn-world-rows { min-height: 117px }
     & .rn-world-heading h3 { font-size: 16px }
     & .rn-world-footer { flex-direction: column }
     & .rn-world-footer button { width: 100% }
@@ -159,7 +231,8 @@
 }
 @container world-rail (height < 360px) {
   .np-runner .rn-world-palette {
-    & .rn-world-rail { gap: 2px; padding-block: 3px }
+    & .rn-world-rail, & .rn-world-track { gap: 2px; padding-block: 3px }
+    & .rn-world-rail button { min-height: 30px; height: 30px; flex-basis: 30px }
     & .rn-world-body { gap: 7px; padding: 7px 9px }
     & .rn-world-footer { padding-block: 5px }
     & .rn-world-heading { padding-block: 2px }

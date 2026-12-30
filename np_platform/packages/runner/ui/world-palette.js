@@ -1,11 +1,21 @@
-import { t } from '../locale.js'
+import { languagePack, readLanguage, t } from '../locale.js'
+import { profileName } from './bindings.js'
+import { creationPanel, newCatalog } from './palette-catalog.js'
+import { defaultOrder, pinLimit, preferences } from './palette-preferences.js'
+import { brushName, terrainPanel, visibilityPanel } from './palette-terrain.js'
 import { box, button, el, icon, input, portrait, select as dropdown, span, targets } from './widgets.js'
 import {
-  batchCommand, brushCommand, fieldsFor, fieldValue, filterObjects,
-  limits, materialsOf, paintOptions, stampOptions, toolsOf,
+  batchCommand, brushCommand, chosenCell, fieldsFor, fieldValue, filterObjects,
+  limits, materialsOf, stampOptions, toolsOf,
 } from './world-tools.js'
 
 const glyphs = {
+  shapes: 'M3 9 10 2M4 13h8v8H4zM15 5h6v6h-6zM15 20l3-6 4 6z',
+  settings: 'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10M7 3h4v4H7zM13 10h4v4h-4zM7 17h4v4H7z',
+  up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7',
+  arrow: 'M3 19 20 4M10 4h10v10', line: 'M4 20 20 4M3 18h3v3H3zM18 3h3v3h-3z',
+  rect: 'M3 5h18v14H3z', area: 'M3 5h18v14H3zM3 11l6-6M3 17 15 5M7 19 21 5M13 19l8-8M19 19l2-2',
+  erase: 'M3 14 14 3l7 7-11 11H9zM8 9l7 7M10 21h11',
   pointer: 'M4 3l16 10-7 1-4 7zM13 14l5 7',
   paint: 'M3 16c3-4 6-2 7 0 1 4-4 5-9 5 2-1 2-3 2-5ZM8 12 18 2c2-2 5 1 3 3L11 15M14 6l4 4',
   stamp: 'M5 17v-2c0-3 4-2 5-5 0-2-2-3-2-5C8 0 16 0 16 5c0 2-2 3-2 5 1 3 5 2 5 5v2ZM4 21h16M8 13h8',
@@ -64,13 +74,15 @@ function initial(view) {
     source: placeable ? tools.stampable[0] : Object.keys(view.entities)[0],
     outside: !placeable, count: '1', visibility: 'inherit', radius: 0,
     search: '', filter: 'all', checked: new Set(), shown: 40,
-    list: { op: 'hide' }, pieces: { op: 'hide' },
+    list: { op: 'hide' }, pieces: { op: 'hide' }, catalog: newCatalog(), shape: 'line',
+    sight: 'hide', cells: !!view.map && !Object.values(view.entities).some(e => e.position),
   }
 }
 
 // The host draws the preview and submits one complete stroke on pointer-up.
 // Never arm on opening a tab, and keep the palette's drafts out of the save.
-export function worldPalette({ status, dispatch, report, change, select }) {
+export function worldPalette({ status, dispatch, report, change, select,
+  catalog, create, draw, library, importFile, pointer: choosePointer, canCreate = () => true }) {
   const node = el('aside', 'rn-world-palette')
   node.dataset.runner = 'world-palette'
   const rail = box('rn-world-rail')
@@ -91,54 +103,121 @@ export function worldPalette({ status, dispatch, report, change, select }) {
   panel.append(box('rn-world-heading', title, back), body, feedback, footer)
   panel.hidden = node.hidden = true
   node.append(rail, panel)
-  let context, view, draft, pending, armed, confirmation, tab, language
+  let context, view, draft, pending, armed, confirmation, tab, language, translation
   let buttons, labels, sizeObserver, revision, footerReason
   const getView = () => status()?.view
   const available = now => !!toolsOf(now) && context === sectionKey(now)
 
+  let owner, scope, prefs, recent = [], request, enabled, track, tips
+  const allowed = () => !!toolsOf(getView()) && canCreate()
+  const canAdd = () => !!create && allowed()
+
   function createRail() {
-    language = t('Инструменты ведущего')
-    node.setAttribute('aria-label', language)
+    const scroll = track?.scrollTop ?? 0
+    const focused = rail.contains(document.activeElement) && document.activeElement.dataset.world
+    language = readLanguage()
+    translation = languagePack()
+    const heading = t('Инструменты ведущего')
+    node.setAttribute('aria-label', heading)
+    rail.setAttribute('role', 'group')
+    rail.setAttribute('aria-label', heading)
     describe(back, t('Свернуть'))
     labels = {
-      paint: t('Покрытие и цена'), stamp: t('Копии объектов'),
-      pieces: t('Кисть по фигурам'), list: t('Список объектов'),
+      add: t('Создание'), paint: t('Кисть'), shapes: t('Фигуры'), pieces: t('Видимость'),
+      draw: t('Рисование'), stamp: t('Библиотека'), list: t('Список объектов'), settings: t('Настройка панели'),
     }
-    const pointer = tool('pointer', t('Отключить кисть') + ' · Esc', cancel, 'pointer')
+    tips = {
+      add: t('Создание · пустая сущность, типы и шаблоны'),
+      paint: t('Кисть · покрытие, стены и цена шага'),
+      shapes: t('Фигуры · линия, прямоугольник и область'),
+      pieces: t('Видимость · туман и фигуры'),
+      draw: t('Рисование · стрелки и пометки'),
+      stamp: t('Библиотека · образцы и копии'),
+      list: t('Список объектов · массовая правка'),
+    }
+    const pointer = tool('pointer', t('Курсор') + ' · Esc', () => {
+      cancel()
+      if (available(getView())) choosePointer?.()
+    }, 'pointer')
     const undo = tool('undo', t('Отменить последнюю правку'), undoLast, 'undo')
     buttons = { pointer, undo }
-    const tabs = Object.keys(labels).map(key => {
-      const glyph = { list: 'group', pieces: 'aim' }[key] || key
-      const b = tool(key, labels[key], () => open(key), glyph)
+    const icons = { add: 'plus', list: 'group', stamp: 'book', pieces: 'eye', draw: 'edit' }
+    for (const [key, name] of Object.entries(labels)) {
+      const b = tool(key, name, () => open(key), icons[key] || key)
       b.append(span('rn-world-badge'))
       buttons[key] = b
-      return b
-    })
-    rail.replaceChildren(pointer, box('rn-world-rule'), ...tabs, box('rn-world-rule'), undo)
+    }
+    track = box('rn-world-track', ...prefs.layout.order.map(key => buttons[key]))
+    rail.replaceChildren(pointer, track, buttons.settings)
+    refreshRail()
+    track.scrollTop = scroll
+    if (focused && buttons[focused] && !buttons[focused].hidden) buttons[focused].focus({ preventScroll: true })
   }
+
+  rail.addEventListener('keydown', event => {
+    if (event.key === 'Escape') return
+    event.stopPropagation()
+    if (event.repeat && event.key === 'Enter') event.preventDefault()
+    const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    event.preventDefault()
+    const visible = [...rail.querySelectorAll('button:not([hidden]):enabled')]
+    const i = visible.indexOf(event.target)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 :
+      (i + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length
+    visible[next]?.focus()
+  })
 
   function refreshFooter() {
     const reason = pending ? t('Дождитесь завершения правки.') : footerReason
     for (const b of footer.children) availability(b, reason)
   }
 
+  // Ink and markers also have shortcuts outside this rail. Track just the
+  // two attributes that describe those modes, never mutations inside the grid.
+  let drawingRoot, drawingSurface, drawingObserver
+  function reflectDrawing() {
+    if (!buttons) return
+    const active = drawingRoot?.classList.contains('rn-marking') || drawingSurface?.hasAttribute('data-ink-tool')
+    buttons.pointer.setAttribute('aria-pressed', String(!active && !armed && !tab))
+    buttons.draw.setAttribute('aria-pressed', String(!!active))
+  }
+
+  function observeDrawing() {
+    if (!draw || drawingRoot?.contains(node)) return
+    drawingRoot = node.closest('.rn-game')
+    if (!drawingRoot) return
+    drawingSurface = drawingRoot.querySelector('.rn-scroll')
+    drawingObserver ??= new MutationObserver(reflectDrawing)
+    drawingObserver.disconnect()
+    drawingObserver.observe(drawingRoot, { attributeFilter: ['class'] })
+    if (drawingSurface) drawingObserver.observe(drawingSurface, { attributeFilter: ['data-ink-tool'] })
+    reflectDrawing()
+  }
+
   function refreshRail() {
     const tools = toolsOf(view)
-    buttons.paint.hidden = !view.map || (!tools.canPaintCost && !Object.keys(materialsOf(view)).length)
-    buttons.pieces.hidden = !view.map
+    const canPaint = !!view.map && (tools.canPaintCost || Object.keys(materialsOf(view)).length > 0)
+    const available = { add: canAdd(), paint: canPaint, shapes: canPaint, pieces: !!view.map,
+      draw: !!view.map && !!draw, stamp: true, list: true, undo: true }
+    for (const key of defaultOrder)
+      buttons[key].hidden = !available[key] || prefs.layout.hidden.includes(key)
     availability(buttons.undo, pending ? t('Дождитесь завершения правки.') :
       confirmation ? t('Сначала подтвердите или отмените удаление.') :
       !tools.canUndo && t('Отмена доступна сразу после правки ведущего.'))
     refreshFooter()
-    buttons.pointer.setAttribute('aria-pressed', String(!armed && !tab))
     for (const [key, label] of Object.entries(labels)) {
       const b = buttons[key], on = armed?.tab === key
       b.setAttribute('aria-expanded', String(tab === key))
       b.setAttribute('aria-pressed', String(on))
-      b.querySelector('.rn-world-badge').textContent = on ? String(armed.radius) : ''
-      describe(b, on ? armed.label + ' · ' + t('Радиус {n}', { n: armed.radius }) + ' · Esc' : label)
+      const placing = on && armed.mode === 'create'
+      b.querySelector('.rn-world-badge').textContent = on ? placing ? '+' : String(armed.radius) : ''
+      const action = !on ? '' : placing ? activeTitle() : activeTitle() + ' · ' + t('Радиус {n}', { n: armed.radius })
+      describe(b, on ? action + ' · Esc' : tips[key] || label)
     }
+    reflectDrawing()
     node.dataset.mode = armed?.mode ?? ''
+    node.dataset.shape = armed?.shape ?? 'free'
     node.setAttribute('aria-busy', String(!!pending))
   }
 
@@ -161,21 +240,24 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     const table = node.closest('.rn-game')
     if (table) sizeObserver.observe(table)
     const bounds = (table ?? owner ?? node.parentElement).getBoundingClientRect()
+    const scale = rail.width / node.offsetWidth || 1
     const top = Math.max(0, bounds.top)
     const bottom = Math.min(innerHeight, bounds.bottom)
-    const height = Math.max(0, Math.min(Math.max(bottom - rail.top, 320), bottom - top))
+    const height = Math.max(0, Math.min(Math.max(bottom - rail.top, 320 * scale), bottom - top)) / scale
     const width = Math.max(256, (owner?.clientWidth ?? 0) - node.offsetWidth)
-    const room = Math.min(width, Math.min(innerWidth, bounds.right) - rail.right)
+    const room = Math.min(width, (Math.min(innerWidth, bounds.right) - rail.right) / scale)
     panel.style.setProperty('--world-room', Math.max(0, room) + 'px')
     panel.style.setProperty('--world-height', height + 'px')
-    const y = Math.max(top, Math.min(rail.top, bottom - panel.offsetHeight))
-    panel.style.setProperty('--world-top', y - rail.top + 'px')
+    const y = Math.max(top, Math.min(rail.top, bottom - panel.offsetHeight * scale))
+    panel.style.setProperty('--world-top', (y - rail.top) / scale + 'px')
   }
 
   function closePanel() {
+    forgetCatalog()
     const previous = tab
     const giveBack = panel.contains(document.activeElement)
     tab = confirmation = null
+    if (draft) draft.forgetPins = false
     sizeObserver?.disconnect()
     panel.hidden = true
     if (giveBack) buttons[previous]?.focus({ preventScroll: true })
@@ -197,6 +279,9 @@ export function worldPalette({ status, dispatch, report, change, select }) {
   function open(key) {
     if (!available(getView())) return
     if (tab === key) return cancel()
+    if (key === 'add' && !canAdd()) return
+    draft.forgetPins = false
+    forgetCatalog()
     const wasActive = !!armed
     armed = confirmation = null
     tab = key
@@ -210,22 +295,225 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     measure()
     if (key === 'list') body.querySelector('[data-world=search]').focus({ preventScroll: true })
     else back.focus({ preventScroll: true })
+    if (key === 'add') void fetchSources()
     if (wasActive) change()
   }
 
-  function arm(options, label) {
-    armed = { ...options, tab, radius: draft.radius, label }
+  function activeTitle() {
+    if (armed.mode === 'create') return armed.source?.label || t('Пустая сущность')
+    if (armed.mode === 'paint') return brushName(view, armed)
+    if (armed.mode === 'stamp') {
+      const sample = view.entities[armed.source]
+      return t('Копии · {name}', { name: sample ? titleOf(sample) : armed.source })
+    }
+    return [operationNames()[armed.mode], armed.field?.label].filter(Boolean).join(' · ')
+  }
+
+  function arm(options) {
+    if (!available(getView()) || pending) return
+    armed = { radius: draft.radius, ...options, tab }
+    const label = activeTitle()
     closePanel()
     refreshRail()
     change()
-    report(label + ' · ' + t('Ведите по карте. Esc отключает кисть.'))
+    const help = options.mode === 'create' ? t('Щёлкните по клетке. Esc отменяет размещение.') :
+      options.shape && options.shape !== 'free' ? t('Протяните от первой клетки до последней. Esc отключает кисть.') :
+      t('Ведите по карте. Esc отключает кисть.')
+    report(label + ' · ' + help)
+  }
+
+  function settings() {
+    if (!available(getView())) return false
+    if (tab !== 'settings') open('settings')
+    return true
+  }
+
+  function remember(source) {
+    if (!available(getView()) || !canAdd() || typeof source?.id !== 'string' || !source.id) return
+    recent = [source.id, ...recent.filter(id => id !== source.id)].slice(0, 8)
+    if (tab === 'add' || tab === 'stamp') redraw()
+  }
+
+  // The host may replace the session while applying a workshop edit. The
+  // same local GM keeps recent ids, but roles, projects and live catalogs do
+  // not share any source objects, callbacks or in-flight results.
+  async function external(action, created) {
+    if (!available(getView()) || pending) return false
+    cancel()
+    const before = owner
+    try {
+      const result = await action()
+      if (before !== owner || !toolsOf(getView())) return false
+      if (result === false || result?.ok === false) return false
+      if (created && (result === true || result?.ok)) remember(created)
+      return true
+    } catch (error) {
+      if (before === owner && available(getView())) report(error.message, true)
+      return false
+    }
+  }
+
+  function choose(source, outside) {
+    if (!canAdd() || !available(getView()) || pending) return
+    if (outside || !getView().map) return external(() => create(source), source)
+    arm({ mode: 'create', source, radius: 0 })
+  }
+
+  function forgetCatalog() {
+    request = null
+    if (draft) draft.catalog.sources = draft.catalog.error = null
+  }
+
+  async function fetchSources() {
+    if (!catalog || !canAdd() || tab !== 'add') return
+    const model = draft.catalog
+    const token = request = {}
+    try {
+      const result = await catalog()
+      if (request !== token || !available(getView()) || !canAdd()) return
+      if (!Array.isArray(result?.sources)) throw Error(t('Образцы недоступны.'))
+      model.sources = result.sources
+    } catch (error) {
+      if (request !== token || !available(getView()) || !canAdd()) return
+      model.error = error.message || t('Образцы недоступны.')
+    }
+    request = null
+    redraw()
+  }
+
+  function saveSettings(saved) {
+    message(saved ? '' : t('Настройки доступны до закрытия стола. Локальное хранилище недоступно.'), !saved)
+  }
+
+  function pin(id) {
+    const ids = prefs.pins.ids
+    const i = ids.indexOf(id)
+    if (i >= 0) ids.splice(i, 1)
+    else if (ids.length < pinLimit) ids.unshift(id)
+    else return message(t('Уже закреплено {n}. Снимите одну звезду.', { n: pinLimit }), true)
+    saveSettings(prefs.savePins())
+    redraw()
+  }
+
+  function addPanel() {
+    draft.catalog.enabled = !!catalog
+    creationPanel({ body, model: draft.catalog, map: view.map, favorites: prefs.pins.ids,
+      recent, tool, choose, pin, reload: reload => {
+        if (reload) forgetCatalog()
+        redraw()
+        if (reload) void fetchSources()
+      } })
+  }
+
+  function drawPanel() {
+    for (const [id, label, glyph] of [
+      ['arrow', t('Стрелка'), 'arrow'], ['line', t('Отрезок'), 'line'], ['pen', t('Перо'), 'edit'],
+      ['mark', t('Пометка'), 'pin'], ['erase', t('Ластик'), 'erase'],
+    ]) {
+      const b = tool('drawing', label, () => external(() => draw(id)), glyph, label)
+      b.dataset.id = id
+      body.append(b)
+    }
+    body.append(hint(t('Выберите инструмент и рисуйте на карте. Esc вернёт курсор.')))
+  }
+
+  function importTool(kind) {
+    if (!allowed() || !importFile) return
+    const name = kind === 'image' ? t('Подложка…') : kind === 'map' ? t('Импорт карты…') : t('Импорт…')
+    const run = () => allowed() && external(() => kind ? importFile(kind) : importFile())
+    return tool(kind ? 'import-' + kind : 'import', name, run, kind ? 'map' : 'open', name)
+  }
+
+  function settingsPanel() {
+    const { layout } = prefs
+    const save = () => {
+      saveSettings(prefs.saveLayout())
+      createRail()
+      redraw()
+    }
+    body.append(hint(t('Порядок и видимость кнопок сохраняются в вашем профиле.')))
+    const list = box('rn-world-settings')
+    for (const [index, key] of layout.order.entries()) {
+      const label = key === 'undo' ? t('Отмена правки') : labels[key]
+      const visible = control('show-tool', label, input('', 'checkbox'), () => {
+        layout.hidden = visible.checked ? layout.hidden.filter(item => item !== key) : [...layout.hidden, key]
+        save()
+      })
+      visible.dataset.id = key
+      visible.checked = !layout.hidden.includes(key)
+      const move = offset => {
+        const name = offset < 0 ? t('Выше · {name}', { name: label }) : t('Ниже · {name}', { name: label })
+        const id = offset < 0 ? 'up' : 'down'
+        const target = index + offset
+        const b = tool('move-' + id, name, () => {
+          layout.order.splice(index, 1)
+          layout.order.splice(target, 0, key)
+          save()
+          const row = body.querySelector('[data-world=show-tool][data-id=' + key + ']').closest('label').parentElement
+          const next = row.querySelector('[data-world=move-' + id + ']')
+          const focus = next.disabled ? row.querySelector('button:enabled') : next
+          focus.focus()
+          row.scrollIntoView({ block: 'nearest' })
+        }, id, '', 'rn-flat')
+        b.dataset.id = key
+        availability(b, (target < 0 || target >= layout.order.length) && t('Край списка.'))
+        return b
+      }
+      list.append(box('rn-world-setting', el('label', '', visible, span('', label)), move(-1), move(1)))
+    }
+    body.append(list)
+    const { brushes, ids } = prefs.pins
+    if (brushes.length || ids.length) {
+      if (draft.forgetPins) {
+        body.append(hint(t('Убрать все звёзды с кистей и образцов этой кампании?')),
+          box('rn-world-segments',
+            tool('keep-pins', t('Нет'), () => {
+              draft.forgetPins = false
+              redraw()
+            }, null, t('Нет')),
+            tool('clear-pins', t('Да'), () => {
+              brushes.length = ids.length = 0
+              draft.forgetPins = false
+              saveSettings(prefs.savePins())
+              redraw()
+            }, null, t('Да'))))
+      } else {
+        const label = t('Очистить избранное')
+        body.append(tool('forget-pins', label, () => {
+          draft.forgetPins = true
+          redraw()
+          body.querySelector('[data-world=keep-pins]').focus()
+        }, 'star', label, 'rn-flat'))
+      }
+    }
+    const reset = t('Вернуть стандартный вид')
+    footer.append(tool('reset', reset, () => {
+      layout.order = [...defaultOrder]
+      layout.hidden = []
+      draft.forgetPins = false
+      save()
+    }, 'undo', reset))
   }
 
   function update() {
-    const now = getView()
+    const state = status() ?? {}
+    const now = state.view
     const next = toolsOf(now) ? sectionKey(now) : null
-    const reset = context !== next
-    const differentLanguage = language !== t('Инструменты ведущего')
+    const profile = next && profileName({ ...state, members: state.members ?? [] })
+    const project = state.extras?.workshop?.projectId
+    const campaign = next && (project || [now.name, now.scene])
+    const key = next && JSON.stringify([profile, campaign, state.me, project ? state.roomId : now.sessionId])
+    const access = !!next && canCreate()
+    const identity = scope !== key || access !== enabled
+    const reset = context !== next || identity
+    if (identity) {
+      owner = next && {}
+      scope = key
+      enabled = access
+      recent = []
+      prefs = next && preferences(profile, campaign)
+    }
+    const differentLanguage = language !== readLanguage() || translation !== languagePack()
     const wasActive = !!armed
     if (reset) {
       closePanel()
@@ -238,13 +526,17 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     if (!view) {
       rail.replaceChildren()
       title.textContent = ''
-      language = buttons = null
+      drawingObserver?.disconnect()
+      drawingRoot = drawingSurface = null
+      language = translation = buttons = track = null
       node.dataset.mode = ''
+      delete node.dataset.shape
       node.removeAttribute('aria-busy')
       if (wasActive) change()
       return
     }
-    if (!buttons || differentLanguage) createRail()
+    if (!buttons || differentLanguage || identity) createRail()
+    observeDrawing()
     const changed = reset || revision !== now.revision
     revision = now.revision
     if (changed) {
@@ -322,6 +614,17 @@ export function worldPalette({ status, dispatch, report, change, select }) {
 
   async function apply(cells) {
     if (!armed || pending || !available(getView())) return false
+    if (armed.mode === 'create') {
+      if (!canAdd()) return false
+      const { source } = armed
+      return attempt(() => {
+        const current = getView()
+        const point = chosenCell(current, cells?.[0])
+        if (current.map.tiles[point.y][point.x] === 0)
+          throw Error(t('Клетка непроходима. Выберите пол или освободите клетку кистью.'))
+        return external(() => create(source, point), source)
+      })
+    }
     return attempt(() => submit(brushCommand(getView(), armed, cells)))
   }
 
@@ -338,10 +641,14 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     footer.replaceChildren()
     footerReason = ''
     if (confirmation) confirmRemoval()
-    else if (tab === 'paint') paintPanel()
+    else if (tab === 'paint' || tab === 'shapes') paintPanel()
+    else if (tab === 'add') addPanel()
+    else if (tab === 'settings') settingsPanel()
+    else if (tab === 'draw') drawPanel()
     else if (tab === 'stamp') stampPanel()
     else if (tab === 'list') objectPanel()
-    else operationPanel(true)
+    else visibilityPanel({ body, view, draft, tool, arm, redraw, brushFooter, message,
+      operations: () => operationPanel(true) })
     refreshFooter()
     body.scrollTop = scroll
     const rows = body.querySelector('.rn-world-rows')
@@ -378,76 +685,56 @@ export function worldPalette({ status, dispatch, report, change, select }) {
       tool('confirm', t('Удалить копии'), accept, null, t('Удалить · {n}', { n: command.actors.length }), 'rn-world-danger'))
   }
 
-  function brushFooter(action, caption = t('Включить кисть')) {
+  function brushFooter(action, caption = t('Включить кисть'), onRadius, accessory) {
     const options = [0, 1, 2, 3].map(n => {
       const b = tool('radius', n ? t('Радиус {n}', { n }) : t('Одна клетка'), () => {
         draft.radius = n
+        onRadius?.()
         for (const item of options) item.setAttribute('aria-pressed', String(item === b))
       }, null, String(n))
       b.dataset.id = String(n)
       b.setAttribute('aria-pressed', String(draft.radius === n))
       return b
     })
-    body.append(box('rn-world-radius', span('', t('Радиус кисти')), line(...options)))
+    body.append(box('rn-world-radius', span('', t('Радиус кисти')), line(...options), accessory))
     footer.append(tool('arm', caption, () => attempt(action), 'aim', caption, 'rn-primary'))
   }
 
   function paintPanel() {
-    const materials = Object.entries(materialsOf(view))
-    if (materials.length) {
-      const tiles = box('rn-world-materials')
-      const reset = tool('keep-material', t('Не менять'), () => {
-        draft.material = undefined
-        message('')
-        redraw()
-      }, null, t('Не менять'), 'rn-flat')
-      reset.setAttribute('aria-pressed', String(draft.material === undefined))
-      body.append(line(span('rn-world-label', t('Покрытие')), reset), tiles)
-      for (const [code, material] of materials) {
-        const name = material.label || code
-        const title = name + ' · ' + code
-        const b = tool('material', title, () => {
-          draft.material = code
-          message('')
-          redraw()
-        }, 'land-' + material.kind, name)
-        b.setAttribute('aria-pressed', String(draft.material === code))
-        b.dataset.id = code
-        if (/^#[0-9a-f]{6}$/i.test(material.color)) b.style.setProperty('--swatch', material.color)
-        tiles.append(b)
+    terrainPanel({ body, view, draft, shape: tab === 'shapes' ? draft.shape : 'free',
+      tool, control, availability, message, redraw, brushFooter, arm, prefs, saveSettings,
+      background: importTool('image') })
+  }
+
+  function libraryActions() {
+    if (!allowed()) return
+    const buttons = [
+      importTool(),
+      library && tool('library', t('Мастерская'), () => allowed() && external(library), 'hammer', t('Мастерская')),
+      !view.map && importTool('map'),
+    ].filter(Boolean)
+    if (canAdd()) {
+      const browse = filter => {
+        draft.catalog.query = ''
+        draft.catalog.filter = filter
+        open('add')
       }
+      const showRecent = recent.length && catalog
+      const title = showRecent ? t('Недавние') : t('Создать объект')
+      buttons.push(tool('recent', title, () => browse(showRecent ? 'recent' : ''), showRecent ? 'time' : 'plus', title))
+      if (catalog) buttons.push(tool('templates', t('Шаблоны'), () => browse('templates'), 'book', t('Шаблоны')))
     }
-    if (toolsOf(view).canPaintCost) {
-      const enabled = control('change-cost', t('Цена шага'), input('', 'checkbox'), () => {
-        draft.changeCost = enabled.checked
-        updateCost()
-        message('')
-        if (draft.changeCost) cost.focus()
-      })
-      enabled.checked = draft.changeCost
-      const cost = control('cost', t('Цена шага'), input(draft.cost, 'number'), value => {
-        draft.cost = value
-        message('')
-      }, 'input')
-      cost.min = '0'
-      cost.step = 'any'
-      function updateCost() {
-        availability(cost, !draft.changeCost && t('Включите «Цена шага», чтобы изменить стоимость.'))
-      }
-      updateCost()
-      body.append(box('rn-world-cost', el('label', '', enabled, t('Цена шага')), cost),
-        hint(t('Ноль закрывает проход. Покрытие само по себе цену не меняет.')))
-    } else body.append(hint(t('Эта карта не поддерживает изменение цены.')))
-    brushFooter(() => {
-      const cost = draft.changeCost ? (draft.cost.trim() ? Number(draft.cost) : NaN) : undefined
-      const options = paintOptions(getView(), cost, draft.material)
-      const name = [materialsOf(view)[draft.material]?.label,
-        cost !== undefined && t('Цена {n}', { n: cost })].filter(Boolean).join(' · ')
-      arm({ mode: 'paint', ...options }, name || labels.paint)
-    })
+    if (!buttons.length) return
+    body.append(box('rn-world-links', ...buttons))
   }
 
   function stampPanel() {
+    libraryActions()
+    if (canAdd() && !Object.keys(view.entities).length) {
+      body.append(hint(t('Создайте первый объект или импортируйте его. Здесь можно будет размещать копии.')))
+      return
+    }
+    if (body.childElementCount) body.append(span('rn-world-label', t('Копии объектов')))
     const stampable = toolsOf(view).stampable
     const map = !!view.map && stampable.length > 0
     const outside = draft.outside || !map
@@ -510,7 +797,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
       body.append(hint(t('Одна копия на каждую свободную клетку. До {n} за один штрих.', { n: limits.stamp })))
       brushFooter(() => {
         stampOptions(getView(), draft.source, draft.visibility)
-        arm({ mode: 'stamp', source: draft.source, visibility: draft.visibility }, t('Копии · {name}', { name: titleOf(sample) }))
+        arm({ mode: 'stamp', source: draft.source, visibility: draft.visibility })
       }, t('Размещать копии'))
     }
   }
@@ -644,8 +931,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
         options.value = fieldValue(current, data.raw ?? '', data.clear)
       }
       if (onMap) {
-        const label = [names[data.op], current?.label].filter(Boolean).join(' · ')
-        arm({ mode: data.op, ...options }, label)
+        arm({ mode: data.op, ...options })
       } else return submit(batchCommand(getView(), draft.checked, options))
     }
     if (onMap) brushFooter(submitOperation)
@@ -710,7 +996,10 @@ export function worldPalette({ status, dispatch, report, change, select }) {
 
   update()
   return {
-    node, update, cancel, apply,
+    node, update, cancel, apply, settings, remember,
+    get favorites() { return new Set(available(getView()) && canAdd() ? prefs.pins.ids : []) },
+    get shape() { return armed?.shape ?? 'free' },
+    get visibility() { return armed?.mode === 'paint' ? armed.visibility ?? null : null },
     get active() { return !!armed && available(getView()) },
     get mode() { return armed && available(getView()) ? armed.mode : null },
     get radius() { return armed?.radius ?? 0 },
