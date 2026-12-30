@@ -11,7 +11,29 @@ const { serveRunner } = await import(process.env.NP_WEB_DIR
 const output = process.env.NP_SCREENSHOTS
 const service = await serveRunner()
 let browser, page
-const errors = [], replies = []
+const errors = [], replies = [], images = []
+function watchResponses(tab) {
+  // Moving past a fog boundary may revoke a portrait while its request is
+  // in flight. Accept 410 only for an older image set on the same page.
+  const art = { latest: -1, retired: -1 }
+  images.push(art)
+  tab.on('request', request => {
+    const n = Number(request.headers()['x-np-art'])
+    if (Number.isSafeInteger(n)) art.latest = Math.max(art.latest, n)
+  })
+  tab.on('response', r => {
+    if (r.status() < 400) return
+    if (r.status() === 410 && r.url() === service.url + 'api/image' &&
+        r.headers()['content-type']?.startsWith('application/json')) {
+      const n = r.request().postDataJSON().art
+      if (Number.isSafeInteger(n) && n >= 0) {
+        art.retired = Math.max(art.retired, n)
+        return
+      }
+    }
+    errors.push(r.status() + ' ' + r.url())
+  })
+}
 const wait = selector => page.locator(selector).first().waitFor({ state: 'visible' })
 const click = selector => page.locator(selector).first().click()
 const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -211,6 +233,9 @@ async function timeControls() {
   await wait('[data-cell="18,46"][data-mark=private]')
   await shot('gm-mark')
   await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.rn-hero.rn-mark').count(), 0)
+  assert.equal(await page.locator('[data-runner=sheet]').count(), 0)
+  await click('.rn-hero[data-actor=ira]')
   await tool('sheet')
   await click('[data-ruling=add]')
   const field = name => page.locator('[data-ruling=' + name + ']')
@@ -246,7 +271,7 @@ async function confrontation() {
   page = await browser.newPage({viewport:{width:1366,height:768},locale:'ru-RU'})
   page.setDefaultTimeout(7500)
   page.on('pageerror',err=>errors.push(err.message))
-  page.on('response', r=>{ if(r.status()>=400)errors.push(r.status()+' '+r.url()) })
+  watchResponses(page)
   await page.goto(service.url)
   await wait('body[data-ready=true]')
   await click('[data-story=expedition]')
@@ -299,7 +324,7 @@ async function narrow() {
   await page.close()
   page = await browser.newPage({ viewport:{width:320,height:568}, hasTouch:true, locale:'ru-RU' })
   page.on('pageerror',err=>errors.push(err.message))
-  page.on('response', r=>{ if(r.status()>=400)errors.push(r.status()+' '+r.url()) })
+  watchResponses(page)
   page.setDefaultTimeout(7500)
   await page.goto(service.url)
   await wait('body[data-ready=true]')
@@ -419,7 +444,7 @@ try {
   page = await browser.newPage({viewport:{width:1366,height:768},locale:'ru-RU'})
   page.setDefaultTimeout(7500)
   page.on('pageerror',err=>errors.push(err.message))
-  page.on('response', r=>{ if(r.status()>=400)errors.push(r.status()+' '+r.url()) })
+  watchResponses(page)
   await page.addInitScript(() => {
     window.playing = []
     const Native = window.Audio
@@ -437,6 +462,7 @@ try {
   await timeControls()
   await confrontation()
   await narrow()
+  for (const art of images) if (art.retired >= 0) assert.ok(art.retired < art.latest, JSON.stringify(art))
   assert.deepEqual(errors,[])
   console.log('Player commands. Expedition',first,'· Parcel',second,'· Arena area, GM clock, rulings, reinforcements, map notes and local audio OK')
 } catch(error) {

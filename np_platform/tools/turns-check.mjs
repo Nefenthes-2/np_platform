@@ -296,7 +296,10 @@ async function drill(c) {
   await key('t')
   await right('5,2')
   await has('.rn-target-menu', 'Сейчас ходит')
-  assert.equal(await page.locator('[data-context-action]').count(), 0)
+  const unavailable = page.locator('[data-context-action]')
+  assert.ok(await unavailable.count() > 0)
+  assert.ok(await unavailable.evaluateAll(buttons =>
+    buttons.every(b => b.disabled && b.dataset.npHint?.includes('Сейчас ходит'))))
   await key('Escape')
   await click(tab('chat'))
   await at('.rn-chat input').fill('Держим позицию!')
