@@ -49,7 +49,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (redraw) {
       redraw = false
       const { x0, x1, y0, y1, step, left, top } = frame
-      if (!(focus.x >= x0 && focus.x < x1 && focus.y >= y0 && focus.y < y1)) {
+      if (!motion?.pan && !(focus.x >= x0 && focus.x < x1 && focus.y >= y0 && focus.y < y1)) {
         focus = { x: Math.floor((x0 + x1) / 2), y: Math.floor((y0 + y1) / 2) }
       }
       const hadFocus = wrap.contains(document.activeElement)
