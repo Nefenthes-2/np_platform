@@ -345,14 +345,29 @@ async function narrow() {
   page.setDefaultTimeout(7500)
   await page.goto(service.url)
   await wait('body[data-ready=true]')
-  for (const [width, height] of [[320,568],[390,844],[800,390]]) {
+  for (const [width, height] of [[320,568],[390,844],[568,320],[640,360],[800,390]]) {
     await page.setViewportSize({width,height})
     await frame()
     assert.ok(await page.evaluate(()=>document.body.scrollWidth <= innerWidth))
+    // The global preferences and Web breakpoints must not hide both icons and labels.
+    for (const name of ['library', 'runner']) {
+      const tab = page.locator('.np-head [data-tab=' + name + ']')
+      const visiblePart = await tab.evaluate(el => [...el.children].some(child =>
+        child.getBoundingClientRect().width > 12 && child.getBoundingClientRect().height > 10))
+      assert.ok(visiblePart, name + ' tab is empty at ' + width)
+    }
+    const selected = page.locator('[data-story][aria-pressed=true]')
+    assert.ok(await selected.evaluate(el => {
+      const row = el.getBoundingClientRect(), panel = el.parentElement.getBoundingClientRect()
+      return row.top >= panel.top - 1 && row.bottom <= panel.bottom + 1
+    }), 'Selected campaign clipped at ' + width)
     const story = await page.locator('[data-story=outpost]').boundingBox()
     assert.ok(story.width>40 && story.height>=30)
     const start = await page.locator('[data-operation=practice]').boundingBox()
-    assert.ok(start.y + start.height <= height, 'Player button must be visible')
+    assert.ok(start.y >= 0 && start.y + start.height <= height, 'Player button must be visible at ' + width)
+    await page.locator('[data-story=workshop]').tap()
+    assert.equal(await page.locator('[data-story=workshop]').getAttribute('aria-pressed'), 'true')
+    await page.locator('[data-story=loot]').tap()
     await shot('shelf-'+width)
   }
   await page.locator('[data-story=expedition]').tap()

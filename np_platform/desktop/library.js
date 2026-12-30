@@ -4,6 +4,14 @@ const artwork = story => new URL('../examples/art/' + story.cover, import.meta.u
 
 const normalize = value => value.toLowerCase().replaceAll('ё', 'е').replace(/(\d)\s*[xх×]\s*(?=\d)/g, '$1×')
 
+// Reveal the selected entry without scrolling the surrounding page on a phone.
+function reveal(list, active) {
+  if (!active || list.scrollHeight <= list.clientHeight) return
+  const panel = list.getBoundingClientRect(), item = active.getBoundingClientRect()
+  if (item.top < panel.top) list.scrollTop += item.top - panel.top - 2
+  else if (item.bottom > panel.bottom) list.scrollTop += item.bottom - panel.bottom + 2
+}
+
 function shelfSearch(list, entries, translate, select) {
   const box = document.createElement('label')
   box.className = 'np-shelf-search'
@@ -36,12 +44,9 @@ function shelfSearch(list, entries, translate, select) {
     }
     count.textContent = total + ' / ' + entries.length
     empty.hidden = total > 0
-    if (first && !list.querySelector(available + '[aria-pressed=true]')) select(first)
     const active = list.querySelector(available + '[aria-pressed=true]')
-    if (active && list.scrollHeight > list.clientHeight) {
-      const panel = list.getBoundingClientRect(), item = active.getBoundingClientRect()
-      if (item.top < panel.top || item.bottom > panel.bottom) list.scrollTop += item.top - panel.top - 4
-    }
+    if (!active && first) select(first)
+    else reveal(list, active)
   }
   input.addEventListener('input', filter)
   box.parentElement.addEventListener('keydown', event => {
@@ -81,6 +86,7 @@ export function mountLibrary(root, translate = text => text) {
     }
     for (const button of root.querySelectorAll('[data-story]'))
       button.setAttribute('aria-pressed', String(button.dataset.story === story.key))
+    revealSelection()
     $('#scene-art').src = artwork(story)
     for (const field of ['title','description','party','map','time'])
       $('#story-' + field).textContent = field === 'title' ? story.title : translate(story[field])
@@ -105,7 +111,10 @@ export function mountLibrary(root, translate = text => text) {
     list.append(button)
     entries.push([story, button])
   }
+  const revealSelection = () => reveal(list, list.querySelector('[data-story][aria-pressed=true]'))
   shelfSearch(list, entries, translate, select)
+  // Reflow can move a selected game to a different row in landscape.
+  new ResizeObserver(revealSelection).observe(list)
   select(library[0])
   return () => selected
 }

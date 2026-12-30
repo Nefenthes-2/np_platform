@@ -47,25 +47,24 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
   #library .np-cover-buttons button { padding: 10px 12px; font-size: 14px; }
 }
 @media (max-width: 720px) {
-  #library { overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto minmax(580px,1fr); }
+  #library { overflow: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: max-content max-content }
   .np-shelf { padding: 10px; }
   .np-shelf h1, .local-note, .np-shelf-list small, .np-shelf-list img { display: none; }
   .np-shelf-tools:not(:has(button:not([hidden]))) { display:none; }
   #library .np-shelf-list { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; padding: 0; gap: 6px; }
   #library .np-shelf-list b { font-size: 14px; }
-  #library .np-shelf-list button { padding: 10px; }
   .np-head { gap: 6px; padding: 0 7px; }
   .np-head nav button { padding: 0 8px; font-size: 13px; }
-  .np-head nav svg, .np-context #context, .np-brand span { display: none; }
+  .np-context #context, .np-brand span { display: none; }
   #session-state { font-size: 12px; }
   .np-context { min-width: 0; }
   .np-stats { gap: 10px; }
-}
-@media (max-width: 720px) {
-  /* Let the library scroll as one page. No story list can collapse to zero height. */
-  #library { grid-template-columns: minmax(0,1fr); grid-template-rows: max-content max-content }
-  #library .np-shelf-list { overflow: visible }
-  #library .np-shelf-list button { padding: 8px; overflow-wrap: anywhere }
+  /* Keep the selected game's actions within reach as the catalog grows. */
+  #library .np-shelf-list {
+    overflow-y: auto; max-height: 168px;
+    scrollbar-width: thin; scrollbar-color: var(--np-line) var(--np-bg)
+  }
+  #library .np-shelf-list button { padding: 8px; min-height: 52px; overflow-wrap: anywhere }
   #library .np-shelf-list :is(small,img) { display:none }
   #library .np-showcase { grid-template-rows: auto auto; padding: 10px 14px 20px; gap: 12px }
   #library .np-cover-content { padding: 14px; max-height: none; overflow: visible }
@@ -76,7 +75,13 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
   #library .np-options button span { min-width: 0; overflow-wrap: anywhere }
 }
 @media (min-width: 490px) and (max-width: 720px) {
-  #library .np-shelf-list { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #library .np-shelf-list { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 720px) and (min-height: 745px) {
+  #library .np-shelf-list { max-height: 226px }
+}
+@media (max-width: 720px) and (max-height: 480px) {
+  #library .np-shelf-list { max-height: 110px }
 }
 @media (max-width: 440px) {
   .np-head .np-brand { display: none }
@@ -85,7 +90,7 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
   .np-head #np-sound { padding-inline: 6px }
   body > dialog.np-sound-dialog { padding-inline: 14px }
 }
-@media (max-height: 580px) {
+@media (max-height: 580px), (max-width: 720px) and (max-height: 740px) {
   #library .np-cover-content { padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start }
   #library #rules { display: none }
   #library #story-title { font-size: 23px; margin: 0 0 10px }
@@ -95,8 +100,16 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
   #library #story-hint { order: 3 }
   #library .np-showcase { gap: 10px }
 }
-@media (max-width: 720px) and (max-height: 540px) and (min-width: 510px) {
-  #library .np-shelf-list button { padding: 6px; min-height: 36px }
+@media (min-width: 510px) and (max-width: 720px) and (max-height: 540px) {
+  #library { grid-template-columns: minmax(216px, 34vw) minmax(0,1fr); grid-template-rows: minmax(0,1fr) }
+  #library .np-shelf { min-width: 0; overflow-y: auto }
+  #library .np-shelf-list { grid-template-columns: minmax(0,1fr); min-height: 80px; max-height: none }
+  #library .np-shelf-list button { min-height: 40px }
+  #library .np-shelf-search { padding-inline: 5px }
+  #library .np-shelf-search input { font-size: 13px }
+  #library .np-shelf-tools button { padding: 7px; gap: 8px }
+  #library .np-shelf-tools button b { font-size: 14px }
+  #library .np-showcase { overflow-y: auto; grid-template-rows: max-content max-content }
 }
 @media (max-width: 930px) {
   .np-head .np-caption { overflow-wrap: normal }
@@ -182,7 +195,10 @@ body { grid-template-rows: 39px minmax(0,1fr) }
 @media (max-width: 700px) {
   .np-head { gap: 4px; padding-inline: 3px }
   .np-head .np-context { gap: 3px }
-  .np-head .np-brand span, .np-head nav button span, .np-head #np-server span {display:none}
+  .np-head .np-brand span, .np-head #np-server span {display:none}
+  .np-head nav button { min-width: 38px; justify-content: center }
+  .np-head:has(#np-preferences) nav button svg { display: block }
+  .np-head nav button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .np-head button.np-brand { padding: 0 4px }
   .np-head nav button {padding-inline: 7px}
 }
