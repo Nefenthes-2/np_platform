@@ -2,10 +2,33 @@ import assert from 'node:assert/strict'
 
 export async function runMaker(test, win) {
   win.setContentSize(1024, 680)
+  await displaySettings(test)
   await lesson(test)
   win.setContentSize(1440, 900)
   await test.click('[data-story="lighthouse"]')
   await editor(test)
+}
+
+async function displaySettings({ click, js, until }) {
+  const button = '.np-maker-settings [data-pref-action=apply]'
+  await click('[data-quick=settings]')
+  for (const [field, value] of [['theme', 'daylight'], ['shape', 'hex'], ['language', 'en']]) {
+    await js(`(() => {
+      const field = document.querySelector('.np-maker-settings [data-pref=${field}]')
+      field.value = '${value}'
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+  }
+  await until('document.documentElement.dataset.npTheme === "daylight" && document.documentElement.dataset.npShape === "hex"')
+  await click(button)
+  await until('document.documentElement.lang === "en" && !document.querySelector(".np-maker-settings")')
+  assert.match(await js('document.querySelector("[data-tab=maker]").textContent'), /Resume project/)
+  await click('[data-quick=settings]')
+  await click('.np-maker-settings [data-pref-action=reset]')
+  await click(button)
+  await until('document.documentElement.lang === "ru" && !document.querySelector(".np-maker-settings")')
+  assert.equal(await js('document.documentElement.dataset.npTheme'), 'emerald')
+  assert.equal(await js('document.documentElement.dataset.npShape'), 'square')
 }
 
 async function lesson(test) {
