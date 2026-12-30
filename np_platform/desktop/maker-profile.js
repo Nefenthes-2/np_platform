@@ -302,6 +302,7 @@ function recordLabel(item, value, detail, tr) {
 }
 
 function makerText(node, value, tr, label) {
+  if (node.matches('.np-dock-text')) return staticText(commands, value, tr)
   if (node.matches('option')) return option(node, value, tr, label)
   if (node.matches('[data-pack=owner-notice]')) return staticText(hints, value, tr)
   if (node.matches('[data-pack=owner-notice] .mk-hint')) return value
@@ -446,6 +447,8 @@ function makerText(node, value, tr, label) {
 }
 
 function makerAttribute(node, key, value, tr, label) {
+  if (node.matches('.np-dock-tool, .np-dock-move, .np-dock-size, .np-dock-slot, .np-dock-menu'))
+    return staticText(commands, value, tr)
   if (node.matches('.mk-chip')) return key === 'aria-label' && value === 'Покрытие · ' + node.dataset.npHint
     ? tr('Покрытие') + ' · ' + node.dataset.npHint : value
   if (key === 'placeholder') {

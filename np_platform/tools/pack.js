@@ -71,7 +71,7 @@ async function assemble(component) {
     'theme.css', 'unavailable.html', 'unavailable.js', 'smoke.js', 'smoke-templates.js', 'smoke-frontier.js',
   ]
   const editor = [
-    'maker-profile.css',
+    'maker-profile.css', 'maker-layout.js', 'maker-layout.css', 'maker-docks.js',
     'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js', 'smoke-packs-maker.js', 'pack-inspector.js',
   ]
   const table = [

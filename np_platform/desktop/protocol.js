@@ -16,7 +16,7 @@ const screens = [
   /^\/packages\/shared\/(?:(?:game-symbols|zone-layers|portal-network)\.js|entity-(?:group|access)\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
 ]
 const makerScreens = [
-  /^\/desktop\/(?:maker\.html|maker-app\.js|maker-profile\.css)$/,
+  /^\/desktop\/(?:maker\.html|maker-app\.js|maker-layout\.(?:css|js)|maker-docks\.js|maker-profile\.css)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|entity-library|portal-graph|access|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
 ]
 const runnerScreens = [

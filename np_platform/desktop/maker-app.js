@@ -1,5 +1,6 @@
 import { topBar, blankChoice } from './top-bar.js'
 import { shell, $ } from './shell.js'
+import { layoutMaker, movableForms } from './maker-layout.js'
 import { mountMaker } from '../packages/maker/view.js'
 import { quickTest } from '../packages/maker/quick-test.js'
 
@@ -40,7 +41,9 @@ export async function desktopMaker({ t = text => text, mountProfile } = {}) {
     context()
   }
 
+  movableForms($('#maker'))
   const maker = mountMaker($('#maker'), {
+    layoutMaker,
     blankProject: beginBlank,
     open: bridge.open, saveDraft: bridge.saveDraft, exportProject: bridge.exportProject,
     importPack: bridge.importPack, exportPack: bridge.exportPack, inspectPacks: bridge.inspectPacks,

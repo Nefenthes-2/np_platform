@@ -1,0 +1,128 @@
+.np-maker .mk-panel.mk-workspace {
+  position: relative;
+  grid-template-columns: var(--dock-left, var(--rail)) minmax(0, 1fr) var(--dock-right, var(--right));
+  grid-template-rows: 44px minmax(0, 1fr) var(--dock-bottom, var(--dock));
+  & .mk-toolbar { overflow: auto hidden; scrollbar-width: thin }
+  & .mk-right {
+    position: static;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    grid-template-rows: minmax(0, 1fr) var(--dock-log, 25vh);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .np-dock-slot {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: 22px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--panel);
+    &[data-pane=left] { grid-area: left }
+    &[data-pane=party] { grid-area: party }
+    &[data-pane=inspector] { grid-row: 1; border-left: var(--border) }
+    &[data-pane=log] { grid-row: 2; border-left: var(--border) }
+    & > :is(.mk-left, .mk-party, .mk-inspector, .mk-log) { grid-area: 2 / 1; min-width: 0; min-height: 0 }
+    & .mk-card { height: min(94%, 108px) }
+    &.is-floating {
+      position: absolute;
+      grid-area: auto;
+      z-index: 8;
+      grid-template-rows: 26px minmax(0, 1fr);
+      border-radius: 5px;
+      border: var(--border);
+      box-shadow: 0 7px 24px #0007;
+      &.is-front { z-index: 9; border-color: var(--gold) }
+      &.will-dock { outline: 2px solid var(--accent) }
+      & :is(.mk-left, .mk-party) { border: 0 }
+    }
+  }
+  & .np-dock-bar {
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    gap: 1px;
+    background: linear-gradient(90deg, var(--bg), var(--panel));
+    border-bottom: var(--faint);
+    font-size: 12px;
+  }
+  & :is(.np-dock-move, .np-dock-tool) {
+    display: inline-flex; align-items: center; gap: 7px;
+    justify-content: center;
+    font: inherit;
+    border: none; box-shadow: none; border-radius: 2px;
+    min-width: 0; min-height: 0;
+    padding: 0 5px;
+    background: none; color: var(--muted);
+    cursor: pointer;
+    &:hover, &:focus-visible { color: var(--gold); background: var(--surface) }
+    & svg {
+      width: 14px; height: 14px;
+      stroke: currentColor; fill: none; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; color: inherit;
+    }
+  }
+  & .mk-toolbar .np-dock-tool {
+    width: 32px; height: 32px;
+    border: var(--border); color: var(--gold); background: var(--surface);
+    & svg { width: 18px; height: 18px }
+    &:hover { border-color: var(--gold) }
+  }
+  & .np-dock-move {
+    flex: 1;
+    cursor: grab; justify-content: start; touch-action: none;
+    padding-left: 9px;
+    &:active { cursor: grabbing }
+    & span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  }
+  & .np-dock-dots {
+    width: 15px; height: 10px;
+    flex: none;
+    background: radial-gradient(circle, currentColor 1.1px, transparent 1.3px) 0 0 / 5px 5px;
+  }
+  &.mk-map [data-pane=left] .np-dock-text { display: none }
+  & .np-dock-size { position: absolute; z-index: 2; touch-action: none }
+  & :is([data-pane=left],[data-pane=inspector]) > .np-dock-size {
+    top: 0; bottom: 0; width: 6px; cursor: ew-resize; right: -3px;
+  }
+  & [data-pane=inspector] > .np-dock-size { left: -3px }
+  & :is([data-pane=party],[data-pane=log]) > .np-dock-size {
+    left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize;
+  }
+  & .np-dock-slot.is-floating > .np-dock-size {
+    inset: auto -2px -2px auto;
+    cursor: nwse-resize;
+    width: 14px; height: 14px;
+    background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 4px);
+    clip-path: polygon(0 100%, 100% 0, 100% 100%);
+  }
+  & .np-dock-size:hover, & .np-dock-size:active { background: var(--accent) }
+  & .np-dock-menu {
+    position: fixed; inset: auto;
+    margin: 0; padding: 8px 14px;
+    min-width: min(265px, 96vw);
+    max-height: calc(100dvh - 16px);
+    color: var(--ink); background: var(--panel);
+    border: var(--border); border-radius: 4px;
+    box-shadow: 0 6px 26px #0008;
+    font: 14px/1.4 var(--sans);
+    &::backdrop { background: transparent }
+    & header { color: var(--gold) }
+    & .np-dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: var(--faint);
+      padding-block: 4px;
+    }
+    & label { display: flex; gap: 9px; align-items: center; cursor: pointer; flex: 1; padding-block: 7px }
+    & .np-dock-tool { padding: 7px; color: var(--gold); min-height: 31px }
+    & .np-dock-tool svg { width: 17px; height: 17px }
+    & [data-dock=reset] { margin: 8px 0 2px; width: 100%; background: var(--surface) }
+  }
+}
+.np-maker dialog.mk-dialog > .mk-form > .mk-heading {
+  cursor: grab; touch-action: none;
+  &:active { cursor: grabbing }
+}

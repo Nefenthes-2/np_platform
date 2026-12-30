@@ -1,0 +1,124 @@
+// Real Maker entry points. Only file picking and the native application
+// bridge are replaced. All resources still use the desktop allow-list.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { makerPage, platformPage } from '../../desktop/protocol.js'
+import { inspect, parse } from '../../desktop/inspect.js'
+import { portalTable } from '../../test/portal-table.js'
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
+  args: ['--disable-background-networking', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND'] })
+const errors = []
+
+async function run(suite) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, offline: true })
+  page.on('pageerror', err => errors.push(err.message))
+  page.setDefaultTimeout(7500)
+  const capture = name => process.env.NP_SCREENSHOTS && page.screenshot({
+    path: process.env.NP_SCREENSHOTS + '/layout-' + (suite ? 'suite-' : '') + name + '.png',
+  })
+  const $ = sel => page.locator(sel)
+  const pane = id => $('.np-dock-slot[data-pane=' + id + ']')
+  const grip = id => pane(id).locator('[data-dock=move]')
+  const menu = () => $('[data-dock=panes]').click()
+  const reset = async () => { await menu(); await $('[data-dock=reset]').click() }
+  const mainWidth = async () => (await $('.mk-main').boundingBox()).width
+  const drag = async (control, dx, dy, cancel = false) => {
+    const b = await control.boundingBox()
+    assert.ok(b)
+    const x = b.x + (b.width > 840 ? 100 : b.width / 2), y = b.y + b.height / 2
+    assert.ok(await control.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), { x, y }),
+      'Handle is obscured at ' + [x, y])
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 10 })
+    if (cancel) await page.keyboard.press('Escape')
+    await page.mouse.up()
+  }
+  await page.route('**/*', async route => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/favicon.ico') return route.abort()
+    const result = await (suite ? platformPage : makerPage)({ method: 'GET', url: 'np://desktop' + pathname })
+    if (!result.ok) errors.push(pathname)
+    await route.fulfill({ contentType: result.headers.get('content-type'), status: result.status,
+      body: Buffer.from(await result.arrayBuffer()) })
+  })
+  await page.exposeFunction('review', inspect)
+  await page.exposeFunction('parse', parse)
+  await page.addInitScript(({ source, suite }) => {
+    if (suite) {
+      localStorage.setItem('np.runner.language.v1', 'en')
+      localStorage.setItem('np.runner.preferences.v1', JSON.stringify({ theme: 'night' }))
+    }
+    window.np = {
+      platform: suite ? () => {} : undefined, onShow() {}, onQuestion() {},
+      modified(state) { window.dirty = state },
+      startupReview: async () => structuredClone(source), inspect: window.review, parse: window.parse,
+    }
+  }, { source: portalTable(), suite })
+  try {
+    await page.goto('https://np.local/desktop/maker.html')
+    await grip('left').waitFor()
+    await page.waitForFunction(() => document.querySelector('.mk-workspace')?.style.getPropertyValue('--dock-right'))
+    assert.deepEqual(errors, [])
+    await capture('initial')
+    const original = await mainWidth()
+    assert.equal(await $('.np-dock-slot').count(), 4)
+    assert.equal(await $('[data-dock=panes]').getAttribute('aria-label'), suite ? 'Editor panels' : 'Панели редактора')
+    await drag(grip('inspector'), -380, 76)
+    const floating = await pane('inspector').boundingBox()
+    assert.ok(await pane('inspector').evaluate(el => el.classList.contains('is-floating')))
+    await drag(pane('inspector').locator('.np-dock-size'), 65, 50)
+    assert.ok((await pane('inspector').boundingBox()).width > floating.width + 50)
+    await drag(grip('log'), -180, -68, true)
+    assert.ok(!await pane('log').evaluate(el => el.classList.contains('is-floating')))
+    await pane('log').locator('[data-dock=hide]').click()
+    assert.ok(await mainWidth() > original + 240)
+    await drag(grip('left'), 170, 56)
+    await drag(grip('party'), 210, -139)
+    await capture('floating')
+    await page.reload()
+    await $('.np-dock-slot[data-pane=inspector].is-floating').waitFor()
+    assert.equal(await $('.np-dock-slot.is-floating').count(), 3)
+    await page.setViewportSize({ width: 1024, height: 640 })
+    await page.waitForFunction(() => [...document.querySelectorAll('.np-dock-slot.is-floating')].every(item => {
+      const r = item.getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 40 && r.bottom <= innerHeight
+    }))
+    await capture('small')
+    await grip('inspector').dblclick()
+    assert.equal(await $('.np-dock-slot.is-floating').count(), 2)
+    await menu()
+    await $('[data-show-pane=log]').check()
+    await page.keyboard.press('Escape')
+    assert.ok(await pane('log').isVisible())
+    await $('[data-maker=entities]').click()
+    assert.equal(await $('.np-dock-slot.is-floating').count(), 0)
+    await $('[data-maker=map]').click()
+    assert.equal(await $('.np-dock-slot.is-floating').count(), 2)
+    await reset()
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.waitForFunction(w => Math.abs(document.querySelector('.mk-main').offsetWidth - w) < 2, original)
+    await $('[data-maker=file]').click()
+    const modal = $('dialog.mk-dialog[open]'), bar = modal.locator('.mk-form > .mk-heading')
+    const centered = await modal.boundingBox()
+    await drag(bar, -200, -36)
+    assert.ok((await modal.boundingBox()).x < centered.x - 175)
+    await bar.dblclick()
+    assert.equal((await modal.boundingBox()).x, centered.x)
+    await page.keyboard.press('Escape')
+    assert.ok(!await page.evaluate(() => window.dirty))
+    assert.deepEqual(errors, [])
+    console.log(suite ? 'Platform EN' : 'Maker RU', 'docking, resize, persistence, Esc, focus and reset passed')
+  } catch (e) {
+    await capture('error')
+    console.error(errors.slice(0, 6), await $('#np-note').textContent())
+    throw e
+  } finally { await page.close() }
+}
+
+try {
+  await run(false)
+  await run(true)
+} finally { await browser.close() }
