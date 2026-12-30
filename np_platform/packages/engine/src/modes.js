@@ -93,6 +93,9 @@ export function zoneIndex(scene, modes) {
   const cells = new Map()
   requireThat(scene.zones === undefined || Array.isArray(scene.zones), 'ZONE', 'Ожидался список зон')
   for (const [i, zone] of (scene.zones ?? []).entries()) {
+    // Слои проверяются отдельно. Индекс старой зоны в общем списке
+    // остаётся тем же для журнала и перехода в другой режим.
+    if (record(zone) && !Object.hasOwn(zone, 'mode') && token(zone.id) && scene.map) continue
     requireThat(scene.map && record(zone) && modes.has(modeId(zone.mode)) &&
       (zone.participants === undefined || participants(zone.participants)) &&
       Array.isArray(zone.cells) && zone.cells.length > 0, 'ZONE', 'Проверьте режим и состав зоны')
@@ -170,7 +173,7 @@ export function validateConditions(build, schema) {
   }
 }
 
-function matches(world, condition) {
+export function matches(world, condition) {
   return !condition || world.get(condition.id, condition.field) === (condition.equals ?? true)
 }
 

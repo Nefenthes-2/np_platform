@@ -100,10 +100,36 @@ function inspector(build, state, prepared, actor, args) {
     if (Object.hasOwn(node, 'var')) return path(node.var, scope)
     const [op] = Object.keys(node)
     const parts = node[op]
+    // Как и в NP Script, одноимённая функция проекта старше операции карты.
     if (Object.hasOwn(schema.functions, op)) {
       const fn = schema.functions[op]
       const bound = new Map(Object.keys(fn.params).map((key, i) => [key, visit(parts[i])]))
       return inspect(expression(schema, world, fn.body), bound, depth + 1)
+    }
+    if (op === 'inZone' || op === 'terrainAt') {
+      // Само правило выполняется на полной карте хоста. Сумма не должна
+      // выдавать закрытый слой или новое покрытие клетки в памяти.
+      const map = build.scene.map
+      const offset = op === 'inZone' ? 1 : 0
+      if (offset) {
+        const layer = map?.layers?.zones.get(readable(visit(parts[0])))
+        if (!layer || layer.hidden || state.mentions?.(layer.id) || state.mentions?.(layer.label) ||
+            (state.sight && !layer.cells.some(p => state.sight.rows[p.y]?.[p.x] === '2'))) throw blocked
+      }
+      let x, y
+      if (parts.length > offset) {
+        x = readable(visit(parts[offset]))
+        y = readable(visit(parts[offset + 1]))
+      } else {
+        const p = index?.positions.get(actor)
+        if (!p || audience.read(actor, map.x) === undefined || audience.read(actor, map.y) === undefined) throw blocked
+        x = p.x
+        y = p.y
+      }
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
+          (map?.terrain.id && state.hidden.includes(map.terrain.id)) ||
+          (state.sight && state.sight.rows[y]?.[x] !== '2')) throw blocked
+      return unknown
     }
     const first = visit(parts[0])
     if (op === 'count' && parts.length === 1 && first === matrix) return unknown
@@ -115,7 +141,8 @@ function inspector(build, state, prepared, actor, args) {
       if (first === row && key === args[input.x]) {
         const y = args[input.y]
         if (state.sight && state.sight.rows[y]?.[key] !== '2') throw blocked
-        if (index.tiles[y]?.[key] !== prepared.initialTiles[y]?.[key]) throw blocked
+        if (index.tiles[y]?.[key] !== prepared.initialTiles[y]?.[key] ||
+            (index.underlay && index.underlay[y]?.[key] !== index.tiles[y]?.[key])) throw blocked
         return unknown
       }
       if (first instanceof Link) {
@@ -153,7 +180,7 @@ function inspector(build, state, prepared, actor, args) {
 }
 
 export function shownCosts(build, state, user, prepared, actor, args, payments) {
-  if (!payments.length || (!state.read && !state.hidden.length)) return payments
+  if (!payments.length || (!state.read && !state.hidden.length && !build.scene.map?.layers)) return payments
   if (!prepared.audience) {
     // stepStart или предыдущий шаг может передать личную вещь. Пересчитываем
     // доступ на ветви, сохраняя запреты и границы обзора до начала пробы.

@@ -2,7 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { compileProject } from '../../../script.js'
 import { counter, envelope, record, requireThat, token } from './protocol.js'
 import { argumentIds, describeCommand, includePrivateRefs, transition } from './actions.js'
-import { startTurn } from './turns.js'
+import { turnEvents, validateZoneEvents } from './zone-events.js'
+import { configurePortals, protectSpawns } from './portals.js'
+import { updatePortal, verifyDecision, verifyOffer } from './zone-state.js'
 import { absent, afterStep, configureMaps, configurePresence, indexMap, validateZones } from './map.js'
 import { flagHistory } from './history.js'
 import { admissions, admit } from './workshop.js'
@@ -82,12 +84,13 @@ function validEntry(build, schema, entry, revision) {
 }
 
 function validateTeamEnd(build, entry, ended, current, event) {
-  const { receipts, refs } = entry
+  const { refs } = entry
+  const receipts = entry.receipts.filter(r => r?.zoneEvent?.phase !== 'turn')
   const stride = event ? 2 : 1
   const valid = ok => requireThat(ok, 'STATE', 'Окончание хода команды расходится с журналом')
   valid(receipts.length === ended.length * stride && receipts.every(r => Array.isArray(r?.changes)))
   // Нельзя открыть скрытый пропуск, просто удалив ID из закрытых ссылок.
-  valid(isDeepStrictEqual(refs, includePrivateRefs(build, [...ended], receipts)))
+  valid(isDeepStrictEqual(refs, includePrivateRefs(build, [...ended], entry.receipts)))
   for (const [i, id] of ended.entries()) {
     valid(entry.user === GM || !build.excluded?.has(id))
     if (event) {
@@ -119,7 +122,7 @@ function validateState(build, world, state, schema) {
   }
   requireThat(isDeepStrictEqual(expected.opening, state.opening), 'STATE', 'Лишняя начальная инициатива')
   if (build.atlas && state.initialBoard !== undefined) {
-    requireThat(expected.turns.current && build.modes.get(expected.mode).turnStart &&
+    requireThat(expected.turns.current && (build.modes.get(expected.mode).turnStart || build.scene.map.layers?.turn) &&
       state.initialBoard !== build.atlas.home && build.atlas.areas.has(state.initialBoard),
     'STATE', 'Недопустимая начальная карта')
   }
@@ -151,6 +154,7 @@ function validateState(build, world, state, schema) {
       }
       active = next
     }
+    validateZoneEvents(active, entry)
     noteTravel(entry, expected)
     if (flags && active.scene.map?.presence) {
       const missing = id => absent(active.scene.map, flags, id)
@@ -209,7 +213,10 @@ function validateState(build, world, state, schema) {
     }
     requireThat(!entry.public || !entry.refs.some(id => expected.hidden.includes(id)),
       'STATE', 'Закрытая запись отмечена как общедоступная')
+    const start = active
     active = replayBoard(active, entry)
+    verifyDecision(start, active, entry)
+    updatePortal(active, expected, flags ?? world, entry)
     replayStacks(active, expected, entry, from)
     if (flags && entry.public) requireThat(!entry.refs.some(id => absent(active.scene.map, flags, id)),
       'STATE', 'Запись об исчезнувшей фигуре')
@@ -217,6 +224,7 @@ function validateState(build, world, state, schema) {
   if (arrivals) admit(active, expected, arrivals.at.get(revision))
   if (build.atlas) requireThat(active.board.id === state.board && boardKey(build, world) === state.board,
     'STATE', 'Текущая карта не совпадает с миром или журналом')
+  requireThat(isDeepStrictEqual(expected.portal, state.portal), 'STATE', 'Предложение перехода расходится с журналом')
   requireThat(isDeepStrictEqual(expected.rulings, state.rulings), 'STATE', 'Записи на листах расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.marks, state.marks), 'STATE', 'Отметки расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.stacks, state.stacks), 'STATE', 'Группы расходятся с журналом')
@@ -238,11 +246,12 @@ export function open(build, saved, seed, limits) {
   if (!build.owners) configureAudience(build, schema)
   configureAtlas(build, world, schema, restored)
   configurePresence(build, schema)
+  configurePortals(build, world, schema, restored)
   validateParameters(build, schema)
   let state
   if (!restored) {
     const flow = initialFlow(build, world)
-    startTurn(world, flow.turns, build.modes.get(flow.mode).turnStart)
+    turnEvents(build, world, flow.turns, build.modes.get(flow.mode).turnStart)
     state = {
       version: 1, buildId: build.id, revision: 0, time: 0, scene: build.scene.id,
       ...flow, assignments: {}, pending: [], hidden: [...build.scene.hidden], journal: [],
@@ -273,6 +282,7 @@ export function open(build, saved, seed, limits) {
   validateMarks(active, state, index)
   if (!restored && !build.atlas) validateZones(build.scene, index)
   const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
+  verifyOffer(live)
   if (active.atlas) loadBoards(active, live, restored)
   else live.fog = openFog(active, live, restored)
   loadMaterials(live)
@@ -302,6 +312,7 @@ export function finish(build, live, before, trail) {
     live.state.board = boardKey(build, live.world)
     live.build = boardFor(build, live.state.board)
     validateTerrain(live.build, live.world, entry)
+    verifyDecision(build, live.build, entry)
   }
   if (!before && live.build === build)
     live.index = afterStep(live.world, build.scene.map, live.index, entry.receipts)
@@ -311,6 +322,12 @@ export function finish(build, live, before, trail) {
   else delete live.state.stacks
   if (live.index !== before?.index) validateMarks(live.build, live.state, live.index)
   if (build.atlas) validateSize(live.build, live.index)
+  if (entry.kind === 'zonePaint' || (entry.kind === 'paint' && entry.command.cost !== undefined)) {
+    if (live.build.scene.map.layers) validateZones(live.build.scene, live.index)
+    protectSpawns(live.build, live.index)
+  }
+  updatePortal(live.build, live.state, live.world, entry)
+  verifyOffer(live)
   if (!before) return
   if (live.build === build) noteTravel(entry, before.state)
   if (live.build !== build)

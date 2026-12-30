@@ -58,6 +58,9 @@ const commands = {
   set: ['actor', 'field', 'value'],
   place: ['actor', 'x', 'y'],
   paint: ['cells'],
+  zoneVisibility: ['id', 'hidden'],
+  zonePaint: ['id', 'cells', 'erase'],
+  portal: ['id', 'accept'],
   stamp: ['source'],
   batch: ['actors', 'op'],
   undoBrush: [],
@@ -88,6 +91,7 @@ export function envelope(request) {
   if (['action', 'route', 'cells'].includes(kind))
     requireThat(token(request.action) && record(request.args ?? {}) && request.args !== null)
   if (kind === 'mode') requireThat(token(request.mode))
+  if (kind === 'portal') requireThat(token(request.id) && typeof request.accept === 'boolean')
   if (kind === 'clear') requireThat(token(request.status))
   return fingerprint
 }

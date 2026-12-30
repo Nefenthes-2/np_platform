@@ -17,7 +17,8 @@ const stale = () => new Refusal('STALE', 'Состояние изменилос�
 export function rememberTravel(history, before, after, prepared) {
   const { state, fog, build } = before
   const entry = after.state.journal.at(-1)
-  if (!prepared?.offer.input?.movement || !entry.motion || entry.motion.zone !== undefined || state.paused ||
+  if (!prepared?.offer.input?.movement || !entry.motion || entry.motion.zone !== undefined || entry.motion.portals ||
+      state.paused ||
       state.turns.mode !== 'free' || after.state.mode !== state.mode || after.build !== build) {
     history.clear()
     return

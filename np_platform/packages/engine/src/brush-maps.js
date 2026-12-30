@@ -1,5 +1,6 @@
 import { counter, record, requireThat } from './protocol.js'
-import { paintVisibility } from './visibility.js'
+import { manualMask, paintVisibility } from './visibility.js'
+import { editLayer, layersAt } from './layers.js'
 import { terrainIndex } from './map.js'
 
 // Это палитра ведущего на доске без авторского оформления. Пробел
@@ -69,6 +70,33 @@ function withMap(build, map) {
   const areas = new Map(build.atlas.areas)
   areas.set(build.board.id, { ...areas.get(build.board.id), scene })
   return withArea(build, areas)
+}
+
+// При чтении истории нельзя опираться на итоговую динамическую матрицу
+// в момент давно прошедшего штриха. Явный запрет слоя, статический пол и
+// собственная цена штриха известны и в журнале. Остальное проверит finish
+// с фактическим миром сразу после правки.
+function checkPassages(build, map, cmd) {
+  const spawns = build.network?.get(build.board.id).spawns
+  if (!spawns?.length && !build.zones.size) return
+  const reserved = new Set(spawns?.map(({ x, y }) => x + ',' + y))
+  for (const { x, y } of cmd.cells) {
+    const key = x + ',' + y
+    if (!reserved.has(key) && !build.zones.has(key)) continue
+    const flag = layersAt(map, x, y).findLast(zone => zone.logic?.passable !== undefined)?.logic.passable
+    const base = cmd.cost ?? (Array.isArray(map.terrain) ? map.terrain[y]?.[x] : undefined)
+    if (flag === true || (flag === undefined && base !== 0)) continue
+    requireThat(!reserved.has(key), 'PORTAL', 'Клетка появления у перехода должна оставаться проходимой')
+    requireThat(!build.zones.has(key), 'ZONE', 'Клетка перехода должна оставаться проходимой')
+  }
+}
+
+export function changeLayer(build, cmd, live) {
+  const { map } = build.scene
+  if (cmd.kind === 'zonePaint') checkCells(build, cmd.cells, 1024, live?.index)
+  const next = editLayer(map, cmd)
+  if (cmd.kind === 'zonePaint') checkPassages(build, next, cmd)
+  return withMap(build, next)
 }
 
 function piecesOn(map, added, erased, gate) {
@@ -146,6 +174,9 @@ export function paint(build, schema, cmd, live, receipts, restoredWorld) {
   requireThat(cost !== undefined || material !== undefined || visibility !== undefined,
     'PAINT', 'Выберите стоимость, материал или видимость')
   let updated = map
+  // Стоимость слоя не записываем в исходный динамический настил даже
+  // при одной правке в другой клетке.
+  const base = live?.index.underlay ?? live?.index.tiles
   if (material !== undefined) {
     const { materials, materialCosts } = palette(map)
     requireThat(typeof material === 'string' && /^[A-Za-z0-9]$/.test(material) &&
@@ -160,6 +191,7 @@ export function paint(build, schema, cmd, live, receipts, restoredWorld) {
   if (cost !== undefined) {
     requireThat(Number.isFinite(cost) && cost >= 0, 'PAINT', 'Стоимость клетки должна быть числом от нуля')
     requireThat(canPaintCost(build, schema), 'PAINT', 'Стоимость задаёт недоступное для записи поле правил')
+    if (!cost && build.network) checkPassages(build, map, cmd)
     if (!cost) for (const { x, y } of cells) {
       requireThat(!build.zones?.has(x + ',' + y), 'ZONE', 'Клетка перехода должна оставаться проходимой')
       if (live) requireThat(!live.index.occupied.has(y * live.index.width + x), 'OCCUPIED', 'Сначала освободите клетку')
@@ -167,13 +199,13 @@ export function paint(build, schema, cmd, live, receipts, restoredWorld) {
     if (Array.isArray(terrain)) updated = { ...updated, terrain: paintPrices(terrain, cmd) }
     else if (live) {
       const { id, field } = terrain
-      receipts.push(live.world.set(id, field, paintPrices(live.index.tiles, cmd)))
+      receipts.push(live.world.set(id, field, paintPrices(base, cmd)))
       const actual = live.world.get(id, field)
       requireThat(cells.every(({ x, y }) => actual[y]?.[x] === cost), 'PAINT', 'Правила изменили стоимость выбранных клеток')
     }
   }
-  if (live) requireThat(updated.landscape !== landscape || updated.visibility !== map.visibility ||
-    (cost !== undefined && cells.some(({ x, y }) => live.index.tiles[y][x] !== cost)),
+  if (live) requireThat(updated.landscape !== landscape || manualMask(updated) !== manualMask(map) ||
+    (cost !== undefined && cells.some(({ x, y }) => base[y][x] !== cost)),
   'PAINT', 'Такие значения уже заданы')
   return updated === map ? build : withMap(build, updated)
 }

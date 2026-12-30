@@ -2,11 +2,12 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { GM, fieldIndex } from './fields.js'
 import { requireThat } from './protocol.js'
 import { configureMovement } from './movement.js'
-import { canPaintCost, paint, palette } from './brush-maps.js'
-import { visibilityRows } from './visibility.js'
+import { canPaintCost, changeLayer, paint, palette } from './brush-maps.js'
+import { manualMask, visibilityRows } from './visibility.js'
 import { batch, stamp, stampable } from './brush-objects.js'
 
-export const isStroke = kind => kind === 'paint' || kind === 'stamp' || kind === 'batch'
+export const isStroke = kind => kind === 'paint' || kind === 'stamp' || kind === 'batch' ||
+  kind === 'zoneVisibility' || kind === 'zonePaint'
 export const isBrush = kind => isStroke(kind) || kind === 'undoBrush'
 
 export function worldTools(build, live) {
@@ -20,13 +21,15 @@ export function worldTools(build, live) {
     ...(map && { coordinates: { x: map.x, y: map.y, pieces: [...(build.atlas?.pieces ?? map.pieces)] } }),
     ...palette(map),
     ...(live.fog && { backgroundRestricted: true }),
-    ...(map?.visibility && { visibility: visibilityRows(map, live.index) }),
+    ...(map && manualMask(map) && { visibility: visibilityRows(map, live.index) }),
     canPaintCost: canPaintCost(build, schema),
     canUndo: !!live.undo,
   }
 }
 
 export function brushText(cmd) {
+  if (cmd.kind === 'zoneVisibility') return (cmd.hidden ? 'Ведущий скрыл зону «' : 'Ведущий открыл зону «') + cmd.id + '»'
+  if (cmd.kind === 'zonePaint') return 'Зона «' + cmd.id + (cmd.erase ? '» · стёрто клеток ' : '» · добавлено клеток ') + cmd.cells.length
   if (cmd.kind === 'paint') {
     const cost = cmd.cost === undefined ? '' : ' · цена ' + cmd.cost
     const material = cmd.material === undefined ? '' : ' · материал ' + cmd.material
@@ -78,13 +81,15 @@ function stroke(build, state, schema, cmd, live, restoredWorld) {
   const receipts = [], created = []
   let next
   if (cmd.kind === 'paint') next = paint(build, schema, cmd, live, receipts, restoredWorld)
+  if (cmd.kind === 'zoneVisibility' || cmd.kind === 'zonePaint') next = changeLayer(build, cmd, live)
   if (cmd.kind === 'stamp') next = stamp(build, state, schema, cmd, live, receipts, created)
   if (cmd.kind === 'batch') next = batch(build, state, schema, cmd, live, receipts)
   // На открытой карте раньше могло не быть журнала видимости полей.
   // Для предшествующих записей сохраняем исходный доступ. Дальше
   // следим и за формулами, которые зависят от скрытой копии.
   if (!build.filterBrush && !build.atlas && !build.scene.map?.fog && !build.owners.size && !build.conditionalPieces &&
-      (cmd.kind === 'stamp' || cmd.op === 'hide' || cmd.op === 'show' || cmd.visibility === 'hide'))
+      (cmd.kind === 'stamp' || (cmd.kind === 'zonePaint' && next.scene.map.visibility?.hidden) ||
+        cmd.op === 'hide' || cmd.op === 'show' || cmd.visibility === 'hide'))
     next = { ...next, filterBrush: cmd.revision + 1 }
   return { next, receipts: receipts.map(compact), created }
 }

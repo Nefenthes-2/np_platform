@@ -10,7 +10,7 @@ const cache = new WeakMap()
 const travel = new WeakSet()
 
 export function noteTravel(entry, state) {
-  if (entry.motion && entry.motion.zone === undefined && !state.paused && state.turns.mode === 'free')
+  if (entry.motion && entry.motion.zone === undefined && !entry.motion.portals && !state.paused && state.turns.mode === 'free')
     travel.add(entry)
 }
 

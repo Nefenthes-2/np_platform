@@ -7,7 +7,10 @@ import { moveClock } from './timers.js'
 import { boardFor, boardKey, validateSize, validateTerrain } from './atlas.js'
 import { markCell, validateMarks } from './marks.js'
 import { adjustment, recordRuling } from './rulings.js'
-import { advance, removeParticipant, startTurn } from './turns.js'
+import { advance, removeParticipant } from './turns.js'
+import { turnEvents } from './zone-events.js'
+import { scriptMap } from './layers.js'
+import { decision, entering, transport } from './portals.js'
 import { GM, checkControl } from './view.js'
 import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
 import { runStep } from './movement.js'
@@ -71,6 +74,8 @@ export function transition(build, world, state, user, cmd,
       return advance(turns)
     case 'mode':
       return changeMode(build, world, state, mode, cmd.participants, gm, { replay, scores, beforeOrder })
+    case 'portal':
+      return { selected: decision(build, state, flags ?? world, cmd) }
     case 'pause':
       requireThat(typeof cmd.paused === 'boolean' && cmd.paused !== state.paused)
       state.paused = cmd.paused
@@ -109,6 +114,8 @@ function administer(build, live, cmd, effects) {
   const { map } = build.scene
   const { turnStart } = build.modes.get(state.mode)
   switch (cmd.kind) {
+    case 'portal':
+      return effects.selected ? transport(build, live, effects.selected) : []
     case 'set': {
       requireThat(token(field))
       const def = schema.types[build.script.entities[actor].type].fields[field]
@@ -132,11 +139,14 @@ function administer(build, live, cmd, effects) {
     case 'tick':
       return [world.tick(actor)]
     case 'time':
-      return effects.due.map(({ id, event, at }) => ({ ...world.emit(id, event), at }))
+      return effects.due.map(({ id, event, at }) => {
+        const area = build.atlas ? boardFor(build, boardKey(build, world)) : build
+        return { ...world.emit(id, event, null, scriptMap(area.scene.map, world, id)), at }
+      })
     default:
       return [
         effects.tick && world.tick(effects.tick),
-        effects.start && startTurn(world, state.turns, turnStart),
+        ...(effects.start ? turnEvents(build, world, state.turns, turnStart) : []),
       ].filter(Boolean)
   }
 }
@@ -150,6 +160,7 @@ export function describeCommand(build, cmd) {
     case 'endTurn': return label + ' завершает ход'
     case 'endTeam': return label + ' завершает ход команды'
     case 'skip': return 'Ведущий пропускает ход'
+    case 'portal': return cmd.accept ? 'Ведущий подтвердил переход' : 'Ведущий закрыл предложение перехода'
     case 'pause': return cmd.paused ? 'Ведущий поставил игру на паузу' : 'Ведущий продолжил игру'
     case 'modeAccess': return cmd.allowed ? 'Переходы по правилам доступны игрокам' : 'Режим меняет только ведущий'
     case 'mode':
@@ -193,7 +204,7 @@ export function argumentIds(entities, args, action) {
 }
 
 function enteredZone(build, state, gm, cmd, motion) {
-  requireThat(record(motion) && Object.keys(motion).every(k => ['from', 'path', 'zone'].includes(k)),
+  requireThat(record(motion) && Object.keys(motion).every(k => ['from', 'path', 'zone', 'portals'].includes(k)),
     'STATE', 'Неверное описание движения')
   const { from, path } = motion
   const input = build.ui?.actions?.[cmd.action]?.input
@@ -218,7 +229,7 @@ function enteredZone(build, state, gm, cmd, motion) {
     previous = cell
   }
   requireThat(motion.zone === zone, 'STATE', 'Не совпадает зона перехода')
-  requireThat((cmd.kind === 'route' && zone !== undefined) ||
+  requireThat((cmd.kind === 'route' && (zone !== undefined || motion.portals !== undefined)) ||
     (previous.x === cmd.args[input.x] && previous.y === cmd.args[input.y]), 'STATE', 'Не совпадает цель маршрута')
   return zone
 }
@@ -288,7 +299,8 @@ export function execute(build, live, user, cmd, prepared) {
   if (kind === 'action' || kind === 'route') {
     const { offer } = prepared
     receipts.push(...prepared.receipts)
-    if (kind === 'action' && !offer.input?.movement) receipts.push(world.run(actor, action, args))
+    if (kind === 'action' && !offer.input?.movement)
+      receipts.push(world.run(actor, action, args, scriptMap(build.scene.map, world, actor)))
     if (offer.input?.movement) {
       if (kind === 'route') live.index = prepared.index
       else {
@@ -303,6 +315,10 @@ export function execute(build, live, user, cmd, prepared) {
       const previous = motion.path.at(-2) ?? motion.from
       const zone = zoneAt(build, state, user === GM, previous, end, world)
       if (zone !== undefined) motion.zone = zone
+      else if (build.network) {
+        const ids = kind === 'route' ? prepared.portals : entering(build, state, world, actor, previous, end)
+        if (ids) motion.portals = ids
+      }
     }
     const effects = transition(build, world, state, user, cmd, { motion, beforeOrder })
     scores = effects.scores

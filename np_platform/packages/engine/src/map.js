@@ -1,6 +1,7 @@
 import { requireThat, counter, record, token } from './protocol.js'
 import { gridKind, isHex, neighbors } from '../grid.js'
 import { validateVisibility } from './visibility.js'
+import { configureLayers, layerTiles } from './layers.js'
 
 // Работаем только с локальной копией сцены. В старые карты и снимки
 // поле grid не добавляем, политику правил в NP Script не передаём.
@@ -9,7 +10,7 @@ export function configureMaps(scene, { grid = 'square', assets }) {
   for (const board of [scene, ...Object.values(scene.atlas?.boards ?? {})]) {
     const map = board?.map
     if (!map) continue
-    requireThat(record(map) && ['visibility', 'standard', 'materialHistory'].every(k => !Object.hasOwn(map, k)),
+    requireThat(record(map) && ['visibility', 'standard', 'materialHistory', 'layers', 'manual'].every(k => !Object.hasOwn(map, k)),
       'MAP', 'Правки ведущего не входят в описание исходной карты')
     requireThat(map.grid === undefined || ['square', 'hex'].includes(map.grid),
       'MAP', 'Укажите квадратную или шестиугольную сетку карты')
@@ -18,6 +19,7 @@ export function configureMaps(scene, { grid = 'square', assets }) {
     if (kind === 'hex') map.grid = kind
     if (map.background !== undefined) requireThat(token(map.background) && record(assets) &&
       Object.hasOwn(assets, map.background), 'MAP', 'Проверьте ссылку на фон карты')
+    configureLayers(board, assets)
   }
 }
 
@@ -51,20 +53,22 @@ export function terrainIndex(world, map) {
   const { x, y, pieces, terrain } = map
   requireThat(token(x) && token(y) && x !== y && Array.isArray(pieces) && new Set(pieces).size === pieces.length,
     'MAP', 'Проверьте поля позиций и список объектов карты')
-  const tiles = Array.isArray(terrain) ? terrain : world.get(terrain.id, terrain.field)
-  const width = tiles[0]?.length
-  requireThat(width > 0 && tiles.every(row => Array.isArray(row) && row.length === width &&
+  const base = Array.isArray(terrain) ? terrain : world.get(terrain.id, terrain.field)
+  const width = base[0]?.length
+  requireThat(width > 0 && base.every(row => Array.isArray(row) && row.length === width &&
     row.every(cost => Number.isFinite(cost) && cost >= 0)), 'MAP', 'Нужна прямоугольная сетка стоимости клеток')
+  const tiles = layerTiles(map, base)
   if (map.landscape) requireThat(map.landscape.rows?.length === tiles.length &&
     map.landscape.rows[0]?.length === width, 'MAP', 'Размер настила должен совпасть с оформлением')
   validateVisibility(map, width, tiles.length)
   let minCost = Infinity
   for (const row of tiles) for (const cost of row) if (cost > 0 && cost < minCost) minCost = cost
-  return { tiles, width, minCost }
+  return { tiles, width, minCost, ...(tiles !== base && { underlay: base }) }
 }
 
 export function validateZones(scene, index) {
   for (const zone of scene.zones ?? []) {
+    if (zone.mode === undefined) continue
     requireThat(zone.cells.every(({ x, y }) => index.tiles[y]?.[x] > 0),
       'ZONE', 'Клетка зоны должна быть проходимой и находиться на карте')
   }
@@ -102,7 +106,7 @@ function sharedCells(occupied, width, previous, arrival) {
   if (stacks.length) return stacks.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
-function withPositions(world, map, { tiles, width, minCost }, previous, arrival) {
+function withPositions(world, map, { tiles, width, minCost, underlay }, previous, arrival) {
   const { x, y, pieces } = map
   const positions = new Map()
   const occupied = new Map()
@@ -122,7 +126,7 @@ function withPositions(world, map, { tiles, width, minCost }, previous, arrival)
     positions.set(id, { x: px, y: py })
   }
   const stacks = occupied.size < positions.size ? sharedCells(occupied, width, previous, arrival) : undefined
-  return { tiles, positions, occupied, width, minCost, missing, stacks, grid: map.grid }
+  return { tiles, positions, occupied, width, minCost, missing, stacks, grid: map.grid, underlay }
 }
 
 // Для пробных шагов и целей перечитываем только изменившиеся слои.

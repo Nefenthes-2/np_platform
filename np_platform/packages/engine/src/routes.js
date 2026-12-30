@@ -4,6 +4,7 @@ import { accepts, argsFor, knownPieces, landingAt, occupied, passAt, prepare } f
 import { directions, directionsFor } from './map.js'
 import { isHex, hexDistance } from '../grid.js'
 import { zoneAt } from './modes.js'
+import { entering } from './portals.js'
 import { beginTrail, recordStep } from './fog.js'
 import { runStep, routeUnavailable as unavailable } from './movement.js'
 
@@ -205,7 +206,7 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
   const path = [], receipts = [], totals = new Map()
   let world = first.world
   let current = { ...first }, previous = origin
-  let expensive = null, excess = 0, zone, landing
+  let expensive = null, excess = 0, zone, portals, landing
   let throughMemory = false, resolved
   for (const cell of planned) {
     if (live.state.sight?.rows[cell.y][cell.x] === '1') throughMemory = true
@@ -261,7 +262,8 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     recordStep(trail, build, live, world, current.index)
     path.push(cell)
     zone = zoneAt(build, live.state, user === GM, previous, cell, world)
-    if (zone !== undefined) {
+    if (zone === undefined && build.network) portals = entering(build, live.state, world, actor, previous, cell)
+    if (zone !== undefined || portals) {
       // Зона не превращает проход через соседа в намеренную остановку.
       if (!final && current.index.occupied.get(cell.y * index.width + cell.x)?.length > 1) throw occupied()
       break
@@ -271,5 +273,5 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
   // Не показываем частичную сумму как цену всего маршрута.
   const costs = throughMemory ? [] : [...totals.values()].filter(item => !item.hidden)
   return { world, offer, receipts, path, args: resolved, costs,
-    zone, trail, index: current.index, landing, stepEnd: first.stepEnd }
+    zone, portals, trail, index: current.index, landing, stepEnd: first.stepEnd }
 }

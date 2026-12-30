@@ -6,6 +6,7 @@ import { recipient } from './audience.js'
 import { attachPanels } from './panels.js'
 import { gmEntry, publicEntry } from './journal.js'
 import { mapMarks } from './marks.js'
+import { attachZones } from './zone-view.js'
 import { attachRulings } from './rulings.js'
 import { parameterView } from './parameters.js'
 import { worldTools } from './brushes.js'
@@ -157,6 +158,7 @@ export function projectView(build, live, sessionId, user) {
   attachRulings(entities, state, gm)
   if (view.map) {
     if (build.board) view.map.board = build.board
+    attachZones(view, build, state, gm)
     // Добавляем после отбора ссылок, журнала, записей ГМа и панелей.
     // Адрес на карте не является исполнителем или доступом к листу.
     for (const [source, id] of state.anonymous ?? []) {

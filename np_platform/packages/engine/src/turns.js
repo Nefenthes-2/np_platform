@@ -31,8 +31,8 @@ export function beginOrder(world, mode, participants, replay = false, saved) {
   return scores ? { turns, scores } : { turns }
 }
 
-export function startTurn(world, turns, event) {
-  if (turns.current !== null && event) return world.emit(turns.current, event)
+export function startTurn(world, turns, event, map) {
+  if (turns.current !== null && event) return world.emit(turns.current, event, null, map)
 }
 
 // Переходы очереди проверяются и при загрузке. Игровые эффекты выполняет

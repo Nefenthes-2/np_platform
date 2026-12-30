@@ -13,6 +13,7 @@ export function flagHistory(build, world, journal) {
     const fields = values.get(id)
     if (!fields.has(field)) fields.set(field, world.get(id, field))
   }
+  for (const portal of build.scene.portals ?? []) watch(portal.when)
   for (const mode of build.modes.values()) {
     for (const rule of mode.after) {
       watch(rule.when)

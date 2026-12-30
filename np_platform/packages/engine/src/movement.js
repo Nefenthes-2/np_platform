@@ -3,6 +3,8 @@ import { requireThat } from './protocol.js'
 import { isHex } from '../grid.js'
 import { sameBoardForStep } from './atlas.js'
 import { afterStep } from './map.js'
+import { scriptMap } from './layers.js'
+import { stepEvents } from './zone-events.js'
 
 // Узнаём только присваивания из двух параметров действия двум координатам.
 // Проверяем дерево NP Script, чтобы имена, пробелы и запись в Maker не влияли.
@@ -66,7 +68,8 @@ export function isMovement(build, mode, id, name, via) {
 export function stepPreparation(build, state, actor, offer) {
   const mode = build.modes.get(state.mode)
   if (mode.flow !== 'free' || !offer.input?.movement || mode.stepStart === null) return
-  if (mode.stepStart) return world => world.emit(actor, mode.stepStart)
+  if (mode.stepStart) return world =>
+    world.emit(actor, mode.stepStart, null, scriptMap(build.scene.map, world, actor))
   if (mode.id !== 'Travel' || offer.via) return
   const fields = motion(build, actor, offer.name)?.refill
   if (!fields?.length) return
@@ -91,9 +94,10 @@ export function runStep(build, world, prepared, actor, args, transit, routed = f
   const { map } = build.scene
   const { input, name } = offer
   let { index } = prepared
-  const receipts = [world.run(actor, name, args)]
+  const context = scriptMap(map, world, actor)
+  const receipts = [world.run(actor, name, args, context)]
   sameBoardForStep(build, world)
-  const strict = routed || isHex(map) || stepEnd
+  const strict = routed || isHex(map) || stepEnd || map.layers?.motion
   function verifyPosition() {
     const position = index.positions.get(actor)
     requireThat(position && position.x === args[input.x] && position.y === args[input.y],
@@ -102,11 +106,19 @@ export function runStep(build, world, prepared, actor, args, transit, routed = f
   if (strict || transit || index.stacks) index = afterStep(world, map, index, receipts, transit)
   if (strict) verifyPosition()
   if (stepEnd) {
-    const end = world.emit(actor, stepEnd)
+    const end = world.emit(actor, stepEnd, null, context)
     sameBoardForStep(build, world)
     index = afterStep(world, map, index, [end])
     verifyPosition()
     receipts.push(end)
+  }
+  if (map.layers?.motion) {
+    stepEvents(build, world, actor, prepared.index.positions.get(actor), index.positions.get(actor), receipt => {
+      sameBoardForStep(build, world)
+      index = afterStep(world, map, index, [receipt])
+      verifyPosition()
+      receipts.push(receipt)
+    })
   }
   return { index, receipts }
 }

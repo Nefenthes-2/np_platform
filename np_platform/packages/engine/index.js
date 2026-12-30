@@ -55,7 +55,8 @@ function makeSession(build, live, limits) {
     requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
     if (cmd.kind === 'undoBrush') return undoBrush(live, cmd)
     if (cmd.kind === 'paint') cmd = pricedPaint(live, cmd)
-    const metadata = (cmd.kind === 'batch' && (cmd.op === 'hide' || cmd.op === 'show')) ||
+    const metadata = cmd.kind === 'zonePaint' || cmd.kind === 'zoneVisibility' ||
+      (cmd.kind === 'batch' && (cmd.op === 'hide' || cmd.op === 'show')) ||
       (cmd.kind === 'paint' && (cmd.cost === undefined || Array.isArray(live.build.scene.map?.terrain)))
     const candidate = draft(live, cmd.kind, metadata ? live.world : undefined, { preview })
     applyStroke(candidate, cmd)
@@ -104,11 +105,18 @@ function makeSession(build, live, limits) {
         brush(user, cmd, true)
         return { ok: true }
       }
+      if (cmd.kind === 'portal') {
+        requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
+        const candidate = draft(live, cmd.kind, undefined, { preview: true })
+        execute(build, candidate, user, cmd)
+        finish(build, candidate)
+        return { ok: true }
+      }
       const observed = recipient(build, live, user, { sessionId })
       const needsResult = live.index?.stacks || build.conditionalPieces || (build.hasAfter &&
         build.modes.get(live.state.mode).after.some(rule => rule.action === cmd.action))
       const needsStep = prepared => needsResult || prepared.landing || prepared.stepEnd ||
-        (prepared.offer.input?.movement && isHex(live.index))
+        (prepared.offer.input?.movement && (isHex(live.index) || build.network || build.scene.map.layers?.motion))
       if (cmd.kind === 'cells') {
         const { cells: targets, ...single } = cmd
         const batch = {}
@@ -122,7 +130,7 @@ function makeSession(build, live, limits) {
         const prepared = route(build, observed, user, cmd)
         // Шаг в зону может начать ход и вызвать эффекты. Проверяем их
         // на той же пробной ветви, не читая историю партии.
-        if (prepared.zone !== undefined || build.conditionalPieces || prepared.landing || prepared.stepEnd)
+        if (prepared.zone !== undefined || prepared.portals || build.conditionalPieces || prepared.landing || prepared.stepEnd)
           rehearse(user, cmd, prepared)
         return { ok: true, path: prepared.path, costs: prepared.costs, revision: live.state.revision }
       }

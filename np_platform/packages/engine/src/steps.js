@@ -10,6 +10,7 @@ import { visiblyFull } from './stacks.js'
 import { stepPreparation } from './movement.js'
 import { targetKnown } from './fog.js'
 import { sameBoardForStep } from './atlas.js'
+import { scriptMap } from './layers.js'
 
 const refusal = 'Проверьте цель, параметры и доступные ресурсы'
 
@@ -137,7 +138,7 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
     if (user === GM) throw new Refusal('CELL', 'Клетка недоступна')
     throw new Refusal('RULE', refusal)
   }
-  const result = world.check(actor, name, args)
+  const result = world.check(actor, name, args, scriptMap(build.scene.map, world, actor))
   if (!result.ok) {
     // Сохраняем LIMIT до выхода из перебора, чтобы не повторять
     // исчерпавший бюджет расчёт для каждой оставшейся клетки.
