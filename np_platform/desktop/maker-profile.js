@@ -185,7 +185,7 @@ function command(source, tr) {
 const ignore = [
   '.np-hint', 'svg', 'canvas:not(.mk-navigator canvas)', 'img', 'script', 'style', 'pre', 'code', 'datalist', '[contenteditable]',
   '.np-blank [data-blank=language]', '.np-blank [data-blank=example]', '.np-blank-file',
-  '[data-cell-action=zone]', '[translate=no]', '.np-generator', '.mk-chart', '.mk-card', '.mk-chip > *', '.mk-bar', '.mk-stats',
+  '[data-cell-action=zone]:not([data-inspector-ui])', '[translate=no]', '.np-generator', '.mk-chart', '.mk-card', '.mk-chip > *', '.mk-bar', '.mk-stats',
   '.mk-hero', '.mk-error', '.mk-value > *', '.mk-description', '.mk-fragment', '.mk-tree', '.mk-preview:not(.mk-campaign .mk-preview)',
   '.mk-item:not([data-campaign],[data-type],.mk-campaign .mk-record > .mk-item,.mk-entities [data-field] > .mk-item)',
   '.mk-sheet-tabs', '.mk-sheet-example', '.mk-parameter-hint', '.mk-library-value',
