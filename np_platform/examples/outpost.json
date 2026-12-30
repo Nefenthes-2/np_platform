@@ -2,7 +2,7 @@
   "format": 1,
   "id": "outpost",
   "name": "Заслон",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Ира начинает. Выберите «Залп», отметьте Разведчика и Метателя, подтвердите и завершите ход. Львом примените «Заслон», затем «Таран» по Метателю. После хода Льва противники отвечают. Победите всех троих за 6 раундов или выведите отряд через вкладку «Отход».",
   "rules": {
     "name": "Оборона поста",
@@ -490,7 +490,7 @@
           "x": { "label": "X", "compact": false },
           "y": { "label": "Y", "compact": false },
           "имя": { "visibility": "gm" },
-          "пост": { "visibility": "gm" }
+          "пост": { "label": "Пост", "visibility": "public", "compact": false }
         },
         "Боец": {
           "силы": { "label": "Силы", "maxField": "запасСил" },
@@ -513,9 +513,9 @@
           "ихИтог": { "label": "Результат погони", "compact": false },
           "товарищи": { "label": "Отряд", "compact": false },
           "цели": { "label": "Противники", "compact": false },
-          "напарник": { "visibility": "gm" },
-          "живойХод": { "visibility": "gm" },
-          "шум": { "visibility": "gm" }
+          "напарник": { "label": "Напарник", "visibility": "owner", "compact": false },
+          "живойХод": { "label": "В строю", "visibility": "owner", "compact": false },
+          "шум": { "label": "Шум", "visibility": "public", "compact": false }
         },
         "Стрелок": { "бинты": { "label": "Бинты" } },
         "Защитник": { "щиты": { "label": "Заслон в запасе" }, "блоки": { "label": "Осталось блоков", "compact": true } },
@@ -527,14 +527,14 @@
           "активен": { "label": "Участвует", "compact": false },
           "опасность": { "label": "Угроза цели", "compact": false },
           "дистанция": { "label": "До цели", "compact": false },
-          "ранит": { "visibility": "gm" },
-          "вышел": { "visibility": "gm" }
+          "ранит": { "label": "Может ранить", "visibility": "public", "compact": false },
+          "вышел": { "label": "Вышел на поле", "visibility": "public", "compact": false }
         },
         "Пост": {
           "настил": { "visibility": "gm" },
-          "отряд": { "visibility": "gm" },
-          "враги": { "visibility": "gm" },
-          "резерв": { "visibility": "gm" },
+          "отряд": { "label": "Отряд", "visibility": "public", "compact": false },
+          "враги": { "label": "Противники", "visibility": "public", "compact": false },
+          "резерв": { "label": "Подкрепление", "visibility": "public", "compact": false },
           "раунд": { "label": "Раунд" },
           "итог": { "label": "Исход" },
           "осталось": { "label": "Врагов с резервом" },
@@ -548,11 +548,11 @@
           "погоня": { "label": "Результат погони", "compact": false },
           "скоростьОтряда": { "label": "Темп отряда", "compact": false },
           "скоростьПогони": { "label": "Темп погони", "compact": false },
-          "конец": { "visibility": "gm" },
-          "победа": { "visibility": "gm" },
-          "попытка": { "visibility": "gm" },
-          "ушли": { "visibility": "gm" },
-          "прорыв": { "visibility": "gm" },
+          "конец": { "label": "Бой завершён", "visibility": "public", "compact": false },
+          "победа": { "label": "Победа", "visibility": "public", "compact": false },
+          "попытка": { "label": "Попытка отхода", "visibility": "public", "compact": false },
+          "ушли": { "label": "Отряд ушёл", "visibility": "public", "compact": false },
+          "прорыв": { "label": "Прорыв", "visibility": "public", "compact": false },
           "выплачено": { "visibility": "gm" }
         }
       },
