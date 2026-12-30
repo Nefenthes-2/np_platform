@@ -52,7 +52,7 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
       key !== except && !separate.has(key) && !docks[key]?.floating())
   }
 
-  function select(id) {
+  function select(id, { focus = true } = {}) {
     if (separate.has(id)) {
       separate.get(id)()
       buttons[id].classList.remove('rn-has-news')
@@ -84,7 +84,8 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
     pages[id].hidden = false
     side.dataset.section = id
     buttons[id].classList.remove('rn-has-news')
-    docks[id]?.show(pages[id])
+    // Docking from the layout menu must not focus the chat box under it.
+    docks[id]?.show(pages[id], focus)
     onSelect?.(id)
   }
   // An active form is retained if the user checks the sheet or the chat.

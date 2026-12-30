@@ -535,7 +535,6 @@
   & .rn-chat form { padding: 7px 15px 8px 8px; flex: none; border-top: var(--rule) }
   & .rn-chat form input { flex: 1 }
   & .rn-chat-list { background: #0c1b1bcc }
-  & .rn-chat-list:empty::after { content: 'Здесь появятся сообщения.'; display: block; padding-block: 8px; color: var(--muted) }
   & .rn-message strong { color: var(--gold) }
   & .rn-chat .rn-primary { flex: none }
   & .rn-chat .rn-reply { min-height: 26px; padding: 2px 6px; font-size: 13px }

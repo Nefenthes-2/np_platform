@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { gameController } from '../desktop/game.js'
 import { importProject } from '../packages/project/index.js'
 
-const { values } = parseArgs({ options: { web: { type: 'string' }, only: { type: 'string' } } })
+const { values } = parseArgs({ options: { desktop: { type: 'boolean' }, web: { type: 'string' }, only: { type: 'string' } } })
 const { serveRunner } = await import(values.web
   ? pathToFileURL(resolve(values.web, 'web/server.js'))
   : new URL('../web/server.js', import.meta.url))
@@ -18,7 +18,7 @@ const shots = process.env.NP_SCREENSHOTS
 if (shots) await mkdir(shots, { recursive: true })
 const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH || undefined })
 const service = await serveRunner({ port: 0 })
-const errors = []
+const errors = [], retiredImages = []
 const control = id => '[data-runner="' + id + '"]'
 const tab = id => '.rn-side [data-tab="' + id + '"]'
 const cell = xy => '[data-cell="' + xy + '"]'
@@ -37,8 +37,20 @@ async function client() {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU' })
   page.setDefaultTimeout(7500)
   const commands = []
+  const checkConnection = async () => assert.equal(
+    await page.locator('#np-note:not([data-info]):visible, #transport[open]').count(), 0)
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
-  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + new URL(r.url()).pathname) })
+  page.on('response', r => {
+    if (r.status() < 400) return
+    const path = new URL(r.url()).pathname
+    // A newer projection revokes in-flight reads. Only the explicit obsolete
+    // image list is expected here. A missing grant or expired tab still fails.
+    if (r.status() === 410 && path === '/api/image') {
+      retiredImages.push(r.json().then(({ error }) => error, () => 'Unreadable response'))
+      return
+    }
+    errors.push(r.status() + ' ' + path)
+  })
   page.on('request', r => { if (r.url().endsWith('/api/dispatch')) commands.push(r.postDataJSON()) })
   const at = s => page.locator(s).first()
   const click = s => at(s).click()
@@ -95,7 +107,7 @@ async function client() {
     await click(swatch(shape))
     return submit(() => drag(cell(from), cell(to)))
   }
-  return { page, at, click, key, see, gone, bounds, has, response, shot, drag, practice, submit, commands, mark }
+  return { page, checkConnection, at, click, key, see, gone, bounds, has, response, shot, drag, practice, submit, commands, mark }
 }
 
 async function layout(c) {
@@ -327,6 +339,7 @@ async function small(c) {
   const { page, practice, click, key, shot, see, at } = c
   await practice()
   for (const [width,height] of [[320,568],[390,844],[546,460],[800,440],[821,620],[1024,680],[1152,720],[1366,768]]) {
+    if (values.desktop && width < 1024) continue
     await page.setViewportSize({ width, height })
     await idle(page)
     for (const id of ['sheet','actions','journal','chat']) {
@@ -349,7 +362,7 @@ async function small(c) {
     assert.ok(rect.y >= 0 && rect.y + rect.height <= height + 1)
     await shot('layout-' + width)
   }
-  console.log('Small · all tabs, edit, handover and drawing available at eight screen sizes OK')
+  console.log('Layout · all tabs, edit, handover and drawing available at the selected sizes OK')
 }
 
 // Coordinates are map units, deliberately away from the cell centres.
@@ -448,6 +461,11 @@ async function guests(west) {
     assert.equal(status.view.role, 'player')
     for (const actor of actors) dispatch({ kind: 'assign', actor, player: status.me })
     await c.see('.rn-sheet[data-actor-id=' + actors[0] + ']')
+    if (values.web) await c.page.waitForFunction(id => {
+      const current = document.querySelector('[data-actor="' + id + '"] .rn-portrait img')
+      return current?.complete && current.naturalWidth
+    }, actors[0])
+    await c.checkConnection()
     return status.me
   }
   const lines = (c, n) => c.page.waitForFunction(([selector, size]) =>
@@ -515,6 +533,7 @@ async function guests(west) {
     assert.equal(result.view.turns.round, 2)
     await west.has(control('endTurn'), 'Лев')
     assert.equal(host.table.status().view.revision, before.revision + 3)
+    await Promise.all([west.checkConnection(), east.checkConnection()])
     console.log('Relay · two browsers, TLS, split rights, guest drawing out of turn, GM clear, team commands OK')
   } finally {
     await east.page.close()
@@ -819,8 +838,12 @@ try {
   for (const [key, run] of Object.entries(tests)) {
     if (values.only && key !== values.only) continue
     const c = await client()
-    try { await run(c) }
-    catch (e) {
+    try {
+      await run(c)
+      if (run !== guests) await c.checkConnection() // guests stops its own server before returning
+      for (const reason of await Promise.all(retiredImages.splice(0)))
+        assert.equal(reason, 'Список изображений уже обновлён.', key + ' · image read · ' + reason)
+    } catch (e) {
       console.error(e.message)
       if (errors.length) console.error(errors)
       console.error(await c.page.locator('body').innerText().then(x => x.slice(-700)))

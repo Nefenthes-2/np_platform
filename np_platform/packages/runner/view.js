@@ -473,9 +473,9 @@ export function mountRunner(root, api) {
     const focus = top.contains(document.activeElement) && document.activeElement.dataset.runner
     top.replaceChildren(
       tool('library', '', 'back', () => perform('library'), 'rn-flat', t('В библиотеку')),
-      ...(ownsTable() ? [tool('open', t('Открыть'), 'open', () => perform('openGame')),
-        tool('save', t('Сохранить'), 'save', () => perform('saveGame'), '', t('Сохранить (Ctrl + S)')),
-        tool('load', t('Загрузить'), 'load', () => perform('loadGame'))] : []),
+      ...(ownsTable() ? [tool('open', t('Открыть кампанию'), 'open', () => perform('openGame')),
+        tool('save', t('Сохранить партию'), 'save', () => perform('saveGame'), '', t('Сохранить партию (Ctrl + S)')),
+        tool('load', t('Загрузить сохранение'), 'load', () => perform('loadGame'))] : []),
       tool('objects', t('Объекты'), 'chest', modal.objects, '', withKey(t('Все объекты'), 'objects')),
       tool('journal', t('Журнал'), 'book', journal.toggle, '', withKey(t('Журнал партии'), 'journal')),
       ...(gm ? [state.excursion
@@ -1267,6 +1267,7 @@ export function mountRunner(root, api) {
       line.dataset.npHint = new Date(entry.at).toLocaleTimeString('ru')
       return line
     }))
+    if (!history.childElementCount) history.append(note(t('Здесь появятся сообщения.')))
     if (bottom) history.scrollTop = history.scrollHeight
   }
 

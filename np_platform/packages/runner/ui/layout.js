@@ -74,7 +74,7 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
   const reset = change(t('Сбросить'), 'reset', () => {
     for (const id of panels) dock(id)
     current = readLayout()
-    for (const id of Object.keys(channels)) if (tabs.isWindow(id)) tabs.select(id)
+    for (const id of Object.keys(channels)) if (tabs.isWindow(id)) tabs.select(id, { focus: false })
     windows.reset()
     dialogs.reset()
     tabs.reset()
@@ -297,7 +297,7 @@ export function tableLayout({ screen, game, center, toolbar, party, quick, sideb
     const auxiliary = Object.hasOwn(channels, id)
     const row = button(label, glyph, () => {
       if (!auxiliary) return togglePanel(id)
-      if (tabs.isWindow(id)) tabs.select(id)
+      if (tabs.isWindow(id)) tabs.select(id, { focus: false })
       else tabs.showWindow(id, { focus: false })
       layout()
     }, 'rn-flat')

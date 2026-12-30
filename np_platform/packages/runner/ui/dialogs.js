@@ -1483,7 +1483,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
         [view.turns.team && keyLabel(bindings().endTeam), t('Завершить ход команды')],
         ['Esc', t('Отмена или закрытие')], ['Ctrl + Enter', t('Чат')], [keyLabel(bindings().journal), t('Журнал')],
         [keyLabel(bindings().objects), t('Объекты')], [keyLabel(bindings().center), t('Вернуться к персонажу')],
-        [keyLabel(bindings().dice), t('Кубики')], ...(owner ? [['Ctrl + S', t('Сохранить')]] : []), ['F1', t('Справка')]].filter(([key]) => key).map(([key, description]) =>
+        [keyLabel(bindings().dice), t('Кубики')], ...(owner ? [['Ctrl + S', t('Сохранить партию')]] : []), ['F1', t('Справка')]].filter(([key]) => key).map(([key, description]) =>
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
