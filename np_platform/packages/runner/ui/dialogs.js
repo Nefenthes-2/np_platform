@@ -1,5 +1,6 @@
 import { modeLabel, roomNotice, t } from '../locale.js'
 import { sheetRulings } from './rulings.js'
+import { playerView } from './player-view.js'
 import { roomHub } from './room-hub.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
@@ -248,16 +249,17 @@ export function controller(state, id) {
   return members.find(m => m.id === seat)
 }
 
-export function dialogs({ layer, body, status, api, update, report, dispatch, choose, acting, quickActions, bindings, saveBindings, chat }) {
+export function dialogs({ layer, body, toast, status, api, update, report, dispatch, choose, acting, quickActions, bindings, saveBindings, chat }) {
   let active, restore, live, records, rolling = false
   const hub = roomHub({ layer, status, api, show, close, room, report, connectionForm, setLive(fn) { live = fn },
     refreshRoom() { if (active === 'room') live?.() } })
-  const servicePage = () => ['packs', 'changes', 'copies'].includes(active)
+  const servicePage = () => ['packs', 'changes', 'copies', 'player-view'].includes(active)
   function detach() {
     // Let each exchange page retire its detached content immediately, even
     // when an old request will not settle until after another GM takes over.
     const retire = servicePage() && live
     active = live = null
+    if (toast && layer.contains(toast)) layer.after(toast)
     layer.replaceChildren()
     if (retire) retire()
   }
@@ -269,6 +271,8 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     restore = null
   }
   function show(key, title, ...parts) {
+    // Older, transient notices must not cover the next dialog's controls.
+    if (toast && !toast.classList.contains('rn-error')) toast.hidden = true
     if (!active) restore = document.activeElement
     detach()
     active = key
@@ -278,6 +282,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-modal', 'true')
     panel.setAttribute('aria-label', title)
+    // New errors occupy their own row, without covering controls or
+    // introducing a close button outside the keyboard focus loop.
+    if (toast) panel.firstElementChild.after(toast)
     layer.replaceChildren(panel)
     layer.hidden = false
     body.inert = true
@@ -850,11 +857,20 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     cancel.focus({ preventScroll: true })
   }
 
-  function players() {
+  function players(restoreView) {
     const list = box('rn-player-list')
+    const canInspect = () => api.exchange && status().view.role === 'gm' && status().extras?.changes
+    function preview(member) {
+      if (!canInspect()) return
+      const player = member?.id ?? null
+      live = playerView({ player, name: member?.name ?? t('Зритель без героя'),
+        status, api, show, close, back: () => players(player ?? '') })
+    }
+    const spectator = button(t('Вид зрителя'), 'eye', () => preview(), 'rn-flat')
+    spectator.dataset.playerView = ''
     const manage = button(t('Открыть комнату'), 'link', room)
     manage.dataset.runner = 'playersRoom'
-    show('players', t('Игроки'), list, box('rn-line rn-wrap', manage))
+    show('players', t('Игроки'), list, box('rn-line rn-wrap', manage, canInspect() && spectator))
     let snapshot
     live = () => {
       const current = status()
@@ -869,10 +885,13 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         if (!seats.has(owner.id)) seats.set(owner.id, { ...owner, online: true, characters: [] })
         seats.get(owner.id).characters.push([id, view.entities[id].label])
       }
-      const signature = JSON.stringify([me, hostId, gmId, connection, [...seats.values()]])
+      spectator.hidden = !canInspect()
+      const signature = JSON.stringify([me, hostId, gmId, connection, spectator.hidden, [...seats.values()]])
       if (snapshot === signature) return
       snapshot = signature
       const focus = document.activeElement?.dataset.character
+      const prior = restoreView ?? document.activeElement?.dataset.playerView
+      restoreView = undefined
       const rows = []
       let next
       for (const m of seats.values()) {
@@ -894,12 +913,20 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
           if (focus === id) next = open
           team.append(open)
         }
-        if (m.characters.length) row.append(team)
+        if (!leader && m.online && !spectator.hidden) {
+          const look = button(t('Вид игрока'), 'eye', () => preview(m), 'rn-push rn-flat',
+            t('Вид игрока · {name}', { name: m.name }))
+          look.dataset.playerView = m.id
+          look.setAttribute('aria-label', t('Вид игрока · {name}', { name: m.name }))
+          team.append(look)
+          if (prior === m.id) next = look
+        }
+        if (team.childElementCount) row.append(team)
         rows.push(row)
       }
       if (!rows.length) rows.push(note(t('Нет связи')))
       list.replaceChildren(...rows)
-      if (focus) (next ?? manage).focus({ preventScroll: true })
+      if (focus || typeof prior === 'string') (next ?? (prior === '' && !spectator.hidden ? spectator : manage)).focus({ preventScroll: true })
       const key = current.view.role === 'gm' ? t('Назначить героев') : t('Открыть комнату')
       manage.querySelector('.rn-caption').textContent = key
       manage.dataset.npHint = key

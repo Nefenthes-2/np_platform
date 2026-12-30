@@ -269,6 +269,8 @@ export function portrait(status, entity, cls = '') {
 export function completePortraits(root, status) {
   for (const frame of root.querySelectorAll('.rn-portrait')) {
     if (!waitingForArt.has(frame)) continue
+    // A nested player preview receives its own filtered portrait set.
+    if (status.view.role === 'gm' && frame.closest('.rn-player-view')) continue
     const id = waitingForArt.get(frame)
     const entity = status.view.entities[id]
     if (entity && Object.hasOwn(status.portraits, entity.portrait)) paintPortrait(frame, status, entity)

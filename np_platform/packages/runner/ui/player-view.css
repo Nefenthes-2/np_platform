@@ -1,0 +1,56 @@
+.np-runner .rn-overlay:has(> .rn-player-view) { background: var(--bg) }
+
+.np-runner .rn-dialog.rn-player-view {
+  width: min(1240px, 100%);
+  height: min(860px, 100%);
+  & .rn-dialog-body { display: flex; padding: 0 }
+  & .rn-look { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column }
+  & .rn-look-bar {
+    padding: 6px 12px; border-bottom: var(--edge);
+    background: var(--panel); flex-wrap: wrap;
+  }
+  & .rn-look-bar .rn-note { flex: 1 1 15em; margin: 0 }
+  & .rn-look-tools { margin-left: auto }
+  & .rn-look-notice {
+    position: absolute; inset: 45% 0 auto; display: grid; justify-items: center;
+    gap: 12px; padding: 12px; text-align: center;
+  }
+  & .rn-look-content {
+    flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(282px, 30%, 380px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  & .rn-look-content[inert] { visibility: hidden }
+  & .rn-look-side {
+    padding: 14px; min-width: 0; overflow: auto; overscroll-behavior: contain;
+    border-left: var(--edge); background: var(--panel);
+  }
+  & .rn-look-info { margin-top: 15px }
+  & .rn-look-info > * + * { margin-top: 10px }
+  & .rn-look-owner { color: var(--accent) }
+  & .rn-look-name { min-width: 0 }
+  & .rn-look-actions { display: flex; flex-wrap: wrap; gap: 5px }
+  & .rn-look-actions > span {
+    padding: 3px 7px; color: var(--ink); background: var(--surface);
+    border: var(--edge); border-radius: 4px;
+  }
+  & .rn-look-side select { width: 100%; min-width: 0 }
+  & .rn-look-side .rn-detail > * { min-width: 0 }
+  & .rn-look-side .rn-detail > :last-child { text-align: right }
+  & .rn-look-side .rn-detail { align-items: start; gap: 8px }
+  & .rn-look-side .rn-portrait { width: 52px; height: 52px }
+  & .rn-look-side .rn-bio { max-height: none }
+  & .rn-look-content.rn-look-no-map {
+    grid-template: minmax(0, 1fr) / minmax(0, 630px); justify-content: center;
+    & .rn-look-side { border: none }
+  }
+  @media (max-width: 760px) {
+    & .rn-look-content {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 56%) minmax(0, 1fr);
+    }
+    & .rn-look-bar { gap: 4px 8px; padding: 4px 8px }
+    & .rn-look-bar .rn-note { order: 1; flex-basis: 100% }
+    & .rn-look-side { border: none; border-top: var(--edge); padding: 8px 10px }
+  }
+}

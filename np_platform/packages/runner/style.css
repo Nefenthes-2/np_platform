@@ -1,5 +1,6 @@
 @import './ui/portal-vote.css';
 @import './ui/turn-feedback.css';
+@import './ui/player-view.css';
 @import './ui/layout.css';
 @import './ui/ink.css';
 @import '../shared/generator-editor.css';
@@ -679,6 +680,11 @@
   & .rn-dialog .rn-mode-option { white-space: normal }
   & .rn-overlay { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
   & .rn-toast { pointer-events: none }
+  & .rn-overlay .rn-dialog .rn-toast {
+    position: static; transform: none; flex: none; max-width: 100%; max-height: 28%;
+    pointer-events: auto; overflow: auto; border-radius: 0;
+    & button { margin-left: auto }
+  }
   & .rn-toast button { pointer-events: auto }
   &.rn-player .rn-toast:not(.rn-error) {
     top: 2px; max-width: calc(100% - 500px); min-height: 40px; padding: 3px 6px 3px 12px;

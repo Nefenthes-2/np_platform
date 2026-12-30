@@ -1,0 +1,15 @@
+export default {
+  'Вид игрока': 'Player view',
+  'Вид игрока · {name}': 'Player view · {name}',
+  'Вид зрителя': 'Spectator view',
+  'Зритель без героя': 'Spectator without a character',
+  'Только просмотр. Выбор на этой карте не двигает фигур.': 'Read only. Selecting a tile here does not move pieces.',
+  'Только просмотр. Стрелки выбирают клетку, Enter показывает сведения.': 'Read only. Use the arrow keys to select a tile and Enter to inspect it.',
+  'Проверяем, что видно игроку…': 'Checking what the player can see…',
+  'Представление устарело. Откройте вид игрока заново.': 'The preview is out of date. Reopen player view.',
+  'Видимые объекты': 'Visible objects',
+  'Выбрать объект': 'Select an object',
+  'Под управлением': 'Controlled by this player',
+  'Видимых объектов пока нет.': 'There are no visible objects yet.',
+  'Действия в листе': 'Sheet actions',
+}

@@ -164,7 +164,7 @@ export function mountRunner(root, api) {
     canWalk: id => !busy && !disposed && !modal.active() && !panelOpen() && !!screen.getClientRects().length &&
       !document.hidden && !chat.contains(document.activeElement) && !state.view?.paused && !gesture &&
       selected === id && acting()?.id === id && !waiting(state.view, acting()) && canAct(state.view, acting()) })
-  const modal = dialogs({ layer, body, status: () => state, api, update, report, dispatch, choose,
+  const modal = dialogs({ layer, body, toast, status: () => state, api, update, report, dispatch, choose,
     acting, quickActions, bindings: () => keys, saveBindings, chat: () => { if (chat.hidden) toggleChat(); chatWindow.raise(); draft.focus() } })
   const timer = tableClock({ screen, dispatch, report,
     blocked: () => busy || picker.active() || !!modal.active() || panelOpen() })
