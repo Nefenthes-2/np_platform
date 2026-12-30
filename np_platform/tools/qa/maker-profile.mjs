@@ -458,6 +458,33 @@ try {
   await closeForm()
   assert.deepEqual(await page.evaluate(() => window.editor.source()), collision)
   assert.equal(await page.evaluate(() => window.editor.dirty()), false)
+  // A group can combine authored labels, a hidden template and two teams.
+  // Localise the access warnings without rewriting the chosen team or label.
+  const accessGroup = blankProject(await example('outpost'))
+  const scoutSample = accessGroup.campaign.templates.find(row => row.id === 'ira')
+  Object.assign(scoutSample, { hidden: true, ui: { ...scoutSample.ui, team: 'Сущности', visibility: 'protected' } })
+  accessGroup.rules.types.NPBlank = { fields: {} }
+  accessGroup.campaign.entities.empty_0 = { type: 'NPBlank' }
+  accessGroup.campaign.ui.entities = { empty_0: { team: 'Сохранить', label: 'Карта' } }
+  await open(accessGroup)
+  await maker('entities').click()
+  await maker('fill-entity').click()
+  await page.locator('[data-library-entry=ira]').click()
+  await maker('use-group').click()
+  for (const locale of ['en', 'ru', 'en']) {
+    await language(locale)
+    const en = locale === 'en'
+    const text = await dialog.innerText()
+    assert.match(text, en ? /The teams differ/ : /Команды различаются/)
+    assert.match(text, en ? /Linked entities retain/ : /Связанные сущности сохранят/)
+    assert.match(await maker('hidden-note').last().innerText(), en ? /To reveal the entity/ : /Чтобы показать сущность/)
+    assert.equal(await dialog.locator('[data-group-entry=ira] .mk-badge').innerText(), en ? 'Fully hidden' : 'Скрыто целиком')
+    assert.equal(await dialog.locator('[data-access=team]').inputValue(), 'Сохранить')
+    assert.equal(await dialog.locator('[data-access=entity]').inputValue(), 'private')
+  }
+  await closeForm()
+  await closeForm()
+  assert.deepEqual(await page.evaluate(() => window.editor.source()), accessGroup)
   await page.evaluate(() => window.profile.destroy())
   assert.equal(await maker('save').textContent(), 'Сохранить')
   // The actual launcher callback and shell in a second window sharing the

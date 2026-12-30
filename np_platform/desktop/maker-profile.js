@@ -399,7 +399,7 @@ function makerText(node, value, tr, label) {
       node.parentElement.firstElementChild?.matches('kbd')) return staticText(help, value, tr)
   if (node.matches('.mk-hint, .mk-alert') && node.closest('dialog')?.querySelector('[data-maker=required-samples]')) {
     const note = 'Карта и состав участников останутся прежними. Ctrl+Z отменит всю операцию.'
-    if (!value.endsWith(note)) return command(value, tr)
+    if (!value.endsWith(note)) return own(hints, value) ? tr(value) : command(value, tr)
     const lead = value.slice(0, -note.length - 1)
     const target = /^Сущность «(.+)» получит выбранный образец\. Остальные будут созданы отдельно\.$/.exec(lead)
     return (target ? tr('Сущность «{id}» получит выбранный образец. Остальные будут созданы отдельно.', { id: target[1] })
