@@ -181,6 +181,8 @@ export default {
   "Запрос отправлен": "Request sent",
   "Попросить героя": "Request hero",
   "Открыть комнату и проверить назначение": "Open the room to check your assignment",
+  "Скрыто от игроков": "Hidden from players",
+  "Открыто игрокам": "Revealed to players",
   "Игроки": "Players",
   "За столом": "At the table",
   "Назначить героев": "Assign characters",

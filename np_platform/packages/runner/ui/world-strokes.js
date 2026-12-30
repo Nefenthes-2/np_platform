@@ -1,4 +1,4 @@
-import { cellAt, cellBox, gridSize, hexDistance, isHex } from '../../engine/grid.js'
+import { cellAt, cellBox, cellCenter, gridSize, hexDistance, isHex } from '../../engine/grid.js'
 import { overBoard } from './camera.js'
 import { limits } from './world-tools.js'
 
@@ -29,6 +29,29 @@ export function brushSegment(map, cells, from, to, radius) {
         const key = y * width + x
         if (!cells.has(key)) cells.set(key, cell)
       }
+    }
+  }
+}
+
+// Endpoints are cell centres, so the outline and result don't depend on
+// pointer speed, zoom or which corner of the hex was clicked.
+export function brushShape(map, cells, from, to, shape, radius = 0) {
+  cells.clear()
+  const a = cellAt(map, from), b = cellAt(map, to)
+  if (shape === 'line') {
+    const start = cellCenter(map, a)
+    brushSegment(map, cells, null, start, radius)
+    brushSegment(map, cells, start, cellCenter(map, b), radius)
+    return
+  }
+  const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x)
+  const top = Math.min(a.y, b.y), bottom = Math.max(a.y, b.y)
+  const width = map.tiles[0].length
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const border = x === left || x === right || y === top || y === bottom
+      if (border && radius) brushSegment(map, cells, null, cellCenter(map, { x, y }), radius)
+      else if ((shape === 'area' || border) && inside(map, { x, y })) cells.set(y * width + x, { x, y })
     }
   }
 }
@@ -89,7 +112,7 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
       frame = null
       const { width, height } = gridSize(map, map.tiles[0].length, map.tiles.length)
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height)
-      svg.dataset.mode = palette.mode
+      svg.dataset.mode = palette.visibility || palette.mode
       svg.classList.toggle('rn-over-limit', cells.size > (limits[palette.mode] ?? Infinity))
       path.setAttribute('d', Array.from(cells.values(), cell => outline(map, cell)).join(''))
       if (!svg.parentNode) board.append(svg)
@@ -112,6 +135,13 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
   }
 
   function add(map, p) {
+    if (stroke.shape && stroke.shape !== 'free') {
+      const end = cellAt(map, p)
+      if (end.x === stroke.last?.x && end.y === stroke.last.y) return
+      stroke.last = end
+      brushShape(map, stroke.cells, stroke.start, p, stroke.shape, palette.radius)
+      return preview(map, stroke.cells)
+    }
     const start = stroke.cells.size
     brushSegment(map, stroke.cells, stroke.last, p, palette.radius)
     stroke.last = p
@@ -127,7 +157,7 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
     if (!p) return
     clear()
     try { scroller.setPointerCapture(event.pointerId) } catch { return }
-    stroke = { id: event.pointerId, x: event.clientX, y: event.clientY, cells: new Map() }
+    stroke = { id: event.pointerId, start: p, shape: palette.shape, x: event.clientX, y: event.clientY, cells: new Map() }
     add(map, p)
   })
   on('pointermove', event => {

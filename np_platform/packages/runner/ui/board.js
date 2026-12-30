@@ -608,6 +608,9 @@ export function createBoard(stage, controls) {
     const { x, y } = old
     const target = cell.target = infoAt(x, y, entity)
     const { cost, surface, light } = target
+    const lightRule = status.view.role === 'gm' && status.view.worldTools?.visibility?.[y]?.[x]
+    const override = lightRule === '1' ? 'hide' : lightRule === '2' ? 'show' : null
+    if (override) target.label += ' · ' + (override === 'hide' ? t('Скрыто от игроков') : t('Открыто игрокам'))
     const mark = marks.get(key(x, y))
     if (mark) {
       target.mark = mark
@@ -639,6 +642,10 @@ export function createBoard(stage, controls) {
     cell.caption = text
     cell.label = '(' + x + ', ' + y + ') · ' + target.label
     if (tile.firstChild) tile.replaceChildren()
+    if (override) {
+      tile.dataset.visibility = override
+      tile.append(span('rn-visibility', icon(override === 'hide' ? 'blind' : 'eye', 14)))
+    } else delete tile.dataset.visibility
     if (target.stack) {
       tile.dataset.stackSize = target.stack.length
       tile.append(span('rn-stack-size', icon('group', 13), target.stack.length))
