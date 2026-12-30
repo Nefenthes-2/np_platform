@@ -2,7 +2,7 @@ import { library } from './catalog.js'
 import { gameIcons, gamePaths } from '../packages/shared/game-symbols.js'
 import blank from '../packages/runner/locales/blank.js'
 import shelf from '../packages/runner/locales/library.js'
-import { commands, hints, placeholders, help } from './maker-english.js'
+import english, { commands, hints, placeholders, help } from './maker-english.js'
 
 const preferenceKey = 'np.runner.preferences.v1'
 const languageKey = 'np.runner.language.v1'
@@ -105,6 +105,13 @@ function option(node, source, tr, label) {
   if (!menu?.matches('select') || !node.hasAttribute('value') || source === node.value) return source
   if (menu.matches('[data-quick=actor],[data-quick=action],[data-quick=field],[data-maker=board-picker]') ||
       menu.closest('.mk-choices,.mk-quick-params,.mk-trial-list')) return source
+  if (menu.dataset.zoneField === 'texture') {
+    if (node.value.startsWith('tile:')) return source.replace(/^Материал · /, tr('Материал') + ' · ')
+    return node.value ? source : staticText(commands, source, tr)
+  }
+  if (['visibility', 'passable', 'property-type'].includes(menu.dataset.zoneField)) return staticText(english, source, tr)
+  if (label(menu) === 'Выбор зоны' && node.value !== '')
+    return source.replace(/клеток (\d+)$/, (_, n) => tr('клеток {n}', { n }))
   if (menu.hasAttribute('data-access')) return staticText(commands, source, tr)
   const name = label(menu)
   if (node.value === '\u0001self' && source === 'На себя') return tr(source)
@@ -177,7 +184,7 @@ function command(source, tr) {
 const ignore = [
   '.np-hint', 'svg', 'canvas:not(.mk-navigator canvas)', 'img', 'script', 'style', 'pre', 'code', 'datalist', '[contenteditable]',
   '.np-blank [data-blank=language]', '.np-blank [data-blank=example]', '.np-blank-file',
-  '[translate=no]', '.np-generator', '.mk-chart', '.mk-card', '.mk-chip > *', '.mk-bar', '.mk-stats',
+  '[data-cell-action=zone]', '[translate=no]', '.np-generator', '.mk-chart', '.mk-card', '.mk-chip > *', '.mk-bar', '.mk-stats',
   '.mk-hero', '.mk-error', '.mk-value > *', '.mk-description', '.mk-fragment', '.mk-tree', '.mk-preview:not(.mk-campaign .mk-preview)',
   '.mk-item:not([data-campaign],[data-type],.mk-campaign .mk-record > .mk-item,.mk-entities [data-field] > .mk-item)',
   '.mk-sheet-tabs', '.mk-sheet-example', '.mk-parameter-hint', '.mk-library-value',
@@ -301,7 +308,32 @@ function recordLabel(item, value, detail, tr) {
   return command(value, tr)
 }
 
+function cellTitle(value, tr) {
+  return value.replace(/^Клетка (\d+), (\d+)$/, (_, x, y) => tr('Клетка {x}, {y}', { x, y }))
+}
+
+function mapHint(value, tr) {
+  if (own(english, value)) return tr(value)
+  if (/^(Текстура|Цвет) \d+ %|^Без оформления · 0 %/.test(value))
+    return value.replace(/^Без оформления · 0 %/, tr('Без оформления · 0 %')).split(' · ').map(part =>
+      part.replace(/^(Текстура|Цвет|Цена)(?= \d)/, (_, label) => tr(label))
+        .replace(/^(Портал|Проход открыт|Проход закрыт|Открытый обзор|Скрытый обзор|Скрыта)$/, (_, label) => tr(label))
+    ).join(' · ')
+  const order = 'Верхний слой рисуется последним. Из совпавших настроек действует последняя.'
+  const hidden = 'Скрытая зона сохраняет правила, но портал не срабатывает.'
+  if (value === order + ' ' + hidden) return tr(order) + ' ' + tr(hidden)
+  return layerHint(value, tr)
+}
+
 function makerText(node, value, tr, label) {
+  if (node.matches('.mk-hint[role=status]') && node.parentElement.querySelector('[data-field-search]')) {
+    const found = /^Найдено · (\d+) из (\d+)$/.exec(value)
+    if (found) return tr('Найдено · {n} из {all}', { n: found[1], all: found[2] })
+    return staticText(english, value, tr)
+  }
+  if (node.matches('.mk-cell-menu > .mk-row > strong')) return cellTitle(value, tr)
+  if (node.matches('[data-maker=map-catalog] > summary')) return staticText(commands, value, tr)
+  if (node.matches('.mk-layer-form .mk-hint, .mk-cell-menu .mk-hint')) return command(value, tr)
   if (node.matches('.np-dock-text')) return staticText(commands, value, tr)
   if (node.matches('option')) return option(node, value, tr, label)
   if (node.matches('[data-pack=owner-notice]')) return staticText(hints, value, tr)
@@ -413,7 +445,7 @@ function makerText(node, value, tr, label) {
       const range = /^От 1 до (\d+)$/.exec(value)
       if (range) return tr('От 1 до {n}', { n: range[1] })
     }
-    if (node.matches('.mk-map .mk-inspector .mk-hint')) return layerHint(value, tr)
+    if (node.matches('.mk-map .mk-inspector .mk-hint')) return mapHint(value, tr)
     if (node.matches('.mk-section > .mk-hint') && node.nextElementSibling?.matches('.mk-sample') &&
         value === 'В начале партии') return tr(value)
     if (node.matches('.mk-library-field > .mk-hint, .mk-library-detail > .mk-stack > .mk-hint')) {
@@ -447,6 +479,9 @@ function makerText(node, value, tr, label) {
 }
 
 function makerAttribute(node, key, value, tr, label) {
+  if (node.matches('dialog.mk-cell-menu')) return cellTitle(value, tr)
+  if (node.matches('[data-zone-field],.mk-layer-form input[type=range],[data-maker=figure-query],[data-field-search]'))
+    return staticText(english, value, tr)
   if (node.matches('.np-dock-tool, .np-dock-move, .np-dock-size, .np-dock-slot, .np-dock-menu'))
     return staticText(commands, value, tr)
   if (node.matches('.mk-chip')) return key === 'aria-label' && value === 'Покрытие · ' + node.dataset.npHint
