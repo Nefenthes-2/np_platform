@@ -44,13 +44,4 @@
     grid-template: minmax(0, 1fr) / minmax(0, 630px); justify-content: center;
     & .rn-look-side { border: none }
   }
-  @media (max-width: 760px) {
-    & .rn-look-content {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 56%) minmax(0, 1fr);
-    }
-    & .rn-look-bar { gap: 4px 8px; padding: 4px 8px }
-    & .rn-look-bar .rn-note { order: 1; flex-basis: 100% }
-    & .rn-look-side { border: none; border-top: var(--edge); padding: 8px 10px }
-  }
 }
