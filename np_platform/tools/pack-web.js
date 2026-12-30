@@ -72,7 +72,7 @@ await writeFile(join(dir, 'package.json'), JSON.stringify({
 for (const file of [
   'NP-Runner-Web.cmd', 'packages/runner/view.js', 'packages/runner/style.css',
   ...['run.js','installation.js','autosave.js','backup-store.js','server.js','lifecycle.js','table.js','controls.js','recovery.js','recovery.css','index.html','app.js','bridge.js','media.js','media-client.js','import-media.js','style.css'].map(n => 'web/' + n),
-  ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
+  ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','music-transfer.js','sound.css','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...['blank-source.js','blank-dialog.js','blank-dialog.css','launch-icons.js','escape.js','hints.js','open-rules.js',
     'workshop.js','workshop-catalog.js','workshop-layer.js','workshop-edits.js','workshop-formulas.js','workshop-access.js',
     'playable.js', 'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',

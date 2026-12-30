@@ -77,7 +77,7 @@ async function assemble(component) {
   const table = [
     'workshop.js', 'workshop-catalog.js', 'workshop-layer.js', 'workshop-edits.js', 'workshop-formulas.js', 'workshop-access.js',
     'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
-    'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'smoke-audio.js', 'smoke-runner.js',
+    'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'music-transfer.js', 'sound.css', 'smoke-audio.js', 'smoke-runner.js',
     'smoke-packs-runner.js',
     'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',

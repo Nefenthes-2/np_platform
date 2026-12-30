@@ -14,9 +14,11 @@ const files = new Set([
   '/desktop/blank-dialog.js', '/desktop/blank-dialog.css', '/desktop/launch-icons.js', '/desktop/escape.js', '/desktop/hints.js',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
+  '/desktop/music-transfer.js', '/desktop/sound.css', '/packages/runner/src/music-format.js',
+  ...['preferences', 'catalog', 'terrain'].map(part => '/packages/runner/ui/palette-' + part + '.js'),
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
-  ...['en', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['en', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js',
   ...['forms','model','catalog','access'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
   ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'workshop'].flatMap(name => [
