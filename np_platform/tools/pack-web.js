@@ -75,6 +75,7 @@ for (const file of [
   ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','music-transfer.js','sound.css','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...['blank-source.js','blank-dialog.js','blank-dialog.css','launch-icons.js','escape.js','hints.js','open-rules.js',
     'workshop.js','workshop-catalog.js','workshop-layer.js','workshop-edits.js','workshop-formulas.js','workshop-access.js',
+    'party-imports.js','table-import.js','import-files.js','import-entities.js','import-maps.js',
     'playable.js', 'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'conflict-reports.js'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),

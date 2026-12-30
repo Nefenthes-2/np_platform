@@ -1,3 +1,4 @@
+import { restoreImports } from './party-imports.js'
 import { applySavedWorkshop } from './workshop-layer.js'
 import { playable } from './playable.js'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -23,18 +24,21 @@ function settings(source, basis, stored) {
 }
 
 export function prepareParty({ source, basis, state, sample, seed }) {
-  const { excursion: side, generatorLibrary, sessionChanges, sessionHistory, packChoices, workshop: savedWorkshop, ...base } = state ?? {}
+  const { excursion: side, imports: storedImports, generatorLibrary, sessionChanges, sessionHistory, packChoices, workshop: savedWorkshop, ...base } = state ?? {}
   if (state && base.buildId !== basis.id) throw Error('Нужна исходная сборка кампании.')
-  if (state && basis.packManifest && packChoices === undefined)
+  const imports = restoreImports(source, storedImports)
+  const effective = imports?.source ?? source
+  const root = imports?.basis ?? basis
+  if (state && root.packManifest && packChoices === undefined)
     throw Error('В сохранении отсутствует состав пакетов. Откройте исходную сборку.')
-  const { build: stock, choices } = settings(source, basis, packChoices)
-  const { build, workshop } = applySavedWorkshop(stock, source, choices, savedWorkshop)
+  const { build: stock, choices } = settings(effective, root, packChoices)
+  const { build, workshop } = applySavedWorkshop(stock, effective, choices, savedWorkshop)
   if (!playable(build.scene)) throw Error('В кампании нет участников. Добавьте их в NP Maker.')
   const startSeed = seed ?? randomBytes(4).readUInt32LE()
   const session = createSession(build, state === undefined
     ? { seed: startSeed } : { state: { ...base, buildId: build.id } })
   const changes = createSessionChanges(build, sessionChanges, sessionHistory)
-  const home = { build, stock, workshop, basis, choices, session, source, sample, changes,
+  const home = { build, stock, workshop, imports, basis, choices, session, source, sample, changes,
     ...(state === undefined && { startSeed }) }
   const assets = restoreLibrary(home, generatorLibrary, side?.options?.template)
   const entry = sessionChanges?.changes.find(row => row.kind === 'library')
@@ -49,6 +53,10 @@ export function prepareParty({ source, basis, state, sample, seed }) {
 export function partySnapshot(home, trip) {
   const state = home.session.save()
   const { build, stock = build, basis, choices, workshop } = home
+  if (home.imports) {
+    state.buildId = basis.id
+    state.imports = structuredClone(home.imports.saved)
+  }
   if (workshop) {
     state.buildId = basis.id
     state.workshop = { stockId: stock.id, buildId: build.id, layer: structuredClone(workshop) }
@@ -72,10 +80,11 @@ export function partyBytes(home, trip) {
   return encodeSave(home.basis, partySnapshot(home, trip))
 }
 
-export function proposedParty(home, { build, session, source, sample, basis = build, choices, startSeed, stock = build, workshop }, { accessEdit = false } = {}) {
+export function proposedParty(home, { build, session, source, sample, basis = build, choices, startSeed, stock = build, workshop,
+  imports = source === home.source ? home.imports : undefined }, { accessEdit = false } = {}) {
   const library = transferLibrary(home, build)
   const next = {
-    basis, build, stock, workshop, choices, source, session, sample, startSeed, library,
+    basis, build, stock, workshop, imports, choices, source, session, sample, startSeed, library,
     changes: home.changes.rebase(build, { accessEdit }),
     ...(library && { libraryStamp: randomUUID() }),
   }

@@ -5,16 +5,26 @@ import { externalize, hydrate, references } from './resources.js'
 import { isZip } from './zip.js'
 
 function hasImages(state) {
-  const assets = state?.generatorLibrary?.assets
-  return assets !== undefined && Object.keys(record(assets, 'generatorLibrary.assets')).length > 0
+  const available = (layer, name) => layer?.assets !== undefined &&
+    Object.keys(record(layer.assets, name + '.assets')).length > 0
+  return available(state?.generatorLibrary, 'generatorLibrary') || available(state?.imports, 'imports') ||
+    Array.isArray(state?.imports?.packs) && state.imports.packs.some((pack, i) => available(pack, 'imports.packs[' + i + ']'))
 }
 
-function libraryResources(action) {
+// Use a single logical collection for both sets of local resources, so
+// every path is counted even when an image is shared with a generator.
+// Only the two designated layers are inspected, never arbitrary game data.
+function resources(state, action) {
+  const keys = ['generatorLibrary', 'imports'].filter(key => state[key] !== undefined)
   try {
-    return action()
+    const { packs } = action({ packs: keys.map(key => state[key]) })
+    const next = { ...state }
+    for (const [i, key] of keys.entries()) next[key] = packs[i]
+    return next
   } catch (error) {
     if (!(error instanceof ProjectError)) throw error
-    throw new ProjectError(error.code, 'generatorLibrary.' + error.path, error.detail, error)
+    const path = error.path.replace(/^packs\[(\d+)\]/, (_, i) => keys[i])
+    throw new ProjectError(error.code, path, error.detail, error)
   }
 }
 
@@ -26,8 +36,13 @@ function saveBytes(state, label) {
 // underlying campaign and its images remain in the matching .npprj file.
 export function encodeSnapshot(state, label) {
   if (!hasImages(state)) return saveBytes(state, label)
-  const { manifest, files } = libraryResources(() => externalize(state.generatorLibrary))
-  const contents = saveBytes({ ...state, generatorLibrary: manifest }, label)
+  let files
+  const manifest = resources(state, input => {
+    const archive = externalize(input)
+    files = archive.files
+    return archive.manifest
+  })
+  const contents = saveBytes(manifest, label)
   return encodeIndexedFiles('np-save', contents, files)
 }
 
@@ -41,12 +56,12 @@ export function decodeSnapshot(bytes, label) {
   const { name, contents, files } = decodeIndexedFiles(bytes, 'np-save', label)
   const state = readState(contents, name)
   ensure(hasImages(state), 'FORMAT', 'generatorLibrary.assets', 'в архиве нет описания изображений партии')
-  const generatorLibrary = libraryResources(() => {
-    const refs = references(state.generatorLibrary)
+  const hydrated = resources(state, manifest => {
+    const refs = references(manifest)
     for (const path of files.keys()) ensure(refs.has(path), 'FORMAT', path, 'лишний файл в сохранении')
-    return hydrate(state.generatorLibrary, refs, files)
+    return hydrate(manifest, refs, files)
   })
   // Recheck the expanded in-memory budget, keeping the same special handling
   // of the main journal, excursion, fog of war and validated brush commands.
-  return checkJson({ ...state, generatorLibrary }, 'state', 'snapshot')
+  return checkJson(hydrated, 'state', 'snapshot')
 }

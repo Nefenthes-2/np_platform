@@ -264,7 +264,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
       if (!seat || seat.id !== status.me) throw Error('Сначала откройте кампанию.')
       return services.extensions.exchange({ ...seat, sessionId }, op, data)
     }
-    if (!/^(?:workshop\.(?:list|access|preview|apply)|copy\.(?:selection|request|preview|grant|revoke|decline)|move\.(?:offer|cancel)|packs\.(?:list|preview|proposal|confirm|answer)|changes\.(?:list|undo|exclude|capture|preview|checkpoint|answer)|report\.(?:open|read|retry))$/.test(op))
+    if (!/^(?:workshop\.(?:list|access|preview|apply|import|cancel)|copy\.(?:selection|request|preview|grant|revoke|decline)|move\.(?:offer|cancel)|packs\.(?:list|preview|proposal|confirm|answer)|changes\.(?:list|undo|exclude|capture|preview|checkpoint|answer)|report\.(?:open|read|retry))$/.test(op))
       throw Error('Неизвестная операция с материалами комнаты.')
     return send(op, data)
   }
@@ -276,7 +276,7 @@ export function gameController({ onChange, runner = createRunnerService, storage
     flush: () => Promise.all([...writes, services.wait()]),
     get libraryStamp() { return current?.libraryStamp },
     get changesStamp() {
-      if (current?.workshop) return current.build.id + '/' + generation + '/' + (current.libraryStamp ?? '') + '/' + current.changes.revision
+      if (current?.workshop || current?.imports) return current.build.id + '/' + generation + '/' + (current.libraryStamp ?? '') + '/' + current.changes.revision
       if (!current?.changes.revision) return current?.libraryStamp
       return (current.libraryStamp ?? '') + '/' + current.changes.revision
     },

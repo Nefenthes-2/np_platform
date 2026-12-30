@@ -18,8 +18,9 @@ const title = value => String(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim
 export function roomServices({ storage, table, home, away, install, resetLibrary, stop, flush }) {
   const people = () => table().members?.() ?? []
   const notify = () => table().refreshExtras?.()
-  const workshop = gameWorkshop({ home, away, people, install })
   const piles = priorityDesk({ root: storage.root, openPath: storage.openPath, home, away, people, install, notify })
+  const workshop = gameWorkshop({ home, away, people, install, proposePack: piles.proposePack,
+    takeUpload: (...args) => table().takeUpload(...args) })
   let copies, move, request, writing, checkpoint, game, closed
   const canHost = () => !!storage.root && storage.canHost !== false
 

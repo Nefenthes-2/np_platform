@@ -60,8 +60,9 @@ function known(view, [root, id, prop, field]) {
 function planChoice(home, input) {
   const choices = structuredClone(input)
   const { basis, source, sample } = home
-  const stock = buildForParty(source, choices)
-  const build = workshopBuild(stock, source, choices, home.workshop)
+  const effective = home.imports?.source ?? source
+  const stock = buildForParty(effective, choices)
+  const build = workshopBuild(stock, effective, choices, home.workshop)
   if (home.build.id === build.id) throw Error('Порядок и действующие приоритеты не изменились.')
   const previous = home.session.save()
   const fresh = home.startSeed !== undefined && previous.revision === 0 && !home.changes.count
@@ -119,10 +120,15 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
   }
 
   function summary(seat, view) {
-    if (!active) return
+    if (plan && (away() || plan.token !== token())) plan = undefined
+    if (!active) {
+      if (!plan?.sent) return
+      if (seat.host) return { enabled: false, approval: { ...plan.request } }
+      if (seat.gm && plan.user === seat.id) return { enabled: false, pending: true }
+      return
+    }
     const { key, report, ties, file } = active
     const count = seat.gm ? ties.length : (ties.filter(t => known(view, t.path)).length || null)
-    if (plan && (away() || plan.token !== token())) plan = undefined
     return {
       key, count, warning: !!ties.length, enabled: seat.gm && !away(),
       ...(seat.gm && { overlaps: report.overlaps, hasReport: !!report.overlaps,
@@ -151,14 +157,25 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
     return { id: request.id, revision, layers, changes, warnings }
   }
 
+  // A delegated GM cannot install a rules package without the owner's
+  // explicit agreement, including the first package on a legacy table.
+  function proposePack(seat, next, packId, rebuild) {
+    if (plan?.sent) throw Error('Дождитесь решения владельца комнаты.')
+    const { revision } = home().session.view('gm')
+    const count = comparePackBuilds(home().build, next.build).length
+    const request = { id: randomUUID(), fromName: seat.name, count, revision, packId }
+    plan = { request, user: seat.id, token: token(), next, warnings: effectiveReport(next).warnings, sent: true, rebuild }
+    notify()
+  }
+
   function execute(row) {
     plan = undefined
     // Rebuild and validate against the current world, including the original
     // project. A proposal is not an entitlement to install archived state.
-    const next = planChoice(home(), row.choices)
+    const next = row.rebuild ? row.rebuild() : planChoice(home(), row.choices)
     if (next.build.id !== row.next.build.id || !same(next.build.packManifest, row.next.build.packManifest)) stale()
     for (const member of people()) next.session.view(member.gm ? 'gm' : member.id)
-    install(next)
+    install(next, row.rebuild ? { host: true } : undefined)
   }
 
   function report(seat, op, data) {
@@ -197,7 +214,7 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
   }
 
   function command(seat, op, data) {
-    if (!active) deny()
+    if (!active && !plan?.rebuild) deny()
     if (op.startsWith('report.')) return report(seat, op, data)
     if (away()) throw Error('Сначала вернитесь к кампании.')
     if (op === 'packs.answer' || op === 'packs.proposal') {
@@ -205,13 +222,13 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
       const row = requirePlan(data.id)
       if (!row.sent || row.user === seat.id) deny()
       if (op === 'packs.proposal') return { ...row.request, warnings: row.warnings,
-        before: publicLayers(active.report), after: publicLayers(row.next.build.packReport) }
+        before: active ? publicLayers(active.report) : [], after: publicLayers(row.next.build.packReport) }
       if (typeof data.approve !== 'boolean') deny()
       if (data.approve) execute(row)
       else { plan = undefined; notify() }
       return { ok: true }
     }
-    if (!seat.gm) deny()
+    if (!active || !seat.gm) deny()
     if (op === 'packs.list') {
       return structuredClone({ layers: active.report.layers, ties: active.ties,
         buildId: active.build.id, revision: home().session.view('gm').revision })
@@ -229,7 +246,7 @@ export function priorityDesk({ root, openPath, home, away, people, install, noti
     return { pending: !seat.host }
   }
 
-  return { publish, failed, summary, command, clear, release }
+  return { publish, failed, summary, command, clear, release, proposePack }
 }
 
 export async function readRoomReport(exchange) {
