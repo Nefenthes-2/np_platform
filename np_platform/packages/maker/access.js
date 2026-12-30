@@ -1,3 +1,4 @@
+import { fillCard } from '../shared/entity-access.js'
 import {
   ancestry, check, entries, get, group, layers, list, names, own, set,
 } from './model.js'
@@ -106,17 +107,16 @@ export function actionAccessDialog(ctx, name) {
   })
 }
 
-// Preserve a blank's explicit team and authored description. In a conflict
-// between two explicit policies, suggest the more restrictive one. The author
-// can inspect and change this suggestion before creating the instance.
+// Use the workshop's policy for both the form and the committed instance.
+// Keep an explicit deletion when the inherited default is stricter than the
+// blank's old value. Otherwise spreading the old metadata could reopen a bag.
 export function instanceAccess(previous, sample) {
+  const merged = fillCard(previous, sample)
   const result = {}
-  const levels = [...labels.keys()]
   for (const key of cardKeys) {
-    const old = get(previous, key), next = get(sample, key)
-    const tighter = (key === 'visibility' || key === 'inventoryVisibility') &&
-      levels.indexOf(canonical(next)) > levels.indexOf(canonical(old))
-    set(result, key, tighter ? next : old ?? next)
+    if (!own(merged, key) && !own(previous, key)) continue
+    const policy = key === 'visibility' || key === 'inventoryVisibility'
+    result[key] = policy && previous?.[key] === 'gm' && merged[key] === 'private' ? 'gm' : merged[key]
   }
   return result
 }

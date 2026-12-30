@@ -5,7 +5,7 @@ import { groupInstances, planEntityGroup } from '../shared/entity-group.js'
 import { instanceAccess, patchAccess } from './access.js'
 import {
   bindPackManifest, catalogue, check, copy, entityInfo, entityLabel, entries, get, group, layers, list,
-  names, own, projectKey, record, referenceType, set,
+  names, own, projectKey, record, referenceType, set, setHidden,
 } from './model.js'
 
 // Not a valid project ID. The picker can distinguish "this new instance"
@@ -122,10 +122,11 @@ export function entityChoices(source, inspection) {
     .filter(([id, type]) => !type.abstract && !isBlankType(source, id))
     .map(([id]) => ({ id, kind: 'types', label: id, entity: { type: id }, origin: origins.get(id) || 'Тип' }))
   const entities = []
+  const hidden = new Set(list(source.campaign.scene?.hidden))
   for (const [id, { entity, layer }] of catalogue(source)) {
     if (!own(inspection.entities, id) || isBlankType(source, entity.type)) continue
     entities.push({ id, kind: 'entities', label: entityLabel(source, id), entity,
-      ui: entityInfo(source, id), origin: layer.title })
+      ui: entityInfo(source, id), origin: layer.title, ...(hidden.has(id) && { hidden: true }) })
   }
   return { templates, types, entities, ready: true }
 }
@@ -153,6 +154,7 @@ export function saveTemplate(source, inspection, sourceId, label) {
   const id = nextEntityId(source, 'template_')
   const template = { id, label: title(label), entity: copyEntity(original.entity, sourceId, id) }
   if (original.ui) template.ui = copy(original.ui)
+  if (original.hidden === true) template.hidden = true
   const campaign = source.campaign
   if (!own(campaign, 'templates')) campaign.templates = []
   check(Array.isArray(campaign.templates), 'Проверьте список шаблонов в исходнике кампании.')
@@ -258,13 +260,17 @@ export function applyGroup(source, plan, keepArt = false, access) {
   for (const row of rows) {
     const target = row.id === plan.target ? row.id : undefined
     const label = initialLabel(source, row, target)
-    writeInstance(source, row.id, row.entity, row.ui, label, target, keepArt,
+    writeInstance(source, row.id, row.entity, row, label, target, keepArt,
       row.templateId === plan.root ? access : undefined)
   }
 }
 
-function writeInstance(source, id, entity, ui, label, target, keepArt, access) {
-  const previous = target !== undefined && get(source.campaign.ui?.entities, target)
+function writeInstance(source, id, entity, sample, label, target, keepArt, access) {
+  const { ui } = sample
+  const previous = target === undefined ? undefined : get(source.campaign.ui?.entities, target) ?? {}
+  // Never unhide a target as a side effect of filling it. Do this before
+  // writing the entity so the last practice hero can safely reject hiding.
+  if (sample.hidden === true) setHidden(source.campaign.scene, id, true)
   const info = { ...previous, ...copy(ui || {}), label }
   patchAccess(info, instanceAccess(previous, ui))
   patchAccess(info, access)
@@ -279,7 +285,7 @@ function writeInstance(source, id, entity, ui, label, target, keepArt, access) {
 }
 
 // Only change the candidate campaign. The editor commits it in one Draft edit
-// after Project validation. Membership, incoming links and scene hiding stay put.
+// after Project validation. Membership and incoming links stay put.
 export function applySample(source, inspection, selection, options) {
   const sample = choice(source, inspection, selection)
   const { target, label, fields = {}, relations = {} } = options
@@ -309,6 +315,6 @@ export function applySample(source, inspection, selection, options) {
     validateLink(key, def.type, value, linkTargets(source, inspection, sample, key, target))
     set(entity.relations, key, remap(value, selfLink, id))
   }
-  writeInstance(source, id, entity, sample.ui, name, target, options.keepArt, options.access)
+  writeInstance(source, id, entity, sample, name, target, options.keepArt, options.access)
   return id
 }

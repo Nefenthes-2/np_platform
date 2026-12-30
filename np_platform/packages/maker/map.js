@@ -23,7 +23,7 @@ import {
 } from './ui.js'
 
 export const tools = [
-  ['select', 'Обзор', 'Тяните карту мышью. Колесо меняет масштаб'],
+  ['select', 'Обзор', 'ЛКМ · перенос фигуры или сдвиг карты. Колесо · масштаб'],
   ['floor', 'Пол', 'Нарисовать проход, цена 1'],
   ['wall', 'Стена', 'Закрыть клетку, цена 0'],
   ['waves', 'Цена', 'Нарисовать клетки с заданной ценой'],
@@ -243,7 +243,7 @@ export function mapPage(ctx) {
     active(button('Туман', 'fog', () => fogDialog(ctx), '', 'Зрение и туман'), !!map.fog),
     button('Сетка', 'grid', () => mapDialog(ctx)))
   const tip = layer ? layer.ready ? 'Числа · Alt берёт образец' : layer.reason :
-    map.background && !state.visionId && state.tool === 'select' ? '8 · рельеф. Колесо меняет масштаб' :
+    map.background && !state.visionId && state.tool === 'select' ? 'ЛКМ · перенос фигуры или сдвиг карты. 8 · рельеф' :
     map.background && !state.visionId && state.tool === 'land' ? '1 · обзор подложки. Esc отменяет мазок' :
     brushFor(map, state) ? 'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок' :
     tools.find(t => t[0] === state.tool)?.[2]

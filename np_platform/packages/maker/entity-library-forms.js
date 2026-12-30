@@ -143,6 +143,7 @@ export function saveTemplateButton(ctx, id) {
     const modal = dialog(ctx, 'Сохранить как шаблон',
       stack(summary(source, sample), labeled('Название шаблона', name),
         hint('Сохранятся начальные значения, связи и оформление из итоговой сборки. Дальнейшие правки сущности не изменят шаблон.'),
+        sample.hidden === true && hint('Новые экземпляры будут скрыты от игроков. Это можно изменить в разделе «Карточка и доступ» шаблона.'),
         hint('Шаблон появится в этом проекте в разделе «Типы и шаблоны».')), async () => {
         check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
         const next = name.value
@@ -159,15 +160,22 @@ function templateActions(ctx, sample, refresh) {
   const { source } = ctx
   function accessDialog() {
     const editor = cardAccess(source, sample.ui)
+    const hidden = toggle('Скрыть от игроков', sample.hidden === true)
+    hidden.control.dataset.maker = 'template-hidden'
     dialog(ctx, 'Доступ к шаблону · ' + sample.label,
-      stack(editor.node, hint('Настройки получат новые экземпляры. Уже созданные сущности сохранят свои значения.')), () => {
+      stack(hidden.node, editor.node, hint('Настройки получат новые экземпляры. Уже созданные сущности сохранят свои значения.')), () => {
         check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
         const patch = editor.read()
-        if (!names(patch).length) return
+        const changeHidden = hidden.value !== (sample.hidden === true)
+        const changeCard = names(patch).length > 0
+        if (!changeHidden && !changeCard) return
         ctx.edit('Доступ к шаблону · ' + sample.id, s => {
           const template = s.campaign.templates.find(row => row.id === sample.id)
-          const info = patchAccess(template.ui || {}, patch)
-          set(template, 'ui', names(info).length ? info : undefined)
+          if (changeHidden) set(template, 'hidden', hidden.value || undefined)
+          if (changeCard) {
+            const info = patchAccess(template.ui || {}, patch)
+            set(template, 'ui', names(info).length ? info : undefined)
+          }
         })
         refresh(sample.id)
       })
@@ -222,6 +230,7 @@ function preview(ctx, inspection, sample, refresh) {
   const info = sample.ui
   const statuses = names(entity?.statuses)
   return stack(summary(source, sample), sample.kind === 'templates' && templateActions(ctx, sample, refresh),
+    sample.hidden === true && row(badge('Скрыто целиком')),
     accessPreview(info),
     info?.ownerField && hint('Личный предмет · владелец по связи «' + info.ownerField + '».'),
     info?.greeting && hint('Реплика · ' + info.greeting.field),
@@ -230,11 +239,21 @@ function preview(ctx, inspection, sample, refresh) {
       rows.length ? box('mk-library-values', rows) : hint('У типа нет полей.'))
 }
 
+function hiddenHelp() {
+  const note = hint('Чтобы показать сущность, откройте «Карточка и доступ» и снимите флажок «Скрыть от игроков».')
+  note.dataset.maker = 'hidden-note'
+  return note
+}
+
 function instancePolicy(source, sample, target) {
-  const previous = target && get(source.campaign.ui?.entities, target)
+  const previous = target === undefined ? undefined : get(source.campaign.ui?.entities, target) ?? {}
   const initial = instanceAccess(previous, sample.ui)
   const editor = cardAccess(source, initial)
-  const note = target && hint('Имя команды и описание заготовки сохраняются. Из двух заданных уровней выбран более закрытый. Проверьте доступ перед применением.')
+  const conflict = previous?.team && sample.ui?.team && previous.team !== sample.ui.team &&
+    ['visibility', 'inventoryVisibility'].some(key => previous[key] === 'protected' || sample.ui[key] === 'protected')
+  const note = target && hint(conflict
+    ? 'Команды различаются. Для командного доступа выбрано «Только ГМу». Проверьте настройки перед применением.'
+    : 'Имя команды и описание заготовки сохраняются. Из двух заданных уровней выбран более закрытый. Проверьте доступ перед применением.')
   return { node: stack(note, accessDetails(editor, !!names(initial).length)), read: editor.read }
 }
 
@@ -257,12 +276,15 @@ function groupDialog(ctx, inspection, selected, full, parent) {
     const ordinary = plan.omitted.filter(id => !plan.privateItems.includes(id))
     const issues = plan.missing.map(({ id, field, target }) =>
       (labels.get(id) || id) + ' · ' + field + (target ? ' → ' + target : ''))
+    const hidden = new Set(list(source.campaign.scene?.hidden))
+    for (const sample of plan.members) if (sample.hidden === true) hidden.add(plan.ids.get(sample.id))
     const rows = plan.members.map(sample => {
       const id = plan.ids.get(sample.id)
       const label = initialLabel(source, sample, id === plan.target ? id : undefined)
       const line = box('mk-library-value', span('', label), span('mk-muted', sample.entity.type + ' · ' + id))
-      line.dataset.groupEntry = sample.id
-      return line
+      const entry = hidden.has(id) ? row(stack(line), badge('Скрыто целиком')) : line
+      entry.dataset.groupEntry = sample.id
+      return entry
     })
     contents.replaceChildren(stack(
       issues.length > 0 && el('p', 'mk-alert', 'Сначала назначьте обязательные связи · ' + issues.join(', ')),
@@ -271,6 +293,7 @@ function groupDialog(ctx, inspection, selected, full, parent) {
       ordinary.length > 0 && hint('Пропустим необязательные связи · ' + namesOf(ordinary)),
       plan.existing.length > 0 && hint('Связи с существующими объектами · ' +
         plan.existing.map(id => entityLabel(source, id) + ' (' + id + ')').join(', ')),
+      plan.members.some(sample => hidden.has(plan.ids.get(sample.id))) && hiddenHelp(),
       section('Состав группы · ' + rows.length, rows)))
     modal.querySelector('[type=submit]').disabled = issues.length > 0
   }
@@ -473,8 +496,10 @@ function instanceDialog(ctx, inspection, sample, target, parent) {
   const caption = target ? 'Заполнить сущность' : 'Новый экземпляр'
   const note = target ? 'ID и участие в сцене сохранятся. Изменения можно отменить.' :
     'Новая сущность появится в кампании вне карты и состава. Доступ настраивается в карточке.'
+  const hidden = sample.hidden === true || list(source.campaign.scene?.hidden).includes(target)
   const modal = dialog(ctx, caption, stack(summary(source, sample),
-    pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node, hint(note), access.node, fields.node), async () => {
+    pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node, hint(note),
+    hidden && row(badge('Скрыто целиком'), stack(hiddenHelp())), access.node, fields.node), async () => {
     check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
     const id = target ?? key.value.trim()
     const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value, access: access.read() }

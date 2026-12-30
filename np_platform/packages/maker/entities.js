@@ -52,7 +52,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   const player = toggle('Добавить в состав участников', true)
   const teams = assignmentFields(ctx)
   player.control.onchange = () => { teams.node.hidden = !player.value }
-  const hidden = toggle('Виден только ГМу', false)
+  const hidden = toggle('Виден только ГМу', !!duplicate && list(source.campaign.scene?.hidden).includes(duplicate))
   const access = cardAccess(source, duplicate ? entityInfo(source, duplicate) : {})
   const fields = stack()
   let editors

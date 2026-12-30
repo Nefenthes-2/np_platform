@@ -90,6 +90,7 @@ export function groupInstances(plan, ids) {
     }
     const result = { id: targets.get(row.id), templateId: row.id, label: row.label, entity }
     if (row.ui !== undefined) result.ui = structuredClone(row.ui)
+    if (row.hidden === true) result.hidden = true
     return result
   })
 }

@@ -95,6 +95,8 @@ export async function checkMapDrag({ page, $, source, dirty, load, tick, viewpor
     await load(initial)
     await tick()
     await $('[data-cell="4,3"] img').waitFor()
+    assert.match(await $('.mk-map-tip').innerText(), /ЛКМ · перенос фигуры/)
+    assert.match(await $('[data-tool=select]').getAttribute('data-np-hint'), /перенос фигуры/)
     const before = await changes()
     assert.equal(await selected(), 'first')
     const camera = await frame()
