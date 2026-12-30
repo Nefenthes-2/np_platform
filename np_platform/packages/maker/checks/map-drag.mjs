@@ -68,6 +68,10 @@ export async function checkMapDrag({ page, $, source, dirty, load, tick, viewpor
     const label = tile.locator('.mk-tile-name')
     assert.ok(await label.isVisible(), 'no name at ' + f.grid + ' ' + f.step)
     assert.equal(await label.textContent(), expected)
+    const [x, y] = at(f, point)
+    const box = await tile.boundingBox()
+    assert.ok(Math.abs((box.x + box.width / 2) - x) <= 1 && Math.abs((box.y + box.height / 2) - y) <= 1,
+      'rendered tile must follow the pointer grid at ' + f.grid + ' ' + point + ' step ' + f.step)
     const bounds = await label.boundingBox()
     assert.ok(bounds.width > 0 && bounds.width <= f.step * f.sx + 1)
     if (f.step >= 16 && expected.length <= 3)

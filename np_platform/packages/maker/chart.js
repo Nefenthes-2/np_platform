@@ -53,9 +53,17 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   let space = false, refresh = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
-  // At fractional Windows scaling clientWidth rounds but pointer coordinates
-  // and CSS transforms retain subpixels. Use the same bounds for all three.
-  function updateFrame({ width, height } = wrap.getBoundingClientRect()) {
+  // Keep the fractional CSS box at non-integer Windows DPI. The viewport
+  // rect includes the shell's CSS zoom, but our canvas and tiles inherit it
+  // themselves. Pointer coordinates go through the inverse mapping in local().
+  function viewportSize() {
+    const { width, height } = wrap.getBoundingClientRect()
+    const scale = wrap.currentCSSZoom
+    if (scale) return { width: width / scale, height: height / scale }
+    const css = getComputedStyle(wrap)
+    return { width: parseFloat(css.width) || width, height: parseFloat(css.height) || height }
+  }
+  function updateFrame({ width, height } = viewportSize()) {
     frame = cameraFrame(width, height, cols, rows, state.camera, map)
   }
   function draw() {
@@ -90,9 +98,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     draw()
   }
   function fit() {
-    const rect = wrap.getBoundingClientRect()
-    if (!rect.width || !rect.height) return
-    updateFrame(rect)
+    const size = viewportSize()
+    if (!size.width || !size.height) return
+    updateFrame(size)
     now()
   }
   function changeCamera(next) {
@@ -481,7 +489,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   mini.onpointerup = navigate
   const resize = new ResizeObserver(() => {
     if (ctx.root.closest('[hidden]')) return blur()
-    const { width, height } = wrap.getBoundingClientRect()
+    const { width, height } = viewportSize()
     if (width !== frame?.width || height !== frame?.height) {
       if (motion) cancel()
       if (!disposed) fit()
