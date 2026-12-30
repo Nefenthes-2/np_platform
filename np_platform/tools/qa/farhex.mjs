@@ -414,28 +414,27 @@ async function edgeTrip(t) {
 }
 
 async function lastCorner(t) {
-  // At the last bend the hovered portrait may open its sheet preview over
-  // the garden. Exercise the real way out, never click through the preview.
+  // The card should stay interactive without blocking the last hex.
   const { page, at, commands } = t
   const before = commands.length
-  if (page.viewportSize().width === 1366) {
-    await at(cell(125, 88)).hover()
-    await at('.rn-peek').waitFor()
-    const pos = center(await geometry(t), end)
-    const covered = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.rn-peek'), pos)
-    if (t.role === 'gm') await page.keyboard.press('Escape')
-    else await page.mouse.move(2, 1)
-    await at('.rn-peek').waitFor({ state: 'hidden' })
-    const selected = at(cell(125, 88) + '.rn-mark')
-    const restore = !(await selected.count())
-    if (t.role === 'player') assert.equal(restore, false)
-    if (restore) await at('.rn-hero[data-actor="ada"]').click()
-    await selected.waitFor()
-    console.log(t.role, 'preview', { covered, restore })
-  } else {
-    await page.mouse.move(2, 1)
-    await at('.rn-peek').waitFor({ state: 'hidden' })
-  }
+  // With reduced motion the last double-click can leave the pointer on Ada.
+  // Leave the cell before testing a new pointerenter.
+  await page.mouse.move(2, 1)
+  await at(cell(125, 88)).hover()
+  await at('.rn-peek').waitFor()
+  const pos = center(await geometry(t), end)
+  const target = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.rn-cell')?.dataset.cell, pos)
+  assert.equal(target, nameOf(end))
+  await at('.rn-peek button').hover()
+  if (t.role === 'gm') await page.keyboard.press('Escape')
+  else await page.mouse.move(2, 1)
+  await at('.rn-peek').waitFor({ state: 'hidden' })
+  const selected = at(cell(125, 88) + '.rn-mark')
+  const restore = !(await selected.count())
+  if (t.role === 'player') assert.equal(restore, false)
+  if (restore) await at('.rn-hero[data-actor="ada"]').click()
+  await selected.waitFor()
+  console.log(t.role, 'preview', { target, restore })
   await reach(t, end)
   assert.equal(await wheel(t, end, -1), 30)
   assert.equal(await wheel(t, end, 1), 24)

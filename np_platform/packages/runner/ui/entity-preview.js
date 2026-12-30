@@ -49,7 +49,15 @@ export function entityPreview({ screen, peek, board, status, blocked, open }) {
     // narrow screen fall back to the side that actually fits the preview.
     const map = anchor.closest('.rn-sea')?.getBoundingClientRect()
     const outsideLeft = map && a.left + a.right < map.left + map.right && left >= main.left + 4
-    const x = vertical ? a.left : outsideLeft || right + w > main.right - 4 ? left : right
+    let x = vertical ? a.left : outsideLeft || right + w > main.right - 4 ? left : right
+    // At the edge a tall card can cover the entire remaining strip of cells.
+    // Use the nearby dock when the card fits there, without moving a preview
+    // in the middle of the map too far away to reach its full-sheet button.
+    if (map && !vertical) {
+      const gap = Math.min(120, w / 2)
+      if (map.right - a.right <= gap && map.right + w + 8 <= main.right) x = Math.max(right, map.right + 4)
+      else if (a.left - map.left <= gap && map.left - w - 8 >= main.left) x = Math.min(left, map.left - w - 4)
+    }
     let y = vertical ? (top >= main.top || a.top - main.top > main.bottom - a.bottom ? top : a.bottom + 6) : a.top
     if (map && !vertical) {
       const highest = Math.max(main.top + 4, Math.min(map.top + 4, map.bottom - h - 4))
