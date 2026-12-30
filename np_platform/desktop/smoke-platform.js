@@ -18,6 +18,11 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     }
     const screen = ui({ webContents: frame().web, close: () => win.close() }, testPath, issues)
     await screen.until("document.body.dataset.ready === 'true'")
+    if (target !== 'home') {
+      const expected = target === 'maker' ? 'Maker' : 'Runner'
+      assert.equal(await screen.js('document.querySelector(".np-brand[data-quick=np] span").textContent'), expected)
+      assert.ok((await screen.js('document.querySelector(".np-brand").getAttribute("aria-label")')).startsWith(expected))
+    }
     // On Windows an offscreen child can include the non-client area of
     // its parent. Render the same content rectangle as the visible window.
     if (frame().view && !await screen.js('innerWidth === 1366 && innerHeight === 768')) {

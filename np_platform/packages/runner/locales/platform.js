@@ -28,8 +28,8 @@ export default {
   "Проекты": "Projects",
   "Вернуть окно на место": "Reset window position",
   "Свернуть": "Minimise",
-  "Здесь появятся игры, которые вы запустите в NP Runner.": "Games you start in NP Runner will appear here.",
-  "Здесь появятся проекты, которые вы откроете в NP Maker.": "Projects you open in NP Maker will appear here.",
+  "Здесь появятся игры, которые вы запустите в Runner.": "Games you start in Runner will appear here.",
+  "Здесь появятся проекты, которые вы откроете в Maker.": "Projects you open in Maker will appear here.",
   "Изменено": "Last changed",
   "Открыто": "Last opened",
   "Полный экран": "Full screen",
@@ -54,6 +54,7 @@ export default {
   "Начать заново": "Start over",
   "Общий профиль": "Shared profile",
   "Меню NP": "NP menu",
+  "Runner · Библиотека": "Runner · Library",
   "Редактор": "Editor",
   "Стол": "Table",
   "Правила и карта": "Rules and map"

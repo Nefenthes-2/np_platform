@@ -33,6 +33,12 @@ try {
   page.setDefaultTimeout(4500)
   await page.goto('http://desktop/desktop/platform.html')
   await page.waitForSelector('body[data-ready]')
+  async function checkNames() {
+    const labels = await page.locator('#choices [data-action] .copy').evaluateAll(rows => rows.map(row => row.firstChild.data))
+    assert.deepEqual(labels.slice(0, 2), ['Maker', 'Runner'])
+    assert.equal(await page.locator('.brand').innerText(), 'NP Platform')
+  }
+  await checkNames()
   const click = id => page.locator('[data-action="'+id+'"]').click()
   const shot = async key => {
     await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())))
@@ -80,12 +86,14 @@ try {
   await page.click('#language')
   await page.click('[data-language=en]')
   await page.waitForSelector('html[lang=en] body[data-ready]')
+  await checkNames()
   await shot('platform-en')
   assert.equal(await page.locator('[data-action=settings]').innerText(),'Settings')
   await page.click('#clear');await page.keyboard.press('Escape')
   assert.equal(await page.locator('[data-recent]').count(),4)
   await page.click('#clear');await page.locator('.np-question button[value=agree]').click()
   await page.waitForSelector('.empty')
+  assert.doesNotMatch(await page.locator('.empty').first().innerText(), /NP (Maker|Runner)/)
   await shot('platform-empty')
   await page.click('#classic')
   assert.deepEqual(await page.evaluate(()=>active.at(-1)),{target:'runner',action:'resume',classic:true})

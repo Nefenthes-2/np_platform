@@ -24,7 +24,8 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
   const labels = new Map()
   function label(button, text) {
     button.title = t(text)
-    button.setAttribute('aria-label', t(text))
+    button.setAttribute('aria-label', button.dataset.quick === 'np' ?
+      (maker ? 'Maker' : 'Runner') + ' · ' + t(text) : t(text))
     const span = button.querySelector('span')
     if (span && button.dataset.quick !== 'np') span.textContent = t(text)
   }
@@ -52,12 +53,13 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
   }
   const inLibrary = () => ui.tab === 'library'
   const isGM = s => !inLibrary() && s?.view?.role === 'gm'
+  const home = tool('np', 'back', suite ? 'Главное меню' : maker ? 'Проекты' : 'Библиотека',
+    () => suite ? to('home') : tap('[data-tab="library"]'), { holder: head })
+  home.className = brand.className
+  home.replaceChildren(...brand.childNodes)
+  brand.replaceWith(home)
   if (suite) {
-    const home = tool('np', 'back', 'Меню NP', () => to('home'), { holder: head })
-    home.className = brand.className
-    home.replaceChildren(...brand.childNodes)
-    brand.replaceWith(home)
-    tool('classic', maker ? 'runner' : 'maker', maker ? 'NP Runner' : 'NP Maker',
+    tool('classic', maker ? 'runner' : 'maker', maker ? 'Runner' : 'Maker',
       () => to(maker ? 'runner' : 'maker'), { holder: head.querySelector('nav:not(.np-actions)') })
   }
   tool('library', 'library', maker ? 'Проекты' : 'Библиотека',

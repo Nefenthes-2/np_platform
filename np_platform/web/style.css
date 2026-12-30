@@ -1,4 +1,3 @@
-.np-brand em { color: #ebd5ac; font-weight: normal; font-size: 19px; letter-spacing: .03em; font-style: normal; }
 #session-state { color: #9ed5bc; }
 #session-state[data-offline] { color: #ffba91; }
 #library.np-joined :is([data-operation=play],[data-operation=practice],#story-hint) { display:none; }
@@ -46,7 +45,6 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
   .np-cover-content { padding: 22px; width: 100%; }
   #story-title { font-size: 34px; }
   #library .np-cover-buttons button { padding: 10px 12px; font-size: 14px; }
-  .np-brand em { display: none; }
 }
 @media (max-width: 720px) {
   #library { overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto minmax(580px,1fr); }
@@ -168,9 +166,8 @@ body[data-stopped] > :is(header,main,#np-note) { visibility: hidden }
 body { grid-template-rows: 39px minmax(0,1fr) }
 .np-head { gap: 12px; padding-inline: 8px; min-height: 0 }
 .np-head button.np-brand { border: 0; padding: 0 7px; color: var(--np-gold);
-  font: bold 18px var(--np-serif); height: 100%; gap: 6px }
+  font: bold 18px var(--np-serif); letter-spacing: .3px; height: 100%; gap: 6px }
 .np-head .np-brand img { width: 27px; height: 27px }
-.np-head .np-brand em { font-size: 16px }
 .np-head nav button { font-size: 14px; padding-inline: 14px }
 .np-head .np-context { gap: 6px; min-height: 0 }
 .np-head .np-context #np-full { display: grid; place-items: center; padding: 3px; width: 31px; height: 31px;
@@ -180,7 +177,7 @@ body { grid-template-rows: 39px minmax(0,1fr) }
 .np-head .np-caption { max-height: 34px }
 #library .np-shelf-tools [data-operation=blank] { text-align: left; color: var(--np-gold); min-width: 0 }
 @media (max-width: 1010px) {
-  .np-head .np-brand em, .np-head:has(.np-caption:not([hidden])) #session-state {display:none}
+  .np-head:has(.np-caption:not([hidden])) #session-state {display:none}
 }
 @media (max-width: 700px) {
   .np-head { gap: 4px; padding-inline: 3px }

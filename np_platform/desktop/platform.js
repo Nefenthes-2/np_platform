@@ -115,8 +115,8 @@ function menu(next, focus = true) {
   const runner = (action, extras) => () => navigate('runner',action,extras)
   const back = target => add('back','back','Назад',go(target),null,false)
   if (next === 'main') {
-    add('maker','maker','NP Maker', () => navigate('maker','resume'), state.project)
-    add('runner','runner','NP Runner', go('runner'), state.game)
+    add('maker','maker','Maker', () => navigate('maker','resume'), state.project)
+    add('runner','runner','Runner', go('runner'), state.game)
     add('settings','settings','Настройки', () => preferences.open())
     add('exit','exit','Выход', () => api.quit(),null,false)
   } else if (next === 'runner') {
@@ -141,7 +141,7 @@ function menu(next, focus = true) {
     add('open','file','Открыть проект',runner('open',{ online }))
     back(online ? 'online' : 'new')
   }
-  const title = { main:'Главное меню',runner:'NP Runner',new:'Новая игра',local:'Локально',online:'По сети',host:'Как ведущий' }[next]
+  const title = { main:'Главное меню',runner:'Runner',new:'Новая игра',local:'Локально',online:'По сети',host:'Как ведущий' }[next]
   get('heading').textContent = t(title)
   choices.replaceChildren(...lines)
   choices.dataset.page = next
@@ -230,8 +230,8 @@ function recentList() {
   list.replaceChildren()
   if (!rows.length) {
     list.append(node('p','empty',t(section === 'play'
-      ? 'Здесь появятся игры, которые вы запустите в NP Runner.'
-      : 'Здесь появятся проекты, которые вы откроете в NP Maker.')))
+      ? 'Здесь появятся игры, которые вы запустите в Runner.'
+      : 'Здесь появятся проекты, которые вы откроете в Maker.')))
   }
   const format = new Intl.DateTimeFormat(t('ru-RU'), { dateStyle:'medium',timeStyle:'short' })
   for (const item of rows) {

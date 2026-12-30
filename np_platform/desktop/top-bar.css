@@ -3,8 +3,8 @@ body.np-compact { grid-template-rows: 37px minmax(0,1fr) }
 .np-compact .np-head nav:not(.np-actions), body:not(.np-classic) [data-quick="new-menu"] { display: none }
 .np-classic .np-actions, .np-standalone .np-actions button:not([data-quick="blank"]) { display: none }
 .np-head [data-quick] { font-size: 13px; padding: 0 11px; gap: 7px; cursor:pointer }
-.np-head button.np-brand { border: 0; align-self: stretch; font: bold 20px var(--np-serif);
-  color: var(--np-gold); padding-inline: 5px 10px; letter-spacing: 1.5px }
+.np-head button.np-brand { flex: none; border: 0; align-self: stretch; font: bold 20px var(--np-serif);
+  color: var(--np-gold); padding-inline: 5px 10px; letter-spacing: .3px }
 .np-head button.np-brand:hover { color: #ffe3b3; background: #d3b06713 }
 .np-compact .np-brand img { width: 27px; height: 27px }
 .np-compact .np-brand { gap: 6px }
