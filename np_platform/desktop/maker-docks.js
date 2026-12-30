@@ -41,7 +41,7 @@ export function measureLayout(model, map, width, height, top) {
   const right = side || journal
     ? clamp(model.inspector.size ?? clamp(width * .25, 300, 370), compact ? 245 : 292, maxRight) : 0
   const bottom = docked('party')
-    ? clamp(model.party.size ?? clamp(height * .14, 106, 124), 85, Math.min(258, available * .35)) : 0
+    ? clamp(model.party.size ?? clamp(height * .14, 106, 124), 94, Math.min(258, available * .35)) : 0
   const log = journal && side
     ? clamp(model.log.size ?? clamp(height * .26, 160, 255), 106, Math.max(0, available - 172))
     : journal ? available : 0

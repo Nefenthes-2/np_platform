@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { makerPage, platformPage } from '../../desktop/protocol.js'
 import { inspect, parse } from '../../desktop/inspect.js'
+import { example } from '../../desktop/examples.js'
 import { portalTable } from '../../test/portal-table.js'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
@@ -24,6 +25,25 @@ async function run(suite) {
   const menu = () => $('[data-dock=panes]').click()
   const reset = async () => { await menu(); await $('[data-dock=reset]').click() }
   const mainWidth = async () => (await $('.mk-main').boundingBox()).width
+  const checkParty = async () => {
+    const errors = await pane('party').evaluate(node => {
+      const strip = node.querySelector('.mk-party')
+      const defects = []
+      const cards = [...strip.querySelectorAll('.mk-card')]
+      if (!cards.some(card => card.querySelectorAll('progress').length === 2)) defects.push('Missing second bar')
+      for (const card of cards) {
+        const r = card.getBoundingClientRect()
+        for (const item of card.querySelectorAll('strong, progress, .mk-portrait, .mk-hint')) {
+          const s = item.getBoundingClientRect()
+          if (s.height <= 0 || s.bottom > r.bottom || s.top < r.top || s.right > r.right || s.left < r.left)
+            defects.push([card.dataset.party, item.tagName, r.height, s.top - r.top, r.bottom - s.bottom])
+        }
+      }
+      if (strip.scrollHeight > strip.clientHeight) defects.push('Vertical clipping')
+      return defects
+    })
+    assert.deepEqual(errors, [])
+  }
   const drag = async (control, dx, dy, cancel = false) => {
     const b = await control.boundingBox()
     assert.ok(b)
@@ -56,13 +76,14 @@ async function run(suite) {
       modified(state) { window.dirty = state },
       startupReview: async () => structuredClone(source), inspect: window.review, parse: window.parse,
     }
-  }, { source: portalTable(), suite })
+  }, { source: suite ? portalTable() : await example('outpost'), suite })
   try {
     await page.goto('https://np.local/desktop/maker.html')
     await grip('left').waitFor()
     await page.waitForFunction(() => document.querySelector('.mk-workspace')?.style.getPropertyValue('--dock-right'))
     assert.deepEqual(errors, [])
     await capture('initial')
+    if (!suite) await checkParty()
     const original = await mainWidth()
     assert.equal(await $('.np-dock-slot').count(), 4)
     assert.equal(await $('[data-dock=panes]').getAttribute('aria-label'), suite ? 'Editor panels' : 'Панели редактора')
@@ -77,6 +98,7 @@ async function run(suite) {
     assert.ok(await mainWidth() > original + 240)
     await drag(grip('left'), 170, 56)
     await drag(grip('party'), 210, -139)
+    if (!suite) await checkParty()
     await capture('floating')
     await page.reload()
     await $('.np-dock-slot[data-pane=inspector].is-floating').waitFor()
@@ -86,6 +108,7 @@ async function run(suite) {
       const r = item.getBoundingClientRect()
       return r.left >= 0 && r.right <= innerWidth && r.top >= 40 && r.bottom <= innerHeight
     }))
+    if (!suite) await checkParty()
     await capture('small')
     await grip('inspector').dblclick()
     assert.equal(await $('.np-dock-slot.is-floating').count(), 2)
@@ -100,6 +123,11 @@ async function run(suite) {
     await reset()
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.waitForFunction(w => Math.abs(document.querySelector('.mk-main').offsetWidth - w) < 2, original)
+    if (!suite) {
+      await drag(pane('party').locator('.np-dock-size'), 0, 60)
+      await checkParty()
+      await reset()
+    }
     await $('[data-maker=file]').click()
     const modal = $('dialog.mk-dialog[open]'), bar = modal.locator('.mk-form > .mk-heading')
     const centered = await modal.boundingBox()
