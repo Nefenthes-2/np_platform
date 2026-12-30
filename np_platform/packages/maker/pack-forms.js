@@ -1,7 +1,8 @@
 import { check, entries, get, list, own, projectKey, set } from './model.js'
-import { active, area, box, button, dialog, hint, input, jsonDialog,
-  labeled, mini, pair, row, section, select, span, stack, toggle } from './ui.js'
-import { priorityOf, sections, uniqueId } from './pack-model.js'
+import { area, box, button, dialog, hint, input, jsonDialog,
+  labeled, mini, pair, row, select, stack } from './ui.js'
+import { priorityOf, uniqueId } from './pack-model.js'
+import { selectionForm } from './pack-selection.js'
 import { address } from './pack-report.js'
 import { inventoryLinks } from './export-access.js'
 
@@ -55,89 +56,6 @@ function requirements(entries) {
   }
 }
 
-function selectionForm(available, owners) {
-  const checked = Object.fromEntries(sections.map(([key]) => [key, new Set()]))
-  const help = hint('Подписи и нужные изображения добавятся автоматически. Выберите также связанные типы и объекты, если их нет в другой игре.')
-  const notice = packTag(box('mk-pack-warning'), 'owner-notice')
-  notice.setAttribute('role', 'status')
-  const search = packTag(input('', 'Найти по ID', 'search'), 'selection-query')
-  search.setAttribute('aria-label', 'Искать в выбранной группе')
-  search.onkeydown = event => { if (event.key === 'Enter' && !event.ctrlKey) event.preventDefault() }
-  const rows = box('mk-pack-choices'), counts = span('mk-muted')
-  const tabs = box('mk-pack-tabs')
-  let category = sections.find(([key]) => list(available[key]).length)?.[0] ?? 'entities'
-  const controls = sections.map(([key, title]) => {
-    const label = span('')
-    const tab = command('choose-' + key, '', '', () => {
-      category = key
-      search.value = ''
-      draw()
-    })
-    tab.append(label)
-    tabs.append(tab)
-    return { key, title, tab, label }
-  })
-  const chosen = () => Object.values(checked).reduce((total, items) => total + items.size, 0)
-  function refresh() {
-    counts.textContent = 'Всего выбрано · ' + chosen()
-    const missing = new Set()
-    for (const [item, { owner }] of owners) {
-      if (checked.entities.has(item) && !checked.entities.has(owner)) missing.add(owner)
-    }
-    notice.hidden = !missing.size
-    help.hidden = !!missing.size
-    notice.replaceChildren()
-    if (missing.size) notice.append('Владельцы вне выбора. Проверьте доступ к их инвентарю перед экспортом.',
-      box('mk-hint', [...missing].join(', ')))
-    for (const { key, title, tab, label } of controls) {
-      label.textContent = title + ' · ' + checked[key].size + '/' + list(available[key]).length
-      active(tab, key === category)
-    }
-  }
-  function matches() {
-    const query = search.value.toLowerCase().trim()
-    return list(available[category]).filter(id => id.toLowerCase().includes(query))
-  }
-  const all = command('choose-all', 'Выбрать найденные', 'check', () => {
-    for (const id of matches()) checked[category].add(id)
-    draw()
-  })
-  const clear = command('choose-none', 'Снять выбор в группе', 'minus', () => {
-    checked[category].clear()
-    draw()
-  })
-  function draw() {
-    const ids = matches()
-    rows.replaceChildren()
-    const fragment = document.createDocumentFragment()
-    for (const id of ids) {
-      const field = toggle(id, checked[category].has(id))
-      field.control.dataset.packChoice = id
-      field.control.onchange = () => {
-        if (field.value) checked[category].add(id)
-        else checked[category].delete(id)
-        refresh()
-      }
-      fragment.append(field.node)
-    }
-    if (!ids.length) fragment.append(hint(search.value ? 'Нет совпадений.' : 'В этой сборке группа пуста.'))
-    rows.append(fragment)
-    rows.scrollTop = 0
-    all.disabled = !ids.length
-    refresh()
-  }
-  search.oninput = draw
-  draw()
-  return {
-    node: section('Из итогового проекта', help, notice, tabs, row(search, all, clear), rows, counts),
-    read() {
-      check(chosen(), 'Сначала выберите данные в одной из групп.')
-      return Object.fromEntries(sections.filter(([key]) => checked[key].size)
-        .map(([key]) => [key, available[key].filter(id => checked[key].has(id))]))
-    },
-  }
-}
-
 export function headerDialog(ctx, { project, pack, available, report, submit }) {
   const id = packTag(input(pack?.id ?? uniqueId(list(project.packs).map(p => p?.id), 'pack-')), 'id')
   id.readOnly = !!pack
@@ -177,8 +95,9 @@ export function headerDialog(ctx, { project, pack, available, report, submit }) 
         if (rows.length || own(pack, 'requires')) output.requires = rows
       }
       return submit(output, modal)
-    }, { cls: available ? 'mk-wide mk-pack-create' : 'mk-wide', focus: pack ? name : id,
+    }, { cls: available ? 'mk-wide mk-pack-create' : 'mk-wide', focus: pack ? name : id, extra: selection?.summary,
       ok: pack ? 'Записать в черновик' : 'Добавить в список' })
+  selection?.mount(modal)
   if (!pack) id.select()
   return modal
 }

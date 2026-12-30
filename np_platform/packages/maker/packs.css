@@ -74,9 +74,34 @@
     & .mk-toggle { align-items: center; padding: 4px; cursor: pointer; overflow-wrap: anywhere }
     & input { flex: none }
   }
-  & .mk-dialog.mk-pack-create {
-    width: min(970px, 95vw);
+  & .mk-dialog.mk-wide.mk-pack-create {
+    width: min(980px, 96vw); max-height: 95vh;
+    & .mk-form { max-height: calc(95vh - 3px) }
+    & .mk-form > .mk-heading, & .mk-modal-foot { padding: 9px 14px }
     & .mk-stack { gap: 8px }
     & .mk-modal-body { padding: 12px }
+    & .mk-pack-warning { overflow: auto; overflow-wrap: anywhere; max-height: 3em; font-size: 13px }
+    & .mk-pack-tabs > button { padding-inline: 8px; flex-grow: 1 }
+    & .mk-pack-choices {
+      height: clamp(124px, 24vh, 310px); padding: 6px; gap: 3px 8px; scrollbar-gutter: stable;
+      & .mk-toggle { border-radius: 2px }
+      & .mk-toggle:has(:checked) { background: color-mix(in srgb, var(--accent) 12%, transparent) }
+      & .mk-toggle:focus-within { outline: 2px solid var(--accent); outline-offset: -2px }
+    }
+    & .mk-pack-tools {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      & input { flex: 1 1 155px }
+      & button { padding-inline: 9px }
+    }
+    & .mk-pack-pair {
+      display: flex;
+      & button:first-child { border-radius: 3px 0 0 3px }
+      & button:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; color: var(--muted) }
+    }
+    & .mk-pack-counts {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    & .mk-pack-amount, & .mk-pack-total { color: var(--gold); font-variant-numeric: tabular-nums }
   }
 }

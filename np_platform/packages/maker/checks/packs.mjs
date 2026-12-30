@@ -10,6 +10,7 @@ import { buildProject, exportPack, importPack, readProject, writeProject } from 
 import { makePack } from '../../project/src/make-pack.js'
 import { createSession } from '../../engine/index.js'
 import { boost, crew, legacyGame, oldOverride } from './pack-fixture.mjs'
+import { checkPackSelection } from './pack-selection.mjs'
 
 export async function checkPacks({ page, $, press, modal, field, source, tick, dirty, load, viewportCheck, exports, scratch, switchExport }) {
   const prior = await legacyGame()
@@ -22,10 +23,10 @@ export async function checkPacks({ page, $, press, modal, field, source, tick, d
   await exportPack(a, crew(prior))
   await exportPack(b, boost('second', 4))
   const bytes = await readFile(working)
-  const inputs = [working], dirs = [], saves = [], reports = [], proposals = []
+  const inputs = [working], dirs = [], saves = [], reports = [], proposals = [], destinations = []
   const documents = documentActions({
     choose: () => inputs.shift() ?? null, directory: () => dirs.shift() ?? null,
-    confirm: title => title === 'Заменить project.json?', destination: () => out,
+    confirm: title => title === 'Заменить project.json?', destination: () => destinations.shift() ?? out,
   })
   // A file in place of the test profile's logs folder forces a real write
   // error without changing permissions or touching the host's data folder.
@@ -378,6 +379,11 @@ export async function checkPacks({ page, $, press, modal, field, source, tick, d
   await $('.mk-toast').filter({ hasText: /packs.npprj/ }).waitFor()
   assert.deepEqual(exports.at(-1), repaired)
   console.log('Six selection groups, title, policy, field, dependency/JSON errors, duplicate cancel, archive-only recovery and export passed')
+
+  const transfer = join(scratch, 'watch.nppack')
+  destinations.push(transfer)
+  await checkPackSelection({ page, p, click, load, pageOf, open, sub, step, escape, leaveNested,
+    frame, source, base, proposals, transfer })
 
   await page.setViewportSize({ width: 1440, height: 900 })
   const old = await oldOverride()

@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { importPack } from '../../project/index.js'
+
+// Transfer a complete watch to another lighthouse, leaving the guards behind.
+// The same technician type and station are shared by all watch members.
+export async function checkPackSelection({ page, p, click, load, pageOf, open, sub, step, escape, leaveNested,
+  frame, source, base, proposals, transfer }) {
+  const project = structuredClone(base)
+  const scouts = []
+  for (let i = 0; i < 165; i++) {
+    const id = (i < 130 ? 'scout-' : 'guard-') + String(i).padStart(3, '0') +
+      (i === 46 ? '.старшийСмотрительСеверногоКараула.смотрительВнешнегоМаяка.дежурнаяСмена' : '')
+    project.campaign.entities[id] = structuredClone(project.campaign.entities.ira)
+    if (i < 130) scouts.push(id)
+  }
+  await page.setViewportSize({ width: 1024, height: 680 })
+  await load(project)
+  await pageOf()
+  await open()
+  await click('from')
+  const rows = page.locator('.mk-pack-choices')
+  const query = p('selection-query')
+  const summary = p('selection-summary')
+  const top = () => rows.evaluate(node => node.scrollTop)
+  const chosen = () => rows.locator('input:checked').evaluateAll(fields => fields.map(f => f.dataset.packChoice))
+  const focus = () => page.evaluate(() => document.activeElement?.dataset.packChoice)
+  const count = async (all, hidden, other) => {
+    assert.deepEqual((await summary.innerText()).match(/\d+/g).map(Number), [all, hidden, other])
+  }
+  await p('id').fill('watch')
+  await query.fill('station')
+  await query.press('Enter')
+  assert.ok(await query.isVisible())
+  await click('choose-all')
+  await query.fill('SCOUT-')
+  await rows.evaluate(node => { node.scrollTop = 665 })
+  const scroll = await top()
+  assert.ok(scroll > 500)
+  await count(1, 1, 0)
+  const visible = await rows.evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return [...node.querySelectorAll('input')].filter(field => {
+      const area = field.getBoundingClientRect()
+      const x = area.x + area.width / 2, y = area.y + area.height / 2
+      return y > box.top && y < box.bottom && document.elementFromPoint(x, y) === field
+    }).map(field => field.dataset.packChoice)
+  })
+  assert.ok(visible.length >= 4 && visible.length < scouts.length)
+  await click('choose-visible')
+  assert.deepEqual(await chosen(), visible)
+  await count(visible.length + 1, 1, 0)
+  assert.equal(await top(), scroll)
+  await frame('packs-visible')
+  await click('invert-all')
+  assert.deepEqual(await chosen(), scouts.filter(id => !visible.includes(id)))
+  await click('invert-visible')
+  assert.deepEqual(await chosen(), scouts)
+  await count(131, 1, 0)
+  await click('choose-types')
+  await query.fill('техн')
+  await click('choose-all')
+  assert.deepEqual(await chosen(), ['Техник'])
+  await count(132, 0, 131)
+  await click('choose-entities')
+  assert.equal(await query.inputValue(), 'SCOUT-')
+  assert.equal(await top(), scroll)
+  assert.deepEqual(await chosen(), scouts)
+  await count(132, 1, 1)
+  await frame('packs-all-matches')
+
+  // Clear just this group, including the station. A failed submit and a
+  // switch to another group must preserve the draft, search and scroll.
+  await click('choose-none')
+  await count(1, 0, 1)
+  assert.deepEqual(await chosen(), [])
+  await click('choose-types')
+  assert.equal(await query.inputValue(), 'техн')
+  assert.deepEqual(await chosen(), ['Техник'])
+  await click('choose-entities')
+  await query.fill('station')
+  await click('choose-all')
+  await query.fill('scout-')
+  await rows.evaluate((node, y) => { node.scrollTop = y }, scroll)
+  await p('choose-none').focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await focus(), visible[0])
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await focus(), visible[2])
+  await page.keyboard.press('Space')
+  assert.deepEqual(await chosen(), [visible[2]])
+  await page.keyboard.press('Tab')
+  assert.ok(await page.evaluate(() => document.activeElement.matches('.mk-pack-create .mk-modal-foot button')))
+  await click('choose-all')
+  await count(132, 1, 1)
+  const before = proposals.length
+  await p('version').fill('')
+  await page.locator('.mk-pack-create button[type=submit]').click()
+  await page.locator('.mk-pack-create .mk-alert').filter({ hasText: /версию/ }).waitFor()
+  assert.equal(proposals.length, before)
+  assert.equal(await top(), scroll)
+  assert.equal(await query.inputValue(), 'scout-')
+  await count(132, 1, 1)
+  await p('version').fill('1.0.0')
+  await sub()
+  assert.equal(proposals.length, before + 1)
+  const entities = ['station', ...scouts]
+  assert.deepEqual(proposals.at(-1), { entities, types: ['Техник'] })
+  await step('export')
+  const saved = await importPack(transfer)
+  assert.deepEqual(Object.keys(saved.entities), entities)
+  assert.deepEqual(Object.keys(saved.rules.types), ['Техник'])
+  assert.deepEqual(saved.entities[scouts[46]], project.campaign.entities[scouts[46]])
+
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const lang = await page.evaluate(() => document.documentElement.lang)
+  await page.evaluate(() => { document.documentElement.lang = 'en' })
+  try {
+    await click('from')
+    assert.equal(await query.inputValue(), '')
+    await count(0, 0, 0)
+    await query.fill('guard-')
+    await p('choose-all').press('Enter')
+    assert.equal((await chosen()).length, 35)
+    await query.fill('wrong-outpost')
+    assert.ok(await p('choose-visible').isDisabled())
+    assert.ok(await p('invert-all').isDisabled())
+    assert.match(await summary.innerText(), /Filtered out · 35/)
+    await query.press('Escape')
+    assert.equal(await query.inputValue(), '')
+    await count(35, 0, 0)
+    await frame('packs-selection-en')
+    await leaveNested()
+  } finally { await page.evaluate(value => { document.documentElement.lang = value }, lang) }
+  await escape()
+  assert.deepEqual(await source(), project)
+  assert.equal(proposals.length, before + 1)
+  console.log('Pack selection · 170 entities, visible rows, 130 matches, keyboard, filters, failure, cancellation and .nppack passed')
+}
