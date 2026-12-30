@@ -60,7 +60,7 @@ export function graphOf(source, inspection, maps = {}) {
     const pieces = map ? positions(source, inspection, all, map).cells : new Map()
     boards.set(id, {
       id, key, label: board?.label || id, binding, locked: !!binding && (!bound?.map || own(bound, 'zones')),
-      layout: get(scene.boardLayout, id), map, tiles, cells, doors, pieces,
+      layout: get(scene.boardLayout, id), map, rows: valid ? data : [], tiles, cells, doors, pieces,
       width: tiles[0]?.length || 0, height: tiles.length, grid: gridKind(source.rules?.grid, map),
     })
   }
@@ -87,9 +87,11 @@ function landing(board, near, entrance) {
   for (let y = 0; y < board.height; y++) for (let x = 0; x < board.width; x++) {
     if (!(board.tiles[y][x] > 0)) continue
     const key = x + ',' + y
-    if (entrance && board.cells.get(key)?.visibility === 'hide') continue
+    const slot = board.cells.get(key)
+    if (entrance && slot?.visibility === 'hide') continue
     const distance = Math.abs(x - aim.x) + Math.abs(y - aim.y) +
-      (board.pieces.has(key) ? board.width + board.height : 0)
+      (board.pieces.has(key) ? board.width + board.height : 0) +
+      (entrance && slot?.layers.some(isPortalZone) ? (board.width + board.height) * 2 : 0)
     if (distance < score) {
       best = { x, y }
       score = distance
@@ -189,6 +191,35 @@ export function reveal(source, board, zone, t) {
   const door = list(boardAt(source.campaign.scene, board.id)?.zones).find(z => isPortalZone(z) && z.id === zone)
   check(door, t('missingDoor'))
   delete door.hidden
+}
+
+// Keep the shape of the zone on both square and odd-row hex boards.
+// Spawns explicitly placed outside the door are independent of its shape.
+export function moveDoor(source, board, zone, point, t) {
+  check(!board.locked, t('boundEdit', board.label))
+  const scene = source.campaign.scene
+  const layer = boardAt(scene, board.id)
+  const door = list(layer?.zones).find(z => isPortalZone(z) && z.id === zone)
+  check(door?.cells?.length, t('missingDoor'))
+  const first = door.cells[0]
+  const shift = y => board.grid === 'hex' ? Math.floor(y / 2) : 0
+  const dy = point.y - first.y
+  const dq = point.x - shift(point.y) - first.x + shift(first.y)
+  const moved = new Map()
+  for (const cell of door.cells) {
+    const y = cell.y + dy
+    const x = cell.x + dq - shift(cell.y) + shift(y)
+    check(board.rows[y]?.[x] !== undefined, t('beyond'))
+    moved.set(pointKey(cell), { x, y })
+  }
+  door.cells = [...moved.values()]
+  const { tiles } = layerPreview(layer, board.rows)
+  check(door.cells.some(c => tiles[c.y][c.x] > 0), t('blockedLanding', board.label))
+  for (const link of list(scene.portals)) for (const end of [link?.from, link?.to]) {
+    if (end?.board !== board.id || end.zone !== zone || !end.spawn) continue
+    const match = moved.get(pointKey(end.spawn))
+    if (match) end.spawn = pair(match)
+  }
 }
 
 export function setLayout(scene, id, point, patch = {}) {

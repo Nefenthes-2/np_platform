@@ -72,8 +72,9 @@ function cardPanel(graph, state, t, actions) {
   const here = doors.find(z => z.id === origin.zone)
   const items = doors.map(d => [d.id, d.label + (d.hidden ? ' · ' + t('hidden') : '') + ' · ' + d.id])
   if (!board.locked) items.push(['', origin.cell ? t('emptySlot', origin.cell.x, origin.cell.y) : t('fresh')])
-  const door = tag(choice(t, items, origin.zone ?? ''), 'origin', zone => actions.arm({ board: id, zone: zone || undefined }))
-  const start = tag(button(state.armed ? t('cancel') : t('link'), state.armed ? 'close' : 'link',
+  const door = tag(choice(t, items, origin.zone ?? ''), 'origin', zone =>
+    actions.arm({ board: id, zone: zone || undefined, create: !zone }))
+  const start = tag(button(state.armed ? t('cancelLink') : t('link'), state.armed ? 'close' : 'link',
     () => state.armed ? actions.board(id) : actions.arm(origin), state.armed ? '' : 'mk-primary'), 'start')
   start.disabled = !state.armed && (graph.readOnly || (board.locked && !doors.length))
   const parts = [
@@ -127,7 +128,10 @@ function endPanel(graph, state, side, t, actions) {
   selectDoor.disabled = !board || !doors.length
   const aim = tag(mini(t('pick'), 'aim', () => actions.aim(side)), side + '-aim')
   aim.disabled = !board
-  aim.setAttribute('aria-pressed', state.target === side ? 'true' : 'false')
+  aim.setAttribute('aria-pressed', String(state.target === side && !state.moving))
+  const move = tag(button(t('move'), 'zone', () => actions.aim(side, true), 'mk-subtle'), side + '-move')
+  move.disabled = !board || board.locked || !board.doors.some(d => d.id === end?.zone)
+  move.setAttribute('aria-pressed', String(state.target === side && !!state.moving))
   const x = coordinate(end?.spawn?.x, board?.width), y = coordinate(end?.spawn?.y, board?.height)
   x.disabled = y.disabled = !board
   const update = () => actions.spawn(side, { x: x.value === '' ? null : Number(x.value), y: y.value === '' ? null : Number(y.value) })
@@ -137,8 +141,12 @@ function endPanel(graph, state, side, t, actions) {
   selectMap.setAttribute('aria-label', heading + ' · ' + t('map'))
   selectDoor.setAttribute('aria-label', heading + ' · ' + t('door'))
   const arrival = side === 'from' && !link.twoWay ? t('outOnly') : t('landing')
-  return box('pg-end', line('place', heading), pair(selectMap, selectDoor),
+  return box('pg-end', box('pg-end-head', line('place', heading), spacer(), move), pair(selectMap, selectDoor),
     box('pg-spawn-fields', span('', arrival), labeled('X', x), labeled('Y', y), aim))
+}
+
+export function linkProblems(graph, index, t) {
+  return graph.issues.filter(i => i.index === index || i.code === 'SELECTOR').map(i => advisory(t.issue(i)))
 }
 
 function edgePanel(graph, state, t, actions) {
@@ -160,8 +168,7 @@ function edgePanel(graph, state, t, actions) {
     else if (side === 'from' ? edge.blockedFrom : edge.twoWay && edge.blockedTo)
       parts.push(advisory(t('closedDoor', board.label, door.label)))
   }
-  for (const issue of graph.issues.filter(i => i.index === edge.index || i.code === 'SELECTOR'))
-    parts.push(advisory(t.issue(issue)))
+  parts.push(box('pg-faults', linkProblems(graph, edge.index, t)))
   const name = tag(input(link.label), 'link-name', value => actions.patch({ label: value }, true))
   name.maxLength = 120
   if (graph.issues.some(i => i.index === edge.index && i.path.endsWith('.id'))) {

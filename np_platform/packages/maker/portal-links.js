@@ -196,6 +196,62 @@ export function graphSurface(source, t, actions) {
     })
   }
 
+  function panEdge(event) {
+    const rect = area.getBoundingClientRect()
+    const offset = (v, min, max) => v < min + 22 ? -18 : v > max - 22 ? 18 : 0
+    area.scrollBy(offset(event.clientX, rect.left, rect.right), offset(event.clientY, rect.top, rect.bottom))
+  }
+  function position(id) {
+    const p = points?.get(id)
+    return p ? { x: p.x - shift.x, y: p.y - shift.y } : { x: 0, y: 0 }
+  }
+  function target(event, from, relocating) {
+    const element = document.elementFromPoint(event.clientX, event.clientY)
+    if (element && element.closest('.pg-new') === cards.get(null)?.card) return { card: cards.get(null).card, end: null }
+    const card = element?.closest('.pg-card')
+    if (!card || !relocating && card.dataset.board === from.board) return
+    const board = card.dataset.board, zone = element.closest('[data-door]')?.dataset.door
+    const cell = cards.get(board)?.miniature.at(event)
+    if (board === from.board && !cell) return
+    return { card, end: { board, zone, cell } }
+  }
+  function link(e, from, relocating = false) {
+    if (e.button !== 0 || !from) return
+    const rect = plane.getBoundingClientRect()
+    const x0 = (e.clientX - rect.left) / scale, y0 = (e.clientY - rect.top) / scale
+    const wire = svg('path', { class: 'pg-drawing' })
+    let last
+    function clear() {
+      last?.card.classList.remove('pg-over')
+      wire.remove()
+      area.classList.remove('pg-dragging')
+      actions.hover()
+    }
+    track(e, {
+      move(event) {
+        if (!wire.isConnected) {
+          area.classList.add('pg-dragging')
+          routes.append(wire)
+        }
+        panEdge(event)
+        const now = plane.getBoundingClientRect()
+        const x = (event.clientX - now.left) / scale, y = (event.clientY - now.top) / scale
+        wire.setAttribute('d', 'M' + x0 + ' ' + y0 + ' Q' + x + ' ' + y0 + ' ' + x + ' ' + y)
+        last?.card.classList.remove('pg-over')
+        last = target(event, from, relocating)
+        last?.card.classList.add('pg-over')
+        actions.hover(from, last?.end)
+      },
+      abort: clear,
+      finish(event) {
+        const match = target(event, from, relocating)
+        clear()
+        if (match?.end?.board === from.board) actions.relocate(from, match.end.cell)
+        else if (match) actions.connect(from, match.end)
+      },
+    })
+  }
+
   function cardFor(board, reachable) {
     const { id, label, doors, layout } = board
     const here = state.board === id
@@ -243,6 +299,11 @@ export function graphSurface(source, t, actions) {
       marker.dataset.door = door.id
       marker.dataset.npHint = door.label + (door.hidden ? ' · ' + t('hidden') : '')
       marker.setAttribute('aria-label', marker.dataset.npHint)
+      marker.onpointerdown = e => {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        if (!state.target) link(e, { board: id, zone: door.id }, true)
+      }
       if (door.hidden) marker.classList.add('pg-hidden')
       if (end?.zone === door.id || here && state.origin?.zone === door.id) marker.classList.add('pg-on')
       miniature.mark(marker, door.cells?.[0])
@@ -257,8 +318,8 @@ export function graphSurface(source, t, actions) {
     graph = next
     state = selection
     const places = linkLayout(graph.boards)
-    shift = { x: pad - Math.min(...[...places.values()].map(p => p.x)),
-      y: pad - Math.min(...[...places.values()].map(p => p.y)) }
+    shift = { x: pad - Math.min(0, ...[...places.values()].map(p => p.x)),
+      y: pad - Math.min(0, ...[...places.values()].map(p => p.y)) }
     width = height = 0
     points = new Map()
     cards.clear()
@@ -287,56 +348,3 @@ export function graphSurface(source, t, actions) {
   }
   return { area, render, position, zoom, fit, focus }
 }
-  function panEdge(event) {
-    const rect = area.getBoundingClientRect()
-    const offset = (v, min, max) => v < min + 22 ? -18 : v > max - 22 ? 18 : 0
-    area.scrollBy(offset(event.clientX, rect.left, rect.right), offset(event.clientY, rect.top, rect.bottom))
-  }
-  function position(id) {
-    const p = points?.get(id)
-    return p ? { x: p.x - shift.x, y: p.y - shift.y } : { x: 0, y: 0 }
-  }
-  function target(event, from) {
-    const element = document.elementFromPoint(event.clientX, event.clientY)
-    if (element && element.closest('.pg-new') === cards.get(null)?.card) return { card: cards.get(null).card, end: null }
-    const card = element?.closest('.pg-card')
-    if (!card || card.dataset.board === from.board) return
-    const board = card.dataset.board, zone = element.closest('[data-door]')?.dataset.door
-    const cell = cards.get(board)?.miniature.at(event)
-    return { card, end: { board, zone, cell } }
-  }
-  function link(e, from) {
-    if (e.button !== 0 || !from) return
-    const rect = plane.getBoundingClientRect()
-    const x0 = (e.clientX - rect.left) / scale, y0 = (e.clientY - rect.top) / scale
-    const wire = svg('path', { class: 'pg-drawing' })
-    let last
-    function clear() {
-      last?.card.classList.remove('pg-over')
-      wire.remove()
-      area.classList.remove('pg-dragging')
-      actions.hover()
-    }
-    track(e, {
-      move(event) {
-        if (!wire.isConnected) {
-          area.classList.add('pg-dragging')
-          routes.append(wire)
-        }
-        panEdge(event)
-        const now = plane.getBoundingClientRect()
-        const x = (event.clientX - now.left) / scale, y = (event.clientY - now.top) / scale
-        wire.setAttribute('d', 'M' + x0 + ' ' + y0 + ' Q' + x + ' ' + y0 + ' ' + x + ' ' + y)
-        last?.card.classList.remove('pg-over')
-        last = target(event, from)
-        last?.card.classList.add('pg-over')
-        actions.hover(from, last?.end)
-      },
-      abort: clear,
-      finish(event) {
-        const match = target(event, from)
-        clear()
-        if (match) actions.connect(from, match.end)
-      },
-    })
-  }

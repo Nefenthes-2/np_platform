@@ -3,10 +3,10 @@ import { Draft, check, get, names, set } from './model.js'
 import { labelBoard } from './atlas.js'
 import { active, box, button, el, icon, mini, select, spacer, span } from './ui.js'
 import { graphSurface, linkLayout, track } from './portal-links.js'
-import { portalPanel } from './portal-panel.js'
+import { linkProblems, portalPanel } from './portal-panel.js'
 import { portalWords } from './portal-words.js'
 import {
-  applyGraph, connect, createMap, doorAt, endpoint, graphOf, mapDefaults, openCell, reveal, setLayout,
+  applyGraph, connect, createMap, doorAt, endpoint, graphOf, mapDefaults, moveDoor, openCell, reveal, setLayout,
 } from './portal-model.js'
 
 function moveWindow(modal, header) {
@@ -29,7 +29,7 @@ function moveWindow(modal, header) {
 
 function doorWarning(graph, selection, t) {
   const board = graph.boards.get(selection?.board)
-  if (!board) return ''
+  if (!board || selection.create) return ''
   const door = board.doors.find(z => z.id === selection.zone) ||
     (selection.cell ? doorAt(board, selection.cell) : board.doors[0])
   return door?.hidden ? t('hiddenDoor', board.label, door.label) : ''
@@ -81,7 +81,7 @@ export function openPortalGraph(context, { board, zone } = {}) {
   let graph, state, catalog, waiting = true
   const surface = graphSurface(source, t, {
     scale: n => { scale.textContent = n + '%' }, pick, connect: drop, hit, board: selectBoard,
-    move: moveBoard, arm, add: () => state.armed ? drop(state.origin, null) : add(),
+    move: moveBoard, relocate, arm, add: () => state.armed ? drop(state.origin, null) : add(),
     hover: (from, to) => notice(from && (doorWarning(graph, from, t) || doorWarning(graph, to, t))),
   })
   const body = box('pg-main', surface.area, side)
@@ -117,8 +117,9 @@ export function openPortalGraph(context, { board, zone } = {}) {
       patch({ when: condition ? { id: condition.id, field: condition.field } : undefined })
     },
     equals(value) { patch({ when: { ...graph.scene.portals[state.index].when, equals: value } }) },
-    aim(side) {
-      state.target = state.target === side ? null : side
+    aim(side, moving = false) {
+      state.target = state.target === side && !!state.moving === moving ? null : side
+      state.moving = !!state.target && moving
       paint()
       surface.focus(graph.scene.portals[state.index][side].board)
     },
@@ -130,7 +131,9 @@ export function openPortalGraph(context, { board, zone } = {}) {
       state?.origin && doorWarning(graph, state.origin, t)
     const board = graph?.boards.get(link?.[state?.target]?.board)
     status.classList.toggle('pg-warning', error || !!hidden || !!text && !waiting)
-    status.textContent = text || (state?.target ? t('pickHint', board?.label) :
+    const door = board?.doors.find(z => z.id === link?.[state?.target]?.zone)
+    const aim = state?.moving ? t('moveHint', board?.label, door?.label) : t('pickHint', board?.label)
+    status.textContent = text || (state?.target ? aim :
       hidden || (state?.armed ? t('pickDest', graph.boards.get(state.board)?.label) : t('tip')))
   }
 
@@ -154,7 +157,7 @@ export function openPortalGraph(context, { board, zone } = {}) {
       const old = side.scrollTop
       side.replaceChildren(...portalPanel(graph, state, t, actions).flat(Infinity).filter(Boolean))
       side.scrollTop = state.index == null || state.confirm ? 0 : old
-    }
+    } else side.querySelector('.pg-faults')?.replaceChildren(...linkProblems(graph, state.index, t))
     surface.render(graph, state)
     notice()
   }
@@ -181,9 +184,92 @@ export function openPortalGraph(context, { board, zone } = {}) {
     paint()
   }
 
+  function selectBoard(id) {
+    state = initialState(graph, id)
+    paint()
+  }
+  function arm(selection) {
+    if (graph.readOnly) return notice(t('readOnly'), true)
+    state = { board: selection.board, origin: selection, armed: true }
+    paint()
+  }
+  function hit(selection) {
+    const { board, cell } = selection
+    if (state.target) {
+      const end = graph.scene.portals[state.index][state.target]
+      if (state.moving && end.board === board && cell) return relocate(end, cell)
+      if (end.board !== board || !openCell(graph.boards.get(board), cell))
+        return notice(t('blockedLanding', graph.boards.get(end.board)?.label), true)
+      return spawn(state.target, cell, true)
+    }
+    if (state.armed && board !== state.board) return drop(state.origin, selection)
+    if (!selection.zone && cell) selection.zone = doorAt(graph.boards.get(board), cell)?.id
+    arm(selection)
+  }
+  function pick(index) {
+    const edge = graph.edges[index]
+    state = { board: graph.boards.has(edge?.from) ? edge.from : state.board, index }
+    side.scrollTop = 0
+    paint()
+  }
+  function add() {
+    state = { board: state.board, origin: state.origin, armed: state.armed, tab: 'new' }
+    paint()
+    side.querySelector('input')?.select()
+  }
+  function drop(from, to) {
+    if (!to) {
+      const values = mapDefaults(graph, from.board)
+      values.label = t('boardName', values.number)
+      create(values, true, from)
+      return
+    }
+    let index
+    change(project => { index = connect(project, graph, from, to, t) },
+      () => { state = { board: from.board, index }; side.scrollTop = 0 })
+  }
+  function create(values, linked, from = state.origin ?? { board: state.board }) {
+    let board, index
+    change(project => {
+      board = createMap(project, ctx.inspection, graph, from.board, values, t)
+      if (linked) index = connect(project, graphOf(project, ctx.inspection, catalog), from, { board }, t)
+    }, () => {
+      state = { board: linked ? from.board : board, index }
+      side.scrollTop = 0
+    })
+    if (board && graph.boards.has(board)) surface.focus(board)
+  }
+  function moveBoard(id, point) {
+    change(project => {
+      const { scene } = project.campaign
+      for (const other of graph.boards.keys()) if (other !== id && !get(scene.boardLayout, other))
+        setLayout(scene, other, surface.position(other))
+      setLayout(scene, id, { x: Math.round(point.x), y: Math.round(point.y) })
+    })
+  }
+  function relocate({ board, zone }, cell) {
+    change(project => moveDoor(project, graph.boards.get(board), zone, cell, t), () => {
+      state.target = null
+      state.moving = false
+      if (state.origin?.board === board && state.origin.zone === zone) state.origin = { board, zone }
+    })
+  }
+  function arrange() {
+    const columns = Math.max(2, Math.ceil(Math.sqrt(graph.boards.size)))
+    const grid = linkLayout(graph.boards, columns, true)
+    change(project => {
+      for (const id of graph.boards.keys()) setLayout(project.campaign.scene, id, grid.get(id))
+    })
+    surface.fit()
+  }
+  function diagnostics() {
+    state = { board: state.board, tab: state.tab === 'issues' ? undefined : 'issues' }
+    paint()
+  }
+
   function editLink(update, quiet = false) {
     change(project => update(project.campaign.scene.portals[state.index], project),
-      () => { state.target = null; state.confirm = false }, quiet)
+      () => { state.target = null; state.moving = state.confirm = false }, quiet)
   }
   function patch(data, quiet) {
     editLink(link => {
@@ -284,73 +370,3 @@ export function openPortalGraph(context, { board, zone } = {}) {
   prepare().catch(error => notice(error.message || t('cannot'), true))
   return modal
 }
-
-  function selectBoard(id) {
-    state = initialState(graph, id)
-    paint()
-  }
-  function arm(selection) {
-    if (graph.readOnly) return notice(t('readOnly'), true)
-    state = { board: selection.board, origin: selection, armed: true }
-    paint()
-  }
-  function hit(selection) {
-    const { board, cell } = selection
-    if (state.target) {
-      const end = graph.scene.portals[state.index][state.target]
-      if (end.board !== board || !openCell(graph.boards.get(board), cell))
-        return notice(t('blockedLanding', graph.boards.get(end.board)?.label), true)
-      return spawn(state.target, cell, true)
-    }
-    if (state.armed && board !== state.board) return drop(state.origin, selection)
-    if (!selection.zone && cell) selection.zone = doorAt(graph.boards.get(board), cell)?.id
-    arm(selection)
-  }
-  function pick(index) {
-    const edge = graph.edges[index]
-    state = { board: graph.boards.has(edge?.from) ? edge.from : state.board, index }
-    side.scrollTop = 0
-    paint()
-  }
-  function add() {
-    state = { board: state.board, origin: state.origin, armed: state.armed, tab: 'new' }
-    paint()
-    side.querySelector('input')?.select()
-  }
-  function drop(from, to) {
-    if (!to) {
-      const values = mapDefaults(graph, from.board)
-      values.label = t('boardName', values.number)
-      create(values, true, from)
-      return
-    }
-    let index
-    change(project => { index = connect(project, graph, from, to, t) },
-      () => { state = { board: from.board, index }; side.scrollTop = 0 })
-  }
-  function create(values, linked, from = state.origin ?? { board: state.board }) {
-    let board, index
-    change(project => {
-      board = createMap(project, ctx.inspection, graph, from.board, values, t)
-      if (linked) index = connect(project, graphOf(project, ctx.inspection, catalog), from, { board }, t)
-    }, () => {
-      state = { board: linked ? from.board : board, index }
-      side.scrollTop = 0
-    })
-    if (board && graph.boards.has(board)) surface.focus(board)
-  }
-  function moveBoard(id, point) {
-    change(project => setLayout(project.campaign.scene, id, { x: Math.round(point.x), y: Math.round(point.y) }))
-  }
-  function arrange() {
-    const columns = Math.max(2, Math.ceil(Math.sqrt(graph.boards.size)))
-    const grid = linkLayout(graph.boards, columns, true)
-    change(project => {
-      for (const id of graph.boards.keys()) setLayout(project.campaign.scene, id, grid.get(id))
-    })
-    surface.fit()
-  }
-  function diagnostics() {
-    state = { board: state.board, tab: state.tab === 'issues' ? undefined : 'issues' }
-    paint()
-  }

@@ -20,7 +20,7 @@
   color: var(--ink);
   overflow: hidden;
 
-  & .pg-title, & .pg-toolbar, & .pg-foot, & .pg-subhead, & .pg-card-foot {
+  & .pg-title, & .pg-toolbar, & .pg-foot, & .pg-subhead, & .pg-card-foot, & .pg-end-head {
     display: flex; align-items: center; gap: 9px;
   }
   & .pg-title {
@@ -164,6 +164,8 @@
     background: color-mix(in srgb, var(--bg) 42%, transparent);
     display: grid; gap: 8px;
     & .pg-subhead { font: 600 13px var(--sans); margin: 0 }
+    & .pg-end-head .mk-button { min-height: 23px; font-size: 12px; padding: 1px 5px }
+    & .pg-end-head .mk-button svg { width: 14px; height: 14px }
     & :is(input:not([type=checkbox]), select) { font-size: 13px; padding: 4px 5px; min-height: 30px }
   }
   & .pg-spawn-fields {
@@ -184,6 +186,7 @@
     & small { display: block; margin-top: 2px }
   }
   & .pg-caution { display: flex; gap: 7px }
+  & .pg-faults:empty { display: none }
   & .pg-caution svg { flex: none; margin-top: 1px }
 }
 
