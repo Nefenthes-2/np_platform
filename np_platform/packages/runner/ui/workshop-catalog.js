@@ -139,7 +139,8 @@ function groupOffer(data, preview) {
 function split(tab, data, options, { change, preview, inspect, access, clear }, target) {
   const rows = catalogue(tab, data)
   // An object selected on the board may be beyond the first page.
-  const selected = tab === 'objects' ? rows.findIndex(row => row.item.id === options.id) : -1
+  const wanted = tab === 'objects' ? options.id : tab === 'create' ? options.source : undefined
+  const selected = wanted ? rows.findIndex(row => row.item.id === wanted) : -1
   if (selected > 0) rows.unshift(...rows.splice(selected, 1))
   const creating = tab === 'create' || tab === 'convert'
   if (!creating && !rows.length) {
@@ -154,9 +155,9 @@ function split(tab, data, options, { change, preview, inspect, access, clear }, 
   const toggle = action('picker', '', '', () => expand(!expanded), 'rn-ws-toggle')
   const shelf = picker(tab, rows, choose)
   const node = box('rn-ws-split', toggle, shelf.node, main)
-  const draft = {}, formulas = new Map()
+  const draft = tab === 'create' && options.participant ? { participant: true } : {}, formulas = new Map()
   let editor, expanded = false, current
-  const initial = creating ? null : rows[0].item
+  const initial = creating && selected < 0 ? null : rows[0].item
   function expand(on) {
     expanded = on
     node.classList.toggle('rn-ws-picking', on)

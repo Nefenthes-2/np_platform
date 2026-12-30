@@ -44,6 +44,30 @@ function newBlank(work, build, id, fields = []) {
   return { type, ...(fields.length && { fields: values }) }
 }
 
+function placedAt(edit, env) {
+  const { map } = env.catalog
+  requireValue(map, 'Сначала создайте карту.')
+  record(edit.position, 'Клетка', ['x','y'])
+  const { x, y } = edit.position
+  requireValue(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height,
+    'Выберите клетку внутри карты.')
+  requireValue(env.view.map.tiles[y][x] > 0, 'Клетка непроходима. Выберите пол или освободите клетку кистью.')
+  return { [map.x]: x, [map.y]: y }
+}
+
+function blankAt(work, build, id, edit, env) {
+  if (!edit.position) return newBlank(work, build, id, edit.custom)
+  const coordinates = placedAt(edit, env)
+  const fields = edit.custom ?? []
+  requireValue(Array.isArray(fields), 'Добавьте поля по одному.')
+  for (const field of fields) {
+    record(field, 'Поле', ['name','type','value'])
+    requireValue(!has(coordinates, field.name), 'Координаты задаёт клетка. Уберите одноимённые поля.')
+  }
+  const axes = entries(coordinates).map(([name, value]) => ({ name, type: 'Number', value }))
+  return newBlank(work, build, id, [...axes, ...fields])
+}
+
 function typed(specimen, edit, env, id) {
   const { item } = specimen
   const fields = edit.fields ?? {}
@@ -73,14 +97,7 @@ function typed(specimen, edit, env, id) {
   if (specimen.entity.statuses) result.statuses = structuredClone(specimen.entity.statuses)
   if (edit.position) {
     requireValue(map && item.canPlace, 'Образцу нужны числовые координаты активной карты.')
-    record(edit.position, 'Клетка', ['x','y'])
-    const { x, y } = edit.position
-    requireValue(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height,
-      'Выберите клетку внутри карты.')
-    requireValue(env.view.map.tiles[y][x] > 0, 'Клетка непроходима. Выберите пол или освободите клетку кистью.')
-    const coords = (result.fields ??= {})
-    coords[map.x] = x
-    coords[map.y] = y
+    Object.assign(result.fields ??= {}, placedAt(edit, env))
   }
   return result
 }
@@ -96,9 +113,9 @@ function member(work, home, edit, env) {
   }
   const specimen = env.entriesById.get(edit.source)
   requireValue(edit.source === null || specimen, 'Выберите тип или шаблон из текущей партии.')
-  requireValue(specimen ? edit.custom === undefined : edit.fields === undefined && edit.position === undefined,
+  requireValue(specimen ? edit.custom === undefined : edit.fields === undefined,
     'Для пустого объекта задайте свои поля. Для образца выберите его значения.')
-  const entity = specimen ? typed(specimen, edit, env, id) : newBlank(work, home.build, id, edit.custom)
+  const entity = specimen ? typed(specimen, edit, env, id) : blankAt(work, home.build, id, edit, env)
   const label = checkedName(edit.label ?? (old && old.label !== id ? old.label : specimen?.item.label ?? id))
   const ui = { ...fillCard(replacing && home.build.ui.entities[id], specimen?.ui), label }
   const stock = home.stock ?? home.build

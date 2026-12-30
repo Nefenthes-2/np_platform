@@ -73,5 +73,5 @@ export function gameWorkshop({ home, away, people, install }) {
     }
     throw Error('Неизвестное действие мастерской.')
   }
-  return { command, clear, summary: view => ({ stamp: stamp(view) }) }
+  return { command, clear, summary: view => ({ stamp: stamp(view), projectId: home().build.projectId }) }
 }

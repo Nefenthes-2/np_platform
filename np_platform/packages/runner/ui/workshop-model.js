@@ -123,7 +123,7 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
   edit.hidden = !!hidden
   edit.participant = !!participant
   if (position) {
-    if (!source?.canPlace || !cellInside(map, position)) throw Error(t('Клетка за границей карты.'))
+    if ((source && !source.canPlace) || !cellInside(map, position)) throw Error(t('Клетка за границей карты.'))
     edit.position = { x: position.x, y: position.y }
   }
   if (source) {
@@ -150,6 +150,6 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
       if (!['Number', 'String', 'Boolean'].includes(type)) throw Error(t('Выберите тип поля.'))
       return { name, type, value: parseField({ name, type, required: true }, row.raw) }
     })
-  } else if (target) throw Error(t('Добавьте поле или выберите образец для преобразования.'))
+  } else if (target && !position) throw Error(t('Добавьте поле или выберите образец для преобразования.'))
   return edit
 }

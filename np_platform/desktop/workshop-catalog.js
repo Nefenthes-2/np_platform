@@ -79,7 +79,8 @@ export function workshopCatalog(home, stamp) {
     const authored = has(build.script.entities, id)
     const type = schema.types[live.type]
     const blank = authored && simpleBlank(live.type, type)
-    const custom = blank && entries(type.fields).map(([name, field]) =>
+    const custom = blank && entries(type.fields).filter(([field]) =>
+      !live.position || (field !== map?.x && field !== map?.y)).map(([name, field]) =>
       ({ name, type: field.type, value: live.fields[name] }))
     return { id, label: live.label, type: live.type, blank, ...(custom?.length && { custom }),
       authored, hidden: !!live.hidden, participant: roster.has(id), capturable: true,
@@ -101,6 +102,7 @@ export function workshopCatalog(home, stamp) {
     }
     const fields = fieldSet({ schema, entities, self, build }, entity, kind === 'type' ? undefined : id)
     const item = { id: kind + ':' + id, label, kind, type, fields, ...(hidden && { hidden: true }),
+      ...(!hidden && (roster.has(id) || Object.keys(definition.actions).length > 0) && { playable: true }),
       blank: simpleBlank(type, definition), canPlace: !!map && coordinate(map.x) && coordinate(map.y) }
     if (kind === 'template' && Object.values(entity.relations ?? {}).flat()
       .some(link => link !== id && family.has(link))) item.linked = true

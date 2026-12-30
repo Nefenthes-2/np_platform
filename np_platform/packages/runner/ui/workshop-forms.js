@@ -222,7 +222,7 @@ export function objectForm({ data, options, target, source, draft, change, previ
   participant.field.onchange = () => { assign.hidden = !participant.field.checked }
   participant.field.onchange()
   const cell = cellInside(map, options) ? options : target?.position
-  const canPlace = !!(map && source?.canPlace)
+  const canPlace = !!(map && (!source || source.canPlace))
   const place = canPlace && check('place', t('На карте'), draft.place ?? cellInside(map, cell), 'map')
   const body = box('rn-ws-stack rn-ws-object',
     target && line(action('back-object', t('К объекту'), 'back', () => change('objects'), 'rn-flat'),
@@ -254,17 +254,16 @@ export function objectForm({ data, options, target, source, draft, change, previ
   if (canPlace) {
     x = number('x', draft.x ?? cell?.x ?? 0, 0, map.width - 1)
     y = number('y', draft.y ?? cell?.y ?? 0, 0, map.height - 1)
-    const axis = key => source.fields.find(field => field.name === key)?.label || key
+    const axis = key => source?.fields.find(field => field.name === key)?.label || key
     const axes = box('rn-ws-pair', label(axis(map.x) + ' · 0–' + x.max, x), label(axis(map.y) + ' · 0–' + y.max, y))
     body.append(axes)
     place.field.onchange = () => {
       axes.hidden = !place.field.checked
-      fields.place(place.field.checked)
+      fields?.place(place.field.checked)
     }
     place.field.onchange()
   } else {
-    if (map) body.append(note(!source ? t('Пустой объект будет вне карты. Для размещения выберите образец с координатами.')
-      : t('Этот образец доступен только вне карты.')))
+    if (map) body.append(note(t('Этот образец доступен только вне карты.')))
     if (fields) fields.place(false)
   }
   body.append((custom || fields).node)
