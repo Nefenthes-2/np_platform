@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { actionButton } from './action-access.js'
 import { box, button, el, head, icon, span } from './widgets.js'
 
 function targetKind(action) {
@@ -12,7 +13,7 @@ function targetKind(action) {
 
 // The description is composed only from the same public offer as the button.
 // In particular we don't check a speculative action just to show a price.
-export function actionDescriptions(windows, blocked) {
+export function actionDescriptions(windows, blocked, access) {
   const panel = box('rn-description')
   const caption = head('')
   const content = box('rn-description-content')
@@ -58,8 +59,8 @@ export function actionDescriptions(windows, blocked) {
     pinned = true
     frame.raise()
     pin.setAttribute('aria-pressed', 'true')
-    pin.title = t('Открепить и закрыть')
-    pin.setAttribute('aria-label', pin.title)
+    pin.dataset.npHint = t('Открепить и закрыть')
+    pin.setAttribute('aria-label', pin.dataset.npHint)
     panel.classList.add('rn-pinned')
     if (focus) frame.handle.focus({ preventScroll: true })
   }
@@ -87,25 +88,24 @@ export function actionDescriptions(windows, blocked) {
     anchor = b
     panel.classList.remove('rn-pinned')
     pin.setAttribute('aria-pressed', 'false')
-    pin.title = t('Закрепить описание')
-    pin.setAttribute('aria-label', pin.title)
+    pin.dataset.npHint = t('Закрепить описание')
+    pin.setAttribute('aria-label', pin.dataset.npHint)
     paint(offer)
     frame.show()
     if (changed) content.scrollTop = 0
     if (fixed) keep()
   }
   function bind(offer, ...buttons) {
-    offer.key = JSON.stringify([offer.actor.id, offer.action.name, offer.action.via?.source])
-    offers.set(offer.key, { offer, buttons })
+    offer.key = JSON.stringify([offer.actor.id, offer.action.name, offer.action.via])
+    const description = [offer.actor.label, offer.names, offer.source, offer.action.hint].filter(Boolean).join(' · ')
     for (const b of buttons) {
       const preview = delay => {
-        if (pinned) return
+        if (pinned || b.disabled) return
         stop()
         pending = b
         timer = setTimeout(() => { if (pending === b) show(offer, b, false) }, delay)
       }
       b.setAttribute('aria-label', offer.action.label)
-      b.setAttribute('aria-description', [offer.actor.label, offer.names, offer.source, offer.action.hint, offer.reason].filter(Boolean).join(' · '))
       b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') preview(230) })
       b.addEventListener('pointerleave', defer)
       b.addEventListener('focus', () => { if (!returningFocus && b.matches(':focus-visible') && anchor !== b) preview(100) })
@@ -119,7 +119,19 @@ export function actionDescriptions(windows, blocked) {
     info.setAttribute('aria-label', t('Описание · {action}', { action: offer.action.label }))
     info.setAttribute('aria-haspopup', 'dialog')
     info.dataset.describe = offer.action.name
-    buttons.push(info)
+    offers.set(offer.key, { offer, buttons: [...buttons, info] })
+    function availability(reason) {
+      if (offers.get(offer.key)?.offer !== offer) return
+      offer.reason = reason
+      for (const b of buttons) actionButton(b, reason, description)
+      if (reason) info.setAttribute('aria-description', reason)
+      else info.removeAttribute('aria-description')
+      if (shown === offer.key) {
+        paint(offer)
+        frame.layout()
+      }
+    }
+    availability(offer.reason || access?.reason(offer.actor, offer.action, availability))
     return info
   }
 

@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { actionButton, actionReason, directAction } from './action-access.js'
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
 import { actionArea, distance, sight } from './camera.js'
 import { isHex } from '../../engine/grid.js'
@@ -113,9 +114,9 @@ export function costText(view, costs, travel = false) {
 export function refusal(answer, movement, group) {
   if (answer.code === 'OCCUPIED') return t('Клетка занята. Проверьте карту и выберите цель заново.')
   if (answer.code === 'STALE') return t('Состояние изменилось. Выберите цель заново.')
-  if (answer.code === 'PAUSED') return t('Ведущий поставил игру на паузу.')
-  if (answer.code === 'TURN') return t('Дождитесь своего хода.')
-  if (answer.code === 'CONTROL') return t('Управление изменилось. Проверьте персонажа в комнате.')
+  if (['PAUSED', 'TURN', 'CONTROL', 'WHEN', 'COST', 'ACTION', 'FORBIDDEN', 'SESSION', 'RETRY'].includes(answer.code))
+    return actionReason(answer)
+  if (answer.code === 'CELL') return t('Клетка закрыта. Выберите другую.')
   // Уточняем только то, что видно на карте. Причины, скрытые ведущим,
   // не восстанавливаем из полей или имён правил конкретной игры.
   if (!answer.message || answer.message === 'Проверьте цель, параметры и доступные ресурсы') {
@@ -201,7 +202,7 @@ function targetGroup(name, type, view, change, declared) {
     for (const { id, label } of choices) {
       if (options.has(id)) {
         const b = options.get(id)
-        if (b.textContent !== label) b.querySelector('.rn-caption').textContent = b.title = label
+        if (b.textContent !== label) b.querySelector('.rn-caption').textContent = b.dataset.npHint = label
         continue
       }
       const b = button(label, '', () => toggle(id), 'rn-target-option')
@@ -230,7 +231,7 @@ function targetGroup(name, type, view, change, declared) {
 
 // Подсказки относятся к текущей версии мира. Уже выбранный свободный шаг
 // живёт отдельно от фоновой проверки соседей до ответа или смены цели.
-export function actionPicker({ panel, board, api, dispatch, cancel, report, inspect, canWalk }) {
+export function actionPicker({ panel, board, api, access, dispatch, cancel, report, inspect, canWalk }) {
   let current
 
   function clear() {
@@ -279,22 +280,19 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     const results = new Map(), buttons = new Map(), tasks = []
     const info = box('rn-preview')
     info.setAttribute('aria-live', 'polite')
-    const confirm = button(t('Выполнить'), 'check', null, 'rn-primary')
+    const confirm = button(t('Выполнить'), 'check', null, 'rn-primary', null)
     confirm.dataset.runner = 'confirm'
     confirm.type = 'submit'
     confirm.disabled = true
-    if (movement) {
-      confirm.title = t('Подтвердить движение (Enter)')
-      confirm.setAttribute('aria-keyshortcuts', 'Enter')
-    }
+    if (movement) confirm.setAttribute('aria-keyshortcuts', 'Enter')
     const list = box('rn-targets')
     if (reference) form.append(list)
     if (area) form.append(note(t('Область · {area}. Цели определяют правила.', { area: area.label })))
     form.append(info, confirm)
-    if (freeMovement(view, action) && action.hint) {
+    const moveHint = freeMovement(view, action) && action.hint
+    if (moveHint) {
       if (!fields.length && !groups.length) form.classList.add('rn-simple-path')
       const hint = el('p', 'rn-move-hint', action.hint)
-      confirm.setAttribute('aria-description', action.hint)
       form.append(hint)
     }
     panel.append(form)
@@ -324,7 +322,7 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
           if (b.textContent !== label) b.querySelector('.rn-caption').textContent = label
           continue
         }
-        const b = button(label, '', () => select({ entity: view.entities[id] }), 'rn-target-option')
+        const b = button(label, '', () => select({ entity: view.entities[id] }), 'rn-target-option', null)
         b.dataset.target = id
         buttons.set(id, b)
         list.append(b)
@@ -356,13 +354,15 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
         b.classList.toggle('rn-allowed', !!answer?.ok)
         b.classList.toggle('rn-target', id === keyOf(choice))
         b.setAttribute('aria-pressed', String(id === keyOf(choice)))
-        b.title = answer?.text ?? t('Проверка цели')
+        b.dataset.npHint = answer?.text ?? t('Проверка цели')
+        b.setAttribute('aria-description', b.dataset.npHint)
       }
       for (const group of groups)
         for (const button of group.row.querySelectorAll('button')) button.disabled = submitted
-      confirm.disabled = submitted || dragging || !result?.ok
-      confirm.querySelector('.rn-caption').textContent = submitted ? t('Выполняется…') : steps
+      const caption = submitted ? t('Выполняется…') : steps
         ? t('Пройти маршрут') : movement ? t('Сделать шаг') : t('Выполнить')
+      confirm.querySelector('.rn-caption').textContent = caption
+      confirm.setAttribute('aria-label', caption)
       const title = choice ? (destination ? '(' + choice.x + ', ' + choice.y + ')' :
         buttons.get(choice.entity.id)?.textContent ?? choice.entity.label) : ''
       const waiting = args ? t('Проверка…') : t('Укажите параметры действия.')
@@ -374,11 +374,14 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const together = result?.ok && movement && choice && canShare(view, entity.id, action, choice) &&
         (!steps || cellKey(steps.at(-1)) === keyOf(choice))
       const text = chosen ? (together ? t('Вместе') + ' · ' : '') + (result?.text || waiting) : args ? fallback : waiting
+      actionButton(confirm, submitted ? t('Выполняется…') : dragging ? t('Дождитесь окончания перетаскивания.')
+        : result?.ok ? '' : text, moveHint)
+      if (movement && !confirm.disabled) confirm.dataset.npHint = t('Подтвердить движение (Enter)')
       info.classList.toggle('rn-negative', result?.ok === false || (!chosen && !!none))
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
       active.summary = {
-        label: confirm.querySelector('.rn-caption').textContent, ready: !confirm.disabled,
+        label: caption, ready: !confirm.disabled,
         text: [action.label, mapGroup && mapGroup.readable(), prefix + text].filter(Boolean).join(' · ')
       }
       inspect()
@@ -396,8 +399,9 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
     }
 
     async function check(cmd) {
-      try { return await api.check(cmd) }
-      catch (error) { return { ok: false, message: error.message } }
+      try {
+        return await (access && directAction(action) ? access.check(view, entity, action) : api.check(cmd))
+      } catch { return { ok: false, code: 'RETRY' } }
     }
 
     function describe(key, answer, kind = 'action') {
@@ -406,7 +410,8 @@ export function actionPicker({ panel, board, api, dispatch, cancel, report, insp
       const end = path?.at(-1)
       const stop = end && key !== cellKey(end) ? t('Остановка в ({x}, {y})', { x: end.x, y: end.y }) + ' · ' : ''
       const text = ok ? stop + (path ? t('Шагов {count}', { count: path.length }) + ' · ' : '') +
-        costText(view, costs, freeMovement(view, action)) : refusal(answer, movement, mapGroup)
+        costText(view, costs, freeMovement(view, action)) : directAction(action) ? actionReason(answer)
+          : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
       return { ok, text, path, kind, free }
     }

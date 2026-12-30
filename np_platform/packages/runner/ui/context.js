@@ -1,6 +1,7 @@
 import { t } from '../locale.js'
 import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
-import { canShare, costText, freeMovement } from './actions.js'
+import { canShare, costText, freeMovement, refusal } from './actions.js'
+import { actionButton, actionReason, directAction } from './action-access.js'
 
 const matches = (entity, type) => {
   const name = type?.replace(/\?$/, '')
@@ -40,8 +41,9 @@ export function contextOffers(view, actor, target) {
   })
 }
 
-export async function inspectOffer(api, view, actor, offer, valid) {
+export async function inspectOffer(api, view, actor, offer, valid, access) {
   const { action, args } = offer
+  if (access && directAction(action)) return access.check(view, actor, action)
   const command = { sessionId: view.sessionId, revision: view.revision, requestId: crypto.randomUUID(),
     kind: 'action', actor: actor.id, action: action.name, args }
   let answer = await api.check(command)
@@ -54,7 +56,7 @@ export async function inspectOffer(api, view, actor, offer, valid) {
 
 // No dispatch from the menu. Choosing one of these proposals opens the usual
 // preview with the clicked target already selected and rechecks the proposal.
-export function targetMenu(screen, api) {
+export function targetMenu(screen, api, access) {
   let active
   function close(restore = false) {
     const old = active
@@ -105,38 +107,46 @@ export function targetMenu(screen, api) {
       const selected = { ...target, entity }
       title(entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
       const toggle = existing && entity && existing.matches(entity)
-      const offers = blocked ? [] : contextOffers(view, actor, selected)
+      const offers = contextOffers(view, actor, selected)
         .filter(o => !toggle || o.action.name !== existing.name)
       if (blocked) menu.append(note(blocked))
       else if (offers.length) menu.append(box('rn-context-by', t('Действует') + ' · ', span('', actor.label)))
       if (toggle) {
         menu.append(item(existing.label(entity), 'check', () => existing.use(entity)))
       }
-      const tasks = offers.map(offer => {
+      const tasks = []
+      for (const offer of offers) {
         const { action, group } = offer
         const b = item(action.label, actionIcon(action, actor.actions.indexOf(action)), () => use(offer, selected))
         b.dataset.contextAction = action.name
-        b.disabled = true
-        const cost = span('rn-context-cost', t('Проверка…'))
+        b.setAttribute('aria-label', action.label)
+        const reason = blocked || (!directAction(action) && access?.reason(actor, action))
+        actionButton(b, reason || t('Проверка…'))
+        const cost = span('rn-context-cost', reason ? t('Недоступно') : t('Проверка…'))
         b.append(cost)
         menu.append(b)
-        return async () => {
+        if (reason) continue
+        tasks.push(async () => {
           try {
-            const answer = await inspectOffer(api, view, actor, offer, valid)
+            const answer = await inspectOffer(api, view, actor, offer, valid, access)
             if (!valid()) return
-            b.disabled = !answer.ok
+            actionButton(b, answer.ok ? '' : directAction(action) ? actionReason(answer)
+              : refusal(answer, action.input?.movement, group && { available: true }))
             const free = freeMovement(view, action)
             cost.classList.toggle('rn-path-price', free)
             const text = answer.costs?.length ? costText(view, answer.costs, free) : ''
             const tag = group ? t('Группа') : answer.path ? t('Шагов {count}', { count: answer.path.length }) : ''
             cost.textContent = answer.ok ? [tag, text].filter(Boolean).join(' · ') || t('Доступно') : t('Недоступно')
           } catch {
-            if (valid()) cost.textContent = t('Нет ответа')
+            if (valid()) {
+              actionButton(b, t('Не удалось проверить действие. Повторите попытку.'))
+              cost.textContent = t('Нет ответа')
+            }
           }
           if (valid()) locate()
-        }
-      })
-      if (!blocked && !tasks.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
+        })
+      }
+      if (!blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
       const footer = box('rn-context-footer')
       if (entity) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
       if (mark) footer.append(item(t('Метка'), 'eye', mark))

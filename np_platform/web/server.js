@@ -16,7 +16,7 @@ const files = new Set([
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
-  ...['en', 'platform', 'blank', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['en', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js',
   ...['forms','model','catalog'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
   ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'workshop'].flatMap(name => [
@@ -34,7 +34,7 @@ const files = new Set([
   '/packages/engine/vision.js', '/packages/engine/grid.js', '/packages/engine/wilderness.js', '/packages/engine/generator-placement.js',
   '/packages/runner/ui/excursion.js', '/packages/runner/ui/excursion.css',
   '/packages/runner/src/sketches.js',
-  ...['actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
+  ...['action-access.js', 'actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),
   ...library.map(story => '/examples/art/' + story.cover),
 ])

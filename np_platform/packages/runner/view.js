@@ -1,3 +1,4 @@
+import { actionAccess } from './ui/action-access.js'
 import { workshopWindow } from './ui/workshop.js'
 import { saveNotice } from './ui/editions.js'
 import { paperWindow } from './ui/paper.js'
@@ -98,7 +99,8 @@ export function mountRunner(root, api) {
   toolbar.setAttribute('aria-live', 'polite')
   const game = box('rn-game', top, quick, center, sidebar, party)
   const body = box('rn-body', welcome, game)
-  const context = targetMenu(screen, api)
+  const access = actionAccess({ api, status: () => state })
+  const context = targetMenu(screen, api, access)
   const tabs = sideTabs(side, sheet, actions, pickerPanel, id => {
     context.close()
     order.hidden = (id !== 'actions' && !tabs.detached('actions')) || !order.hasAttribute('data-aimed')
@@ -111,7 +113,7 @@ export function mountRunner(root, api) {
   const windows = floatingWindows(body)
   const turns = turnDisplay(center, () => tabs.select('journal'))
   const journal = floatingJournal(windows, { status: () => state, tabs, menu: top, turns })
-  const description = actionDescriptions(windows, () => !state.view || modal.active() || panelOpen() || gesture || windows.moving())
+  const description = actionDescriptions(windows, () => !state.view || modal.active() || panelOpen() || gesture || windows.moving(), access)
   const board = createBoard(stage, { pick, inspect, hint: target => !repainting && picker.hint(target),
     choosing: () => !repainting && picker.active(),
     area: () => !repainting && picker.area(), dragKind, beginDrag, preview, drop, cancel, mapControls,
@@ -130,7 +132,7 @@ export function mountRunner(root, api) {
     return true
   } })
   markTool.before(ink.button)
-  const picker = actionPicker({ panel: pickerPanel, board, api, dispatch, cancel, report, inspect: refreshHints,
+  const picker = actionPicker({ access, panel: pickerPanel, board, api, dispatch, cancel, report, inspect: refreshHints,
     canWalk: id => !busy && !disposed && !modal.active() && !panelOpen() && !!screen.getClientRects().length &&
       !chat.contains(document.activeElement) && state.view?.turns.mode === 'free' &&
       acting()?.id === id && canAct(state.view, acting()) })
@@ -662,7 +664,7 @@ export function mountRunner(root, api) {
     action = entity?.actions.find(a => a.name === action.name)
     if (!action || busy || inspecting(view, entity)) return
     if (selectedAction?.name === action.name) return cancel()
-    const block = explainWait(view, entity)
+    const block = explainWait(view, entity) || access.reason(entity, action)
     if (block) return report(block)
     showControls()
     if (placing) setPlacement(false)
@@ -938,14 +940,12 @@ export function mountRunner(root, api) {
       const shortcut = button('', '', () => start(action), 'rn-shortcut')
       shortcut.dataset.action = action.name
       shortcut.setAttribute('aria-pressed', String(action.name === selectedAction?.name))
-      shortcut.disabled = !!block
       const caption = span('rn-short-label', action.label)
       if (/\S{10}/u.test(action.label)) caption.classList.add('rn-long-word')
       shortcut.append(icon(glyph, 26), caption)
       if (code) shortcut.append(el('kbd', '', keyLabel(code, true)))
       quick.append(shortcut)
       const b = button(action.label, glyph, () => start(action), 'rn-action', null)
-      b.disabled = !!block
       b.dataset.offer = action.name
       if (source) b.append(span('rn-via rn-push', source))
       else if (code) b.append(el('kbd', 'rn-push', keyLabel(code, true)))
@@ -1189,6 +1189,7 @@ export function mountRunner(root, api) {
     if (!replacement && view && view.revision < old.view.revision) return
     sequence++
     state = next
+    access.update(next)
     paper.update(next)
     workshop.update(next)
     timer.observe(next)
@@ -1679,6 +1680,7 @@ export function mountRunner(root, api) {
       description.hide()
       turns.reset()
       palette.cancel()
+      access.destroy()
       workshop.destroy()
       paper.destroy()
       strokes.destroy()
