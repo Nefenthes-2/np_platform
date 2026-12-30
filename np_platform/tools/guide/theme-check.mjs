@@ -182,6 +182,8 @@ async function offline(path, chapter) {
   console.log(step, '· автономный выбор, тема из приложения, масштаб, отметки, кадр и запрет хранения OK')
 }
 
+// Only the collection and its external images ship with Web. Open the full
+// single-file book from disk in offline(), avoiding a huge DevTools response.
 async function web() {
   const ctx = await context()
   const origin = 'https://guide.invalid'
@@ -190,7 +192,6 @@ async function web() {
     if (url.origin !== origin) return route.abort()
     if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' })
     if (path === '/index.html') return route.fulfill({ path: index, contentType: 'text/html' })
-    if (booklet && path === '/book.html') return route.fulfill({ path: booklet, contentType: 'text/html' })
     if (/^\/images\/[\da-f]{64}\.(?:png|jpg)$/.test(path))
       return route.fulfill({ path: join(dirname(index), path) })
     if (/^\/packages\/(?:runner|shared)\/(?:[\w-]+\/)*[\w-]+\.js$/.test(path))
@@ -210,12 +211,6 @@ async function web() {
     await runner.locator('[data-pref-action=' + button + ']').click()
   }
   await choose('daylight')
-  const book = booklet ? await ctx.newPage() : null
-  if (book) {
-    await book.goto(origin + '/book.html')
-    await expectTheme(book, 'daylight')
-    assert.equal(await book.locator('#guide-theme').count(), 0)
-  }
   const page = await ctx.newPage()
   await page.goto(origin + '/index.html#09-room')
   await expectTheme(page, 'daylight')
@@ -225,10 +220,6 @@ async function web() {
   await expectTheme(page, 'daylight')
   await choose('garnet')
   await expectTheme(page, 'garnet')
-  if (book) {
-    await expectTheme(book, 'garnet')
-    await book.close()
-  }
   assert.equal(await page.locator('#memo').inputValue(), 'Сохраняется и в другой теме')
   assert.equal(await page.locator('#guide-theme').count(), 0)
   // Keep the pending import and default to cancellation, even when the host
