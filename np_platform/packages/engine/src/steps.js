@@ -2,6 +2,7 @@ import { NPScriptError } from '../../../script.js'
 import { Refusal, counter, record, requireThat } from './protocol.js'
 import { GM, checkControl, fieldAllowed, offers, visible } from './view.js'
 import { argumentIds } from './actions.js'
+import { resolveTargets } from './access.js'
 import { freeCell, afterStep, directionsFor } from './map.js'
 import { isHex, hexDistance } from '../grid.js'
 import { visiblyFull } from './stacks.js'
@@ -19,6 +20,7 @@ export function knownPieces(build, live, user) {
   const known = new Map()
   for (const [key, pieces] of index.occupied) {
     const seen = pieces.filter(id => {
+      if (state.anonymous?.has(id)) return true
       const type = build.script.entities[id].type
       return visible(state, user, id) && [map.x, map.y].every(field => fieldAllowed(build, state, user, id, type, field))
     })
@@ -104,7 +106,7 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   }
   const start = stepPreparation(build, live.state, actor, offer)
   const stepEnd = offer.input?.movement && build.modes.get(live.state.mode).stepEnd
-  if (!start) return { offer, world: live.world, index: live.index, receipts: [], stepEnd }
+  if (!start) return { offer, world: live.world, index: live.index, receipts: [], stepEnd, schema: live.schema }
   // Продолжение маршрута уже работает на отдельной ветви. Следующая
   // клетка не требует ещё одной копии мира с теми же правилами.
   const world = isolated ? live.world : live.world.fork()
@@ -115,7 +117,7 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   const from = live.index.positions.get(actor), to = index.positions.get(actor)
   requireThat(after.input?.movement && from && to && from.x === to.x && from.y === to.y &&
     after.via?.source === offer.via?.source && after.via?.status === offer.via?.status, 'RULE', refusal)
-  return { offer: after, world, index, receipts: receipt ? [receipt] : [], stepEnd }
+  return { offer: after, world, index, receipts: receipt ? [receipt] : [], stepEnd, schema: live.schema }
 }
 
 export function accepts(build, state, user, prepared, actor, args, { charges, transit } = {}) {
@@ -125,6 +127,7 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
   // на всю пачку лишь для закрытого ID, он будет отличим от неизвестного.
   requireThat(user === GM || !state.hidden.length ||
     !argumentIds(build.script.entities, args, offer).some(id => state.hidden.includes(id)), 'RULE', refusal)
+  args = resolveTargets(state, prepared.schema, offer, args)
   if (input?.kind === 'cell' && (!targetKnown(state.sight, input, args[input.x], args[input.y]) ||
       (!transit && !available(index, input, args[input.x], args[input.y])))) {
     if (user === GM) throw new Refusal('CELL', 'Клетка недоступна')
@@ -145,9 +148,10 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
   charges?.push(result.costs)
   // Текущая цена клетки в памяти могла измениться после наблюдения.
   // Возвращая её до движения, мы раскрыли бы изменения за туманом.
-  if (state.sight && input?.movement && state.sight.rows[args[input.y]][args[input.x]] === '1') return []
-  return user === GM ? result.costs : result.costs.filter(({ id, field }) =>
+  if (state.sight && input?.movement && state.sight.rows[args[input.y]][args[input.x]] === '1') return { args, costs: [] }
+  const costs = user === GM ? result.costs : result.costs.filter(({ id, field }) =>
     !state.hidden.includes(id) && fieldAllowed(build, state, user, id, build.script.entities[id].type, field))
+  return { args, costs }
 }
 
 function target(build, live, user, prepared, actor, args, charges, known) {
@@ -160,8 +164,8 @@ function target(build, live, user, prepared, actor, args, charges, known) {
   }
   const landing = input?.movement &&
     landingAt(build, live, user, prepared, actor, args[input.x], args[input.y], known)
-  const costs = accepts(build, live.state, user, prepared, actor, args, { charges, transit: landing })
-  return { ...prepared, costs, landing }
+  const checked = accepts(build, live.state, user, prepared, actor, args, { charges, transit: landing })
+  return { ...prepared, ...checked, landing }
 }
 
 export function preview(build, live, user, cmd, charges) {

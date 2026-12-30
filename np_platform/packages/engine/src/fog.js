@@ -2,6 +2,7 @@ import { sightGrid, visitVisible } from '../vision.js'
 import { isHex } from '../grid.js'
 import { requireThat, record, token } from './protocol.js'
 import { loadMemory, branchMemory, remember } from './exploration.js'
+import { level } from './access.js'
 
 // Флаг u считает кодовые точки, включая знаки за пределами BMP.
 const badgePattern = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,6}$/u
@@ -110,6 +111,7 @@ export function nextFog(build, live, previousFog, { trail, retained } = {}) {
   if (!state.hidden.includes(map.terrain.id)) {
     for (const [id, player] of Object.entries(state.assignments)) {
       if (!index.positions.has(id) || state.pending.includes(id) || state.hidden.includes(id)) continue
+      if (level(build.ui?.entities?.[id]?.visibility) === 'private') continue
       const previous = retained?.get(id) ?? (grid === last.grid ? last.sources.get(id) : null)
       const source = observeSource(build, schema, world, id, player, index, grid, previous)
       sources.set(id, source)

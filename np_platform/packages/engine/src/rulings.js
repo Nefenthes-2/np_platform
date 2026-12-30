@@ -63,6 +63,7 @@ export function attachRulings(entities, state, gm) {
     if (!Object.hasOwn(entities, actor)) continue
     const entity = entities[actor]
     if (!gm && card.visibility !== 'public' && !(card.visibility === 'owner' && entity.assigned)) continue
+    if (state.mentions?.(card.title) || state.mentions?.(card.text)) continue
     const cards = entity.rulings ??= []
     cards.push(gm ? { ...card, slot } : { ...card })
   }

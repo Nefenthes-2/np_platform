@@ -11,7 +11,7 @@ import { parameterView } from './parameters.js'
 import { worldTools } from './brushes.js'
 import { absent } from './map.js'
 import { canEndTeam, currentTeam, teamView } from './teams.js'
-import { GM, canControl, visible, fieldMeta, fieldAllowed, referencesHidden } from './fields.js'
+import { GM, allowedFor, canControl, visible, fieldMeta, fieldAllowed, referencesHidden } from './fields.js'
 export { GM, canControl, visible, fieldAllowed, referencesHidden } from './fields.js'
 
 function intervening(build, state, user, id) {
@@ -28,7 +28,7 @@ export function offers(build, state, world, user, id) {
     if (mode.actions && !mode.actions.includes(name)) return []
     if (via?.source && absent(build.scene.map, world, via.source)) return []
     const ui = build.ui?.actions?.[name]
-    if (user !== GM && (ui?.visibility === 'gm' || !visible(state, user, via?.source) ||
+    if (user !== GM && (!allowedFor(state, user, id, ui?.visibility) || !visible(state, user, via?.source) ||
         (ui?.input?.kind === 'cell' && !visible(state, user, build.scene.map?.terrain?.id)))) return []
     const binding = ui?.input
     let input = null
@@ -66,7 +66,7 @@ export function checkControl(build, state, user, { actor, kind }) {
 }
 
 export function projectView(build, live, sessionId, user) {
-  const { world, state, index, schema } = recipient(build, live, user)
+  const { world, state, index, schema } = recipient(build, live, user, { sessionId })
   const { revision, turns, time, journal } = state
   const gm = user === GM
   const show = id => visible(state, user, id)
@@ -111,6 +111,7 @@ export function projectView(build, live, sessionId, user) {
       actions, controlled: controlled || !!(actions.length && intervening(build, state, user, id)),
     }
     if (meta?.portrait) entity.portrait = meta.portrait
+    if (typeof meta?.description === 'string' && !state.mentions?.(meta.description)) entity.description = meta.description
     if (!gm) entity.assigned = canControl(state, user, id)
     if (index?.positions.has(id) && Object.hasOwn(fields, build.scene.map.x) && Object.hasOwn(fields, build.scene.map.y))
       entity.position = index.positions.get(id)
@@ -118,7 +119,7 @@ export function projectView(build, live, sessionId, user) {
       Object.assign(entity, { hidden: state.hidden.includes(id), editable, statuses })
       const available = Object.keys(schema.types[type].statuses)
       if (available.length) entity.availableStatuses = available
-    } else if (!referencesHidden(statuses, state.hidden)) entity.statuses = statuses
+    } else if (!referencesHidden(statuses, state.hidden, state.mentions)) entity.statuses = statuses
     return [id, entity]
   }))
   const mode = build.modes.get(state.mode)
@@ -136,29 +137,37 @@ export function projectView(build, live, sessionId, user) {
     journal: gm ? journal.map(gmEntry) : journal.flatMap(entry => {
       if (build.board && entry.board !== build.board.id) return []
       if (!entry.public || !entry.refs.every(id => Object.hasOwn(entities, id))) return []
+      if (state.mentions?.(entry.public.text)) return []
       if (entry.witnesses && !entry.witnesses.includes(user)) return []
-      if (['action', 'route'].includes(entry.kind) && build.ui?.actions?.[entry.command.action]?.visibility === 'owner' &&
-          !canControl(state, user, entry.command.actor)) return []
-      const filtered = !!state.read && (!build.filterBrush || entry.revision >= build.filterBrush)
+      if (['action', 'route'].includes(entry.kind) &&
+          !allowedFor(state, user, entry.command.actor, build.ui?.actions?.[entry.command.action]?.visibility)) return []
+      const filtered = entry.disclosed !== undefined || build.atlas || state.sight || build.owners.size ||
+        build.conditionalPieces || (build.filterBrush && entry.revision >= build.filterBrush)
       return [publicEntry(build, entities, entry, user, filtered)]
     }),
   }
   if (mode.teams && view.turns.current !== null) view.turns.team = teamView(mode, state, user)
+  attachPanels(build.ui, entities, state.mentions)
+  attachRulings(entities, state, gm)
   if (view.map) {
     if (build.board) view.map.board = build.board
+    // Добавляем после отбора ссылок, журнала, записей ГМа и панелей.
+    // Адрес на карте не является исполнителем или доступом к листу.
+    for (const [source, id] of state.anonymous ?? []) {
+      entities[id] = { id, anonymous: true, label: '', position: index.positions.get(source),
+        fields: {}, actions: [], fieldInfo: {}, ancestors: [], type: '' }
+    }
     for (const { x, y, ids } of index.stacks ?? []) {
-      const seen = ids.filter(id => entities[id]?.position)
+      const seen = ids.map(id => state.anonymous?.get(id) ?? id).filter(id => entities[id]?.position)
       if (seen.length >= 2) (view.map.stacks ??= []).push({ x, y, ids: seen })
     }
-    const marks = mapMarks(build, state, gm)
+    const marks = mapMarks(build, state, gm).filter(mark => !state.mentions?.(mark.text))
     if (marks.length) view.map.marks = marks
   }
-  if (typeof build.description === 'string') view.description = build.description
+  if (typeof build.description === 'string' && !state.mentions?.(build.description)) view.description = build.description
   if (gm) Object.assign(view, { assignments: state.assignments, pending: state.pending, modeAccess: state.modeAccess,
     worldTools: worldTools(build, live) })
   if (gm && build.timers.length) view.timers = build.timers
   if (gm && build.ui?.parameters?.length) view.parameters = parameterView(build.ui.parameters, world, entities)
-  attachPanels(build.ui, entities)
-  attachRulings(entities, state, gm)
   return structuredClone(view)
 }

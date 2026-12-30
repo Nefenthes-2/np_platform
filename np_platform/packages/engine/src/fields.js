@@ -1,3 +1,5 @@
+import { permits } from './access.js'
+
 export const GM = 'gm'
 
 export function canControl(state, user, id) {
@@ -10,11 +12,12 @@ export function visible(state, user, id) {
 
 // В случае вложенной коллекции скрываем всё значение, чтобы размер списка,
 // ключи словаря и ссылки внутри записи тоже не раскрыли объект.
-export function referencesHidden(value, hidden) {
+export function referencesHidden(value, hidden, mentions) {
   if (!hidden.length) return false
-  if (typeof value === 'string') return hidden.includes(value)
+  if (typeof value === 'string') return hidden.includes(value) || !!mentions?.(value)
   if (value && typeof value === 'object')
-    return Object.entries(value).some(([key, child]) => hidden.includes(key) || referencesHidden(child, hidden))
+    return Object.entries(value).some(([key, child]) =>
+      hidden.includes(key) || mentions?.(key) || referencesHidden(child, hidden, mentions))
   return false
 }
 
@@ -25,9 +28,12 @@ export function fieldMeta(build, type, field) {
   }
 }
 
+export function allowedFor(state, user, id, access) {
+  return user === GM || permits(access, canControl(state, user, id) || state.owned?.has(id), state.allies?.has(id))
+}
+
 function authorized(build, state, user, id, type, field) {
-  const access = fieldMeta(build, type, field)?.visibility ?? 'public'
-  return access === 'public' || (access === 'owner' && (canControl(state, user, id) || state.owned?.has(id)))
+  return allowedFor(state, user, id, fieldMeta(build, type, field)?.visibility)
 }
 
 export function fieldAllowed(build, state, user, id, type, field) {
@@ -83,8 +89,8 @@ export function fieldReader(build, live, state, user) {
     ? [{ width: index.width, height: index.tiles.length, scene: build.scene }] : []
   const hidden = new Set(state.hidden)
   const cache = new Map()
-  function read(id, field) {
-    if (hidden.has(id) || layers.some(({ scene: { map } }) =>
+  function read(id, field, coordinate = false) {
+    if ((!coordinate && hidden.has(id)) || layers.some(({ scene: { map } }) =>
       map.terrain.id === id && map.terrain.field === field)) return
     const type = build.script.entities[id].type
     if (!authorized(build, state, user, id, type, field)) return
@@ -103,7 +109,7 @@ export function fieldReader(build, live, state, user) {
       }
       value = details.value
     } else value = world.get(id, field)
-    if (referencesHidden(value, state.hidden) || (layers.length && containsMap(value, layers))) return
+    if (referencesHidden(value, state.hidden, state.mentions) || (layers.length && containsMap(value, layers))) return
     cache.set(tag, value)
     return value
   }

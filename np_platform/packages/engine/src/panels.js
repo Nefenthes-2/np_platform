@@ -11,10 +11,10 @@ function matches(hero, rule) {
     (Object.hasOwn(hero.fields, rule.when) && hero.fields[rule.when] === true)
 }
 
-function renderPanel(def, hero, entities, offered) {
+function renderPanel(def, hero, entities, offered, mentions) {
   const rows = []
   for (const row of def.rows) {
-    if (!matches(hero, row)) continue
+    if (!matches(hero, row) || mentions?.(row.title) || mentions?.(row.text)) continue
     const list = row.each === undefined ? [hero.id] : hero.fields[row.each]
     if (!Array.isArray(list)) continue
     const actions = (row.actions ?? []).filter(name => offered.has(name))
@@ -33,7 +33,7 @@ function renderPanel(def, hero, entities, offered) {
   return { id: def.id, label: def.label, rows }
 }
 
-export function attachPanels(ui, entities) {
+export function attachPanels(ui, entities, mentions) {
   if (!ui) return
   for (const hero of Object.values(entities)) {
     const types = [hero.type, ...(hero.ancestors ?? [])]
@@ -57,13 +57,13 @@ export function attachPanels(ui, entities) {
       if (flags?.icon) action.icon = flags.icon
       if (action.input?.kind === 'cell' && !action.input.movement && flags?.input?.area)
         action.input.area = flags.input.area
-      if (typeof flags?.hint === 'string') action.hint = flags.hint
+      if (typeof flags?.hint === 'string' && !mentions?.(flags.hint)) action.hint = flags.hint
       offered.add(action.name)
     }
     if (!ui.panels || !(hero.assigned || hero.controlled)) continue
     const panels = panelsFor(ui.panels, hero)
-      .filter(panel => matches(hero, panel))
-      .map(panel => renderPanel(panel, hero, entities, offered))
+      .filter(panel => matches(hero, panel) && !mentions?.(panel.label))
+      .map(panel => renderPanel(panel, hero, entities, offered, mentions))
       .filter(panel => panel.rows.length)
     if (panels.length) hero.panels = panels
   }

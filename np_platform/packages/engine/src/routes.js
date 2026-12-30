@@ -202,11 +202,11 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
   let world = first.world
   let current = { ...first }, previous = origin
   let expensive = null, excess = 0, zone, landing
-  let throughMemory = false
+  let throughMemory = false, resolved
   for (const cell of planned) {
     if (live.state.sight?.rows[cell.y][cell.x] === '1') throughMemory = true
     requireThat(++budget.steps <= routeStepLimit * 2, 'ROUTE_LIMIT', 'Выберите более короткий маршрут')
-    const step = argsFor(offer.input, args, cell.x, cell.y)
+    let step = argsFor(offer.input, args, cell.x, cell.y)
     if (path.length) {
       current = prepare(build, { ...live, world, index: current.index }, user,
         { ...cmd, args: step }, { isolated: true })
@@ -223,7 +223,12 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
       } else if (passAt(pass, live.index, actor, cell.x, cell.y)) {
         transit = passAt(pass, current.index, actor, cell.x, cell.y)
       }
-      costs = accepts(build, live.state, user, current, actor, step, { charges, transit })
+      const checked = accepts(build, live.state, user, current, actor, step, { charges, transit })
+      costs = checked.costs
+      if (checked.args !== step) {
+        step = checked.args
+        resolved ??= argsFor(offer.input, step, args[offer.input.x], args[offer.input.y])
+      }
     } catch (error) {
       if (throughMemory && error instanceof Refusal && error.code !== 'LIMIT') throw new Refusal('ROUTE', unavailable)
       if (error.condition) {
@@ -258,6 +263,6 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     previous = cell
   }
   // Не показываем частичную сумму как цену всего маршрута.
-  return { world, offer, receipts, path, costs: throughMemory ? [] : [...totals.values()],
+  return { world, offer, receipts, path, args: resolved, costs: throughMemory ? [] : [...totals.values()],
     zone, trail, index: current.index, landing, stepEnd: first.stepEnd }
 }

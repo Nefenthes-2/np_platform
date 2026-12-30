@@ -1,10 +1,15 @@
 import { requireThat, token } from './protocol.js'
-import { fieldReader, GM } from './fields.js'
+import { allowedFor, fieldReader, GM } from './fields.js'
+import { address, cards, level, privateNames } from './access.js'
 import { knowledge } from './fog.js'
 import { deltas } from './journal.js'
 
 export function configureAudience(build, schema) {
   const { scene, ui } = build
+  const restricted = meta => level(meta.visibility) !== 'public'
+  build.access = Object.values(ui?.entities ?? {}).some(e => restricted(e) || e.inventoryVisibility !== undefined) ||
+    Object.values(ui?.fields ?? {}).some(group => Object.values(group).some(restricted)) ||
+    Object.values(ui?.actions ?? {}).some(restricted)
   const owners = new Map()
   for (const [id, meta] of Object.entries(ui?.entities ?? {})) {
     if (meta.ownerField === undefined) continue
@@ -21,9 +26,9 @@ export function configureAudience(build, schema) {
 
 // Производное скрытие относится только к адресату. Его нельзя записывать
 // в общую сессию, иначе игрок изменит и доступ остальных участников.
-export function recipient(build, live, user, { visibilityOnly = false } = {}) {
+export function recipient(build, live, user, { visibilityOnly = false, sessionId } = {}) {
   if (user === GM || !live.fields) return live
-  const { world, state: original } = live
+  const { state: original } = live
   const hidden = new Set(original.hidden)
   if (build.atlas) for (const id of build.excluded) hidden.add(id)
   if (live.index?.missing) for (const id of live.index.missing) hidden.add(id)
@@ -34,16 +39,22 @@ export function recipient(build, live, user, { visibilityOnly = false } = {}) {
       if (sight.visible[y * sight.width + x] !== 2) hidden.add(id)
     }
   }
-  const owned = new Set()
-  for (const [id, field] of build.owners) {
-    const owner = world.get(id, field)
-    if (typeof owner === 'string' && !hidden.has(id) && !hidden.has(owner) &&
-        original.turns.participants.includes(owner) && original.assignments[owner] === user &&
-        !original.pending.includes(owner)) owned.add(id)
-    else hidden.add(id)
-  }
-  const state = { ...original, hidden: [...hidden], sight, owned }
+  const { owned, allies, closed } = cards(build, live, user, hidden)
+  const mentions = privateNames(build, hidden)
+  const state = { ...original, hidden: [...hidden], sight, owned, allies, mentions }
   state.read = fieldReader(build, live, state, user)
+  const { map } = build.scene
+  if (sessionId && closed.size && map && !hidden.has(map.terrain.id)) {
+    state.anonymous = new Map()
+    state.targets = new Map()
+    for (const id of closed) {
+      if (!live.index.positions.has(id) || state.read(id, map.x, true) === undefined ||
+          state.read(id, map.y, true) === undefined) continue
+      const key = address(build, sessionId, user, id)
+      state.anonymous.set(id, key)
+      state.targets.set(key, id)
+    }
+  }
   return { ...live, state }
 }
 
@@ -51,8 +62,10 @@ export function restrictedEntry(build, entry) {
   return !!entry.public && (!!build.atlas || !!build.scene.map?.fog || entry.refs.some(id => build.owners.has(id)))
 }
 
-function witnessed(state, player, entry, input) {
+function witnessed(state, player, entry, action) {
   if (entry.refs.some(id => state.hidden.includes(id))) return false
+  if (!allowedFor(state, player, entry.command.actor, action?.visibility)) return false
+  const input = action?.input
   if (!state.sight || input?.kind !== 'cell' || player === entry.user) return true
   const { args } = entry.command
   const cells = entry.motion?.path ?? [{ x: args[input.x], y: args[input.y] }]
@@ -69,10 +82,11 @@ export function recordWitnesses(build, before, live) {
     delete entry.public
     return
   }
-  const restricted = restrictedEntry(build, entry)
+  const action = build.ui?.actions?.[entry.command.action]
+  const restricted = restrictedEntry(build, entry) || level(action?.visibility) !== 'public' ||
+    entry.refs.some(id => level(build.ui?.entities?.[id]?.visibility) !== 'public')
   const changes = deltas(build, entry)
   if (!restricted && !changes.length) return
-  const input = build.ui?.actions?.[entry.command.action]?.input
   const players = before.fog
     ? new Set([...before.fog.sources.values()].map(s => s.player))
     : new Set(Object.values(before.state.assignments))
@@ -82,7 +96,7 @@ export function recordWitnesses(build, before, live) {
   for (const player of players) {
     const start = recipient(build, before, player).state
     const end = recipient(live.build, live, player).state
-    if (witnessed(start, player, entry, input) && witnessed(end, player, entry, input))
+    if (witnessed(start, player, entry, action) && witnessed(end, player, entry, action))
       viewers.push({ player, start, end })
   }
   if (restricted) entry.witnesses = viewers.map(t => t.player)

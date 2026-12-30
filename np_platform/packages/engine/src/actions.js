@@ -12,6 +12,7 @@ import { GM, checkControl } from './view.js'
 import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
 import { runStep } from './movement.js'
 import { brushText, isBrush } from './brushes.js'
+import { level } from './access.js'
 
 function revoke(state, actor) {
   delete state.assignments[actor]
@@ -237,6 +238,7 @@ export function includePrivateRefs(build, refs, receipts) {
 
 export function execute(build, live, user, cmd, prepared) {
   const { state, world, index } = live
+  if (cmd.args && prepared?.args) cmd = { ...cmd, args: prepared.args }
   const { kind, actor, action, args = {} } = cmd
   const receipts = []
   let summary, motion, scores, after, plan
@@ -318,7 +320,7 @@ export function execute(build, live, user, cmd, prepared) {
     if (offer.via?.source) refs.push(offer.via.source)
     if (offer.input?.kind === 'cell' && build.scene.map?.terrain?.id) refs.push(build.scene.map.terrain.id)
     refs.push(...argumentIds(build.script.entities, args, offer))
-    if (build.ui?.actions?.[action]?.visibility !== 'gm') summary = { kind, actor, action }
+    if (level(build.ui?.actions?.[action]?.visibility) !== 'private') summary = { kind, actor, action }
   } else {
     if (user === GM && actor !== undefined) requireThat(Object.hasOwn(build.script.entities, actor))
     const effects = transition(build, world, state, user, cmd, { beforeOrder, onAdvance })

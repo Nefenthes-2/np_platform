@@ -16,6 +16,7 @@ import {
   saveBoards, validateSize, validateTerrain,
 } from './atlas.js'
 import { fieldIndex } from './fields.js'
+import { level } from './access.js'
 import { configureAudience, recordWitnesses, restrictedEntry } from './audience.js'
 import { noteTravel } from './journal.js'
 import { saveMemory } from './exploration.js'
@@ -75,7 +76,7 @@ function validEntry(build, schema, entry, revision) {
   if (entry.public === undefined) return true
   // Поля публичной записи не должны позволять подмешать произвольные данные из файла.
   const summary = { revision, text, kind, actor }
-  if (['action', 'route'].includes(kind) && build.ui?.actions?.[action]?.visibility !== 'gm') summary.action = action
+  if (['action', 'route'].includes(kind) && level(build.ui?.actions?.[action]?.visibility) !== 'private') summary.action = action
   else if (kind !== 'endTurn' && kind !== 'endTeam') return false
   return isDeepStrictEqual(entry.public, summary)
 }
@@ -189,7 +190,9 @@ function validateState(build, world, state, schema) {
       'STATE', 'Неверная запись об отметке')
     }
     requireThat(scores === entry.initiative, 'STATE', 'Лишние значения инициативы')
-    if (restrictedEntry(active, entry)) {
+    // После правки мастерской ограничения в момент действия могут быть
+    // строже текущих. Прежних свидетелей проверяем и сохраняем как есть.
+    if (restrictedEntry(active, entry) || (entry.public && entry.witnesses !== undefined)) {
       const { witnesses } = entry
       const assigned = new Set(Object.values(expected.assignments))
       requireThat(Array.isArray(witnesses) && witnesses.length === new Set(witnesses).size &&
@@ -198,7 +201,6 @@ function validateState(build, world, state, schema) {
     if (entry.disclosed !== undefined) {
       const users = new Set(entry.witnesses ?? Object.values(expected.assignments))
       requireThat(entry.public &&
-        (active.atlas || active.conditionalPieces || active.scene.map?.fog || active.owners.size || active.filterBrush) &&
         Array.isArray(entry.disclosed) && entry.disclosed.every(item =>
           record(item) && entry.refs.includes(item.id) && token(item.field) &&
           (item.players === undefined ? !entry.witnesses : Array.isArray(item.players) &&
@@ -273,7 +275,7 @@ export function open(build, saved, seed, limits) {
   const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
   if (active.atlas) loadBoards(active, live, restored)
   else live.fog = openFog(active, live, restored)
-  if (active.atlas || live.fog || active.owners.size || active.conditionalPieces || active.created || active.filterBrush)
+  if (active.access || active.atlas || live.fog || active.owners.size || active.conditionalPieces || active.created || active.filterBrush)
     live.fields = fieldIndex(active, schema)
   return live
 }

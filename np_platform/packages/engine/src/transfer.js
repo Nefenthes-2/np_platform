@@ -1,7 +1,9 @@
 import { isDeepStrictEqual as same } from 'node:util'
 import { compileProject, describeProject } from '../../../script.js'
 import { fieldMeta } from './fields.js'
+import { level } from './access.js'
 import { describeCommand } from './actions.js'
+import { deltas } from './journal.js'
 import { copyMeta } from './brush-objects.js'
 import { isBrush } from './brushes.js'
 import { open, refreshSight, sessionBuild } from './state.js'
@@ -22,7 +24,12 @@ function sceneShape(scene) {
   return shape
 }
 
-function checkScene(from, to) {
+function checkAccess(before, after, label) {
+  const rank = { public: 0, protected: 1, owner: 2, private: 3 }
+  compatible(rank[level(before)] <= rank[level(after)], 'Расширен доступ к ' + label + '.')
+}
+
+function checkScene(from, to, liveEdit = false) {
   compatible(from.projectId === to.projectId, 'Другой проект. Нужна редакция «' + from.projectId + '».')
   const history = sceneShape(from.scene)
   const next = sceneShape(to.scene)
@@ -40,26 +47,22 @@ function checkScene(from, to) {
     compatible(!allowed || mode.actions?.every(a => allowed.includes(a)),
       'Режим «' + id + '» ограничивает прежние действия.')
   }
-  for (const [key, detail] of Object.entries(from.ui?.actions ?? {})) {
-    const rank = { public: 0, owner: 1, gm: 2 }
-    const before = detail.visibility ?? 'public', after = to.ui?.actions?.[key]?.visibility ?? 'public'
-    compatible(rank[before] <= rank[after], 'Расширен доступ к прежнему действию «' + key + '».')
-  }
+  if (!liveEdit) for (const [key, detail] of Object.entries(from.ui?.actions ?? {}))
+    checkAccess(detail.visibility, to.ui?.actions?.[key]?.visibility, 'прежнему действию «' + key + '»')
 }
 
-function sameFields(before, after, type, oldFields, newFields) {
+function sameFields(before, after, type, oldFields, newFields, liveEdit) {
   for (const [name, old] of Object.entries(oldFields)) {
     const def = newFields[name]
     const path = type + '.' + name
     compatible(def && ['type', 'computed', 'constant', 'relation'].every(k => def[k] === old[k]),
       'Поле «' + path + '» удалено или изменило тип хранения.')
-    const access = project => fieldMeta(project, type, name)?.visibility ?? 'public'
-    const was = access(before), now = access(after)
-    compatible(was === now || was === 'public' || now === 'gm', 'Расширен доступ к полю «' + path + '».')
+    if (!liveEdit) checkAccess(fieldMeta(before, type, name)?.visibility,
+      fieldMeta(after, type, name)?.visibility, 'полю «' + path + '»')
   }
 }
 
-function checkRows(from, to, rows, left, right, replaced) {
+function checkRows(from, to, rows, left, right, replaced, liveEdit) {
   const checked = new Set()
   for (const [id, { type }] of Object.entries(rows)) {
     compatible(Object.hasOwn(from.script.entities, id) && from.script.entities[id].type === type,
@@ -69,9 +72,15 @@ function checkRows(from, to, rows, left, right, replaced) {
       'Объект «' + id + '» удалён или изменил тип «' + type + '».')
     compatible(from.ui?.entities?.[id]?.ownerField === to.ui?.entities?.[id]?.ownerField,
       'Изменилось поле владельца у «' + id + '».')
+    if (!liveEdit) {
+      const before = from.ui?.entities?.[id], after = to.ui?.entities?.[id]
+      checkAccess(before?.visibility, after?.visibility, 'объекту «' + id + '»')
+      checkAccess(before?.inventoryVisibility ?? 'owner', after?.inventoryVisibility ?? 'owner', 'вещам «' + id + '»')
+      compatible(before?.team === after?.team, 'Изменилась команда «' + id + '».')
+    }
     if (checked.has(type)) continue
     checked.add(type)
-    sameFields(from, to, type, left.types[type].fields, right.types[type].fields)
+    sameFields(from, to, type, left.types[type].fields, right.types[type].fields, liveEdit)
   }
   compatible(Object.keys(from.script.entities).length === Object.keys(rows).length,
     'В исходном снимке отсутствуют объекты сборки.')
@@ -167,18 +176,28 @@ function brief(value) {
 function relabelHistory(from, to, history, plan) {
   // Возврат полей заготовки в той же сборке сохраняет и публичные записи.
   if (from.id === to.id) return history
+  const changedFields = plan?.liveEdit && !same(from.ui?.fields, to.ui?.fields)
   return history.map(entry => {
     const cmd = entry.command
     // Режимы и их названия уже сверены в checkScene.
     if (!cmd.actor || cmd.kind === 'mode') return entry
     const text = describeCommand(to, cmd)
+    const now = level(to.ui?.actions?.[cmd.action]?.visibility)
+    const was = level(from.ui?.actions?.[cmd.action]?.visibility)
+    // У старого личного действия могло не быть списка свидетелей.
+    // Подмена доступа на общий не делает эту запись публичной.
     const privateAction = entry.public && (cmd.kind === 'action' || cmd.kind === 'route') &&
-      to.ui?.actions?.[cmd.action]?.visibility === 'gm'
+      (now === 'private' || (!entry.witnesses && was === 'owner' && now !== 'owner'))
+    // В исходном журнале закрытые числа хранятся только в receipts.
+    // Если прежде не было ни одной публичной дельты, списка тоже нет.
+    const closedValues = changedFields && entry.public && !entry.disclosed &&
+      deltas(to, entry).some(({ id, field }) =>
+        level(fieldMeta(from, from.script.entities[id].type, field)?.visibility) !== 'public')
     // После замены листа одинаковое имя поля может означать другой
     // ресурс. Не публикуем старые значения под новыми правами.
     const privateTarget = plan && entry.public && entry.refs.some(id => plan.replaced.has(id))
     const noSight = plan?.firstMap && to.scene.map.fog && entry.public && !entry.witnesses
-    if (text === entry.text && !privateAction && !privateTarget && !noSight) return entry
+    if (text === entry.text && !privateAction && !privateTarget && !noSight && !closedValues) return entry
     compatible(entry.text === describeCommand(from, cmd) && (!entry.public || entry.public.text === entry.text),
       'Не удалось проверить подпись записи ' + entry.revision + ' в исходном журнале.')
     const copy = { ...entry, text }
@@ -188,6 +207,7 @@ function relabelHistory(from, to, history, plan) {
       delete copy.disclosed
     } else if (entry.public) {
       copy.public = { ...entry.public, text }
+      if (closedValues) copy.disclosed = []
       if (noSight) {
         copy.witnesses = []
         delete copy.disclosed
@@ -237,7 +257,7 @@ function migrate(from, to, saved, previous, plan) {
     from = withCopies(from, issued, previous.build.created)
     to = withCopies(to, issued, previous.build.created)
   }
-  checkRows(from, to, rows, left, right, replaced)
+  checkRows(from, to, rows, left, right, replaced, plan?.liveEdit)
   const ids = [...(entityOrder ?? Object.keys(rows)), ...Object.keys(to.script.entities).filter(id => !Object.hasOwn(rows, id))]
   const entities = Object.fromEntries(ids.map(id => [id, Object.hasOwn(rows, id) && !replaced?.has(id)
     ? newInputs(rows[id], to.script.entities[id]) : to.script.entities[id]]))
@@ -299,8 +319,9 @@ export function prepareWorkshop(from, to, saved, options, current, limits) {
       'Для мастерской нужна другая сборка текущей кампании.')
     const previous = current ?? open(sessionBuild(from), saved)
     plan = workshopPlan(from, to, previous, options)
+    plan.liveEdit = !!current
     if (reset) compatible(plan.replaced.size === 1, 'Для возврата значений выберите одну заготовку.')
-    checkScene(from, { ...to, scene: plan.scene })
+    checkScene(from, { ...to, scene: plan.scene }, plan.liveEdit)
     // Берём нормализованный состав и режим также для ранних снимков.
     // Исходные pending не подменяем служебной блокировкой после open.
     const snapshot = current ? saved : { ...structuredClone(saved), mode: previous.state.mode, roster: previous.state.roster }

@@ -102,7 +102,7 @@ function makeSession(build, live, limits) {
         brush(user, cmd, true)
         return { ok: true }
       }
-      const observed = recipient(build, live, user)
+      const observed = recipient(build, live, user, { sessionId })
       const needsResult = live.index?.stacks || build.conditionalPieces || (build.hasAfter &&
         build.modes.get(live.state.mode).after.some(rule => rule.action === cmd.action))
       const needsStep = prepared => needsResult || prepared.landing || prepared.stepEnd ||
@@ -154,7 +154,7 @@ function makeSession(build, live, limits) {
         candidate = brush(user, cmd)
       } else {
         requireThat(cmd.kind !== 'cells')
-        const observed = recipient(build, live, user)
+        const observed = recipient(build, live, user, { sessionId })
         if (cmd.kind === 'action') prepared = preview(build, observed, user, cmd)
         else if (cmd.kind === 'route') prepared = route(build, observed, user, cmd, { remember: true })
         else if (cmd.kind === 'endTurn' || cmd.kind === 'endTeam' || (cmd.kind === 'mode' && user !== GM))

@@ -62,7 +62,7 @@ function verify(run, conflict) {
 
 function intent(frame, user, cmd, visibilityOnly = false) {
   const { build, world, index } = frame
-  const observed = recipient(build, frame, user, { visibilityOnly })
+  const observed = recipient(build, frame, user, { visibilityOnly, sessionId: cmd.sessionId })
   const { state } = observed
   const { actor, action } = cmd
   checkControl(build, state, user, cmd)
