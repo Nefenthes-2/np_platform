@@ -243,6 +243,10 @@ export function gameController({ onChange, runner = createRunnerService, storage
   // Local downloads return bytes directly to the trusted file/HTTP adapter.
   async function exchange(op, payload = {}, sessionId) {
     if (practice) throw Error('В тренировке материалы комнаты недоступны.')
+    // Runner binds these operations to the active seat and rechecks every
+    // chunk. Do not copy the full game view or portraits for each 48 KiB.
+    if (typeof op === 'string' && /^(?:upload\.(?:begin|chunk|cancel)|music\.(?:set|clear|play|chunk))$/.test(op))
+      return table.exchange(op, payload, sessionId)
     const status = table.status()
     const { payload: data } = exchangeRequest(op, payload, sessionId, status.view?.sessionId)
     const guest = status.connection === 'client'

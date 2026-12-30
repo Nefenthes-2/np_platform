@@ -312,6 +312,10 @@ async function localSound(test, win, dir) {
   const { click, js, until } = test
   const path = join(dir, 'Local.npaudio')
   await click('#np-sound')
+  await until('document.querySelector("[data-sound-level=volume]")?.getClientRects().length')
+  await js('document.querySelector(".np-sound-dialog").close()')
+  await until('!document.querySelector(".np-sound-dialog[open]")')
+  await click('#np-music')
   const clip = silentWave(800)
   await js(`(() => {
     const bytes = Uint8Array.from(atob('${clip.toString('base64')}'), c => c.charCodeAt(0))
@@ -327,6 +331,7 @@ async function localSound(test, win, dir) {
       item.once('done', (_e, status) => resolve(status))
     })
   })
+  await until('document.querySelector("[data-sound-save]:enabled")')
   await click('[data-sound-save]')
   assert.equal(await Promise.race([received, pause(8000,'timeout',{ref:false})]), 'completed')
   const files = await unpackSound(new Blob([await readFile(path)]), 'Barfight')

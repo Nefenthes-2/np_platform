@@ -15,7 +15,7 @@ for (const node of document.querySelectorAll('.np-head *, #library *, #np-note *
 }
 const ui = shell(bridge, t)
 const selected = ui.selected
-const sound = mountSound($('.np-context'))
+const sound = mountSound($('.np-context'), { exchange: bridge.exchange })
 const languageKey = () => {
   try { return localStorage.getItem('np.runner.language.v1') } catch { return '' }
 }

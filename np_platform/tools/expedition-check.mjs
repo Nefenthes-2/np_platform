@@ -122,22 +122,24 @@ async function twoBoards() {
   await shot('delivered')
 }
 
-// One second of silence, decoded by the real media element. A title in the
-// local filename lets the test detect accidental upload of the file itself.
+// Use binary transfers of PCM silence. Only the GM chooses tracks.
 function silentClip() {
   return { name:'private-audio-test.wav', mimeType:'audio/wav', buffer:silentWave() }
 }
 async function sound() {
-  const sent = []
+  const blocks = []
   page.on('request',req=>{
-    if (req.method() === 'POST' && req.postDataBuffer()?.includes('private-audio-test.wav')) sent.push(req.url())
+    if (req.url().endsWith('/api/exchange') && req.headers()['x-np-upload'])
+      blocks.push(req.postDataBuffer())
   })
-  await wait('.np-caption')
-  await click('#np-sound')
+  await click('#np-music')
   await wait('.np-sound-dialog blockquote')
-  await page.locator('[data-sound=track]').setInputFiles(silentClip())
-  await page.locator('[data-sound=voice]').setInputFiles(silentClip())
-  await page.waitForFunction(()=>window.playing?.length >= 2)
+  await page.locator('[data-sound=track][data-mode=Travel]').setInputFiles(silentClip())
+  await wait('[data-sound-save]:enabled')
+  await page.locator('[data-sound=voice]').first().setInputFiles(silentClip())
+  await wait('[data-sound-listen]:enabled')
+  await click('[data-sound-listen]')
+  await page.waitForFunction(()=>window.playing.includes(true) && window.playing.includes(false))
   assert.equal(await page.locator('.np-audio-warning').textContent(),'')
   const exported = page.waitForEvent('download')
   await click('[data-sound-save]')
@@ -148,17 +150,21 @@ async function sound() {
   // A mistaken selection must not remove the two current recordings.
   await pack.setInputFiles(silentClip())
   await wait('.np-audio-warning:not(:empty)')
-  assert.equal(await page.locator('.np-audio-files span').count(),2)
+  assert.equal(await page.locator('[data-sound-remove]').count(),2)
   await pack.setInputFiles(bundlePath)
   await click('[data-sound-apply]')
-  await page.waitForFunction(()=>window.playing?.filter(Boolean).length >= 2)
+  await wait('[data-sound-save]:enabled')
+  assert.equal(await page.locator('[data-sound-remove]').count(),2)
   assert.equal(await page.locator('.np-audio-warning').textContent(),'')
   await shot('sound')
-  await click('.np-sound-dialog .np-level button')
+  await page.keyboard.press('Escape')
+  await click('#np-sound')
+  await click('[data-sound-level=muted]')
   assert.equal(await page.locator('#np-sound').getAttribute('data-quiet'),'true')
   await page.keyboard.press('Escape')
   await page.locator('.np-sound-dialog[open]').waitFor({state:'detached'})
-  assert.deepEqual(sent,[])
+  assert.ok(blocks.length >= 3)
+  assert.deepEqual(blocks.slice(0, 2), [silentWave(), silentWave()])
 }
 
 async function arena() {
@@ -199,11 +205,22 @@ async function timeControls() {
   page = await browser.newPage({viewport:{width:1280,height:760},locale:'ru-RU'})
   page.setDefaultTimeout(7500)
   page.on('pageerror',err=>errors.push(err.message))
+  await page.addInitScript(() => {
+    window.playing = []
+    const Native = window.Audio
+    window.Audio = function(...args) {
+      const media = new Native(...args)
+      media.addEventListener('playing', () => window.playing.push(media.loop))
+      return media
+    }
+  })
+  watchResponses(page)
   await page.goto(service.url)
   await wait('body[data-ready=true]')
   await click('[data-story=expedition]')
   await click('[data-operation=play]')
   await wait('[data-runner=clock]')
+  await sound()
   await tool('clock')
   await page.locator('[data-clock=panel] input').fill('10')
   await shot('time')
@@ -381,7 +398,7 @@ async function campaign() {
   assert.equal(view.entities.sentinel,undefined)
   await wait('[data-panel=post]')
   await shot('start')
-  await sound()
+  assert.equal(await page.locator('#np-music').isVisible(), false)
   await open('post')
   await panel('Заговорить')
   await wait('[data-sheet-action="Согласие"]')
@@ -445,15 +462,6 @@ try {
   page.setDefaultTimeout(7500)
   page.on('pageerror',err=>errors.push(err.message))
   watchResponses(page)
-  await page.addInitScript(() => {
-    window.playing = []
-    const Native = window.Audio
-    window.Audio = function(...args) {
-      const media = new Native(...args)
-      media.addEventListener('playing', () => window.playing.push(media.loop))
-      return media
-    }
-  })
   await campaign()
   const first = replies.length
   await twoBoards()
@@ -464,7 +472,7 @@ try {
   await narrow()
   for (const art of images) if (art.retired >= 0) assert.ok(art.retired < art.latest, JSON.stringify(art))
   assert.deepEqual(errors,[])
-  console.log('Player commands. Expedition',first,'· Parcel',second,'· Arena area, GM clock, rulings, reinforcements, map notes and local audio OK')
+  console.log('Player commands. Expedition',first,'· Parcel',second,'· Arena area, GM clock, rulings, reinforcements, map notes and shared audio OK')
 } catch(error) {
   if (page) {
     await shot('failure')

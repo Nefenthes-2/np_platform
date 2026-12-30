@@ -24,7 +24,9 @@ for (const node of document.querySelectorAll('[data-i18n-aria]'))
 const selected = mountLibrary($('#library'), t)
 const ask = mountQuestion(t, { pretranslated: true })
 const parent = $('.np-context')
-const sound = mountSound(parent)
+const sound = mountSound(parent, {
+  exchange: (op, payload, sessionId) => bridge.invoke('exchange', { op, payload, sessionId }),
+})
 mountPreferences(parent, {
   sound, language: readLanguage(),
   onLanguage(next, pack) {

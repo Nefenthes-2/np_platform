@@ -1,5 +1,6 @@
 import blank from './blank.js'
 import workshop from './workshop.js'
+import { soundEN } from './sound.js'
 import paper from './paper.js'
 import access from './action-access.js'
 import platform from './platform.js'
@@ -18,7 +19,7 @@ import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...access, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
+  ...access, ...soundEN, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
   ...packs, ...changes, ...files, ...hub,
   'Настройки': 'Settings',
   'Закрыть': 'Close',

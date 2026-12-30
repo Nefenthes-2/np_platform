@@ -271,6 +271,10 @@ export function browserTable({ joinPort, canJoin, backups, storageRoot }) {
       const { view, ...receipt } = result
       return receipt
     }
+    // Playback and a file upload may overlap. The exchange service checks
+    // the session and grants independently of document-changing operations.
+    if (method === 'exchange' && (arg?.op === 'music.chunk' || arg?.op === 'upload.chunk'))
+      return game.exchange(arg.op, arg.payload, arg.sessionId)
     if (busy) throw Error('Дождитесь окончания предыдущей операции.')
     busy = true
     try {

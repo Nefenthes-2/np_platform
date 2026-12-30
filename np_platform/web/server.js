@@ -126,12 +126,13 @@ export async function serveRunner({
     const framed = mediaRequest(method)
     const generator = framed || method === 'generatorImport'
     const exchange = method === 'exchange'
+    const block = exchange && req.headers['content-type'] === binary
     const upload = uploads.has(method)
     const source = upload && req.headers['content-type'] === sourceType
     const media = generator || method === 'image' || exchange || source
     if ((media || req.headers['x-np-media'] !== undefined) && req.headers['x-np-media'] !== mediaVersion)
       return send(res, 415, { error: 'Обновите NP Runner Web для двоичной передачи изображений.' })
-    if ((!source && req.headers['content-type'] !== (framed ? mediaType : upload ? binary : json)) ||
+    if ((!source && req.headers['content-type'] !== (framed ? mediaType : upload || block ? binary : json)) ||
         (media || upload) && req.headers['content-encoding'])
       return send(res, 415, { error: 'Неверный формат запроса.' })
     if (stopping) return send(res, 200, { stopped: true })
@@ -147,16 +148,28 @@ export async function serveRunner({
     const generatorAccess = () => currentPage() && tab.table.canReadGenerators(before)
     if (media && !currentPage()) return send(res, 410, { error: 'Сеанс документа завершён.' })
     if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
-    const limit = source ? sourceLimit : upload || generator ? limits.fileBytes : 128 * 1024
+    const limit = block ? 48 * 1024 : source ? sourceLimit : upload || generator ? limits.fileBytes : 128 * 1024
     const data = await bodyOf(req, limit, generator && generatorAccess)
-    if ((generator || source || upload && req.headers['x-np-sha256'] !== undefined) &&
+    if ((generator || source || block || upload && req.headers['x-np-sha256'] !== undefined) &&
         (Number(req.headers['content-length']) !== data.length || req.headers['x-np-sha256'] !== await sha256(data)))
       return send(res, 400, { error: generator ? 'Данные шаблона изменились при передаче.' : 'Файл изменился при передаче.' })
     const known = method === 'generators' ? new Set() : undefined
-    let arg = framed ? await decodeMedia(method, data, readJSON, known)
+    let arg = block ? null : framed ? await decodeMedia(method, data, readJSON, known)
       : source ? Buffer.from(await decodeImport(data, readJSON))
       : upload ? verifyPlainImport(data) : readJSON(data.toString('utf8'))
     if (generator && !generatorAccess()) return send(res, 403, { error: 'Только для ведущего.' })
+    if (block) {
+      // Only a fixed metadata envelope crosses in headers. The body is a
+      // single contiguous byte range, checked against its announced digest.
+      const fields = readJSON(decodeURIComponent(req.headers['x-np-upload'] ?? ''))
+      const { id, offset, sessionId } = fields ?? {}
+      if (!data.length || typeof sessionId !== 'string' || typeof id !== 'string' ||
+          !Number.isSafeInteger(offset) || offset < 0 || Object.keys(fields).length !== 3)
+        return send(res, 400, { error: 'Неверные параметры передачи файла.' })
+      arg = { op: 'upload.chunk', sessionId, payload: { id, offset, data } }
+    } else if (exchange && arg?.op === 'upload.chunk') {
+      return send(res, 415, { error: 'Файл нужно передавать двоичными блоками.' })
+    }
     if (method === 'blankFile') {
       const ext = req.headers['x-np-rules']
       if (!['npprj', 'npscript', 'json'].includes(ext) || !req.headers['x-np-sha256'])
@@ -255,6 +268,18 @@ export async function serveRunner({
       const replaced = ['move.receive', 'packs.confirm', 'packs.answer', 'workshop.apply'].includes(arg?.op)
       if (!currentPage() || (!replaced && !allowed()))
         return send(res, 410, { error: 'Сеанс документа завершён.' })
+      if (block) return send(res, 200, { result })
+      if (arg?.op === 'music.chunk') {
+        const { data: bytes, offset, done } = result ?? {}
+        if (!(bytes instanceof Uint8Array) || bytes.length < 1 || bytes.length > 48 * 1024 ||
+            offset !== arg.payload?.offset + bytes.length || typeof done !== 'boolean')
+          throw Error('Неверные параметры передачи файла.')
+        const hash = await sha256(bytes)
+        if (!allowed()) return send(res, 403, { error: 'Доступ к материалам изменился.' })
+        res.setHeader('X-NP-Offset', String(offset))
+        res.setHeader('X-NP-Done', done ? '1' : '0')
+        return sendMedia(res, bytes, binary, hash, allowed)
+      }
       if (arg?.op === 'copy.receive' || arg?.op === 'changes.export') {
         if (!Buffer.isBuffer(result?.bytes)) throw Error('Нет файла для передачи.')
         const hash = await sha256(result.bytes)

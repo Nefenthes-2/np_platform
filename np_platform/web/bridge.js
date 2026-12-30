@@ -46,9 +46,11 @@ export async function connect({ change, network, notify, stopped }) {
     const media = mediaRequest(name)
     const template = ['generators', 'generatorImport', 'generatorExport'].includes(name)
     const exchange = name === 'exchange'
+    const block = exchange && arg?.op === 'upload.chunk'
+    const music = exchange && arg?.op === 'music.chunk'
     const download = name === 'save' || name === 'project'
     const material = exchange && ['copy.receive', 'changes.export'].includes(arg?.op)
-    const viewer = template || material || download ? viewerScope(latest) : undefined
+    const viewer = template || material || download || music || block ? viewerScope(latest) : undefined
     const checkViewer = () => {
       if (ended || leaving || latest?.view?.role !== 'gm' || viewer !== viewerScope(latest))
         throw Error(t('Стол изменился. Откройте шаблоны заново.'))
@@ -67,16 +69,23 @@ export async function connect({ change, network, notify, stopped }) {
     if (page) headers['X-NP-Page'] = String(page)
     if (before) headers['X-NP-Before'] = before
     let body
-    if (file) {
+    if (block) {
+      const { id, offset, data } = arg.payload
+      if (!(data instanceof Uint8Array) || !data.length || data.length > 48 * 1024)
+        throw Error(t('Неверные параметры передачи файла.'))
+      headers['Content-Type'] = 'application/octet-stream'
+      headers['X-NP-Upload'] = encodeURIComponent(JSON.stringify({ id, offset, sessionId: arg.sessionId }))
+      body = data
+    } else if (file) {
       if (arg.size > mediaLimit) throw Error(t('Выберите файл до 48 МиБ.'))
       const bytes = new Uint8Array(await arg.arrayBuffer())
       const packet = await encodeImport(bytes).catch(error => { throw Error(t(error.message)) })
       if (packet) headers['Content-Type'] = sourceType
       body = packet ?? bytes
     } else if (media) body = await encodeMedia(name, arg, known)
-    if (media || file) {
+    if (media || file || block) {
       headers['X-NP-SHA256'] = await sha256(body)
-      if (template) checkViewer()
+      if (template || block) checkViewer()
     } else {
       if ((name === 'dispatch' || name === 'check') && arg?.assets !== undefined)
         throw Error(t('Нет такого действия с шаблонами.'))
@@ -102,6 +111,18 @@ export async function connect({ change, network, notify, stopped }) {
     if ((name === 'start' || image || template || media || exchange || download) && response.headers.get('X-NP-Media') !== mediaVersion) {
       await response.body?.cancel()
       throw Error(t('Обновите NP Runner Web для двоичной передачи изображений.'))
+    }
+    if (music) {
+      const offset = Number(response.headers.get('X-NP-Offset'))
+      const done = response.headers.get('X-NP-Done')
+      if (!['0','1'].includes(done) || Number(response.headers.get('Content-Length')) > 48 * 1024) {
+        await response.body?.cancel()
+        throw Error(t('Неверные параметры передачи файла.'))
+      }
+      const data = await mediaBytes(response, 'application/octet-stream')
+      if (offset !== arg.payload.offset + data.byteLength || ended || leaving || viewer !== viewerScope(latest))
+        throw Error(t('Доступ к материалам изменился.'))
+      return { result: { offset, done: done === '1', data } }
     }
     if (download) {
       const type = 'application/octet-stream'
