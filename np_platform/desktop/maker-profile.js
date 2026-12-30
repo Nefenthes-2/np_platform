@@ -303,6 +303,13 @@ function recordLabel(item, value, detail, tr) {
 
 function makerText(node, value, tr, label) {
   if (node.matches('option')) return option(node, value, tr, label)
+  if (node.matches('[data-pack=owner-notice]')) return staticText(hints, value, tr)
+  if (node.matches('[data-pack=owner-notice] .mk-hint')) return value
+  if (node.closest('[data-export-access]')) {
+    if (node.matches('.mk-alert, .mk-hint')) return staticText(hints, value, tr)
+    if (node.matches('h2, [data-export-access=nppack] strong')) return staticText(commands, value, tr)
+    if (node.matches('strong, code')) return value
+  }
   if (node.matches('.mk-access-note')) {
     const inherited = /^Из нижнего слоя · (.+?)\. (.+)$/s.exec(value)
     return inherited ? tr('Из нижнего слоя · {access}. {hint}', {

@@ -65,6 +65,26 @@ export const help = {
 }
 
 export const hints = {
+  'Команды различаются. Для командного доступа выбрано «Только ГМу». Проверьте настройки перед применением.':
+    'The teams differ. Team access has been set to GM only. Review the settings before applying.',
+  'Новые экземпляры будут скрыты от игроков. Это можно изменить в разделе «Карточка и доступ» шаблона.':
+    'New instances will be hidden from players. To change this, open Card and access in the template.',
+  'Чтобы показать сущность, откройте «Карточка и доступ» и снимите флажок «Скрыть от игроков».':
+    'To reveal the entity, open Card and access and clear Hide from players.',
+  'В обзоре перетащите фигуру левой кнопкой мыши. Чтобы сдвинуть карту, тяните за пустое место. Esc отменяет перенос или мазок.':
+    'In Overview, drag a piece with the left mouse button. Drag an empty area to pan. Esc cancels the move or stroke.',
+  'В режиме «Фигура» выберите объект справа или внизу и укажите свободную клетку. Для рисования удерживайте левую кнопку мыши.':
+    'In Piece mode, choose an object on the right or below and click an empty cell. Hold the left mouse button to paint.',
+  'После импорта вещь могут увидеть все игроки.': 'All players may see this item after import.',
+  'После импорта доступ к вещи может измениться.': 'Who can see the item may change after import.',
+  'Связь сохранится как поле. В карточке импортированной вещи заново укажите владельца до начала партии.':
+    'The relation stays as a field. Set the owner again on the imported item card before playing.',
+  'В другом проекте игроки могут получить доступ к этим вещам и их действиям.':
+    'Players in another project may gain access to these items and their actions.',
+  'Выберите вещи вместе с владельцами или после импорта проверьте привязку владельца и доступ к инвентарю.':
+    'Select the items with their owners or check owner links and inventory access after import.',
+  'Владельцы вне выбора. Проверьте доступ к их инвентарю перед экспортом.':
+    'Some owners are outside the selection. Check inventory access before exporting.',
   'Клетка закрыта. Нарисуйте проход или выберите другое место.': 'This tile is blocked. Paint a path or choose another tile.',
   'Клетка занята · {name}. Выберите свободное место.': 'Tile occupied by {name}. Choose an empty tile.',
   'Из нижнего слоя · {access}. {hint}': 'Inherited · {access}. {hint}',

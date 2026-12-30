@@ -5,6 +5,10 @@ export { hints, help, placeholders }
 // Interface text only. Project strings are never translation keys. Keys use
 // the same Russian source and named substitutions as Runner language files.
 export const commands = {
+  'Продолжить экспорт': 'Continue export',
+  'В .npent не будет привязки владельца': 'The .npent file will not include the owner link',
+  'Владельцы вне пакета': 'Owners outside the pack',
+  'Вещь → владелец': 'Item → owner',
   'Расстановка': 'Placement', 'Перетащите рамку или щёлкните по месту на карте': 'Drag the frame or click a location on the map',
   'Карточка и доступ · {id}': 'Card and access · {id}',
   'Доступ к шаблону · {name}': 'Template access · {name}',
@@ -157,7 +161,7 @@ export const commands = {
   'Туман': 'Fog', 'Зрение и туман': 'Vision and fog', 'Мини-карта': 'Minimap', 'Свернуть мини-карту': 'Hide minimap',
   'Обзор': 'View', 'Пол': 'Floor', 'Стена': 'Wall', 'Цена': 'Cost', 'Снять': 'Remove',
   'Зоны': 'Zones', 'Рельеф': 'Terrain', 'Зрение': 'Vision', 'Числа': 'Numbers',
-  'Тяните карту мышью. Колесо меняет масштаб': 'Drag to pan. Scroll to zoom',
+  'ЛКМ · перенос фигуры или сдвиг карты. Колесо · масштаб': 'Left-drag to move a piece or pan. Scroll to zoom',
   'Нарисовать проход, цена 1': 'Paint a path at cost 1', 'Закрыть клетку, цена 0': 'Block a cell at cost 0',
   'Нарисовать клетки с заданной ценой': 'Paint cells at the chosen cost',
   'Поставить или переместить выбранную сущность': 'Place or move the selected entity',
@@ -167,7 +171,7 @@ export const commands = {
   'Менять препятствия для взгляда и проверять обзор': 'Paint sight blockers and test visibility',
   'Рисовать значения числового поля правил отдельно от цены': 'Paint a numeric field independently of cell cost',
   'Числа · Alt берёт образец': 'Numbers · Alt samples a value',
-  '8 · рельеф. Колесо меняет масштаб': '8 · terrain. Scroll to zoom',
+  'ЛКМ · перенос фигуры или сдвиг карты. 8 · рельеф': 'Left-drag to move a piece or pan. 8 · terrain',
   '1 · обзор подложки. Esc отменяет мазок': '1 · view background. Esc cancels the stroke',
   'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок': 'Left click to paint · Space + drag to pan · Esc to cancel',
   'Подложка не загружена': 'Background could not be loaded',

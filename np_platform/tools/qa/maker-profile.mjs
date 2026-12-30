@@ -315,6 +315,28 @@ try {
     assert.equal(await access('description').inputValue(), 'Только ГМу · Команде и владельцу')
   }
   await closeForm()
+  for (const kind of ['npent', 'nppack']) {
+    await page.evaluate(async kind => {
+      const { confirmEntityExport, confirmPackExport } = await import('../packages/maker/export-access.js')
+      const ctx = { root: document.querySelector('#maker') }
+      window.confirmed = kind === 'npent'
+        ? confirmEntityExport(ctx, 'note', { label: 'Вещь → владелец' })
+        : confirmPackExport(ctx, new Map([['Книга', 'Сохранить']]))
+    }, kind)
+    for (const locale of ['en', 'ru', 'en']) {
+      await language(locale)
+      const en = locale === 'en'
+      assert.match(await dialog.locator('.mk-modal-body .mk-alert').innerText(), en ? /players/i : /игроки/)
+      assert.equal(await dialog.locator('button[type=submit]').innerText(), en ? 'Continue export' : 'Продолжить экспорт')
+      if (kind === 'npent') assert.equal(await dialog.locator('strong').innerText(), 'Вещь → владелец')
+      else {
+        assert.equal(await dialog.locator('strong').innerText(), en ? 'Item → owner' : 'Вещь → владелец')
+        assert.equal(await dialog.locator('code').innerText(), 'Книга → Сохранить')
+      }
+    }
+    await closeForm()
+    assert.equal(await page.evaluate(() => window.confirmed), false)
+  }
   await inspectForm(maker('empty-entity'), 'Empty entity')
   await inspectForm(page.locator('.mk-main [data-np-hint="Label and portrait"]'), 'Appearance')
   await inspectForm(page.locator('.mk-left [data-np-hint="New entity"]'), 'Entity')
