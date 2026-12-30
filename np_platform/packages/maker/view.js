@@ -6,6 +6,7 @@ import { resourceErrors } from './resources.js'
 import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { clearSelection, reconcileSelection, updateSelection } from './selection.js'
+import { inspectorUI } from './selection-ui.js'
 import { draftPanel, finishInputFirst, forgetInspector, hasInspectorInput } from './inspector-draft.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
@@ -336,8 +337,9 @@ export function mountMaker(root, bridge) {
     const all = catalogue(source)
     reconcileSelection(state, all)
     if (!own(source.rules.types, state.type)) state.type = names(source.rules.types)[0]
-    const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type :
-      state.page === 'map' ? JSON.stringify([state.boardKey, state.tool, state.id, state.inspectedZone, state.cursor?.x, state.cursor?.y]) : state.tab
+    const current = state.selectedIds ? JSON.stringify([...state.selectedIds]) : state.id
+    const key = state.page === 'entities' ? current : state.page === 'rules' ? state.type :
+      state.page === 'map' ? JSON.stringify([state.boardKey, state.tool, current, state.inspectedZone, state.cursor?.x, state.cursor?.y]) : state.tab
     const revealParty = (state.page === 'entities' || state.page === 'map') && (renderedPage !== state.page || renderedKey !== key)
     const revealEntity = state.page === 'entities' && (renderedPage !== state.page || renderedKey !== key || ctx.checking)
     const scroll = new Map()
@@ -345,7 +347,7 @@ export function mountMaker(root, bridge) {
     let focus
     for (const node of panel.querySelectorAll('[data-scroll]')) {
       const region = node.dataset.scroll
-      if (region === 'party' || renderedPage === state.page && (renderedKey === key || ['left', 'board', 'entity-list'].includes(region)))
+      if (region === 'party' || renderedPage === state.page && (renderedKey === key || ['left', 'board', 'entity-list', 'figure-list'].includes(region)))
         scroll.set(region, [node.scrollLeft, node.scrollTop])
     }
     if (panel.contains(old)) {
@@ -385,7 +387,7 @@ export function mountMaker(root, bridge) {
       const previous = scroll.get(node.dataset.scroll)
       if (previous) node.scrollTo(...previous)
     }
-    if (revealEntity) left.querySelector('[data-entity][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if (revealEntity && !state.selectedIds) left.querySelector('[data-entity][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
     if (revealParty && state.id) {
       const current = [...party.querySelectorAll('[data-party]')].find(card => card.dataset.party === state.id)
       current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -406,6 +408,7 @@ export function mountMaker(root, bridge) {
       delete state.readyToPlace
     }
     if (state.tool === 'spawn' && patch.page && patch.page !== 'map') state.tool = 'select'
+    if (state.page === 'entities' && patch.page === 'map' && !patch.tool) state.tool = 'select'
     updateSelection(state, patch, ctx.source)
     render()
   }
@@ -679,6 +682,8 @@ export function mountMaker(root, bridge) {
       ['Стрелки, Enter', 'Выбрать клетку и применить инструмент'], ['Esc', 'Закрыть диалог или вернуться к обзору'],
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
+    inspectorUI(pair(el('kbd', '', 'Ctrl + щелчок'), span('',
+      'Добавить фигуру к выбору или убрать. На карте работает и Ctrl + Enter.'))),
     hint('В обзоре перетащите фигуру левой кнопкой мыши. Чтобы сдвинуть карту, тяните за пустое место. Esc отменяет перенос или мазок.'),
     hint('В разделе «Фигуры и шаблоны» перетащите образец на карту или выберите его и укажите свободную клетку. Пустую фигуру можно заполнить позже через меню клетки.')))
   }
@@ -704,8 +709,8 @@ export function mountMaker(root, bridge) {
       if (state.page === 'map' && (state.tool !== 'select' || state.visionId))
         run = () => go({ tool: 'select', visionId: null })
       else if (state.page === 'map' && (state.cursor || state.readyToPlace || state.inspectedZone != null) ||
-               ['map', 'entities'].includes(state.page) && state.id)
-        run = () => go(clearSelection())
+               ['map', 'entities'].includes(state.page) && (state.id || state.multiple))
+        run = () => go({ ...clearSelection(), multiple: false })
     } else if (event.altKey && pages[index]) run = () => go({ page: pages[index][0] })
     else if (['F1', 'F5', 'F7'].includes(event.code)) run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
     else if (!editing) {

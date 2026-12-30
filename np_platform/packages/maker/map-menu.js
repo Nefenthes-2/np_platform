@@ -4,7 +4,7 @@ import {
   assetOf, check, copy, entityInfo, entityLabel, list, setHidden,
 } from './model.js'
 import { markerPiece } from './board.js'
-import { pointSelection } from './selection.js'
+import { addingToSelection, pointSelection, selected as isSelected, toggleId } from './selection.js'
 import { inspectorUI, literal, targetsAt, zoneLabel } from './selection-ui.js'
 import { blankFigure, mapChoices, mapDestination, needsValues, placeChoice, placedSelection } from './map-catalog.js'
 import { appearanceDialog } from './entities.js'
@@ -127,6 +127,7 @@ function catalogueRows(ctx, entries, activate, dragging, first) {
   filter.setAttribute('aria-label', 'Поиск фигур и шаблонов')
   filter.dataset.maker = 'figure-query'
   const list = box('mk-figure-list')
+  if (dragging) list.dataset.scroll = 'figure-list'
   const note = hint('')
   const more = button('Показать ещё', 'down', () => populate(false))
   const indexed = entries.filter(entry => entry.kind !== 'blank').map(entry => ({
@@ -149,8 +150,12 @@ function catalogueRows(ctx, entries, activate, dragging, first) {
       const type = kind === 'move' && isBlankEntity((ctx.world || ctx).source, id) ? 'Пустая фигура' : entry.entity?.type
       const detail = [title, type !== label && type, id !== label && id]
         .filter(Boolean).join(' · ')
-      const line = item(label, detail, glyph, () => activate(entry),
-        dragging && state.tool === 'spawn' && state.stamp.kind === kind && state.stamp.id === id)
+      const line = item(label, detail, glyph, event => {
+        if (dragging && kind === 'move' && addingToSelection(state, event))
+          ctx.go({ ...toggleId(state, id), tool: 'select' })
+        else activate(entry)
+      }, dragging && (state.tool === 'spawn' && state.stamp.kind === kind && state.stamp.id === id ||
+        state.tool === 'select' && kind === 'move' && isSelected(state, id)))
       line.dataset.figureKind = kind
       line.dataset.figureId = id
       line.dataset.npHint = [title, label, id].join(' · ')
@@ -242,7 +247,7 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
   function selectTarget(id = null, index = null) {
     ctx.go({ ...pointSelection(point, id, index), tool: 'select' })
   }
-  if (state.tool === 'select' && !state.selectedIds) {
+  if (state.tool === 'select') {
     const currentZone = targets.rows.find(row => row.index === state.inspectedZone)
     ctx.go(pointSelection(point, currentZone ? null : selected, currentZone?.index))
   }

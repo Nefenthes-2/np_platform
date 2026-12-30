@@ -4,6 +4,7 @@
 import { list, own } from './model.js'
 import { isLayer } from '../shared/zone-layers.js'
 
+export const addingToSelection = (state, event) => !!(state.multiple || event?.ctrlKey || event?.metaKey)
 export const selected = (state, id) => state.id === id || !!state.selectedIds?.has(id)
 export function selectionIds(state) {
   return state.selectedIds ? [...state.selectedIds] : state.id ? [state.id] : []
@@ -50,10 +51,15 @@ export function updateSelection(state, patch = {}, source) {
   if (patch.page && patch.page !== state.page || patch.tool) delete state.stackCell
   if (changedBoard) {
     Object.assign(state, clearSelection())
+    state.multiple = false
     delete state.selectedIds
     delete state.mapTap
     delete state.stamp
     delete state.stackCell
+  }
+  if (state.selectedIds && patch.tool === 'place' && !own(patch, 'id')) {
+    Object.assign(state, clearSelection())
+    delete state.selectedIds
   }
   if (own(patch, 'id')) {
     state.cursor = null
@@ -92,6 +98,8 @@ export function updateSelection(state, patch = {}, source) {
   }
   if (state.inspectedZone == null) delete state.selectedZoneId
   if (state.tool !== 'spawn') delete state.stamp
+  if (patch.tool && patch.tool !== 'select' || patch.page && !['map', 'entities'].includes(patch.page))
+    state.multiple = false
 }
 
 // Drop removed IDs without silently selecting an unrelated neighbour.

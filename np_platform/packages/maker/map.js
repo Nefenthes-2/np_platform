@@ -13,8 +13,9 @@ import { atlasDialog, boardPicker, graphButton } from './atlas-forms.js'
 import { zoneInspector } from './zones.js'
 import { layerPreview } from './zone-paint.js'
 import { cellPanel, clearButton, inspectedPanel, mapOverview } from './inspector-cell.js'
-import { literal } from './selection-ui.js'
-import { clearSelection, selected } from './selection.js'
+import { literal, multipleButton } from './selection-ui.js'
+import { groupPanel } from './inspector-group.js'
+import { addingToSelection, clearSelection, selected, toggleId } from './selection.js'
 import { chart } from './chart.js'
 import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
 import { shapeControl } from './grid-forms.js'
@@ -138,6 +139,10 @@ function inspector(ctx, tiles, placement, errors) {
   const { state, source, inspection } = ctx
   const { id, cursor, tool } = state
   const all = catalogue(source)
+  const settings = mini('Параметры карты', 'settings', () => mapDialog(ctx))
+  const multiple = all.size > 1 && multipleButton(ctx)
+  if (state.selectedIds?.size > 1 && !['place', 'spawn'].includes(tool))
+    return stack(groupPanel(ctx, multiple, settings), figureCatalog(ctx))
   const entity = all.get(id)?.entity
   const location = pieces.get(id)
   const map = source.campaign.scene.map
@@ -160,7 +165,8 @@ function inspector(ctx, tiles, placement, errors) {
     [key, entityLabel(source, key) + (reserve.has(key) ? ' · резерв' : pieces.has(key) ? ' · на карте' : ' · вне карты')])],
   choices.some(([key]) => key === id) ? id : '')
   picker.onchange = () => {
-    if (!picker.value) return ctx.go({ ...clearSelection(), tool: 'select' })
+    if (!picker.value) return ctx.go({ ...clearSelection(), tool: 'select', multiple: false })
+    if (state.multiple) return ctx.go(toggleId(state, picker.value))
     const pos = pieces.get(picker.value)
     ctx.go({ id: picker.value, tool: pos ? 'select' : 'place', cursor: pos ?? null, layer: null })
     if (pos) ctx.board?.focusCell(pos.x, pos.y, true)
@@ -168,9 +174,9 @@ function inspector(ctx, tiles, placement, errors) {
   const point = id ? location : cursor
   const { title: target, menu, location: cell, others } = cellPanel(ctx, tiles, placement, point,
     key => removePiece(ctx, key))
-  const settings = mini('Параметры карты', 'settings', () => mapDialog(ctx))
   if (tool === 'spawn') return stack(heading('Инспектор', settings), armedFigure(ctx), figureCatalog(ctx))
-  const head = heading(target || (entity ? 'Фигура' : 'Сводка карты'), menu, settings, (point || entity) && clearButton(ctx))
+  const head = heading(target || (entity ? 'Фигура' : 'Сводка карты'), menu,
+    tool === 'select' && multiple, settings, (point || entity) && clearButton(ctx))
   const hero = entity && box('mk-hero', portrait(source, id), stack(title(literal(entityLabel(source, id))),
     box('mk-hint', blank ? 'Пустая фигура' : literal(entity.type), ' · ',
       location ? literal('(' + location.x + ', ' + location.y + ')') : 'Вне карты')))
@@ -185,7 +191,12 @@ function inspector(ctx, tiles, placement, errors) {
         button('Настроить тип', 'cube', () => typeDialog(world, entity?.type)))
   const catalog = figureCatalog(ctx)
   return inspectedPanel(state, head,
-    !entity && !cell && mapOverview(ctx, tiles, placement), cell,
+    state.multiple && hint('Выбирайте фигуры по одной. Повторный щелчок убирает фигуру из группы.'),
+    !entity && !cell && mapOverview(ctx, tiles, placement),
+    !entity && state.readyToPlace && row(span('mk-muted', 'Двойной щелчок для размещения'),
+      literal(entityLabel(source, state.readyToPlace)), mini('Отменить расстановку', 'close',
+        () => ctx.go({ readyToPlace: null, mapTap: null }))),
+    cell,
     tool === 'place' && [selectFigure, catalog],
     hero,
     blank && blankSection(world, id, true),
@@ -199,7 +210,7 @@ function inspector(ctx, tiles, placement, errors) {
     mini('Открыть сущность', 'edit', () => ctx.go({ page: 'entities', layer: null })),
     mini('Подпись и портрет', 'image', () => appearanceDialog(world, id))),
     appearance,
-    tool === 'place' && hint((reserve.has(id) ? 'Укажите клетку резерва.' : 'Укажите свободную клетку.') +
+    tool === 'place' && hint((!id ? 'Сначала выберите фигуру справа.' : reserve.has(id) ? 'Укажите клетку резерва.' : 'Укажите свободную клетку.') +
       ' Esc вернёт инструмент обзора.'),
     tool === 'place' && entity && !canPrepare && !list(scene.participants).includes(id) &&
       hint('Для появления по условию добавьте типу поле Boolean.'),
@@ -256,7 +267,7 @@ export function mapPage(ctx) {
   placement.areas = layerPreview(source.campaign.scene, tiles)
   if (state.tool === 'select') {
     const pos = pieces.get(state.id)
-    if (state.id) state.cursor = pos ? { x: pos.x, y: pos.y } : null
+    if (state.id) state.cursor = pos && !state.selectedIds ? { x: pos.x, y: pos.y } : null
     if (state.cursor && tiles[state.cursor.y]?.[state.cursor.x] == null) Object.assign(state, clearSelection())
   }
   const errors = mapErrors(source, inspection, placement.areas)
@@ -334,8 +345,10 @@ export function partyStrip(ctx) {
       return [{ priority: meta.maxField ? 1 : 0,
         node: box('mk-bar', span('', meta.label || field), span('', value + '/' + max), bar) }]
     }).sort((a, b) => b.priority - a.priority).slice(0, 2).map(item => item.node)
-    const card = active(button('', '', () => {
+    const card = active(button('', '', event => {
       const map = state.page === 'map'
+      if ((map || state.page === 'entities') && addingToSelection(state, event))
+        return ctx.go({ ...toggleId(state, id), tool: 'select' })
       const cursor = map && positions(source, inspection, all).pieces.get(id)
       ctx.go({ page: map ? 'map' : 'entities', id, layer: null, cursor: cursor || null,
         readyToPlace: map && !cursor && placeable(source, inspection, entity?.type) ? id : null,

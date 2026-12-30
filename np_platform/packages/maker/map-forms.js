@@ -196,7 +196,8 @@ export function sightPicker(ctx, pieces) {
   const picker = select(options, selected)
   picker.onchange = () => {
     const pos = pieces.get(picker.value)
-    ctx.go({ visionId: picker.value || null })
+    ctx.go({ visionId: picker.value || null,
+      ...(picker.value && state.inspectedZone != null ? { inspectedZone: null } : {}) })
     if (pos) ctx.board?.focusCell(pos.x, pos.y, true)
   }
   return stack(labeled('Обзор от фигуры', picker), selected &&

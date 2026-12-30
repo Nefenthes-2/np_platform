@@ -19,6 +19,10 @@ import {
 import { valueControl } from './script-controls.js'
 import { fieldDialog, presentationDialog, typeDialog } from './rule-forms.js'
 import { openPacks } from './pack-editor.js'
+import { addingToSelection, selected as isSelected, toggleId } from './selection.js'
+import { inspectorUI, literal, multipleButton, xy } from './selection-ui.js'
+import { filterEntities, groupPage, selectionActions } from './inspector-group.js'
+import { clearButton } from './inspector-cell.js'
 
 function valueEditor(ctx, field, value, id) {
   return field.relation ? relationControl(ctx.source, field.type, value, id) :
@@ -353,14 +357,27 @@ export function entitiesPage(ctx) {
   const all = catalogue(source)
   const id = state.id
   const add = () => entityDialog(ctx, state.type)
-  const left = library('Сущности', mini('Новая сущность', 'plus', add), [...all].map(([key, { entity }]) => {
+  const items = [...all].map(([key, { entity }]) => {
     const b = item(entityLabel(source, key), entity?.type + ' · ' + key, portrait(source, key),
-      () => ctx.go({ id: key, layer: null }), key === id)
+      event => ctx.go(addingToSelection(state, event) ? toggleId(state, key) : { id: key, layer: null }),
+      isSelected(state, key))
     b.dataset.entity = key
     return b
-  }), button('Новая сущность', 'plus', add), stack(libraryControls(ctx), importButton(ctx)))
+  })
+  const choosing = state.multiple || state.selectedIds?.size > 1
+  const left = library('Сущности', [all.size > 1 && multipleButton(ctx), mini('Новая сущность', 'plus', add)], items,
+    button('Новая сущность', 'plus', add),
+    choosing ? selectionActions(ctx, items) : stack(libraryControls(ctx), importButton(ctx)))
+  left.classList.add('mk-entity-list')
   left.querySelector('.mk-list').dataset.scroll = 'entity-list'
+  filterEntities(ctx, left, items)
+  if (state.selectedIds?.size > 1) return groupPage(ctx, left)
   if (!all.has(id)) {
+    if (all.size) return {
+      left,
+      main: inspectorUI(empty('people', 'Ничего не выбрано', 'Выберите сущность в списке.')),
+      side: inspectorUI(hint('Для группы включите выбор нескольких или используйте Ctrl + щелчок.')),
+    }
     const ready = creatableTypes(ctx).length > 0
     return { left, main: empty('people', 'Кого добавить в кампанию?', ready ? 'Создайте экземпляр одного из типов или выберите образец слева.' :
       'Можно начать с пустой сущности слева и назначить тип позже.',
@@ -423,9 +440,24 @@ export function entitiesPage(ctx) {
   const boards = sceneBoards(scene).filter(([, b]) => list(b?.map?.pieces).includes(id))
   const placed = boards.length > 0
   const placeOn = boards.find(([key]) => key === ctx.state.boardKey) || boards[0]
+  let locate
+  if (placeOn) {
+    const [board, { map }] = placeOn
+    const values = valuesOf(source, inspection, id, effective)
+    const point = { x: get(values, map.x), y: get(values, map.y) }
+    if (Number.isSafeInteger(point.x) && Number.isSafeInteger(point.y)) {
+      locate = inspectorUI(button('', 'center', () => {
+        ctx.go({ ...boardPatch(ctx.state, board), page: 'map', tool: 'select', id,
+          cursor: point, mapFocus: point, layer: null, multiple: false })
+        ctx.board?.focusCell(point.x, point.y, true)
+      }, 'mk-subtle', 'Найти фигуру на карте'))
+      locate.append(literal(xy(point)))
+      locate.dataset.maker = 'inspect-position'
+    }
+  }
   return {
     left,
-    main: stack(heading(entityLabel(source, id), badge(id), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
+    main: stack(heading(literal(entityLabel(source, id)), badge(literal(id)), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
       !blank && mini('Дублировать', 'copy', () => entityDialog(ctx, entity.type, id)), mini('Исходник сущности', 'code', raw),
       mini('Удалить из слоя', 'trash', () => removeDialog(ctx, id, fresh ? origin.key : selected))),
     !blank && row(labeled('Править слой', writeLayer), button('Тип · ' + entity?.type, 'book',
@@ -438,9 +470,10 @@ export function entitiesPage(ctx) {
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
     blank ? blankSection(ctx, id) : section('Начальные значения', fieldSearch(rows, null, state, 'entity/' + id), rows.length ? rows : hint('В типе пока нет полей.')),
     row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
-    side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(blank ? 'Пустая сущность' : effective?.type))),
+    side: stack(box('mk-selected-head', box('mk-hero', portrait(source, id), stack(title(literal(entityLabel(source, id))),
+      hint(blank ? 'Пустая сущность' : effective?.type))), clearButton(ctx)),
       row(hidden ? badge('Скрыто целиком') : ownerField ? badge('Личный предмет') : !preview && badge('Всем'),
-        participant && badge('Участник'), placed && badge('На карте')),
+        participant && badge('Участник'), placed && badge('На карте'), locate),
       preview,
       ownerField && button(owner ? 'Владелец · ' + entityLabel(source, owner) : 'Без владельца', 'lock',
         () => appearanceDialog(ctx, id)),

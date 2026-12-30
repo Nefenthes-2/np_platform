@@ -19,6 +19,7 @@ import { checkZoneLayers } from './zone-layers.mjs'
 import { checkMapCatalog } from './map-catalog.mjs'
 import { checkInspector } from './inspector.mjs'
 import { checkInspectorInput } from './inspector-input.mjs'
+import { checkInspectorGroup } from './inspector-group.mjs'
 import { checkFrontier } from './frontier.mjs'
 import { checkGenerators } from './generators.mjs'
 import { checkSheets } from './sheets.mjs'
@@ -189,6 +190,7 @@ try {
       submit, viewportCheck, exports, library, saves }
     await checkInspector(tools)
     await checkInspectorInput(tools)
+    await checkInspectorGroup(tools)
   }
   if (run('layers')) {
     opened = null

@@ -2,7 +2,7 @@ import { entityLabel } from './model.js'
 import { isPortalZone } from '../shared/zone-layers.js'
 import { modeName } from './modes.js'
 import { active, badge, box, button, el, mini, row, spacer, span } from './ui.js'
-import { cellLayers, pointSelection, selected } from './selection.js'
+import { addingToSelection, cellLayers, pointSelection, selected, toggleId } from './selection.js'
 
 export function inspectorUI(node) {
   node.dataset.inspectorUi = ''
@@ -35,6 +35,14 @@ export function zoneKind(zone) {
   return isPortalZone(zone) ? 'Портал' : zone?.id ? 'Зона' : 'Переход в режим'
 }
 
+export function multipleButton(ctx) {
+  const { state } = ctx
+  const b = inspectorUI(active(mini('Выбирать несколько · Ctrl + щелчок', 'people',
+    () => ctx.go({ tool: 'select', multiple: !state.multiple })), state.multiple))
+  b.dataset.maker = 'multiple'
+  return b
+}
+
 function targetButton(kind, id, label, title, action, on, reserve = false) {
   const btn = active(button('', kind === 'piece' ? 'people' : kind === 'cell' ? 'grid' :
     title === 'Портал' ? 'link' : 'zone', action, 'mk-pick-target'), on)
@@ -44,17 +52,19 @@ function targetButton(kind, id, label, title, action, on, reserve = false) {
   return btn
 }
 
-export function targetButtons(ctx, placement, targets, { includeCell = true, includeLayers = true, close } = {}) {
+export function targetButtons(ctx, placement, targets, { includeCell = true, includeLayers = true, close, multiple = false } = {}) {
   const { state, source } = ctx
   const { point, ids, rows } = targets
-  const pick = (id, index) => {
+  const pick = (id, index, event) => {
     close?.()
-    ctx.go({ ...pointSelection(point, id, index), tool: 'select', visionId: state.visionId })
+    const target = id && (multiple || addingToSelection(state, event)) ?
+      { ...toggleId(state, id), mapFocus: point } : pointSelection(point, id, index)
+    ctx.go({ ...target, tool: 'select', visionId: state.visionId })
     ctx.board?.restoreFocus()
   }
   return [
     ...ids.map(id => targetButton('piece', id, entityLabel(source, id), 'Фигура',
-      () => pick(id, null), selected(state, id), placement.reserve.has(id))),
+      event => pick(id, null, event), selected(state, id), placement.reserve.has(id))),
     ...(includeLayers ? [...rows].reverse().map(({ zone, index }) => targetButton('zone', zone.id ?? index,
       zoneLabel(source.campaign.scene, zone), zoneKind(zone), () => pick(null, index), state.inspectedZone === index)) : []),
     includeCell && targetButton('cell', point.x + ',' + point.y, xy(point), 'Клетка', () => pick(null, null),
@@ -64,7 +74,7 @@ export function targetButtons(ctx, placement, targets, { includeCell = true, inc
 
 // A compact non-modal choice leaves the origin and the rest of the map live
 // for cycling, subsequent taps, drags and panning. It owns exactly one Escape.
-export function chooseTarget(ctx, placement, point, anchor, keyboard = false) {
+export function chooseTarget(ctx, placement, point, anchor, keyboard = false, multiple = false) {
   const targets = targetsAt(ctx, placement, point)
   if (targets.ids.length + targets.rows.length < 2) return
   const { root, board } = ctx
@@ -75,13 +85,16 @@ export function chooseTarget(ctx, placement, point, anchor, keyboard = false) {
   popup.dataset.maker = 'cell-targets'
   popup.setAttribute('role', 'group')
   popup.setAttribute('aria-label', 'Цели клетки')
+  const dispose = () => close()
   function close(restore = false) {
+    const index = ctx.dispose.indexOf(dispose)
+    if (index >= 0) ctx.dispose.splice(index, 1)
     events.abort()
     popup.remove()
     if (restore && ctx.board === board) board.restoreFocus()
   }
-  const buttons = targetButtons(ctx, placement, targets, { close })
-  popup.append(row(span('mk-muted', 'Выбрать цель'), spacer(), mini('Закрыть', 'close', () => close(true))), ...buttons)
+  const buttons = targetButtons(ctx, placement, targets, { close, multiple })
+  popup.append(row(span('mk-muted', multiple ? 'Изменить выбор' : 'Выбрать цель'), spacer(), mini('Закрыть', 'close', () => close(true))), ...buttons)
   root.append(popup)
   const bounds = board.wrap.getBoundingClientRect()
   const tile = board.wrap.querySelector('[data-cell="' + point.x + ',' + point.y + '"]')?.getBoundingClientRect()
@@ -108,6 +121,6 @@ export function chooseTarget(ctx, placement, point, anchor, keyboard = false) {
       buttons[(buttons.indexOf(e.target) + delta + buttons.length) % buttons.length].focus()
     } else if (!popup.contains(e.target)) close()
   }, { capture: true, signal })
-  ctx.dispose.push(() => close())
+  ctx.dispose.push(dispose)
   if (keyboard) buttons[0].focus()
 }

@@ -63,8 +63,8 @@ export function inspectorFields(source, inspection, ids) {
         definitions.some(f => f.constant || !f.writable) ? 'Только чтение' : '')
     if (blocked && members.length > 1) continue
     const values = members.map(m => get(m.values, name))
-    const types = [...new Set(members.map(m => m.type))]
-    const meta = types.map(type => fieldUI(source, type, name))
+    const types = members.map(m => m.type)
+    const meta = [...new Set(types)].map(type => fieldUI(source, type, name))
     const labels = meta.map(item => item.label ?? name)
     const groupName = def.relation ? 'relations' : 'fields'
     const origins = members.map(m => origin(source, m, name, groupName))

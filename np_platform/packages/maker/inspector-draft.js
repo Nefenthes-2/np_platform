@@ -143,6 +143,12 @@ export function beginInput(context, { key, title, label, node, prepare, count })
   }
   body.oninput = body.onchange = touched
   body.addEventListener('click', event => { if (event.target.closest('button')) touched() }, true)
+  form.onkeydown = event => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault()
+      if (!event.repeat && !apply.disabled) form.requestSubmit()
+    }
+  }
   form.onsubmit = async event => {
     event.preventDefault()
     if (edit.saving || !edit.dirty || !matches(ctx, edit) || edits.get(ctx) !== edit) return

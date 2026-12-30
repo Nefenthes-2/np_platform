@@ -1,7 +1,7 @@
 // The cursor inspects without arming a brush. Entity and cell actions are
 // scoped to this board and point, including when opened from the keyboard.
 import { isPortalZone } from '../shared/zone-layers.js'
-import { entries, list, own } from './model.js'
+import { entityLabel, entries, list, own } from './model.js'
 import { materialAt, opaqueAt } from './landscape.js'
 import { graphButton } from './atlas-forms.js'
 import { hideZone, zoneDialog } from './zones.js'
@@ -13,8 +13,9 @@ import { inspectorUI, literal, targetButtons, targetsAt, xy, zoneKind, zoneLabel
 
 export function clearButton(ctx) {
   const b = inspectorUI(mini('Снять выбор', 'close', () => {
-    ctx.go({ ...clearSelection(), tool: 'select' })
-    ctx.board?.restoreFocus()
+    ctx.go({ ...clearSelection(), tool: 'select', multiple: false })
+    if (ctx.state.page === 'entities') ctx.root.querySelector('[data-maker=entity-query]')?.focus()
+    else ctx.board?.restoreFocus()
   }))
   b.dataset.maker = 'clear-selection'
   return b
@@ -24,7 +25,7 @@ export function inspectedPanel(state, ...children) {
   const node = inspectorUI(stack(...children))
   node.classList.add('mk-selection')
   node.dataset.inspector = selectionKind(state)
-  if (state.id) node.dataset.selectedId = state.id
+  if (state.id && !state.selectedIds) node.dataset.selectedId = state.id
   if (state.cursor) node.dataset.cellKey = state.cursor.x + ',' + state.cursor.y
   if (state.inspectedZone != null) node.dataset.selectedZone = state.selectedZoneId ?? state.inspectedZone
   return node
@@ -89,6 +90,8 @@ function zoneFacts(ctx, { zone, index, layer }, point) {
   return stack(literal(zoneLabel(scene, zone), 'strong'),
     row(badge([span('', 'Клетки'), ' · ', list(zone.cells).length]), zone.hidden && badge('Скрыто от игроков')),
     row(edit, paint, toggle), portal && graphButton(ctx, zone.id),
+    !layer && facts([['Участники', !Array.isArray(zone.participants) ? 'Состав режима' :
+      zone.participants.length ? literal(zone.participants.map(id => entityLabel(ctx.source, id)).join(', ')) : 'Никого']]),
     layer && facts([
       ['Оформление', visual ? literal(visual.color + ' · ' + Math.round(100 * visual.opacity) + '%') : 'Без оформления'],
       own(logic, 'passable') && ['Проход', pass(logic.passable)],
@@ -100,7 +103,7 @@ function zoneFacts(ctx, { zone, index, layer }, point) {
     back)
 }
 
-function layers(ctx, targets) {
+function layers(ctx, targets, finalCost) {
   const { scene } = ctx.source.campaign
   const { rows, point, preview, sources } = targets
   if (!rows.length) return hint('Слоёв нет')
@@ -114,7 +117,7 @@ function layers(ctx, targets) {
   })
   return stack(span('mk-cell-caption', 'Слои снизу вверх'), box('mk-cell-targets', buttons),
     !preview && rows.length > 1 && box('mk-layer-note', hint('Последнее заданное свойство каждого вида определяет итог.')),
-    !preview && sources.cost && !targets.area?.passable && sources.passable &&
+    !preview && sources.cost && finalCost === 0 &&
       hint('Стена закрывает проход независимо от цены.'))
 }
 
@@ -133,6 +136,7 @@ export function cellPanel(ctx, tiles, placement, point, removePiece) {
     targetButtons(ctx, placement, targets, { includeCell: !!state.id, includeLayers: false }))
   const location = !state.id && stack(row && zoneFacts(ctx, row, point), cellFacts(ctx, tiles, placement, targets),
     !row && editCellButton(ctx, point))
-  const others = stack(pieces, (!state.id || targets.rows.length > 0) && layers(ctx, targets))
+  const others = stack(pieces, (!state.id || targets.rows.length > 0) &&
+    layers(ctx, targets, placement.areas.tiles[point.y][point.x]))
   return { title, menu, location, others }
 }

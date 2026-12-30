@@ -11,7 +11,7 @@ import { mapRenderer } from './map-render.js'
 import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
 import { box } from './ui.js'
-import { pointSelection } from './selection.js'
+import { addingToSelection, pointSelection, toggleId } from './selection.js'
 import { chooseTarget } from './selection-ui.js'
 import {
   cancelPlacement, cellMenu, disposePlacement, draggedSample, editMapFigure, pendingPlacement, putSample,
@@ -191,6 +191,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const brush = selectedBrush()
     if (brush) return commit(startStroke(point, brush, false))
     if (state.tool === 'spawn') return putSample(ctx, state.stamp, point)
+    if (state.tool === 'select' && id && addingToSelection(state, event)) {
+      if (stack.length > 1)
+        return chooseTarget(ctx, placement, point, event, !event.detail && !event.pointerType, true)
+      ctx.go({ ...toggleId(state, id), mapFocus: point })
+      return
+    }
     if (state.tool === 'place') {
       check(state.id, 'Сначала выберите фигуру справа.')
       putPiece(state.id, point)
@@ -209,7 +215,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const ids = cells.get(point.x + ',' + point.y) || []
     const before = state.mapTap
     delete state.mapTap
-    if (state.tool === 'select' && ids.length <= 1) {
+    if (state.tool === 'select' && !addingToSelection(state, event) && ids.length <= 1) {
       if (before && sameCell(before, point) && before.board === state.boardKey &&
         before.id === ids[0] && event.timeStamp - before.time < 450 &&
         Math.hypot(event.clientX - before.left, event.clientY - before.top) < motionThreshold) {
@@ -307,7 +313,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const pan = !menu && (space || event.button !== 0 || !point)
     const brush = pan || menu ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
-    const piece = !pan && !menu && state.tool === 'select' && event.pointerType !== 'touch'
+    const piece = !pan && !menu && state.tool === 'select' && !addingToSelection(state, event) && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
     motion = { pointer: event.pointerId, rect: wrap.getBoundingClientRect(), pos, point, frame, pan, menu, piece,
@@ -391,6 +397,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     showPoint(focus)
   })
   wrap.onkeydown = event => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !motion &&
+        state.tool === 'select' && !pendingPlacement(ctx)) {
+      event.preventDefault()
+      if (!event.repeat) activate(focus, event)
+      return
+    }
     if ((event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) && !motion && !pendingPlacement(ctx)) {
       event.preventDefault()
       const rect = active.getBoundingClientRect()
