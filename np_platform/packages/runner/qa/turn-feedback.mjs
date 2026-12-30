@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { serveRunner } from '../../../web/server.js'
 import { example } from '../../../desktop/examples.js'
@@ -12,20 +13,28 @@ import { createRunnerService } from '../index.js'
 import { createSession } from '../../engine/index.js'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true, args: [
-  '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-extensions',
-  '--no-default-browser-check', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-] })
 const hand = '[data-runner=endTurn]', whole = '[data-runner=endTeam]'
 const cue = '.rn-turn-cue:not([hidden])'
 const latest = '.rn-log-row.rn-turn-highlight[aria-current=true]'
 const cell = (x, y) => '[data-cell="' + x + ',' + y + '"]'
 const confirm = '[data-runner=confirm]:enabled'
 const endpoint = name => r => r.url().endsWith('/api/' + name)
-const errors = []
 let folder
 
-async function client(server, { narrow = false, lang = 'ru', reduced = false } = {}) {
+// Reuse the same isolated Web profile, network policy and command checks in the guide.
+export async function withTurnBrowser(run) {
+  const errors = []
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true, args: [
+    '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-extensions',
+    '--no-default-browser-check', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+  ] })
+  try {
+    await run((server, options) => client(browser, errors, server, options))
+    assert.deepEqual(errors, [])
+  } finally { await browser.close() }
+}
+
+async function client(browser, errors, server, { narrow = false, lang = 'ru', reduced = false } = {}) {
   const page = await browser.newPage({ serviceWorkers: 'block', locale: lang, reducedMotion: reduced ? 'reduce' : 'no-preference',
     viewport: narrow ? { width: 1024, height: 680 } : { width: 1366, height: 768 } })
   page.setDefaultTimeout(7500)
@@ -62,7 +71,7 @@ async function client(server, { narrow = false, lang = 'ru', reduced = false } =
   return { page, at, click, see, key, shot, sent, exchange, dispatch }
 }
 
-async function room(story, exercise, options) {
+async function room(openPage, story, exercise, options) {
   const host = createRunnerService(), other = createRunnerService()
   let server, tab
   try {
@@ -72,7 +81,7 @@ async function room(story, exercise, options) {
     const { endpoint } = await host.host({ host: '127.0.0.1', port: 0, name: 'Мастер', password })
     const { me: second } = await other.join({ ...endpoint, name: 'Второй', password })
     server = await serveRunner({ port: 0, desktopPort: endpoint.port, returnWindowMs: 200 })
-    tab = await client(server, options)
+    tab = await openPage(server, options)
     const { page, at, click, exchange } = tab
     await page.goto(server.url + '?join=' + endpoint.port)
     await at('.rn-overlay input[name=name]').fill('Первый')
@@ -97,7 +106,6 @@ async function room(story, exercise, options) {
     }
     await send(host, { kind: 'assign', actor: 'ira', player: guest.me })
     await exercise({ ...tab, view, sync, second, first: guest.me, host: cmd => send(host, cmd), other: cmd => send(other, cmd) })
-    assert.deepEqual(errors, [])
   } finally {
     await tab?.page.context().close()
     await server?.close()
@@ -106,17 +114,16 @@ async function room(story, exercise, options) {
   }
 }
 
-async function practice(story, exercise, options) {
+async function practice(openPage, story, exercise, options) {
   const server = await serveRunner({ port: 0, returnWindowMs: 200 })
   let tab
   try {
-    tab = await client(server, options)
+    tab = await openPage(server, options)
     await tab.page.goto(server.url)
     await tab.click('[data-story=' + story + ']')
     await tab.exchange('practice', () => tab.click('[data-operation=practice]'))
     await tab.see(hand)
     await exercise(tab)
-    assert.deepEqual(errors, [])
   } finally {
     await tab?.page.context().close()
     await server.close()
@@ -314,13 +321,15 @@ async function lateQuote({ page, host, other, second, at, see, click, view, sent
   } finally { resume() }
 }
 
-try {
-  await practice('relay', cancelAndPass, { narrow: true })
-  await practice('arena', arena, { lang: 'en' })
-  for (const reduced of [false, true]) {
-    await practice('outpost', tab => outpost(tab, reduced), { reduced, narrow: reduced })
-  }
-  await room('relay', relay, { narrow: true })
-  await room('expedition', route)
-  await room('expedition', lateQuote)
-} finally { await browser.close() }
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await withTurnBrowser(async openPage => {
+    await practice(openPage, 'relay', cancelAndPass, { narrow: true })
+    await practice(openPage, 'arena', arena, { lang: 'en' })
+    for (const reduced of [false, true]) {
+      await practice(openPage, 'outpost', tab => outpost(tab, reduced), { reduced, narrow: reduced })
+    }
+    await room(openPage, 'relay', relay, { narrow: true })
+    await room(openPage, 'expedition', route)
+    await room(openPage, 'expedition', lateQuote)
+  })
+}
