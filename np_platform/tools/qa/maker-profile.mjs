@@ -139,6 +139,13 @@ try {
   assert.equal(await page.locator('#story-title').innerText(), 'Северный тракт')
   const filter = page.locator('.np-shelf-search input')
   assert.equal(await filter.getAttribute('placeholder'), 'Search campaigns')
+  await filter.fill('0.9.51')
+  assert.equal(await page.locator('[data-story]:visible').count(), 3)
+  for (const [query, key] of [['лут', 'loot'], ['сад соленого 128x96', 'farhex'], ['D&D 2014', 'watch5']]) {
+    await filter.fill(query)
+    assert.equal(await page.locator('[data-story]:visible').getAttribute('data-story'), key)
+    assert.equal(await page.locator('[data-story][aria-pressed=true]').getAttribute('data-story'), key)
+  }
   await filter.fill('два дозора')
   assert.deepEqual(await page.locator('[data-story]:visible').evaluateAll(rows => rows.map(row => row.dataset.story)), ['relay'])
   await filter.fill('неизвестная кампания')

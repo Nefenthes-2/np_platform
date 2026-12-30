@@ -1,5 +1,18 @@
 // Only interface text and the built-in guides. The guides quote the labels shown by each campaign.
 export default {
+  // New campaigns
+  "Ирой выберите «Взять алую» и укажите «Находку» в (2, 3). Львом возьмите синюю на той же клетке. В каждой сумке одно место.": "As Ира, choose «Взять алую» and select «Находка» at (2, 3). As Лев, take the blue lens from the same tile. Each bag holds one lens.",
+  "На вкладке «Вахта» можно выложить линзу на сушу или передать её напарнику рядом, если его сумка свободна.": "Open «Вахта» to put a lens down on land or pass it to a nearby companion with an empty bag.",
+  "Выберите «Идти» и проведите обоих через мост (5, 3). С (8, 2) зажгите алый фонарь (9, 2), с (8, 4) — синий (9, 4).": "Choose «Идти» and take both keepers across the bridge at (5, 3). From (8, 2) light the red lamp at (9, 2). From (8, 4) light the blue one at (9, 4).",
+  "Когда паром придёт, проверьте итог на вкладке «Вахта». Для повтора оба героя выбирают «Новая вахта».": "When the ferry arrives, see «Вахта» for the result. To play again, each keeper chooses «Новая вахта».",
+  "Выберите Аду и «Шаг». Дважды нажмите на веху (14, 4), затем на (24, 12). Сдвигайте карту зажатым колесом мыши.": "Select Ада and «Шаг». Double-click (14, 4), then (24, 12). Hold the mouse wheel down to pan.",
+  "На вкладке «Путь» смотрите следующую остановку. У родника (36, 20) нажмите «Набрать». У ловца ветра (72, 42) нажмите «Поймать».": "Check «Путь» for the next stop. Choose «Набрать» at the spring (36, 20) and «Поймать» at the wind catcher (72, 42).",
+  "Идите по золотой тропе или сверните за пыльцой на (90, 46). Если сил мало, выберите «Привал», затем снова «Шаг».": "Follow the golden trail or take a detour for pollen at (90, 46). When low on energy, choose «Привал», then «Шаг» again.",
+  "В дальнем углу (127, 95) нажмите «Посеять». Если собрали пыльцу, сад зацветёт серебром.": "Choose «Посеять» in the far corner at (127, 95). If you gathered pollen, the garden will bloom in silver.",
+  "В тренировке вы играете за двоих. Выберите для Рады «Дуэль» или «Оборона», для Мирона «Стойкость» или «Реакция».": "You control both heroes in practice. For Рада choose «Дуэль» or «Оборона». For Мирон choose «Стойкость» or «Реакция».",
+  "За Раду нажмите «Осмотреть настил». Договоритесь, кто ходит первым при равной инициативе героев. Этим героем нажмите «Начать бой».": "As Рада, choose «Осмотреть настил». Decide which hero acts first if the two tie for initiative. Have that hero choose «Начать бой».",
+  "Радой выберите «Удар мечом», Мироном «Священное пламя». Укажите налётчика. Пока бой идёт, завершайте ход после действия. Налётчик действует сам.": "Target the raider with «Удар мечом» as Рада or «Священное пламя» as Мирон. End each turn if combat continues. The raider acts automatically.",
+  "Проверьте результаты на вкладке «Броски». Мирон может потратить ячейку на «Лечение ран». После победы решите за каждого, тратить ли кость хитов, затем выберите «Устроить ночлег».": "Check «Броски» for the rolls. Мирон can spend a slot on «Лечение ран». After winning, decide whether to spend a Hit Die for each hero. Choose «Устроить ночлег» to finish.",
   // Server controls
   'Сервер продолжит работу без вкладок. Если ведущий не вернётся за 20 секунд, его комната закроется.': 'The server will keep running with no tabs open. If the GM doesn’t return within 20 seconds, the room will close.',
   'Без активных партий сервер остановится через {seconds} с после закрытия последней вкладки.': 'If no games are active, the server will stop {seconds} seconds after you close the last tab.',

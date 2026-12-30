@@ -96,8 +96,8 @@ test('BL01 · без правил остаётся только пустой т�
   assert.equal(full.campaign.scene.map.terrain[0][0], 1)
 })
 
-test('BL01 · все 11 демо становятся автономными каталогами без старой сцены и фигур', async t => {
-  assert.equal(library.length, 11)
+test('BL01 · все 14 демо становятся автономными каталогами без старой сцены и фигур', async t => {
+  assert.equal(library.length, 14)
   for (const { key, portraits } of library) {
     await t.test(key, async () => {
       const blank = await makeBlank({ source: 'example', key }, { portrait })

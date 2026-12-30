@@ -7,6 +7,27 @@ export const library = [
     file: 'expedition.json', cover: 'expedition.svg', portraits: { ira: 'ira', lev: 'lev', ranger: 'bartender', sentinel: 'goblin', tower: 'panel' },
   },
   {
+    key: 'loot', title: 'Одна находка на двоих', rules: 'Огни переправы', kind: 'Находки и инвентарь',
+    since: '0.9.51', tags: 'лут предметы владение сумка рюкзак loot inventory',
+    description: 'Найдите две линзы на одной клетке. В каждой сумке только одно место. Перейдите мост и зажгите оба фонаря, чтобы вернуть паром к причалу.',
+    party: '2 смотрителя', map: '11 × 7 клеток', time: 'Без очереди',
+    file: 'loot.json', cover: 'loot.svg', portraits: { ira: 'ira', lev: 'lev', redLamp: 'panel', blueLamp: 'panel' },
+  },
+  {
+    key: 'farhex', title: 'Сад солёного ветра', rules: 'Соляной путь', kind: 'Большая карта на гексах',
+    since: '0.9.51', tags: 'гексагональная шестиугольная гексы туман hex fog hexes',
+    description: 'Ведите Аду по золотой тропе через солончаки. Наберите воду, поймайте ветер и вырастите сад на краю карты.',
+    party: '1 путница', map: '128 × 96 гексов', time: 'Туман войны',
+    file: 'farhex.json', cover: 'farhex.svg', portraits: { ada: 'ira' },
+  },
+  {
+    key: 'watch5', title: 'Соляной дозор', rules: '5e · 2014', kind: 'Проверка, бой и отдых',
+    since: '0.9.51', tags: 'D&D DnD DnD5e днд 5е жрец воин cleric fighter',
+    description: 'Соберите дозор из воина и жреца первого уровня. Осмотрите настил, защитите груз у затвора и разбейте лагерь.',
+    party: '2 героя', map: '5 × 3 клетки', time: 'Одна стычка',
+    file: 'watch5.json', cover: 'watch5.svg', portraits: { ira: 'ira', lev: 'lev', raider: 'human', gate: 'panel' },
+  },
+  {
     key: 'tidegate', title: 'Ворота прилива', rules: 'Караул', kind: 'Квадраты и гексы',
     description: 'Проведите караван через заставу. Перейдите мост, войдите во двор и снимите печать стража. Вернитесь к восточным воротам.',
     party: '2 дозорных', map: 'Переправа и двор в 4K', time: 'Путь → бой → путь',

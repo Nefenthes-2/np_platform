@@ -26,7 +26,7 @@ function shelfSearch(list, entries, translate, select) {
     let first, total = 0
     for (const [story, button] of entries) {
       const fields = [story.kind, story.party, story.map, story.time, story.description]
-      const text = normalize([story.key, story.title, story.rules, story.since, ...fields,
+      const text = normalize([story.key, story.title, story.rules, story.since, story.tags, ...fields,
         ...fields.map(value => translate(value))].join(' '))
       button.hidden = !words.every(word => text.includes(word))
       if (!button.hidden) {
@@ -68,6 +68,9 @@ export function mountLibrary(root, translate = text => text) {
       $('[data-operation=practice]').hidden = !training
       $('[data-operation=play]').classList.toggle('np-primary', !training)
       $('#story-hint').textContent = translate({
+        loot: 'За Иру выберите «Взять алую» и укажите находку (2, 3). Львом возьмите синюю там же.',
+        farhex: 'Выберите «Шаг» и дважды нажмите на веху (14, 4). Координаты следующих остановок есть на вкладке «Путь».',
+        watch5: 'Выберите «Дуэль» за Раду и «Стойкость» за Мирона. Вернитесь к Раде и нажмите «Осмотреть настил».',
         tidegate: 'Начните с Иры. Идите по мосту к отметке «Двор» (20, 8). В тренировке вы управляете обоими героями.',
         parcel: 'В тренировке вы курьер. Для сохранения откройте стол за ведущего.',
         arena: 'Тренировка за Иру. Лев ответит после вашего хода.',
