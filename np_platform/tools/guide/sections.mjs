@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 export function sections(flag) {
   if (flag === '--platform') return {
     title: 'NP Platform · стол, мастерская, карты, импорт, игроки и музыка',
-    chapters: ['platform.json', 'platform-table.json', 'platform-maker.json', 'platform-access.json', 'platform-paper.json'].flatMap(file =>
+    chapters: ['platform.json', 'platform-table.json', 'platform-vote.json', 'platform-maker.json', 'platform-access.json', 'platform-paper.json'].flatMap(file =>
       JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))),
   }
   if (flag === '--packs') return {

@@ -27,6 +27,7 @@ function route(id) {
   if (id.startsWith('ps9-')) return 'paper'
   if (id.startsWith('pa94-')) return 'access'
   if (id.startsWith('t95-')) return 'table'
+  if (id.startsWith('v51-')) return 'web'
   if (/^np9-(online|host|invitation|player)$/.test(id)) return 'network'
   return 'full'
 }
@@ -59,6 +60,18 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table']) {
   }
 }
 
+// The web guest and GM views need independent tabs in the same room.
+const web = join(out, 'web')
+execFileSync(process.execPath, ['--preserve-symlinks', join(root, 'tools/qa/portal-vote.mjs'), '--guide-screens=' + web], {
+  cwd: root, timeout: 240_000, windowsHide: true, env, stdio: 'inherit',
+})
+for (const { source, steps } of sections('--platform').chapters) {
+  for (const [id, , actions] of steps) {
+    if (source !== 'web') continue
+    assert.match(id, /^v51-[a-z0-9-]+$/)
+    assert.equal(JSON.parse(await readFile(join(web, id + '.json'), 'utf8')).length, actions.length)
+  }
+}
 const book = join(out, 'NP-Platform-guide.html')
 execFileSync(process.execPath, [join(root, 'tools/guide/build.mjs'), out, book, '--platform'], {
   cwd: root, windowsHide: true, stdio: 'inherit',

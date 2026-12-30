@@ -1,6 +1,7 @@
 // Exercise a real file, three browser tabs, Web polling and TLS ballots.
-import { encodeProject } from '../../packages/project/index.js'
-import { portalTable } from '../../test/portal-table.js'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { portalFile } from '../guide/portal-file.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -10,6 +11,31 @@ import { roomPort } from '../../test/web-client.js'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const service = await serveRunner({ port: 0 })
 const errors = [], events = []
+const frames = process.argv.find(arg => arg.startsWith('--guide-screens='))?.slice('--guide-screens='.length)
+const cell = (x, y) => '[data-cell="' + x + ',' + y + '"]'
+const door = id => '[data-context-zone="' + id + '"]'
+const option = id => '[data-portal=go][data-choice="' + id + '"]'
+const password = randomUUID()
+async function frame(page, name, ...targets) {
+  if (!frames) return
+  const file = join(frames, 'v51-' + name)
+  await page.bringToFront()
+  await page.mouse.move(2, 1)
+  for (const selector of targets) await page.locator(selector).first().waitFor()
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const text = await page.locator('body').innerText()
+  assert.ok(!text.includes(password) && !/127\.0\.0\.1|file:\/\/\/|localhost:\d+/.test(text))
+  const boxes = await Promise.all(targets.map(selector => page.locator(selector).first().boundingBox()))
+  for (const box of boxes) {
+    const { x, y, width, height } = box
+    assert.ok(x >= 0 && y >= 0 && x + width <= 1367 && y + height <= 769 && width * height > 0, name)
+  }
+  const bytes = await page.screenshot()
+  assert.equal(bytes.readUInt32BE(16), 1366)
+  assert.equal(bytes.readUInt32BE(20), 768)
+  await writeFile(file + '.png', bytes, { flag: 'wx' })
+  await writeFile(file + '.json', JSON.stringify(boxes), { flag: 'wx' })
+}
 let browser, host
 const runner = (p, key) => p.locator('[data-runner="' + key + '"]').first()
 async function command(p, method, perform, op) {
@@ -40,7 +66,9 @@ const capture = async (page, name) => {
 async function move(key) {
   await host.bringToFront()
   await host.locator('.rn-hero[data-actor=north]').click()
-  const packet = await command(host, 'dispatch', () => host.keyboard.press(key))
+  if (key === 'double') await frame(host, 'move', '.rn-hero[data-actor=north]', cell(2, 2))
+  const packet = await command(host, 'dispatch', () =>
+    key === 'double' ? host.locator(cell(2, 2)).dblclick() : host.keyboard.press(key))
   assert.ok(packet.result.ok)
   return packet.status
 }
@@ -71,16 +99,27 @@ try {
   })
 
   host = await ctx.newPage()
+  if (frames) await mkdir(frames)
   await host.goto(service.url)
+  await frame(host, 'file', '[data-operation=local]')
   const [dialog] = await Promise.all([host.waitForEvent('filechooser'), host.locator('[data-operation=local]').click()])
-  const project = portalTable()
+  const project = await portalFile()
   const loaded = await command(host, 'npprj', () => dialog.setFiles({
-    name: 'Переходы.npprj', mimeType: 'application/octet-stream', buffer: encodeProject(project),
+    name: project.name, mimeType: 'application/octet-stream', buffer: project.bytes,
   }))
   assert.equal(loaded.status.view.map.board.id, 'start')
   await runner(host, 'workshop').waitFor()
+  await frame(host, 'cell', cell(2, 2))
+  for (const hidden of [true, false]) {
+    await host.locator(cell(2, 2)).click({ button: 'right' })
+    await frame(host, hidden ? 'hide' : 'show', door('arch'), door('stairs'))
+    const reply = await command(host, 'dispatch', () => host.locator(door('arch')).click())
+    assert.ok(reply.result.ok)
+    assert.equal(!!reply.status.view.map.zones.find(z => z.id === 'arch').hidden, hidden)
+    assert.equal(reply.status.view.portal, undefined)
+  }
+  await frame(host, 'room', '[data-runner=room]')
   await runner(host, 'room').click()
-  const password = randomUUID()
   await host.locator('.rn-overlay input[name=port]').fill(String(await roomPort()))
   await host.locator('.rn-overlay input[name=password]').fill(password)
   await runner(host, 'host').click()
@@ -90,17 +129,27 @@ try {
   await b.setViewportSize({ width: 375, height: 666 })
   await host.bringToFront()
   if (await host.locator('.rn-room').isVisible()) await host.keyboard.press('Escape')
-  const entered = await move('ArrowRight')
+  const entered = await move('double')
   assert.equal(entered.view.portal.choices.length, 2)
   await poll(host, 'dialog').waitFor()
+  await frame(host, 'fold', '[data-portal=fold]', '[data-portal=close]')
   await poll(host, 'fold').click()
   await poll(host, 'open').waitFor()
+  if (frames) {
+    await a.setViewportSize({ width: 1366, height: 768 })
+    await frame(a, 'vote', option('arch'), '[data-portal=stay]')
+  }
   await vote(a, 'arch')
   await b.bringToFront()
   await poll(b, 'dialog').waitFor()
   await capture(b, 'guest')
   assert.ok(await poll(b, 'dialog').evaluate(el => el.scrollWidth <= el.clientWidth))
   await vote(b, null)
+  if (frames) {
+    await b.setViewportSize({ width: 1366, height: 768 })
+    await frame(b, 'again', '[data-portal=open]')
+    await b.setViewportSize({ width: 375, height: 666 })
+  }
   await b.bringToFront()
   await poll(b, 'open').click()
   await vote(b, 'arch')
@@ -108,6 +157,7 @@ try {
   await poll(host, 'open').click()
   await host.waitForFunction(() => document.querySelector('[data-choice=arch] .rn-portal-count')?.textContent === '2')
   await capture(host, 'gm')
+  await frame(host, 'veto', option('arch') + ' .rn-portal-count', '[data-portal=stay]')
   const cancelled = await command(host, 'dispatch', () => host.keyboard.press('Escape'))
   assert.ok(cancelled.result.ok)
   assert.equal(cancelled.status.view.map.board.id, 'start')
@@ -122,6 +172,8 @@ try {
   assert.equal(again.extras.portal.choices[0].votes, 0)
   await vote(a, 'stairs')
   await host.bringToFront()
+  await host.waitForFunction(() => document.querySelector('[data-choice=stairs] .rn-portal-count')?.textContent === '1')
+  await frame(host, 'go', option('stairs'))
   const answer = await command(host, 'dispatch', () => choice(host, 'stairs').click())
   assert.ok(answer.result.ok)
   assert.equal(answer.status.view.map.board.id, 'stairs')
@@ -129,6 +181,10 @@ try {
     await poll(p, 'dialog').waitFor({ state: 'hidden' })
     await poll(p, 'open').waitFor({ state: 'hidden' })
   }
+  const { north, south } = answer.status.view.entities
+  assert.deepEqual(north.position, { x: 5, y: 3 })
+  assert.notDeepEqual(north.position, south.position)
+  await frame(host, 'arrival', cell(5, 3), cell(south.position.x, south.position.y))
   assert.deepEqual(errors, [])
   console.log('Travel vote OK. Three tabs, two destinations, vote change, GM veto and second entrance.')
 } catch (error) {

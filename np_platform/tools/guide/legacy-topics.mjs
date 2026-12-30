@@ -6,7 +6,7 @@ export const topics = [
   ['adventure', 'Приключения', 'Маршруты, торговля, посылки и разные исходы заданий.',
     'travel-one travel-two trade travel-three delivery watch cargo-one'],
   ['map', 'Карта и движение', 'Сетка, путь, общая клетка и переход в бой.',
-    't95-wall map-north library pick group-start share-aim gate-shelf gate-d travel/library travel/fight travel/contest'],
+    'v51-file t95-wall map-north library pick group-start share-aim gate-shelf gate-d travel/library travel/fight travel/contest'],
   ['combat', 'Бой и очередь', 'Ходите по одному, ведите команду и выбирайте цели на поле.',
     'outpost two-choices round pushed combat-outpost combat-rescue arena-options combat-arena host-duel combat-duel bar relay-shelf'],
   ['table', 'Игровой стол', 'Панели, рисование и совместная работа на карте.',
@@ -90,7 +90,7 @@ export function adjustment(chapter, step, version) {
 }
 
 const seeAlso = {
-  't95-open': 't95-wall', 't95-wall': 't95-import', 't95-import': 't95-players', 't95-players': 't95-music',
+  'v51-file': 'np9-online', 't95-open': 't95-wall', 't95-wall': 't95-import', 't95-import': 't95-players', 't95-players': 't95-music',
   't95-music': 'np9-online', 'audio': 't95-music', 'np9-start': 't95-open', 'np9-profile': 'np9-start', 'np9-online': '08a-host',
   'np9-new': 'np9-damage', 'np9-damage': 'pa94-open', 'pa94-open': 'pm9-blank', 'ps9-open': 'np9-online',
   'pm9-blank': 'pm9-capture', 'pm9-capture': 'studio-open',
