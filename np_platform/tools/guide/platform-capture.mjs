@@ -1,4 +1,4 @@
-// Produce only annotated steps from the four independent, hidden desktop
+// Produce only annotated steps from the independent, hidden desktop
 // rehearsals. Never include a test profile or any of its saves in a guide.
 import { execFileSync } from 'node:child_process'
 import { constants, copyFile, mkdir, readFile, realpath } from 'node:fs/promises'
@@ -25,11 +25,12 @@ const seen = new Set()
 function route(id) {
   if (id.startsWith('pm9-')) return 'maker'
   if (id.startsWith('ps9-')) return 'paper'
+  if (id.startsWith('pa94-')) return 'access'
   if (/^np9-(online|host|invitation|player)$/.test(id)) return 'network'
   return 'full'
 }
 
-for (const name of ['full', 'network', 'maker', 'paper']) {
+for (const name of ['full', 'network', 'maker', 'paper', 'access']) {
   console.log('NP Platform ·', name)
   const output = execFileSync(electron, [root, '--smoke', '--smoke-platform', '--smoke-platform-' + name], {
     cwd: root, timeout: 240_000, windowsHide: true, env, encoding: 'utf8',
@@ -42,7 +43,7 @@ for (const name of ['full', 'network', 'maker', 'paper']) {
   for (const { steps } of sections('--platform').chapters) {
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue
-      assert.match(id, /^(np9|pm9|ps9)-[a-z0-9-]+$/)
+      assert.match(id, /^(np9|pm9|ps9|pa94)-[a-z0-9-]+$/)
       assert.ok(!seen.has(id), id)
       seen.add(id)
       const png = await readFile(join(profile, id + '.png'))

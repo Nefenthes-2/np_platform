@@ -12,7 +12,7 @@ export const topics = [
   ['table', 'Игровой стол', 'Панели, рисование и совместная работа на карте.',
     'ps9-open desk orders pencil free-mode'],
   ['lead', 'Ведущему', 'Правьте мир, меняйте правила и управляйте видимостью.',
-    'np9-new np9-damage 00-play 05-stamp host-scout host-check story grant signal'],
+    'np9-new np9-damage pa94-open 00-play 05-stamp host-scout host-check story grant signal'],
   ['room', 'Комната и связь', 'Приглашения, роли, совместная игра и восстановление стола.',
     'np9-online 08a-host host-room host-chat remote-wait relay-rights server-open server-play server-impact server-disconnected lan travel/for-gm'],
   ['trips', 'Вылазки', 'Создайте место встречи, наполните его и вернитесь к кампании.',
@@ -91,7 +91,7 @@ export function adjustment(chapter, step, version) {
 
 const seeAlso = {
   'np9-start': 'np9-new', 'np9-profile': 'np9-start', 'np9-online': '08a-host',
-  'np9-new': 'np9-damage', 'np9-damage': 'pm9-blank', 'ps9-open': 'np9-online',
+  'np9-new': 'np9-damage', 'np9-damage': 'pa94-open', 'pa94-open': 'pm9-blank', 'ps9-open': 'np9-online',
   'pm9-blank': 'pm9-capture', 'pm9-capture': 'studio-open',
   'travel/library': 'library', 'travel/fight': 'group-start', 'travel/contest': 'share-aim',
   'travel/for-gm': '08a-host', '08a-host': 'pw-owner', 'host-room': '08a-host', lan: 'server-open',

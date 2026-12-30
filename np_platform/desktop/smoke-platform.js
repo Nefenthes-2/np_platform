@@ -151,6 +151,13 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
   await table.until('document.body.dataset.section === "runner"')
   const id = await table.js('np.status().then(s => s.view.sessionId)')
   await table.point('np9-runner', '[data-quick=workshop]', '[data-quick=paper]', '[data-quick=np]')
+  if (process.argv.includes('--smoke-platform-access')) {
+    const { accessTutorial } = await import('./smoke-platform-access.js')
+    await accessTutorial({ win, home, table, maker, at, frames, testPath })
+    assert.deepEqual(issues, [])
+    console.log('NP Platform · Access tutorial passed')
+    return
+  }
   if (process.argv.includes('--smoke-platform-paper')) {
     const { paperTutorial } = await import('./smoke-platform-paper.js')
     await paperTutorial(table, testPath)
