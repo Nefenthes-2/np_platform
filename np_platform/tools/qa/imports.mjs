@@ -52,13 +52,113 @@ async function inspect(target, name, file) {
   await dialog.setFiles(file)
   await part('preview').waitFor()
 }
-async function apply() {
+// Keep per-entry choices when the host rejects another entry in the same file.
+async function retry() {
+  const bundle = openRules()
+  for (let i = 1; i <= 16; ++i) {
+    const key = 'guard' + i
+    bundle.campaign.entities[key] = { type: 'Character', fields: { hp: 5 + i } }
+    bundle.campaign.ui.entities[key] = { label: 'Дозорный ' + i }
+  }
+  bundle.rules.types.Stranger = { fields: { code: '' } }
+  bundle.campaign.entities.foreign = { type: 'Stranger', fields: { code: 'test' } }
+  const ops = []
+  const track = req => {
+    if (req.url().endsWith('/api/exchange') && req.headers()['content-type']?.includes('json')) {
+      const { op } = req.postDataJSON()
+      if (op.startsWith('workshop.')) ops.push(op)
+    }
+  }
+  page.on('request', track)
+  const target = at(12, 7)
+  const point = await target.boundingBox()
+  await deliver(target, { name: 'Патруль.npprj', mimeType: '', buffer: encodeProject(bundle) })
+  const search = part('query')
+  const rows = part('entry')
+  const note = page.locator('.rn-import-feedback .rn-negative')
+  const focused = field => part(field).evaluate(e => document.activeElement === e)
+  await search.fill('Дозорный guard16')
+  assert.equal(await rows.inputValue(), 'entity:guard16')
+  await part('label').fill('Капитан')
+  await part('hidden').check()
+  await part('id').fill('ariel')
+  await search.fill('foreign')
+  assert.ok(await part('preview').isDisabled())
+  assert.match(await part('window').textContent(), /Stranger/)
+  await search.fill('zzzz')
+  assert.ok(await rows.isDisabled())
+  await page.keyboard.press('Escape')
+  assert.ok(await part('window').isVisible())
+  assert.equal(await search.inputValue(), '')
+  await search.fill('guard8')
+  await part('label').fill('Лоцман')
+  await search.fill('дозорный guard16')
+  assert.equal(await part('label').inputValue(), 'Капитан')
+  assert.ok(await part('hidden').isChecked())
+  assert.equal(await part('x').inputValue(), '12')
+  async function reject() {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/api/exchange') &&
+        r.request().headers()['content-type']?.includes('json') && r.request().postDataJSON().op === 'workshop.preview'),
+      part('preview').click(),
+    ])
+    await note.waitFor()
+    assert.equal(response.status(), 400)
+    assert.deepEqual(errors.splice(0), [[400, '/api/exchange']])
+    assert.equal(ops.includes('workshop.apply'), false)
+  }
+  await reject()
+  assert.match(await note.textContent(), /ID.*занят/)
+  assert.ok(await focused('id'))
+  await capture('id')
+  await part('id').fill('chief')
+  await part('x').fill('10')
+  await reject()
+  assert.ok(await focused('x'))
+  await part('x').fill('12')
+  await part('preview').click()
+  await part('apply').waitFor()
+  await part('back').click()
+  assert.equal(await search.inputValue(), 'дозорный guard16')
+  assert.ok(await focused('preview'))
+  await search.fill('guard8')
+  assert.equal(await part('label').inputValue(), 'Лоцман')
+  assert.ok(!await part('hidden').isChecked())
+  await search.fill('guard16')
+  await part('preview').click()
+  await part('apply').waitFor()
+  assert.ok(!ops.includes('workshop.apply'))
+  assert.deepEqual(await target.boundingBox(), point)
+  // Simulate a lost request before the host sees it. The next try must ask
+  // for another preview. Never resend a previous confirmation token.
+  await page.route('**/api/exchange', route => route.abort('failed'), { times: 1 })
+  await part('apply').click()
+  await note.waitFor()
+  assert.equal(await part('label').inputValue(), 'Капитан')
+  assert.equal(await part('id').inputValue(), 'chief')
+  assert.ok(await part('hidden').isChecked())
+  assert.equal(await search.inputValue(), 'guard16')
+  assert.deepEqual(await target.boundingBox(), point)
+  assert.equal(ops.at(-1), 'workshop.apply')
+  await capture('retry')
+  const state = await apply(true)
+  assert.equal(state.entities.chief.label, 'Капитан')
+  assert.deepEqual(state.entities.chief.position, { x: 12, y: 7 })
+  assert.equal(state.entities.ariel.label, 'Лея')
+  assert.equal(Object.values(state.entities).filter(r => r.label === 'Капитан').length, 1)
+  assert.deepEqual(ops.slice(-3), ['workshop.apply', 'workshop.preview', 'workshop.apply'])
+  assert.equal(ops.filter(op => op === 'workshop.import').length, 1)
+  page.off('request', track)
+  console.log('Retry · invalid type, filter, drafts, conflict, failed apply, fresh preview, single commit')
+}
+
+async function apply(duplicate = false) {
   await part('preview').click()
   await part('apply').waitFor()
   const [response] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith('/api/exchange') &&
       r.request().headers()['content-type']?.includes('json') && r.request().postDataJSON().op === 'workshop.apply'),
-    part('apply').click(),
+    duplicate ? part('apply').evaluate(button => { button.click(); button.click() }) : part('apply').click(),
   ])
   const { status, result } = await response.json()
   assert.ok(result.ok)
@@ -84,7 +184,9 @@ try {
     .every(label => !label.offsetWidth || label.scrollWidth <= label.clientWidth + 1))
   await menu()
   await capture('menu')
-  for (const [width, height] of [[320, 540], [390, 844], [1024, 680], [1366, 768]]) {
+  const screens = [[1024, 680], [1366, 768]]
+  if (!process.argv.includes('--desktop')) screens.unshift([320, 540], [390, 844])
+  for (const [width, height] of screens) {
     await page.setViewportSize({ width, height })
     await part('pack').scrollIntoViewIfNeeded()
     assert.ok(await part('window').evaluate(d => d.scrollWidth <= d.clientWidth + 1 &&
@@ -158,6 +260,8 @@ try {
   const supply = { format: 2, id: 'supply', version: '1.0', entities: { box: { type: 'Supplies', fields: { quantity: 6 } } } }
   await inspect(part('pack'), '.nppack', { name: 'припасы.nppack', mimeType: '', buffer: encodePack(supply) })
   assert.ok((await apply()).entities.box)
+  assert.deepEqual(errors, [])
+  await retry()
   assert.deepEqual(errors, [])
   await capture('done')
   console.log('Import · menu, map and library drop, template, portrait, background, terrain, pack and two heroes')

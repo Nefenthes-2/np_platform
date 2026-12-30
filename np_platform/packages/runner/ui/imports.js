@@ -1,6 +1,6 @@
 import { uploadFile } from '../../../desktop/music-transfer.js'
 import { t } from '../locale.js'
-import { box, button, el, icon, input, select, span } from './widgets.js'
+import { box, button, el, icon, input, matchesTerms, searchTerms, select, span } from './widgets.js'
 import { workshopSeat, workshopVersion, checkedPayload } from './workshop-model.js'
 import { importFields, marked, action } from './import-fields.js'
 
@@ -72,6 +72,7 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
   function open(kind, cell, file, library = false) {
     const start = status(), seat = workshopSeat(start)
     if (!seat || active || !ready()) return false
+    const opener = document.activeElement
     begin()
     const key = workshopVersion(start), { sessionId } = start.view
     const send = (name, body) => api.exchange('workshop.' + name, body, sessionId)
@@ -88,7 +89,31 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
     const dialog = marked(el('dialog', 'rn-import', header, body, message, footer, fileInput), 'window')
     dialog.setAttribute('aria-label', t('Импорт'))
     const here = () => active?.dialog === dialog && workshopSeat(status()) === seat
-    const error = text => { message.replaceChildren(span('rn-negative', t(text))) }
+    function error(text) {
+      const field = /^selection\.(id|position|owner|label|links)(?:\.|:)/.exec(text)?.[1]
+      const detail = field && text.includes(': ') ? text.slice(text.indexOf(': ') + 2) : text
+      const occupied = field === 'id' && text.includes('уже занят')
+      const headline = occupied ? t('Этот ID уже занят. Укажите другой.')
+        : field === 'position' ? t('Выберите свободную проходимую клетку.') : t(detail)
+      message.replaceChildren(span('rn-negative', headline))
+      if (headline !== t(text)) message.append(el('details', '', el('summary', '', t('Подробности проверки')), span('', text)))
+      message.scrollTop = 0
+      if (field) {
+        const name = field === 'position' ? 'x' : field === 'links' ? 'link' : field
+        const input = body.querySelector('[data-import="' + name + '"]')
+        if (input) {
+          input.setAttribute('aria-invalid', 'true')
+          input.focus()
+        }
+      }
+    }
+    body.addEventListener('input', event => {
+      event.target.removeAttribute('aria-invalid')
+      if (message.querySelector('.rn-negative')) message.replaceChildren()
+    })
+    dialog.addEventListener('keydown', event => {
+      if (event.repeat && event.key === 'Enter' && event.target.matches('button')) event.preventDefault()
+    })
     let catalog, busy = false, applying = false
     function release() {
       const material = catalog?.material
@@ -103,6 +128,8 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
       if (workshopSeat(status()) === seat && status()?.view.sessionId === sessionId) release()
       dialog.close()
       dialog.remove()
+      if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true })
+      else if (workshopSeat(status()) === seat) screen.querySelector('[data-runner="import"]')?.focus({ preventScroll: true })
     }
     function lock(value) {
       busy = value
@@ -176,6 +203,8 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
         const items = options.length ? options : result.items
         if (!items.length) throw Error(t('В файле нет доступных материалов.'))
         display(items)
+        lock(false)
+        body.querySelector('input[type=search], [data-import="entry"]')?.focus({ preventScroll: true })
       } catch (reason) {
         if (here()) { home(); error(reason.message) }
       } finally { lock(false) }
@@ -192,33 +221,67 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
       entry.setAttribute('aria-label', t('Материал из файла'))
       const search = marked(input('', 'search', t('Название, тип или ID')), 'query')
       search.setAttribute('aria-label', search.placeholder)
+      const matches = marked(span('rn-muted'), 'matches')
+      matches.setAttribute('role', 'status')
+      const picker = items.length >= 8 && box('rn-finder', search, matches)
+      const boxOfItems = box('rn-import-fields', picker, entry, form)
+      const drafts = new Map()
+      let current, preferred = first.key
       search.oninput = () => {
-        const text = search.value.toLowerCase().trim()
+        const terms = searchTerms(search.value)
+        let firstMatch, count = 0
         for (const option of entry.options) {
-          option.hidden = !(option.label + ' ' + option.value).toLowerCase().includes(text)
+          option.hidden = !matchesTerms(terms, option.text, option.value)
+          if (option.hidden) continue
+          count++
+          firstMatch ??= option.value
+          if (option.value === preferred) firstMatch = preferred
         }
-        const found = [...entry.options].find(option => !option.hidden)
-        entry.value = found?.value ?? ''
+        matches.textContent = t('Найдено · {n}', { n: count })
+        entry.disabled = !count
+        entry.value = firstMatch ?? ''
         draw()
       }
-      const boxOfItems = box('rn-import-fields', items.length > 10 && search, entry, form)
+      search.onkeydown = event => {
+        if (event.isComposing) return
+        if (event.key === 'Escape' && search.value) {
+          event.stopPropagation()
+          event.preventDefault()
+          search.value = ''
+          search.oninput()
+        } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          if (!entry.disabled) entry.focus()
+        }
+      }
       function draw() {
         const row = items.find(item => item.key === entry.value)
+        if (row === current) return
+        current = row
         form.replaceChildren()
-        const read = row && importFields(form, row, { cell, kind, library, view: start.view })
+        if (row && !drafts.has(row.key)) drafts.set(row.key, new Map())
+        const read = row && importFields(form, row, { cell, kind, library, view: start.view, draft: drafts.get(row.key) })
         if (!row) form.append(t('Ничего не найдено.'))
-        const forward = action('preview', 'Предпросмотр', 'eye', () => {
+        let scroll = 0
+        const forward = action('preview', 'Предпросмотр', 'eye', event => {
+          if (event.detail > 1 || busy || !here()) return
+          scroll = body.scrollTop
           try {
             const selection = { key: row.key, ...read() }
             preview({ kind: 'import', material: catalog.material, selection }, back)
           } catch (reason) { error(reason.message) }
         }, 'rn-primary')
         function back() {
-          if (!boxOfItems.isConnected) {
+          const returning = !boxOfItems.isConnected
+          if (returning) {
             homeOfFile(catalog.name)
             body.append(boxOfItems)
           }
           set(action('back', 'Другой файл', 'back', home), forward)
+          if (returning && read) {
+            body.scrollTop = scroll
+            forward.focus({ preventScroll: true })
+          }
           if (!read) {
             forward.dataset.unavailable = ''
             forward.disabled = true
@@ -227,8 +290,11 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
         }
         back()
       }
-      entry.onchange = draw
-      draw()
+      entry.onchange = () => {
+        preferred = entry.value
+        draw()
+      }
+      search.oninput()
     }
     async function preview(edit, back) {
       if (!here() || busy) return
@@ -239,15 +305,26 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
         if (!here()) return
         const approval = plan.kind === 'pack' && start.connection === 'client'
         const lines = el('ul', 'rn-import-summary', ...plan.lines.map(s => el('li', '', t(s))))
-        body.replaceChildren(el('h3', '', t(plan.title)), lines, box('rn-import-tip', icon('info', 20),
+        const title = el('h3', '', t(plan.title))
+        title.tabIndex = -1
+        body.replaceChildren(title, lines, box('rn-import-tip', icon('info', 20),
           span('', t(approval ? 'Для подключения пакета нужно согласие владельца комнаты.'
             : 'Изменения войдут в сохранение партии. Исходный проект останется прежним.'))))
         set(action('back', 'Назад', 'back', back),
-          action('apply', approval ? 'Предложить владельцу' : 'Применить', 'check', () => commit(plan), 'rn-primary'))
-      } catch (reason) { if (here()) error(reason.message) }
-      finally { lock(false) }
+          action('apply', approval ? 'Предложить владельцу' : 'Применить', 'check', event => {
+            if (event.detail <= 1) commit(plan, back)
+          }, 'rn-primary'))
+        lock(false)
+        title.focus({ preventScroll: true })
+      } catch (reason) {
+        if (here()) {
+          lock(false)
+          error(reason.message)
+          if (!dialog.contains(document.activeElement)) footer.querySelector('[data-import=preview]')?.focus()
+        }
+      }
     }
-    async function commit(plan) {
+    async function commit(plan, back) {
       if (busy || !here()) return
       applying = true
       lock(true)
@@ -263,7 +340,14 @@ export function importWindow({ screen, api, status, stage, palette, at, ready, b
         if (!here()) return
         applying = false
         lock(false)
-        home()
+        if (status().view.sessionId !== sessionId || workshopVersion(status()) !== key) {
+          close()
+          report(t(interrupted), true)
+          return
+        }
+        // The confirmation token is single-use. A failed apply must go through
+        // a fresh host preview, with the original input still available.
+        back()
         error(reason.message)
       }
     }

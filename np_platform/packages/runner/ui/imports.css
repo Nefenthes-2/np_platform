@@ -63,6 +63,10 @@
   & .rn-import-summary { padding-inline-start: 22px; user-select: text }
   & li { margin-block: 6px }
   & li::marker { color: var(--gold) }
+  & .rn-label:has(> :required) > span:first-child::after { content: ' *'; color: var(--gold) }
+  & [aria-invalid=true] { border-color: var(--danger) }
+  & .rn-import-feedback summary { cursor: pointer; margin-top: 6px; color: var(--muted) }
+  & .rn-import-feedback details[open] { white-space: pre-wrap }
   & .rn-import-warning { color: var(--gold) }
   & .rn-import-feedback {
     padding: 0 20px 14px; max-height: 24vh; overflow: auto; user-select: text;
