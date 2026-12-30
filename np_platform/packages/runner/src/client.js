@@ -4,6 +4,7 @@ import { VERSION, addresses, channel, commandLimit, digest, matches, mediaText, 
 import { exchangeAnswer, exchangeSummary, exchangeVersion, expired, unavailable } from './exchange.js'
 import { receivedSketches, sketchBoard } from './sketches.js'
 import { pictureVersion } from './pictures.js'
+import { uploadVersion } from './uploads.js'
 import { paperVersion } from './paper.js'
 import { pictureReader } from './picture-reader.js'
 
@@ -27,7 +28,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     // Для повторного входа дополнительно требуем тот же сертификат.
     const socket = connect({ host, port, rejectUnauthorized: false, minVersion: 'TLSv1.3', signal })
     const pending = new Map()
-    let gallery, ready = false, supportsPaper = false
+    let gallery, ready = false, supportsPaper = false, uploads = false
     let step = 'hello', reason, link, key, fingerprint, challenge
     let leaving = false, ended = false, transferred = false, compatible = false, canHost = false
     const timeout = setTimeout(() => {
@@ -100,7 +101,8 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     function sendRequest(type, payload) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed || leaving || ended) return reject(Error('Нет связи с ведущим.'))
-        if (type === 'exchange' && !compatible) return reject(unavailable())
+        if (type === 'exchange' && (!compatible || (!uploads && /^(?:upload|music)\./.test(payload.op))))
+          return reject(unavailable())
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
         const drawing = type === 'dispatch' && payload.cmd?.kind === 'sketch'
         const paper = payload.cmd?.kind === 'paper'
@@ -108,9 +110,18 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (type === 'dispatch' && !drawing && !paper && link.unsure) return reject(Error('Дождитесь подтверждения предыдущего действия.'))
         const rpc = randomUUID()
         const msg = { type, rpc, ...payload }
+        // Данные никогда не проходят через JSON, даже при проверке длины.
+        let data
+        if (type === 'exchange' && payload.op === 'upload.chunk') {
+          const { data: bytes, ...fields } = msg.payload
+          data = bytes
+          msg.payload = fields
+        }
         const json = JSON.stringify(msg)
         if (mediaText(json)) return reject(Error('Медиафайлы нельзя отправлять в тексте команды.'))
-        if (Buffer.byteLength(json) > commandLimit) return reject(Error('Запрос слишком большой.'))
+        if (Buffer.byteLength(json) + (data ? data.length + 4 : 0) > commandLimit)
+          return reject(Error('Запрос слишком большой.'))
+        if (data) msg.data = data
         if (!send(msg)) return reject(Error('Не удалось отправить запрос.'))
         if (type === 'dispatch' && !paper) {
           const sent = { rpc, requestId: payload.cmd.requestId, sessionId: link.view.sessionId }
@@ -234,6 +245,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (previous && previous.fingerprint !== fingerprint) return fail('Комната сменилась. Войдите заново.')
         compatible = msg.exchange === exchangeVersion
         supportsPaper = msg.paper === paperVersion
+        uploads = compatible && msg.uploads === uploadVersion
         challenge = msg.challenge
         step = 'key'
         Promise.resolve(previous?.key ?? roomKey(password, msg.salt)).then(value => {
@@ -251,6 +263,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket,
           editions: true, delegation: true, pictures: pictureVersion,
           ...(supportsPaper && { paper: paperVersion }),
+          ...(uploads && { uploads: uploadVersion }),
           ...(compatible && { exchange: exchangeVersion, canHost }) })
         return
       }
@@ -258,6 +271,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (!validHex(msg.ticket) || typeof msg.id !== 'string' || msg.id === 'gm' || msg.view?.role !== 'player')
           return fail('Не удалось войти в комнату.')
         compatible = compatible && msg.exchange === exchangeVersion
+        uploads = compatible && uploads && msg.uploads === uploadVersion
         step = 'active'
         const unsure = previous?.unsure?.sessionId === msg.view.sessionId ? previous?.unsure : null
         const last = msg.lastSketch?.rpc === unsure?.rpc ? msg.lastSketch : msg.last

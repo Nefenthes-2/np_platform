@@ -1,5 +1,5 @@
-// Short PCM silence. The browser test also checks that a media element can
-// really start this kind of clip and that bytes stay on the user's device.
+// Synthetic PCM silence for the media decoder, file round trips and isolated
+// binary transfers. No recording or external music file is needed.
 export function silentWave(n = 8000) {
   const b = Buffer.alloc(44 + n * 2)
   b.write('RIFF')

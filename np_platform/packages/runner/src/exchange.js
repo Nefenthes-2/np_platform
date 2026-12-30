@@ -3,7 +3,7 @@ import { mediaText } from './channel.js'
 // Возможности этого транспорта согласуются независимо от версии Engine.
 export const exchangeVersion = 1
 export const chunkSize = 48 * 1024
-const portions = new Set(['copy.chunk', 'move.chunk', 'report.chunk'])
+const portions = new Set(['copy.chunk', 'move.chunk', 'report.chunk', 'music.chunk'])
 const isRecord = value => value !== null && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value))
 const metaLimit = 12 * 1024 * 1024
@@ -52,6 +52,11 @@ export function exchangeRequest(op, payload, sessionId, current) {
   if (typeof sessionId !== 'string' || !sessionId || sessionId !== current) throw expired()
   if (typeof op !== 'string' || !op.trim() || op.length > 64 || /[\p{Cc}\p{Cf}]/u.test(op) ||
       mediaText(op) || !isRecord(payload)) throw invalid()
+  if (op === 'upload.chunk') {
+    const { data, ...fields } = payload
+    if (!(data instanceof Uint8Array) || !data.byteLength || data.byteLength > chunkSize) throw invalid()
+    return { op, payload: { ...copyJSON(fields, 4096, invalid), data: Buffer.from(data) }, sessionId }
+  }
   return { op, payload: copyJSON(payload, portions.has(op) ? 4096 : 112 * 1024, invalid), sessionId }
 }
 
@@ -111,11 +116,13 @@ export async function exchangeCall(handlers, seat, request, valid) {
 // У каждого нового TLS-соединения собственные счётчики и история запросов.
 // Вернувшийся участник не наследует ожидающий ответ с прежнего сокета.
 export function exchangeServer({ handlers, rate, seat, connected, send, workshops }) {
-  const commands = rate(32, 12), blocks = rate(4096, 1024)
+  // A full sound set may be followed immediately by playback. Inbound
+  // bytes must not consume the receiver's allowance for pulling that track.
+  const commands = rate(32, 12), blocks = rate(4096, 1024), uploads = rate(4096, 1024)
   const recent = new Set()
   let generation = handlers.generation, requests = new Set()
 
-  return async function receive({ rpc, op, payload, sessionId }) {
+  return async function receive({ rpc, op, payload, sessionId, data }) {
     // Старое ожидание может завершиться после новой редакции или вовсе
     // не завершиться. Оно не занимает слоты новой сессии даже на том же TLS.
     if (generation !== handlers.generation) {
@@ -133,8 +140,13 @@ export function exchangeServer({ handlers, rate, seat, connected, send, workshop
         author.gm === now.gm && author.host === now.host
     }
     try {
-      if (pending.size >= 8 || !(portions.has(op) ? blocks : commands)()) throw limited()
+      const allowance = op === 'upload.chunk' ? uploads : portions.has(op) ? blocks : commands
+      if (pending.size >= 8 || !allowance()) throw limited()
       if (recent.has(rpc)) throw failure('DUPLICATE', 'Запрос уже обработан.')
+      if (op === 'upload.chunk') {
+        if (!isRecord(payload) || Object.hasOwn(payload, 'data') || !Buffer.isBuffer(data)) throw invalid()
+        payload = { ...payload, data }
+      } else if (data !== undefined) throw invalid()
       const request = exchangeRequest(op, payload, sessionId, author.sessionId)
       recent.add(rpc)
       if (recent.size > 4096) recent.delete(recent.values().next().value)

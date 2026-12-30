@@ -6,6 +6,7 @@ import { createLobby } from './lobby.js'
 import { sketchBoard } from './sketches.js'
 import { createPaper, paperVersion } from './paper.js'
 import { exchangeServer, exchangeVersion, paused, publicError, unavailable } from './exchange.js'
+import { uploadVersion } from './uploads.js'
 import { pictureVersion } from './pictures.js'
 import { pictureSource } from './picture-source.js'
 
@@ -372,6 +373,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wire.binaryPictures = msg.pictures === pictureVersion
       if (wire.binaryPictures && msg.exchange === exchangeVersion) {
         wire.canHost = msg.canHost === true
+        wire.uploads = msg.uploads === uploadVersion
         wire.exchange = exchangeServer({
           handlers: hooks, rate, workshops, seat: () => lobby.seat(player, sessionId),
           connected: () => !stopped && player.wire === wire && lobby.online(player), send: wire.send,
@@ -384,9 +386,10 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       clearTimeout(timeout)
       socket.setTimeout(35000)
       wire.send({ type: 'welcome', id: player.id, ticket: player.ticket, last: player.last, lastSketch: player.lastSketch,
+        ...(wire.uploads && { uploads: uploadVersion }),
         ...(wire.exchange && { exchange: exchangeVersion }), ...lobby.roster(player), ...paperStatus(player), ...state(player) })
       updateLobby(player)
-    }, { binary: false })
+    }, { binary: false, uploads: () => wire.uploads && player?.wire === wire })
     wire.send = orderedSender(socket, write)
     socket.once('close', () => {
       clearTimeout(timeout)
@@ -394,7 +397,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wires.delete(wire)
       if (!stopped && player?.wire === wire) detach(player)
     })
-    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion, paper: paperVersion })
+    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion, paper: paperVersion, uploads: uploadVersion })
   }
 
   const server = createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000 }, accept)

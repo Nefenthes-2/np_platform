@@ -5,6 +5,7 @@ import { chatEntry, freeRoll, guestMessage } from './src/chat.js'
 import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
 import { createPaper } from './src/paper.js'
+import { roomMusic } from './src/music.js'
 import { copyPortraits, pictureCatalog } from './src/pictures.js'
 import { observers, seatOf } from './src/extensions.js'
 import { exchangeAnswer, exchangeCall, exchangeRequest, expired, paused } from './src/exchange.js'
@@ -12,15 +13,19 @@ import { exchangeAnswer, exchangeCall, exchangeRequest, expired, paused } from '
 export function createRunnerService({ onChange = () => {}, extensions = {} } = {}) {
   let engine, gameId, room, link, lost, operation
   const pictures = pictureCatalog()
-  let gridPolicy, excursion
+  let gridPolicy, excursion, localSessionId
   let message = '', hold = false
   let localChat = [], localPaper
   let bindings = []
   const gm = { id: 'gm', name: 'Ведущий', online: true, inkSlot: 0 }
   const sketches = createSketches(randomUUID)
+  const music = roomMusic({
+    viewFor: seat => engine.view(seat.gm ? 'gm' : seat.id),
+    frozen: () => hooks.frozen(), refresh: refreshExtras,
+  })
   const hooks = observers(extensions, () => {
     message = 'Не удалось обновить служебные данные комнаты. Проверьте состояние партии.'
-  })
+  }, music)
 
   function status() {
     if (link || lost) {
@@ -45,6 +50,9 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
       me: id, gmId: id, hostId: id, view: engine?.view('gm') ?? null,
       members: engine ? [gm] : [], chat: localChat,
     }
+    // The local seat changes command sessions only on open, replace or a
+    // leadership transition. Remember the published id for binary blocks.
+    if (!room) localSessionId = view?.sessionId
     return {
       connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
       paper: room ? seat.paper : localPaper?.summary(gm.id) ?? null,
@@ -87,6 +95,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     link?.leave()
     if (room || link || lost || engine) hooks.reset()
     pictures.clear()
+    localSessionId = undefined
     room = link = lost = null
     message = ''
   }
@@ -95,6 +104,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     const transferred = room && reason === 'transferred'
     resetNetwork(reason)
     if (transferred) message = 'Передача хоста зафиксирована. Дождитесь нового приглашения.'
+    music.clear()
     engine = gameId = localPaper = null
     pictures.load()
     gridPolicy = excursion = undefined
@@ -106,6 +116,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
   function open(session, build, context = {}) {
     if (session.view('gm')?.role !== 'gm') throw Error('Для открытия партии требуется сессия ведущего.')
     resetNetwork()
+    music.clear()
     engine = session
     gameId = randomUUID()
     localPaper = createPaper()
@@ -133,6 +144,8 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     if (next?.role !== 'gm' || !next.sessionId || next.sessionId === previous)
       throw Error('Нужна новая сессия ведущего.')
     holdRefresh(commit)
+    if (!keepLeader && !context.excursion && !excursion) music.clear()
+    localSessionId = next.sessionId
     engine = session
     // Workshops rotate the command session but continue the same timeline.
     // Keep an outstanding Travel autosave due even during a stream of edits.
@@ -229,6 +242,15 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     })
   }
 
+  // Trusted process only. The authenticated seat comes from the current
+  // exchange handler. No client RPC returns arbitrary completed uploads.
+  function takeUpload(seat, id, purpose) {
+    requireOwner()
+    if (seat?.sessionId !== (room?.sessionId ?? engine.view('gm').sessionId)) throw expired()
+    if (!members().some(m => m.id === seat.id && m.gm && m.host === seat.host)) throw expired()
+    return music.take(seat, id, purpose)
+  }
+
   async function exchange(op, payload = {}, sessionId) {
     if (lost || operation) throw Error('Нет связи со столом. Дождитесь подключения.')
     if (link) {
@@ -237,10 +259,12 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     }
     requireOwner()
     const active = room, game = engine, key = gameId, scope = hooks.generation
-    const author = active?.ownerSeat() ?? seatOf(gm, true, true, game.view('gm').sessionId)
+    const block = op === 'upload.chunk' || op === 'music.chunk'
+    const current = () => active?.sessionId ?? (block && localSessionId ? localSessionId : game.view('gm').sessionId)
+    const author = active?.ownerSeat() ?? seatOf(gm, true, true, current())
     const request = exchangeRequest(op, payload, sessionId, author.sessionId)
     const valid = () => hooks.generation === scope && gameId === key && engine === game && room === active && !link && !lost &&
-      sessionId === (active?.sessionId ?? game.view('gm').sessionId)
+      sessionId === current()
     const result = await exchangeCall(hooks, author, request, valid)
     if (!valid()) throw expired()
     return exchangeAnswer(op, result)
@@ -357,6 +381,6 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
 
   return { open, replace, save, status, ownerView, ownerGameId,
     dispatch: cmd => run('dispatch', cmd), check: cmd => run('check', cmd),
-    host, join, reconnect, sendChat, leave, close, exchange, refreshExtras, members,
+    host, join, reconnect, sendChat, leave, close, exchange, refreshExtras, members, takeUpload,
     inRoom: () => !!(room || link), gmCommand, probeHost }
 }

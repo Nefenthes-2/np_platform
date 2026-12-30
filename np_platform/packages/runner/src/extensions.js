@@ -6,7 +6,7 @@ export function seatOf({ id, name }, host, gm, sessionId) {
   return Object.freeze({ id, name, host, gm, sessionId })
 }
 
-export function observers(extensions, warn) {
+export function observers(extensions, warn, music) {
   let depth = 0, generation = 0
   function observe(call, fallback) {
     depth++
@@ -23,19 +23,28 @@ export function observers(extensions, warn) {
     // Новый вид будет опубликован после смены роли, без промежуточного кадра.
     get busy() { return depth > 0 },
     get generation() { return generation },
-    get hasSummary() { return typeof extensions.summary === 'function' },
+    get hasSummary() { return typeof extensions.summary === 'function' || !!music?.active },
     canHost: () => observe(() => extensions.canHost?.() === true, false),
     frozen: () => observe(() => extensions.frozen?.() === true, true),
     reset() {
       generation++
+      music?.reset()
       observe(() => extensions.reset?.())
     },
-    disconnect: id => observe(() => extensions.disconnect?.(id)),
+    disconnect(id) {
+      music?.disconnect(id)
+      observe(() => extensions.disconnect?.(id))
+    },
     summary(seat, view) {
       if (!this.hasSummary || depth) return null
-      return observe(() => exchangeSummary(extensions.summary(seat, view)), null)
+      return observe(() => {
+        const extra = extensions.summary?.(seat, view)
+        const mix = music?.summary(seat, view)
+        return exchangeSummary(mix ? { ...extra, music: mix } : extra)
+      }, null)
     },
     exchange(seat, op, payload) {
+      if (music && /^(?:upload|music)\./.test(op)) return music.exchange(seat, op, payload)
       if (typeof extensions.exchange !== 'function') throw unavailable()
       return extensions.exchange(seat, op, payload)
     },
@@ -43,6 +52,7 @@ export function observers(extensions, warn) {
       const notify = typeof extensions.accepted === 'function'
       const before = notify && seat.gm && cmd.kind === 'set' ? engine.view('gm') : undefined
       const result = engine.dispatch(seat.gm ? 'gm' : seat.id, cmd)
+      if (result.ok && !result.duplicate) music?.invalidate()
       if (notify && result.ok && !result.duplicate)
         observe(() => extensions.accepted(seat, cmd, result, before))
       return result

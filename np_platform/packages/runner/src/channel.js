@@ -162,14 +162,17 @@ function envelope(msg, binary) {
   if (msg.pictureData !== undefined)
     return binary && Array.isArray(msg.pictureData) && ['welcome', 'state', 'edition', 'result'].includes(msg.type)
   if (msg.type === 'picture') return binary === (msg.ok === true)
+  if (msg.type === 'exchange' && msg.op === 'upload.chunk')
+    return binary && !Object.hasOwn(msg.payload ?? {}, 'data')
   return !binary || msg.type === 'result'
 }
 
 // В обычной рамке uint32 BE задаёт длину UTF-8 JSON. Старший бит
 // обозначает расширение с ещё одним uint32 BE (число сырых байтов).
 // Младшие 31 бит задают размер всего тела после первого слова.
-// Проверяем обе длины до накопления тела. Команды игрока только текстовые.
-export function channel(socket, limit, receive, { binary = true, invalid = () => {} } = {}) {
+// Только явно согласованная загрузка допускает байты от клиента. Игровые
+// команды и остальные параметры обмена по-прежнему только текстовые.
+export function channel(socket, limit, receive, { binary = true, uploads, invalid = () => {} } = {}) {
   const header = Buffer.alloc(8)
   let used = 0, need = 4, remaining = 0, raw = 0, parts = []
   socket.setNoDelay(true)
@@ -193,7 +196,7 @@ export function channel(socket, limit, receive, { binary = true, invalid = () =>
           const size = word & 0x7fffffff
           if (!size || size > limit) return reject()
           if (word >= binaryFlag && need === 4) {
-            if (!binary || size < 7) return reject()
+            if ((!binary && !uploads?.()) || size < 7) return reject()
             need = 8
             continue
           }
@@ -217,6 +220,7 @@ export function channel(socket, limit, receive, { binary = true, invalid = () =>
           const msg = JSON.parse(json)
           if (mediaText(json) || !envelope(msg, raw !== 0)) return reject()
           if (!binary && json.includes('\\') && mediaText(JSON.stringify(msg))) return reject()
+          if (raw && !binary && (!uploads?.() || msg.type !== 'exchange' || msg.op !== 'upload.chunk')) return reject()
           if (raw) msg.data = body.subarray(end)
           raw = 0
           receive(msg)
