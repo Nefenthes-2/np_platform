@@ -54,6 +54,7 @@ export default {
   'Выберите подходящую фигуру из списка.': 'Choose a matching token from the list.',
   'Нет видимых целей.': 'No visible targets.',
   'Выберите объект подходящего типа.': 'Choose an object of the correct type.',
+  'Цена прохода изменилась. Выберите клетку заново.': 'The movement cost changed. Select the cell again.',
   'Обзор изменился. Выберите клетку заново.': 'Visibility has changed. Select the cell again.',
   'Клетка занята. Выберите её заново.': 'That cell is now occupied. Select it again.',
   'Клетка освободилась. Выберите её заново.': 'That cell is now free. Select it again.',

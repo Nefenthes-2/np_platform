@@ -176,8 +176,64 @@ async function guest(browser, grid) {
   } finally { await t?.close(); await server?.close(); await host.close() }
 }
 
+// The first preview and its confirmation belong to one board state. An
+// unrelated revision may be safe for a host-validated explicit command, but
+// it may not consume the second half of a double click automatically.
+async function reprice(browser, grid) {
+  const host = createRunnerService()
+  const build = buildProject(await sample(grid))
+  host.open(createSession(build, { seed: 33 }), build)
+  const password = randomUUID()
+  let t, server
+  try {
+    const { endpoint } = await host.host({ host: '127.0.0.1', port: 0, name: 'Ведущий', password })
+    server = await serveRunner({ port: 0, desktopPort: endpoint.port })
+    t = await table(browser, server, { url: server.url + '?join=' + endpoint.port })
+    const { page, at, command, response, commands } = t
+    await at('.rn-overlay input[name=name]').fill('Аня')
+    await at('.rn-overlay input[name=password]').fill(password)
+    const { status } = await response('join', () => at(tool('join')).click())
+    assert.ok(host.dispatch({ kind: 'assign', actor: 'p1', player: status.me }).ok)
+    await at(cell(2, 2) + '.rn-mine').waitFor()
+    async function paint(x, cost) {
+      const result = host.dispatch({ kind: 'paint', cells: [{ x, y: 2 }], cost })
+      assert.ok(result.ok, result.message)
+      const revision = host.status().view.revision
+      await page.waitForFunction(rev => document.querySelector('.rn-footer .rn-push')?.textContent.endsWith('/ ' + rev), revision)
+      await frame(page)
+      return revision
+    }
+    await at(cell(5, 2)).click()
+    await at(confirm).waitFor()
+    const changed = await paint(5, 2)
+    assert.equal(await at(tool('confirm')).isDisabled(), true, 'Устаревшая цена всё ещё подтверждается')
+    assert.match(await at('.rn-preview').innerText(), /Цена прохода изменилась/)
+    await double(page, 5, 2)
+    await at(confirm).waitFor()
+    assert.equal(commands.length, 0)
+    assert.equal(host.status().view.revision, changed)
+    await page.keyboard.press('Escape')
+    await delayed(page, 'route', () => double(page, 5, 2), () => paint(10, 3))
+    await frame(page)
+    assert.equal(await at(tool('confirm')).isDisabled(), true)
+    assert.equal(commands.length, 0)
+    assert.equal(host.status().view.entities.p1.fields.steps, 0)
+    await at(cell(5, 2)).click()
+    await at(confirm).waitFor()
+    const current = host.status().view.revision
+    const moved = await command(() => double(page, 5, 2))
+    assert.equal(commands.length, 1)
+    assert.equal(commands[0].revision, current)
+    assert.equal(moved.revision, current + 1)
+    assert.deepEqual(moved.entities.p1.position, { x: 5, y: 2 })
+    console.log(grid, 'TLS, новая цена, задержанный ответ, осознанное подтверждение один раз')
+  } finally { await t?.close(); await server?.close(); await host.close() }
+}
+
 await session(async (browser, server) => {
   for (const grid of ['square', 'hex']) {
+    await reprice(browser, grid)
+    if (process.argv.includes('--price')) continue
     const owner = await table(browser, server)
     try { await game(owner, grid) }
     finally { await owner.close() }

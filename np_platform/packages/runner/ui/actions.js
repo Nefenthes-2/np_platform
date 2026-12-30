@@ -580,9 +580,12 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       const key = keyOf(target)
       // Native click counts respect the user's OS speed. During a redraw
       // the new button can receive a new count, but its cell must still match.
-      const twice = mouse && firstPress && key === firstPress.key && key === keyOf(choice) &&
+      // After a quoted route was invalidated, the first gesture on that
+      // destination only asks for a fresh quote, even if it is a double click.
+      const review = intent?.result?.blocked && key === intent.key
+      const twice = mouse && !review && firstPress && key === firstPress.key && key === keyOf(choice) &&
         (event.detail === 2 || (event.detail === 1 && event.timeStamp - firstPress.time <= 430))
-      firstPress = mouse && !twice && event.detail === 1 ? { key, time: event.timeStamp } : null
+      firstPress = mouse && !review && !twice && event.detail === 1 ? { key, time: event.timeStamp } : null
       confirmed = null
       if (twice) {
         immediate = null
@@ -592,7 +595,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       }
       const release = dragging && !drag && intent?.key === keyOf(target)
       dragging = drag
-      immediate = auto && travel && !drag && !fields.length && !groups.length &&
+      immediate = auto && !review && travel && !drag && !fields.length && !groups.length &&
         distance(view.map, entity.position, target) === 1 ? keyOf(target) : null
       choice = target
       if (!release) clearTimeout(dragTimer)
@@ -659,6 +662,17 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       if (travel) {
         if (!sameTravel(view, next, actor.id, offer.name)) return false
       } else if (submitted || dragging || JSON.stringify(action) !== JSON.stringify(offer)) return false
+      const revisionChanged = next.revision !== view.revision
+      const priceChanged = movement && choice && revisionChanged &&
+        [choice, ...(resultFor(keyOf(choice))?.path ?? [])].some(({ x, y }) => {
+          const old = view.map.tiles[y]?.[x], value = next.map.tiles[y]?.[x]
+          return old != null && value != null && value !== old
+        })
+      // A paid route needs both clicks in the same revision. A free,
+      // one-click neighbour step already has its own intent, validated by
+      // the host against the original revision and the current position.
+      const interrupted = revisionChanged && !!confirmed
+      if (revisionChanged) firstPress = confirmed = null
       view = next
       entity = actor
       action = offer
@@ -679,6 +693,10 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       } else if (choice && destination) {
         const { x, y } = choice
         choice = board.at(x, y)
+        if (!travel && priceChanged) {
+          choice = null
+          report(t('Цена прохода изменилась. Выберите клетку заново.'))
+        }
       }
       if (travel) {
         if (!submitted && intent) {
@@ -687,11 +705,13 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
           const changed = currentIds.length !== intent.occupants.length || currentIds.some((id, i) => intent.occupants[i] !== id)
           const lostPath = intent.result?.path?.some(step => !sight(view.map, step.x, step.y))
           const text = blocked(choice) || ((lostPath || choice.light !== intent.light) && t('Обзор изменился. Выберите клетку заново.')) ||
-            (changed && (currentIds.length ? t('Клетка занята. Выберите её заново.') : t('Клетка освободилась. Выберите её заново.')))
+            (changed && (currentIds.length ? t('Клетка занята. Выберите её заново.') : t('Клетка освободилась. Выберите её заново.'))) ||
+            (priceChanged && t('Цена прохода изменилась. Выберите клетку заново.')) ||
+            (interrupted && !intent.result && t('Состояние изменилось. Выберите клетку заново.'))
           if (text || intent.result?.blocked) {
             immediate = confirmed = firstPress = null
             intent = { ...intent, result: { ok: false, blocked: true,
-              text: text || t('Состояние изменилось. Выберите клетку заново.') } }
+              text: text || intent.result.text || t('Состояние изменилось. Выберите клетку заново.') } }
           }
         }
         resetHints()
