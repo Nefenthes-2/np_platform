@@ -53,7 +53,8 @@ Assert-NPComponent $binary 'runner' 'NP Runner' @('packages/maker','desktop/make
 foreach ($name in @('NP Runner.exe', 'languages/English.json', 'resources/app/packages/runner/view.js', 'resources/app/desktop/main.js', 'campaigns/expedition.npprj', 'campaigns/arena.npprj', 'campaigns/parcel.npprj', 'campaigns/outpost.npprj', 'campaigns/crossing.npprj', 'campaigns/lighthouse.npprj', 'campaigns/barfight.npprj', 'campaigns/workshop.npprj')) {
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
-$demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj', 'tidegate.npprj',
+$demos = @('loot.npprj', 'farhex.npprj', 'watch5.npprj',
+    'expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj', 'tidegate.npprj',
     'legacy/0.9.0/expedition.npprj', 'legacy/0.9.0/expedition-signal.npprj',
     'legacy/0.9.0/arena.npprj', 'legacy/0.9.0/crossing.npprj', 'legacy/0.9.0/outpost.npprj',
     'legacy/0.6.0/arena.npprj', 'legacy/0.6.0/barfight.npprj', 'legacy/0.6.0/crossing.npprj',
@@ -84,14 +85,23 @@ $walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -F
     Where-Object { $_.Name -ne 'lighthouse-conflicts.txt' })
 if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
-$platformModules = @('desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
+$platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platform-zones.js', 'desktop/smoke-platform-graph.js',
+    'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
     'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
     'desktop/smoke-platform-access.js', 'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
-$makerModules = @('desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
+$makerModules = @('desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
+    'packages/maker/map-catalog.js', 'packages/maker/map-menu.js', 'packages/maker/portal-graph.js', 'packages/maker/portal-graph.css',
+    'packages/maker/portal-model.js', 'packages/maker/portal-links.js', 'packages/maker/portal-preview.js',
+    'packages/maker/portal-words.js', 'packages/maker/portal-panel.js', 'packages/maker/zone-paint.js',
+    'packages/maker/zone-editor.js', 'packages/maker/zone-render.js',
+    'desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
     'packages/maker/access.js', 'packages/maker/access.css', 'packages/maker/export-access.js',
     'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
-$tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
+$tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js', 'packages/runner/ui/portal-vote.css',
+    'packages/runner/locales/portal.js', 'packages/runner/src/picture-ids.js', 'packages/runner/ui/preferences.css',
+    'packages/runner/locales/library.js', 'packages/runner/locales/web.js',
+    'desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
     'web/media.js', 'web/import-media.js',
     'desktop/party-imports.js', 'desktop/table-import.js', 'desktop/import-files.js', 'desktop/import-entities.js',
     'desktop/import-maps.js', 'desktop/sound.js', 'desktop/sound-set.js', 'desktop/music-transfer.js', 'desktop/sound.css',
@@ -106,7 +116,12 @@ $tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop
     'desktop/workshop-edits.js', 'desktop/workshop-formulas.js', 'packages/runner/ui/workshop.js',
     'packages/runner/ui/workshop.css', 'packages/runner/src/paper.js', 'packages/runner/ui/paper.js',
     'packages/runner/ui/paper-board.js', 'packages/runner/ui/paper.css', 'packages/runner/locales/paper.js')
-$projectModules = @('packages/project/blank-type.js', 'packages/project/src/blank-project.js',
+$projectModules = @('desktop/catalog.js', 'desktop/library.js', 'desktop/library.css',
+    'examples/loot.json', 'examples/art/loot.svg', 'examples/farhex.json', 'examples/art/farhex.svg',
+    'examples/watch5.json', 'examples/art/watch5.svg', 'packages/project/src/portals.js',
+    'packages/shared/portal-network.js', 'packages/shared/zone-layers.js', 'packages/engine/src/layers.js',
+    'packages/engine/src/portals.js', 'packages/engine/src/zone-events.js', 'packages/engine/src/zone-state.js',
+    'packages/engine/src/zone-view.js', 'packages/project/blank-type.js', 'packages/project/src/blank-project.js',
     'desktop/escape.js', 'desktop/hints.js', 'desktop/theme.css', 'packages/shared/entity-access.js',
     'packages/engine/src/board-edits.js', 'packages/engine/src/visibility.js', 'packages/engine/src/brushes.js',
     'packages/engine/src/access.js', 'packages/engine/src/costs.js', 'packages/project/src/access.js',
@@ -114,6 +129,14 @@ $projectModules = @('packages/project/blank-type.js', 'packages/project/src/blan
     'desktop/blank-source.js', 'desktop/blank-dialog.js', 'desktop/blank-dialog.css', 'desktop/open-rules.js',
     'desktop/playable.js', 'packages/project/src/overlays.js', 'packages/project/src/pack-inputs.js',
     'packages/project/src/make-pack.js', 'packages/project/src/archive.js', 'packages/project/src/save-resources.js')
+$adventureHash = (Get-FileHash -LiteralPath (Join-Path $root 'docs/Adventures.txt') -Algorithm SHA256).Hash
+$coreHash = (Get-FileHash -LiteralPath (Join-Path $root '../npscript_core_engine/src/language/locations.js') -Algorithm SHA256).Hash
+foreach ($product in @($makerDir, $platformDir, $binary)) {
+    if ($adventureHash -ne (Get-FileHash -LiteralPath (Join-Path $product 'Adventures.txt') -Algorithm SHA256).Hash -or
+        $coreHash -ne (Get-FileHash -LiteralPath (Join-Path $product 'resources/app/core/language/locations.js') -Algorithm SHA256).Hash) {
+        throw "Stale game instructions or map operations in $product"
+    }
+}
 foreach ($sample in ($exercise + $recipes)) {
     $expected = (Get-FileHash -LiteralPath (Join-Path $binary $sample) -Algorithm SHA256).Hash
     foreach ($product in @($makerDir, $platformDir)) {
@@ -159,6 +182,10 @@ if ($WebBuild) {
     }
     foreach ($name in @('languages/English.json','web/run.js','web/server.js','web/installation.js','web/lifecycle.js','web/autosave.js','web/backup-store.js','web/controls.js','web/recovery.js','web/recovery.css','core/index.js','NP-Runner-Web.cmd','examples/expedition.json','examples/arena.json','examples/parcel.json','examples/outpost.json','packages/runner/ui/sheets.js','examples/crossing.json','packages/runner/view.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $webDir $name) -PathType Leaf)) { throw "Missing $name in browser distribution" }
+    }
+    if ($adventureHash -ne (Get-FileHash -LiteralPath (Join-Path $webDir 'Adventures.txt') -Algorithm SHA256).Hash -or
+        $coreHash -ne (Get-FileHash -LiteralPath (Join-Path $webDir 'core/language/locations.js') -Algorithm SHA256).Hash) {
+        throw 'Stale game instructions or map operations in Runner Web'
     }
     foreach ($demo in $demos) {
         if (!(Test-Path -LiteralPath (Join-Path $webDir $demo) -PathType Leaf)) { throw "Missing $demo in browser distribution" }

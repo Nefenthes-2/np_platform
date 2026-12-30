@@ -83,6 +83,7 @@ for (const file of [
   ...['ira','lev','panel','goblin','human','bartender'].map(n => 'web/portraits/' + n + '.png'),
 ]) await copy(file)
 await copy('web/START.txt', 'НАЧАТЬ.txt')
+await copy('docs/Adventures.txt', 'Adventures.txt')
 await distributeGuides(root, dir)
 await exportLanguages(dir)
 // The optional update is a file chosen by the GM. Never serve raw campaign files over HTTP.
@@ -94,6 +95,8 @@ for (const { key } of library) {
   const source = await example(key, portrait, new URL('../web/portraits/', import.meta.url))
   await exportTabletop(dir, key, source)
   await exportLegacy090(dir, key, source)
+  if (['loot', 'farhex', 'watch5'].includes(key))
+    await writeFile(join(dir, key + '.npprj'), encodeProject(source), { flag: 'wx' })
 }
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
 const gate = await example('tidegate', portrait, new URL('../web/portraits/', import.meta.url))
