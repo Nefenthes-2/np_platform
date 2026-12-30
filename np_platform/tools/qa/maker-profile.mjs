@@ -291,6 +291,11 @@ try {
   await page.waitForFunction(() => window.editor.name() === 'Правила')
   assert.equal(await page.evaluate(() => window.editor.source().campaign.scene.map.grid), 'hex')
   assert.equal(await page.locator('[data-maker=map-viewport][data-grid=hex]').count(), 1)
+  await page.locator('[data-tool=wall]').click()
+  const hexOptions = page.locator('.mk-inspector option').filter({ hasText: /^(1 cell|1 клетка)$/ })
+  await page.waitForFunction(() => [...document.querySelectorAll('.mk-inspector option')].some(o => o.textContent === '1 cell'))
+  assert.equal(await hexOptions.first().textContent(), '1 cell')
+  await page.locator('.mk-inspector .mk-hint').filter({ hasText: 'radius is in steps' }).first().waitFor()
   // Generated labels should follow the language even when the author
   // deliberately reuses a command as a zone name or an event identifier.
   const lesson = blankProject(undefined, { width: 5, height: 4 })
@@ -304,7 +309,8 @@ try {
   await menu.waitFor()
   await audit('Cell')
   assert.equal(await menu.getAttribute('aria-label'), 'Cell 2, 1')
-  assert.equal(await menu.locator('[data-cell-action=zone]').innerText(), 'Сохранить')
+  assert.equal(await menu.locator('[data-cell-action=select-zone]').innerText(), 'Сохранить')
+  assert.equal(await menu.locator('[data-cell-action=zone]').getAttribute('aria-label'), 'Layer settings')
   assert.equal(await menu.locator('[data-cell-action=zone-visibility]').innerText(), 'Hide zone')
   assert.equal(await menu.locator('[data-cell-action=blank]').innerText(), 'Blank token')
   await menu.locator('[data-cell-action=zone]').click()

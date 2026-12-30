@@ -330,6 +330,14 @@ export const commands = {
   'Обзор от фигуры': 'View as piece', 'Радиус': 'Radius', 'Кисть': 'Brush', 'Ластик': 'Eraser',
   'Способ рисования': 'Drawing tool', 'Расставить преграды': 'Generate obstacles', 'Расставить': 'Place',
   'Количество преград': 'Obstacle count', 'Следующий вариант': 'Next variant', 'Взять максимум': 'Use maximum',
+  'Радиус в шагах, рядом указано число клеток. Левая кнопка рисует. Пробел с мышью сдвигает карту. Esc отменяет мазок.':
+    'The radius is in steps, followed by the cell count. Left drag to paint, hold Space and drag to pan. Esc cancels the stroke.',
+  'Прямоугольник включает все ряды и столбцы между двумя клетками. Левая кнопка рисует. Пробел с мышью сдвигает карту. Esc отменяет мазок.':
+    'The rectangle covers all rows and columns between the two cells. Left drag to paint, hold Space and drag to pan. Esc cancels the stroke.',
+  'Заливка меняет соседние по стороне клетки с тем же покрытием.': 'Fill changes adjoining cells with the same terrain.',
+  'Заливка меняет соседние по стороне клетки с тем же обзором.': 'Fill changes adjoining cells with the same visibility.',
+  'Заливка меняет соседние по стороне клетки с тем же числом.': 'Fill changes adjoining cells with the same number.',
+  'Заливка меняет соседние по стороне клетки с тем же значением цены.': 'Fill changes adjoining cells with the same cost.',
   'Цена кисти': 'Brush cost', 'Размер кисти': 'Brush size', 'Прямоугольник': 'Rectangle', 'Заливка': 'Fill',
   '1 клетка': '1 cell', 'Пол · цена 1': 'Floor · cost 1', 'Стена · цена 0': 'Wall · cost 0',
   'Прохождение взгляда': 'Line of sight', 'По цене клетки': 'Use cell cost', 'Перекрывает': 'Blocks', 'Пропускает': 'Clear',

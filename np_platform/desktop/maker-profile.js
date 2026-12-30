@@ -142,6 +142,7 @@ function option(node, source, tr, label) {
       name === 'Значение' && menu.options[0]?.value === 'value' ||
       menu.matches('[data-event],[data-effect=kind],[data-effect=mode],[data-structured-presence],[data-maker=grid-policy],[data-maker=map-grid]') ||
       menu.closest('.mk-choice-group') && menu.options[0]?.value === 'auto' && menu.options[1]?.value === 'only') {
+    if (name === 'Размер кисти' && source === '1 клетка') return tr(source)
     if (name === 'Размер кисти') return source.replace(/^Радиус (?=\d)/, () => tr('Радиус') + ' ')
     return staticText(commands, source, tr)
   }

@@ -3,6 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { mountMakerProfile } from '../desktop/maker-profile.js'
 import en, { commands, hints, placeholders, help } from '../desktop/maker-english.js'
+import inspector from '../packages/maker/inspector-en.js'
 import { tools } from '../packages/maker/map.js'
 import { gameIcons } from '../packages/shared/game-symbols.js'
 import runner from '../packages/runner/locales/en.js'
@@ -126,6 +127,12 @@ test('Maker English keys are plain text and all substitutions remain available',
       assert.doesNotMatch(translated, /<\/?(?:script|img|a|div|span)\b/i)
     }
   }
+  // Context-specific labels are translated only on inspector controls.
+  for (const [source, translated] of Object.entries(inspector)) {
+    assert.ok(translated.trim(), source)
+    assert.deepEqual(params(translated), params(source), source)
+    assert.doesNotMatch(translated, /<\/?(?:script|img|a|div|span)\b/i)
+  }
   assert.equal(en['Повторить'], 'Redo')
   assert.equal(en['Нет связи'], 'No relation')
   assert.equal(en['Добавить команду'], 'Add team')
@@ -147,7 +154,8 @@ test('literal Maker actions, headers and field labels have English entries', asy
     for (const [, label] of code.matchAll(literal)) {
       if (!/[а-яё]/i.test(label)) continue
       const base = label.replace(/ · (?:Ctrl \+ [A-Z]|F\d+|[A-Z])$/, '')
-      if (!Object.hasOwn(en, base)) missing.add(file + ' — ' + label)
+      const scoped = /^(?:inspector-|selection-|map(?:-menu)?\.js|entities\.js)/.test(file) && Object.hasOwn(inspector, base)
+      if (!scoped && !Object.hasOwn(en, base)) missing.add(file + ' — ' + label)
     }
   }
   assert.deepEqual([...missing], [])
