@@ -4,6 +4,7 @@ import {
 import {
   parameterFields, parameterLimit, parameterText, removeParameter, unusedParameters, writeParameter,
 } from './parameters.js'
+import { fieldAccess, writeVisibility } from './access.js'
 import {
   area, badge, box, button, confirmEdit, dialog, display, el, heading, hint, input, labeled, mini,
   pair, recordRow, row, select, spacer, stack,
@@ -67,14 +68,25 @@ export function parameterDialog(ctx, index, error) {
   // Preserve whitespace and original line endings in untouched imported strings.
   const initialLabel = label.value, initialHint = note.value
   const selectors = pair(), fieldBox = box(''), sample = box('mk-section')
-  let id, field
+  const permissions = new Map(), policy = box('mk-stack')
+  let id, field, visibility
   const update = () => {
     if (id.disabled) {
+      policy.hidden = true
       sample.replaceChildren(hint('Совпадений нет. Измените запрос или очистите поиск.'))
       label.placeholder = 'Подпись поля'
       return
     }
     const entry = available.get(id.value)
+    const type = entry.entity.type
+    const token = JSON.stringify([type, field.value])
+    if (!permissions.has(token)) permissions.set(token, fieldAccess(source, type, field.value))
+    if (visibility !== permissions.get(token)) {
+      visibility = permissions.get(token)
+      policy.replaceChildren(visibility.node,
+        hint('Меняется доступ к полю у всех сущностей этого типа. Панель параметров остаётся у ведущего.'))
+    }
+    policy.hidden = false
     label.placeholder = caption(source, entry?.entity, field.value) || 'Подпись поля'
     sample.replaceChildren(hint('В начале партии'), preview(ctx,
       { id: id.value, field: field.value, label: label.value.trim(), hint: note.value.trim() }, entry))
@@ -119,7 +131,7 @@ export function parameterDialog(ctx, index, error) {
     searchable && search, selectors,
     hint('В списке только свободные поля. Координаты фигур меняются на карте.'),
     count > 1 ? box('mk-parameter-name', name, labeled('Позиция', position, 'От 1 до ' + count)) : name,
-    labeled('Подсказка', note, 'Необязательно, до ' + parameterText.hint + ' символов.'), sample)
+    labeled('Подсказка', note, 'Необязательно, до ' + parameterText.hint + ' символов.'), policy, sample)
   const modal = dialog(ctx, editing ? 'Параметр № ' + (index + 1) : 'Новый параметр', body, () => {
     if (id.disabled && search.value) { search.focus(); return false }
     const next = record(current) ? copy(current) : {}
@@ -128,7 +140,11 @@ export function parameterDialog(ctx, index, error) {
     if (initialLabel !== label.value || !initialLabel.trim()) set(next, 'label', label.value.trim() || undefined)
     if (initialHint !== note.value || !initialHint.trim()) set(next, 'hint', note.value.trim() || undefined)
     const target = position.valueAsNumber - 1
-    ctx.edit('Параметр · ' + next.id + ' · ' + next.field, s => writeParameter(s, ctx.inspection, index, next, target))
+    const setting = visibility?.read()
+    ctx.edit('Параметр · ' + next.id + ' · ' + next.field, s => {
+      writeParameter(s, ctx.inspection, index, next, target)
+      writeVisibility(s, next.field, setting, available.get(next.id).entity.type)
+    })
     modal.addEventListener('close', () => focusRow(ctx, target), { once: true })
   }, { focus: searchable && !editing ? search : id, ok: editing ? 'Применить' : 'Добавить' })
 }
@@ -173,7 +189,7 @@ export function parametersPage(ctx) {
     return node
   })
   return stack(heading('Параметры партии', badge(rows.length + ' / ' + parameterLimit), more && add),
-    hint('Быстрый доступ к этим полям появится только у ведущего. Права на обычные листы не изменятся.'),
+    hint('Быстрый доступ к этим полям появится только у ведущего. В форме можно отдельно изменить видимость поля на листах.'),
     !available.size ? stack(hint('Добавьте сущность с изменяемым числом, строкой или логическим полем.'),
       row(button('К сущностям', 'people', () => ctx.go({ page: 'entities' })),
         button('К правилам', 'book', () => ctx.go({ page: 'rules' })))) :

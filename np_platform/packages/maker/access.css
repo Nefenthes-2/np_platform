@@ -1,0 +1,27 @@
+.np-maker .mk-access {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  border: var(--faint);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  container-type: inline-size;
+}
+.np-maker .mk-access .mk-pair { align-items: start; min-width: 0 }
+.np-maker .mk-access-description { min-height: 4.5em; resize: vertical; font: inherit }
+.np-maker .mk-access-note { display: block; line-height: 1.4; overflow-wrap: anywhere }
+.np-maker .mk-access-details > summary { cursor: pointer; color: var(--gold); padding-block: 4px }
+.np-maker .mk-access-details[open] > summary { margin-bottom: 6px }
+.np-maker .mk-access-preview {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 10em;
+  overflow: auto;
+  color: var(--muted);
+}
+.np-maker .mk-access-team { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--accent) }
+@container (max-width: 440px) {
+  .np-maker .mk-access > .mk-pair { display: grid; grid-template-columns: minmax(0, 1fr) }
+}

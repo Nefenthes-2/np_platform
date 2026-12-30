@@ -1,5 +1,5 @@
 import {
-  assetOf, catalogue, check, entityLabel, get, group, hasSpecificMembership, identifier, list, move, names,
+  assetOf, catalogue, check, entityInfo, entityLabel, get, group, hasSpecificMembership, identifier, list, move, names,
   own, projectKey, sceneBoards, set, setHidden, setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
@@ -15,6 +15,8 @@ import { timerInspector, timersPage } from './timer-forms.js'
 import { parameterInspector, parametersPage } from './parameter-forms.js'
 import { generatorInspector, generatorPage } from './generator-library.js'
 import { resourcesPage } from './resources.js'
+import { accessName, restricted } from './access.js'
+import { appearanceDialog } from './entities.js'
 import { packSection } from './pack-editor.js'
 import {
   active, badge, box, button, chooseImage, confirmEdit, dialog, el, heading, hint, input, item,
@@ -102,7 +104,7 @@ function cast(ctx) {
   const all = catalogue(source)
   const scene = source.campaign.scene
   function membership(id, include) {
-    if (include && get(source.campaign.ui?.entities, id)?.ownerField)
+    if (include && entityInfo(source, id)?.ownerField)
       return ctx.message('Личный предмет не может быть участником. Снимите привязку в его карточке.', true)
     const choices = include ? assignmentFields(ctx, id) : null
     const change = () => ctx.edit('Состав · ' + id, s => {
@@ -138,13 +140,17 @@ function cast(ctx) {
 function privacy(ctx) {
   const { source } = ctx
   const hidden = list(source.campaign.scene?.hidden)
-  const keys = new Set([...catalogue(source).keys(), ...hidden])
-  return stack(heading('Доступ к сущностям'), hint('Скрытые сущности видны только ГМу. Для отдельных полей задайте видимость в правилах или карточке сущности.'),
+  const catalogueIds = catalogue(source)
+  const keys = new Set([...catalogueIds.keys(), ...hidden])
+  return stack(heading('Доступ к сущностям'), hint('Настройте карточку и инвентарь кнопкой с шестерёнкой. Кнопка справа скрывает или возвращает всю фигуру.'),
     sceneBoards(source.campaign.scene).some(([, b]) => b?.map?.terrain?.id) &&
       hint('Если скрыть объект с сеткой, игроки потеряют доступ к соответствующей карте. Для сокрытия цен задайте видимость поля «Только ГМу».'),
     [...keys].map(id => {
       const secret = hidden.includes(id)
-      const owner = get(source.campaign.ui?.entities, id)?.ownerField
+      const meta = entityInfo(source, id)
+      const owner = meta?.ownerField
+      const locked = restricted(meta?.visibility)
+      const status = secret ? 'Скрыто целиком' : owner ? 'Личный предмет' : accessName(meta?.visibility)
       const change = () => {
         const apply = () => ctx.edit('Видимость · ' + id, s => setHidden(group(s.campaign, 'scene'), id, !secret))
         if (!secret && list(source.campaign.scene?.practice).includes(id))
@@ -153,7 +159,9 @@ function privacy(ctx) {
       }
       return recordRow(entityLabel(source, id), id, portrait(source, id),
         () => ctx.go({ page: 'entities', id, layer: null }),
-        active(button(secret ? 'Только ГМ' : owner ? 'Владельцу' : 'Всем', secret || owner ? 'lock' : 'eye', change), secret))
+        catalogueIds.has(id) && mini('Карточка и доступ · ' + id, 'settings', () => appearanceDialog(ctx, id)),
+        active(button(status, secret || owner || locked ? 'lock' : 'eye', change, '',
+          secret ? 'Вернуть фигуру с её настройками доступа' : 'Скрыть фигуру целиком'), secret))
     }))
 }
 

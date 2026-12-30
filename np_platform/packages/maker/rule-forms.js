@@ -12,8 +12,9 @@ import {
   pair, row, select, stack, toggle,
 } from './ui.js'
 import {
-  dictionary, effectBuilder, expression, numberRule, valueControl, valueField, visibilityOptions,
+  dictionary, effectBuilder, expression, numberRule, valueControl, valueField,
 } from './script-controls.js'
+import { actionAccess, actionAccessHint, fieldAccess } from './access.js'
 
 const optional = (obj, key, value) => set(obj, key, value === '' ? undefined : value)
 
@@ -58,7 +59,7 @@ function metadataControls(source, type, field, fields, valueType) {
   const meta = get(get(source.campaign.ui?.fields, type), field) || {}
   const inherited = fieldUI(source, type, field)
   const label = input(meta.label, inherited.label || field || 'Как в правилах')
-  const visibility = select([['', 'По умолчанию'], ...visibilityOptions], meta.visibility || '')
+  const visibility = fieldAccess(source, type, field)
   const max = select([['', 'Без шкалы'], ...entries(fields)
     .filter(([name, def]) => def.type === 'Number' && name !== field).map(([name]) => name)], meta.maxField || '')
   const scale = labeled('Максимум шкалы', max)
@@ -66,7 +67,8 @@ function metadataControls(source, type, field, fields, valueType) {
     meta.compact == null ? '' : String(meta.compact))
   const signed = toggle('Показывать знак числа · +3, −2', inherited.signed)
   const numericType = () => ['Number', 'Number?'].includes(valueType())
-  const node = stack(heading('В NP Runner'), pair(labeled('Подпись', label), labeled('Кто видит', visibility)),
+  const node = stack(heading('В NP Runner'), pair(labeled('Подпись', label), visibility.node),
+    hint('Видимость поля действует для всех сущностей этого типа. Доступ к карточке также обязателен.'),
     pair(labeled('В краткой карточке', compact, 'Полный лист сохранит поле.'), scale), signed.node)
   const sync = () => {
     scale.hidden = valueType() !== 'Number'
@@ -76,7 +78,7 @@ function metadataControls(source, type, field, fields, valueType) {
   return { node, sync, write(s, key) {
     const info = copy(meta)
     if (label.value !== String(meta.label || '').replace(/[\r\n]/g, '')) optional(info, 'label', label.value.trim())
-    optional(info, 'visibility', visibility.value)
+    set(info, 'visibility', visibility.read())
     optional(info, 'compact', compact.value ? compact.value === 'true' : '')
     optional(info, 'maxField', valueType() === 'Number' ? max.value : '')
     if (numericType() && signed.value !== !!inherited.signed) info.signed = signed.value
@@ -231,7 +233,7 @@ export function actionDialog(ctx, type, sectionName, before) {
   help.maxLength = 2048
   const oldHelp = help.value
   const label = input(meta.label, 'Как в правилах')
-  const visibility = select([['', 'По умолчанию'], ...visibilityOptions], meta.visibility || '')
+  const visibility = !trigger && actionAccess(source, before)
   const ownFields = fieldsOf(source, inspection, type)
   const owners = entries(ownFields).filter(([, f]) => f.relation && !/^(?:Set|List)</.test(f.type))
   const owner = select(owners.map(([k]) => k), def.grantTo ?? get(inspection?.schema?.types, type)?.grantTo)
@@ -334,7 +336,7 @@ export function actionDialog(ctx, type, sectionName, before) {
       'Общая для всех выдаваемых действий типа. self — владелец, source — предмет.' :
       'Сначала добавьте одиночную связь с владельцем.')),
     trigger ? pair(labeled('Фильтр события change', eventField), priority.node) :
-      stack(pair(labeled('Выбор в партии', binding), labeled('Кто видит', visibility)), entityTarget, groupNote, coords,
+      stack(pair(labeled('Выбор в партии', binding), visibility.node), actionAccessHint(), entityTarget, groupNote, coords,
         hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
     condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError,
     !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),
@@ -352,7 +354,7 @@ export function actionDialog(ctx, type, sectionName, before) {
       set(next, 'params', names(p).length || own(old, 'params') ? p : undefined)
       set(next, 'cost', names(cost).length || own(old, 'cost') ? cost : undefined)
       if (label.value !== String(meta.label || '').replace(/[\r\n]/g, '')) optional(ui, 'label', label.value.trim())
-      optional(ui, 'visibility', visibility.value)
+      set(ui, 'visibility', visibility.read())
       optional(ui, 'icon', symbol.value)
       if (panelOnly.value || own(meta, 'panelOnly')) ui.panelOnly = panelOnly.value
       if (help.value !== oldHelp) optional(ui, 'hint', help.value.trim())

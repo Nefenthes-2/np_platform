@@ -1,7 +1,7 @@
 // A private item follows a single direct relation. This metadata affects the
 // projection to players. It is not a substitute for the rules of a transfer.
 import {
-  catalogue, check, compatible, entries, fieldsOf, get, group, inCampaign, list, onMap, own, set, valuesOf,
+  catalogue, check, compatible, entityInfo, entries, fieldsOf, get, group, inCampaign, list, onMap, own, set, valuesOf,
 } from './model.js'
 
 export function ownerFields(source, inspection, id) {
@@ -10,11 +10,12 @@ export function ownerFields(source, inspection, id) {
   const values = valuesOf(source, inspection, id, entity)
   const result = new Map()
   for (const [key, spec] of entries(fields)) {
-    if (!spec.relation || typeof spec.type !== 'string' || !own(source.rules.types, spec.type.replace(/\?$/, ''))) continue
+    if (!spec.relation || typeof spec.type !== 'string' ||
+        !own(inspection?.schema?.types ?? source.rules.types, spec.type.replace(/\?$/, ''))) continue
     const compatibleIds = new Set(compatible(source, spec.type))
     const owners = list(source.campaign.scene?.participants).filter(candidate =>
       candidate !== id && compatibleIds.has(candidate) &&
-      get(source.campaign.ui?.entities, candidate)?.ownerField === undefined)
+      entityInfo(source, candidate)?.ownerField === undefined)
     result.set(key, { owners, optional: spec.type.endsWith('?'), current: get(values, key) ?? null })
   }
   return result

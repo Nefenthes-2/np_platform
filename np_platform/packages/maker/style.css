@@ -8,6 +8,7 @@
 @import './resources.css';
 @import './packs.css';
 @import './entity-library.css';
+@import './access.css';
 @import '../shared/generator-editor.css';
 
 /* NP Maker · the outer application owns the 52 px product header. */

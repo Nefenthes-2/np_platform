@@ -7,6 +7,7 @@ import {
 } from './modes.js'
 import { initiativeFields, initiativeIssue, initiativeOrder } from './initiative.js'
 import { teamEditor } from './team-forms.js'
+import { gmOnly } from './access.js'
 import {
   badge, box, button, confirmEdit, dialog, el, heading, hint, input, labeled, mini, pair,
   recordRow, row, section, select, spacer, stack, toggle,
@@ -110,7 +111,8 @@ function conditionEditor(source, fields, old, title) {
       const access = fieldUI(source, type, field.value).visibility
       visibility.textContent = !fields.get(id)?.includes(field.value) ? 'Выберите логическое поле.' :
         list(source.campaign.scene?.hidden).includes(id) ? 'Объект скрыт от игроков.' :
-          access === 'gm' ? 'Поле видно только ГМу.' :
+          gmOnly(access) ? 'Поле видно только ГМу.' :
+            access === 'protected' ? 'Поле видно команде, владельцу и ГМу при доступе к карточке.' :
             access === 'owner' ? 'Поле видно владельцу и ГМу.' : 'Поле видно всем. Изменить доступ можно в правилах.'
     }
     field.onchange()

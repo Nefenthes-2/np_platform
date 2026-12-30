@@ -7,6 +7,7 @@ import {
   writeRow, writeTab,
 } from './panels.js'
 import { choices } from './mode-forms.js'
+import { accessSuffix, actionInfo } from './access.js'
 import {
   active, area, badge, box, button, confirmEdit, dialog, display, el, empty, heading, hint, input,
   labeled, mini, pair, recordRow, row, select, spacer, span, stack,
@@ -16,9 +17,12 @@ const withId = (name, id) => name && name !== id ? name + ' · ' + id : id
 const labelOf = (source, id) => withId(entityLabel(source, id), id)
 const fieldName = (s, type, key) => {
   const ui = fieldUI(s, type, key)
-  return withId(ui.label, key) + (ui.visibility === 'gm' ? ' · только ГМ' : '')
+  return withId(ui.label, key) + accessSuffix(ui.visibility)
 }
-const actionName = (s, key) => withId(get(s.campaign.ui?.actions, key)?.label, key)
+const actionName = (s, key) => {
+  const ui = actionInfo(s, key)
+  return withId(ui.label, key) + accessSuffix(ui.visibility)
+}
 const unchanged = (node, old) => node.value === old ? old : node.value.trim()
 
 export function practiceDialog(ctx) {
@@ -130,7 +134,8 @@ export function rowDialog(ctx, type, tabIndex, index) {
   const body = stack(pair(labeled('Заголовок строки', title), labeled('Показывать строку', show)),
     labeled('Текст строки', text), labeled('Для кого вывести поля', each,
       'Выберите героя или его связь List или Set. Для связи строка повторяется по каждому предмету.'),
-    controls, actions.node, hint('Условие и действия относятся к герою. Если действию нужна одна цель, предмет из строки можно подставить автоматически.'))
+    controls, actions.node, hint('Условие и действия относятся к герою. Если действию нужна одна цель, предмет из строки можно подставить автоматически.'),
+    hint('Строка листа учитывает доступ к карточке, инвентарю, полям и действиям.'))
   dialog(ctx, (current ? 'Строка' : 'Новая строка') + ' · ' + tab.label, body, () => {
     const value = copy(current || {})
     set(value, 'title', unchanged(title, current?.title) || undefined)

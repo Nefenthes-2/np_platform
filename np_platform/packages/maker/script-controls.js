@@ -7,7 +7,7 @@ import {
   pretty, row, select, span, spacer, stack, toggle,
 } from './ui.js'
 
-export const visibilityOptions = [['public', 'Всем'], ['owner', 'Владельцу персонажа'], ['gm', 'Только ГМу']]
+export { visibilityOptions } from './access.js'
 
 export function valueControl(source, type, value) {
   return structuredValue(source, type, value, scalarControl) || scalarControl(source, type, value)

@@ -2,6 +2,7 @@
 // have independent identities. Never use live world values as initial data.
 import { blankTypeName } from '../project/blank-type.js'
 import { groupInstances, planEntityGroup } from '../shared/entity-group.js'
+import { instanceAccess, patchAccess } from './access.js'
 import {
   bindPackManifest, catalogue, check, copy, entityInfo, entityLabel, entries, get, group, layers, list,
   names, own, projectKey, record, referenceType, set,
@@ -244,10 +245,10 @@ export function linkedSamples(source, inspection, sample, target, requiredOnly =
     taken.add(id)
     reserved.add(id)
   }
-  return { ...plan, ids, target }
+  return { ...plan, ids, target, root: sample.id }
 }
 
-export function applyGroup(source, plan, keepArt = false) {
+export function applyGroup(source, plan, keepArt = false, access) {
   const rows = groupInstances(plan, plan.ids)
   const taken = reservedIds(source)
   for (const row of rows) {
@@ -257,13 +258,16 @@ export function applyGroup(source, plan, keepArt = false) {
   for (const row of rows) {
     const target = row.id === plan.target ? row.id : undefined
     const label = initialLabel(source, row, target)
-    writeInstance(source, row.id, row.entity, row.ui, label, target, keepArt)
+    writeInstance(source, row.id, row.entity, row.ui, label, target, keepArt,
+      row.templateId === plan.root ? access : undefined)
   }
 }
 
-function writeInstance(source, id, entity, ui, label, target, keepArt) {
+function writeInstance(source, id, entity, ui, label, target, keepArt, access) {
   const previous = target !== undefined && get(source.campaign.ui?.entities, target)
   const info = { ...previous, ...copy(ui || {}), label }
+  patchAccess(info, instanceAccess(previous, ui))
+  patchAccess(info, access)
   // Portrait and icon are a pair. An old portrait must not silently cover a
   // new icon. Choosing previous artwork never discards owner or greeting data.
   if (previous && (ui?.portrait || ui?.icon)) {
@@ -275,7 +279,7 @@ function writeInstance(source, id, entity, ui, label, target, keepArt) {
 }
 
 // Only change the candidate campaign. The editor commits it in one Draft edit
-// after Project validation. Membership, incoming links and visibility stay put.
+// after Project validation. Membership, incoming links and scene hiding stay put.
 export function applySample(source, inspection, selection, options) {
   const sample = choice(source, inspection, selection)
   const { target, label, fields = {}, relations = {} } = options
@@ -305,6 +309,6 @@ export function applySample(source, inspection, selection, options) {
     validateLink(key, def.type, value, linkTargets(source, inspection, sample, key, target))
     set(entity.relations, key, remap(value, selfLink, id))
   }
-  writeInstance(source, id, entity, sample.ui, name, target, options.keepArt)
+  writeInstance(source, id, entity, sample.ui, name, target, options.keepArt, options.access)
   return id
 }

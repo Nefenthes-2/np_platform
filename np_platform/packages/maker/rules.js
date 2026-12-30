@@ -8,6 +8,7 @@ import { prioritySection } from './priority-dialog.js'
 import { gridRuleRow } from './grid-forms.js'
 import { openTrial } from './trial.js'
 import { typeLabel } from './type-choices.js'
+import { accessName, actionAccessDialog, actionInfo, restricted } from './access.js'
 import {
   actionDialog, advancedType, fieldDialog, presentationDialog, removeRule, stepDialog, typeDialog,
 } from './rule-forms.js'
@@ -52,7 +53,7 @@ function fieldInfo(ctx, type, name, def) {
   else if (own(def, 'default')) detail.push('по умолчанию ' + display(def.default))
   else if (def.required) detail.push('обязательно')
   if (def.min != null || def.max != null) detail.push(display(def.min) + ' … ' + display(def.max))
-  if (ui.visibility === 'gm') detail.push('только ГМ')
+  if (restricted(ui.visibility)) detail.push(accessName(ui.visibility))
   if (ui.compact === false) detail.push('в полном листе')
   if (ui.signed) detail.push('со знаком')
   const owner = def.declaredIn || type
@@ -63,7 +64,7 @@ function fieldInfo(ctx, type, name, def) {
     ui.label ? name + ' · ' + ui.label : name
   const result = recordRow(caption, detail.join('  ·  '),
     def.relation ? 'link' : def.computed ? 'formula' : 'cube', edit,
-    mini('Подпись и видимость · ' + name, ui.visibility === 'gm' ? 'lock' : 'eye',
+    mini('Подпись и видимость · ' + name, restricted(ui.visibility) ? 'lock' : 'eye',
       () => presentationDialog(ctx, type, name)), owner === type ?
       mini('Удалить · ' + name, 'trash', () => removeRule(ctx, type, kind, name)) :
       mini('К типу ' + owner, 'right', () => ctx.go({ type: owner, field: name })))
@@ -83,15 +84,18 @@ function actionList(ctx, type, group, titleText, addLabel) {
   }
   const add = button(addLabel, 'plus', () => actionDialog(ctx, type, group), 'mk-subtle')
   const list = [...all].map(([name, { action, owner }]) => {
-    const meta = group !== 'triggers' && get(ctx.source.campaign.ui?.actions, name)
+    const meta = group !== 'triggers' && actionInfo(ctx.source, name)
     const area = meta?.input?.area
     const details = [action.event, meta?.input?.kind === 'cell' && (area ?
       (get(shapes, area.shape) || 'Область') + ' · радиус ' + area.radius : 'Клетка'), meta?.input?.kind === 'entity' && 'Цель',
       ...entries(action.cost).map(([field, amount]) => field + ' − ' + display(amount)), action.when && display(action.when),
+      restricted(meta?.visibility) && accessName(meta.visibility),
       meta?.panelOnly && 'только на вкладках', owner !== type && 'от ' + owner].filter(Boolean).join(' · ')
     const node = recordRow(meta?.label && meta.label !== name ? meta.label + ' · ' + name : name,
       details || 'Команд · ' + (action.do?.length ?? action.do?.tree?.length ?? 0), meta?.icon || (group === 'grants' ? 'link' : 'spark'),
       () => actionDialog(ctx, owner, group, name),
+      group !== 'triggers' && mini('Видимость действия · ' + name, restricted(meta.visibility) ? 'lock' : 'eye',
+        () => actionAccessDialog(ctx, name)),
       group !== 'triggers' && ctx.api.tryAction && mini('Проверить · ' + name, 'dice',
         () => openTrial(ctx, ctx.source, owner, group, name)),
       owner === type && mini('Удалить · ' + name, 'trash', () => removeRule(ctx, type, group, name)))

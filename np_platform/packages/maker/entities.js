@@ -4,6 +4,7 @@ import {
   same, sceneBoards, set, setHidden, setMembership, updateList, valuesOf,
 } from './model.js'
 import { ownerFields, ownerLists, writeOwnership } from './items.js'
+import { accessDetails, accessPreview, cardAccess, gmOnly, patchAccess, restricted } from './access.js'
 import { exportButton, importButton } from './template-forms.js'
 import { isBlankEntity, isBlankType } from './entity-library.js'
 import { blankEntityDialog, blankSection, libraryControls, relationControl, saveTemplateButton } from './entity-library-forms.js'
@@ -52,6 +53,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   const teams = assignmentFields(ctx)
   player.control.onchange = () => { teams.node.hidden = !player.value }
   const hidden = toggle('Виден только ГМу', false)
+  const access = cardAccess(source, duplicate ? entityInfo(source, duplicate) : {})
   const fields = stack()
   let editors
   type.onchange = () => {
@@ -73,7 +75,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   type.onchange()
   dialog(ctx, duplicate ? 'Копия сущности' : 'Новая сущность',
     stack(pair(labeled('Тип', type), labeled('Слой', target)), pair(labeled('ID сущности', key), labeled('Подпись', label)),
-      row(player.node, hidden.node), teams.node, fields),
+      row(player.node, hidden.node), teams.node, fields, accessDetails(access)),
     () => {
       const id = projectKey(key.value.trim())
       check(!all.has(id), 'ID уже используется. Для замены выберите сущность и нужный слой.')
@@ -82,11 +84,13 @@ export function entityDialog(ctx, preferred, duplicate) {
         if (editor.control?.value === '' && !def.relation && def.type !== 'String') continue
         writeValue(entity, name, def, editor.read())
       }
+      const patch = access.read()
       ctx.edit('Создана сущность · ' + id, s => {
         const layer = layers(s).find(l => l.key === target.value)
         set(group(layer.data, 'entities'), id, entity)
         const meta = duplicate ? copy(entityInfo(s, duplicate) || {}) : {}
         meta.label = label.value.trim() || id
+        patchAccess(meta, patch)
         set(group(s.campaign, 'ui', 'entities'), id, meta)
         const scene = group(s.campaign, 'scene')
         if (player.value) teams.include(s, id)
@@ -139,7 +143,7 @@ function ownershipControls(ctx, id, meta, participant) {
     }
     picker.onchange()
     target.append(labeled('Начальный владелец', picker),
-      linked, hint('Вещь видят ГМ и игрок, управляющий владельцем. Если вещь или владелец скрыты, её видит только ГМ.'),
+      linked, hint('Проверьте доступ к инвентарю в карточке владельца. Вещь учитывает его команду и свои ограничения.'),
       hint('Смена владельца запишет связь в слой кампании. Действия передачи задают правила.'))
   }
   field.onchange()
@@ -169,7 +173,7 @@ function greetingControls(ctx, id, previous) {
     if (!key) return
     const meta = fieldUI(source, entity?.type, key)
     sample.textContent = display(get(valuesOf(source, inspection, id, entity), key))
-    note.textContent = meta.visibility === 'gm' ? 'Это поле видит только ведущий.' :
+    note.textContent = gmOnly(meta.visibility) ? 'Это поле видит только ведущий.' :
       'Игрок получит реплику, только если видит это поле. Аудиофайлы хранятся отдельно.'
   }
   field.onchange()
@@ -194,6 +198,7 @@ export function appearanceDialog(ctx, id) {
   const hidden = toggle('Скрыть от игроков', list(ctx.source.campaign.scene?.hidden).includes(id))
   const participant = toggle('В составе участников', list(ctx.source.campaign.scene?.participants).includes(id))
   const owner = ownershipControls(ctx, id, meta, participant)
+  const access = cardAccess(ctx.source, meta, id)
   const greeting = greetingControls(ctx, id, meta.greeting)
   const notice = hint('Исключение из состава также уберёт персонажа из команд, списков режимов, зон и тренировки.')
   notice.hidden = true
@@ -208,7 +213,8 @@ export function appearanceDialog(ctx, id) {
   dialog(ctx, 'Карточка · ' + id,
     stack(pair(labeled('Подпись', name), symbol.node), image.node, hint('Портрет имеет приоритет над значком.'),
       !same(meta, local) && hint('Показана итоговая карточка. Кампания сохранит только ваши правки. Снятие местной правки вернёт значение пакета.'),
-      participant.node, teams.node, notice, hidden.node, owner.node, greeting?.node), () => {
+      participant.node, teams.node, notice, hidden.node, access.node, owner.node, greeting?.node), () => {
+    const patch = access.read()
     ctx.edit('Карточка · ' + id, s => {
       const info = copy(meta)
       if (name.value !== (meta.label || id)) info.label = name.value.trim() || id
@@ -220,13 +226,12 @@ export function appearanceDialog(ctx, id) {
       setHidden(scene, id, hidden.value)
       owner.write(s, info)
       greeting?.write(info)
-      if (!same(meta, info)) {
-        const changed = copy(local)
-        for (const key of new Set([...names(meta), ...names(info)]))
-          if (!same(get(meta, key), get(info, key))) set(changed, key, get(info, key))
-        if (!same(local, changed))
-          set(group(s.campaign, 'ui', 'entities'), id, names(changed).length || s.pack_format !== 2 ? changed : undefined)
-      }
+      const changed = copy(local)
+      for (const key of new Set([...names(meta), ...names(info)]))
+        if (!same(get(meta, key), get(info, key))) set(changed, key, get(info, key))
+      patchAccess(changed, patch)
+      if (!same(local, changed))
+        set(group(s.campaign, 'ui', 'entities'), id, names(changed).length || s.pack_format !== 2 ? changed : undefined)
     })
   })
 }
@@ -336,14 +341,16 @@ export function entitiesPage(ctx) {
     const b = recordRow(meta.label || name, detail,
       def.computed ? 'formula' : def.relation ? 'link' : ownValue ? 'edit' : 'cube', edit,
       button(display(value), '', edit, 'mk-value', 'Изменить · ' + name),
-      mini('Видимость · ' + name, meta.visibility === 'gm' ? 'lock' : 'eye',
+      mini('Видимость · ' + name, restricted(meta.visibility) ? 'lock' : 'eye',
         () => presentationDialog(ctx, entity.type, name)))
     b.dataset.field = name
     return b
   })
   const participant = list(scene?.participants).includes(id)
   const hidden = list(scene?.hidden).includes(id)
-  const ownerField = entityInfo(source, id)?.ownerField
+  const info = entityInfo(source, id)
+  const preview = accessPreview(info)
+  const ownerField = info?.ownerField
   const owner = ownerField && get(valuesOf(source, inspection, id, effective), ownerField)
   const boards = sceneBoards(scene).filter(([, b]) => list(b?.map?.pieces).includes(id))
   const placed = boards.length > 0
@@ -364,8 +371,9 @@ export function entitiesPage(ctx) {
     blank ? blankSection(ctx, id) : section('Начальные значения', rows.length ? rows : hint('В типе пока нет полей.')),
     row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
     side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(effective?.type))),
-      row(badge(hidden ? 'Только ГМ' : ownerField ? 'Личный предмет' : 'Всем'),
+      row(hidden ? badge('Скрыто целиком') : ownerField ? badge('Личный предмет') : !preview && badge('Всем'),
         participant && badge('Участник'), placed && badge('На карте')),
+      preview,
       ownerField && button(owner ? 'Владелец · ' + entityLabel(source, owner) : 'Без владельца', 'lock',
         () => appearanceDialog(ctx, id)),
       placed && scene?.atlas && hint('Карты · ' + boards.map(([key, b]) => b.label || key || scene.id).join(', ')),

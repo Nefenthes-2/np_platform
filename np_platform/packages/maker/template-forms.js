@@ -1,6 +1,7 @@
 import { check, copy, entityLabel, entries, fieldUI, list, sceneBoards, set } from './model.js'
 import { acceptImport, importOptions, previewTemplate } from './templates.js'
 import { valueControl } from './script-controls.js'
+import { accessDetails, cardAccess, instanceAccess, patchAccess } from './access.js'
 import {
   badge, box, button, dialog, display, el, heading, hint, input, labeled, picture,
   row, select, stack, title,
@@ -87,15 +88,17 @@ function importDialog(ctx, template) {
   const self = entries(template.relations).filter(([, value]) =>
     value === template.id || list(value).includes(template.id)).map(([k]) => k)
   const values = initialValues(ctx, template, preview)
+  const access = cardAccess(source, template)
   const body = stack(header, labeled('Новый ID сущности', key),
     hint('Копия появится в кампании вне карты и состава. Проверьте доступ и владельца в её карточке.'),
+    accessDetails(access, Object.keys(instanceAccess(null, template)).length > 0),
     links.length > 0 && stack(heading('Внешние связи'), links),
     self.length > 0 && hint('Ссылки на себя получат новый ID · ' + self.join(', ')), values.node)
   const modal = dialog(ctx, 'Импорт заготовки .npent', body, async () => {
     const targets = new Map([...bindings].map(([id, field]) => [id, field.value]))
     const options = importOptions(source, preview, key.value.trim(), targets, values.read())
     check(ctx.source === source, 'Проект изменился. Откройте заготовку ещё раз.')
-    const next = await api.importEntity(copy(source), copy(template), options)
+    const next = await api.importEntity(copy(source), patchAccess(copy(template), access.read()), options)
     if (!modal.open || !modal.isConnected || ctx.source !== source) return
     if (!next) return false
     ctx.edit('Импортирована заготовка · ' + options.id, s => acceptImport(s, next, options.id, template.type),
@@ -132,7 +135,7 @@ export function exportButton(ctx, id) {
       if (done && ctx.source === source) ctx.message('Сохранена заготовка · ' + entityLabel(source, id))
     } catch (e) { ctx.message(e.message, true) }
     finally { control.disabled = false }
-  }, '', 'Сохранить итоговую сущность с её полями, связями и портретом')
+  }, '', 'Сохранить сущность с полями, связями, портретом и настройками доступа')
   control.dataset.maker = 'export-entity'
   return control
 }

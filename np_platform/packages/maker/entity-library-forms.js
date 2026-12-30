@@ -6,6 +6,7 @@ import {
   removeTemplate, renameBlank, renameTemplate, saveTemplate, selfLink,
 } from './entity-library.js'
 import { valueControl } from './script-controls.js'
+import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
 import {
   active, badge, box, button, confirmEdit, dialog, display, el, empty, hint, input, item,
@@ -37,13 +38,19 @@ export function blankEntityDialog(ctx, id) {
   const { source } = ctx
   const key = id ?? nextEntityId(source)
   const name = input(id ? entityLabel(source, id) : key)
+  const access = !id && cardAccess(source)
   const note = id ? 'При смене имени связи сохранятся.' : 'Добавится в кампанию без полей и участия в сцене.'
   dialog(ctx, id ? 'Изменить имя' : 'Пустая сущность',
-    stack(labeled('Имя сущности', name), row(badge('ID · ' + key), hint(note))), () => {
+    stack(labeled('Имя сущности', name), row(badge('ID · ' + key), hint(note)), access && accessDetails(access)), () => {
       check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
       if (id) ctx.edit('Имя сущности · ' + id, s => renameBlank(s, id, name.value))
-      else ctx.edit('Пустая сущность · ' + key, s => createBlank(s, name.value),
-        { page: 'entities', id: key, layer: 'campaign' })
+      else {
+        const patch = access.read()
+        ctx.edit('Пустая сущность · ' + key, s => {
+          const created = createBlank(s, name.value)
+          patchAccess(s.campaign.ui.entities[created], patch)
+        }, { page: 'entities', id: key, layer: 'campaign' })
+      }
     }, { ok: id ? 'Применить' : 'Создать', focus: name })
   name.select()
 }
@@ -150,6 +157,21 @@ export function saveTemplateButton(ctx, id) {
 
 function templateActions(ctx, sample, refresh) {
   const { source } = ctx
+  function accessDialog() {
+    const editor = cardAccess(source, sample.ui)
+    dialog(ctx, 'Доступ к шаблону · ' + sample.label,
+      stack(editor.node, hint('Настройки получат новые экземпляры. Уже созданные сущности сохранят свои значения.')), () => {
+        check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
+        const patch = editor.read()
+        if (!names(patch).length) return
+        ctx.edit('Доступ к шаблону · ' + sample.id, s => {
+          const template = s.campaign.templates.find(row => row.id === sample.id)
+          const info = patchAccess(template.ui || {}, patch)
+          set(template, 'ui', names(info).length ? info : undefined)
+        })
+        refresh(sample.id)
+      })
+  }
   function rename() {
     const label = input(sample.label)
     dialog(ctx, 'Переименовать шаблон', stack(labeled('Название шаблона', label),
@@ -168,7 +190,8 @@ function templateActions(ctx, sample, refresh) {
         refresh()
       })
   }
-  return row(command('rename-template', 'Переименовать', 'edit', rename),
+  return row(command('template-access', 'Карточка и доступ', 'eye', accessDialog),
+    command('rename-template', 'Переименовать', 'edit', rename),
     command('remove-template', 'Удалить шаблон', 'trash', remove, 'mk-danger'))
 }
 
@@ -199,11 +222,20 @@ function preview(ctx, inspection, sample, refresh) {
   const info = sample.ui
   const statuses = names(entity?.statuses)
   return stack(summary(source, sample), sample.kind === 'templates' && templateActions(ctx, sample, refresh),
+    accessPreview(info),
     info?.ownerField && hint('Личный предмет · владелец по связи «' + info.ownerField + '».'),
     info?.greeting && hint('Реплика · ' + info.greeting.field),
     statuses.length > 0 && hint('Начальные статусы · ' + statuses.join(', ')),
     !type ? hint('Тип недоступен. Проверьте правила и подключённые пакеты.') :
       rows.length ? box('mk-library-values', rows) : hint('У типа нет полей.'))
+}
+
+function instancePolicy(source, sample, target) {
+  const previous = target && get(source.campaign.ui?.entities, target)
+  const initial = instanceAccess(previous, sample.ui)
+  const editor = cardAccess(source, initial)
+  const note = target && hint('Имя команды и описание заготовки сохраняются. Из двух заданных уровней выбран более закрытый. Проверьте доступ перед применением.')
+  return { node: stack(note, accessDetails(editor, !!names(initial).length)), read: editor.read }
 }
 
 // Some campaigns have cycles of mandatory relations. Inspect all planned
@@ -212,6 +244,7 @@ function groupDialog(ctx, inspection, selected, full, parent) {
   const { source } = ctx
   const minimal = linkedSamples(source, inspection, selected, full.target, true)
   const keepArt = artworkChoice(source, selected, full.target)
+  const access = instancePolicy(source, selected, full.target)
   const compact = toggle('Только обязательные образцы', false)
   compact.node.hidden = minimal.members.length === full.members.length
   compact.control.dataset.maker = 'required-samples'
@@ -246,12 +279,14 @@ function groupDialog(ctx, inspection, selected, full, parent) {
     'Все экземпляры появятся в кампании одновременно, со связями друг с другом.'
   const modal = dialog(ctx, 'Связанные образцы',
     stack(hint(note + ' Карта и состав участников останутся прежними. Ctrl+Z отменит всю операцию.'),
-      compact.node, keepArt?.node, contents), async () => {
+      compact.node, keepArt?.node, contents, hint('Доступ задаётся для основного образца. Связанные сущности сохранят настройки своих шаблонов.'),
+      access.node), async () => {
       check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
       const current = plan
       const id = current.ids.get(selected.id)
+      const patch = access.read()
       const applied = await verifiedEdit(ctx, modal, 'Связанные образцы · ' + current.members.length,
-        s => applyGroup(s, current, keepArt?.value), { page: 'entities', id, type: selected.entity.type, layer: 'campaign' },
+        s => applyGroup(s, current, keepArt?.value, patch), { page: 'entities', id, type: selected.entity.type, layer: 'campaign' },
         compact.value ? ' Если правила используют дополнительные связи, снимите отметку «Только обязательные образцы».' : '')
       if (applied) parent.close()
       return applied
@@ -433,15 +468,16 @@ function instanceDialog(ctx, inspection, sample, target, parent) {
   key.readOnly = target !== undefined
   const label = input(initialLabel(source, sample, target))
   const keepArt = artworkChoice(source, sample, target)
+  const access = instancePolicy(source, sample, target)
   const fields = initialEditors(source, inspection, sample, target)
   const caption = target ? 'Заполнить сущность' : 'Новый экземпляр'
   const note = target ? 'ID и участие в сцене сохранятся. Изменения можно отменить.' :
     'Новая сущность появится в кампании вне карты и состава. Доступ настраивается в карточке.'
   const modal = dialog(ctx, caption, stack(summary(source, sample),
-    pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node, hint(note), fields.node), async () => {
+    pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node, hint(note), access.node, fields.node), async () => {
     check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
     const id = target ?? key.value.trim()
-    const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value }
+    const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value, access: access.read() }
     const accepted = await verifiedEdit(ctx, modal, (target ? 'Заполнена сущность · ' : 'Создана сущность · ') + id,
       s => applySample(s, inspection, sample, options),
       { page: 'entities', id, type: sample.entity.type, layer: 'campaign' })
