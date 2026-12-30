@@ -82,7 +82,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
 // Each exercise creates a clean browser context and writes only its own frames.
 const exercises = new Map([
   ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
-  ['tu60', 'handover'], ['qp60', 'placement'],
+  ['tu60', 'handover'], ['qp60', 'placement'], ['mt60', 'media-table'],
 ])
 const web = join(out, 'web')
 await mkdir(web)
