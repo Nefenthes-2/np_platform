@@ -1,7 +1,7 @@
 import { assetOf, catalogue, entityLabel, get, list, valuesOf } from './model.js'
 import { backgroundImage } from './asset-registry.js'
 import { markerPiece } from './board.js'
-import { paddedFrame } from './camera.js'
+import { terrainFrame } from './camera.js'
 import { visibilityMask } from '../engine/vision.js'
 import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
 import { hexCell, hexContour, hexCursor, hexGround, hexOverview } from './hex-paint.js'
@@ -330,6 +330,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   mini.dataset.npHint = 'Перетащите рамку или щёлкните по месту на карте'
   for (const canvas of [ground, marks]) canvas.setAttribute('aria-hidden', 'true')
   viewport.append(ground, actors, marks)
+  const selected = ids => ids.includes(state.id) || ids.some(id => state.selectedIds?.has(id))
   const nodes = new Map()
   const pieces = [...cells].map(([key, ids]) => {
     const [x, y] = key.split(',').map(Number)
@@ -423,7 +424,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
         tile.append(badge)
       }
       if (list(scene.hidden).includes(id)) tile.append(span('mk-secret', icon('lock', 14)))
-      tile.classList.toggle('mk-selected', occupants.includes(state.id))
+      tile.classList.toggle('mk-selected', selected(occupants))
       const active = occupants.length - waiting
       tile.classList.toggle('mk-conflict', active > 1 || active === 1 && tiles[y][x] === 0)
     }
@@ -456,15 +457,14 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     for (const { x, y, ids } of pieces) {
       if (x < 0 || y < 0 || x >= cols || y >= rows) continue
       g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
-      g.fillStyle = ids.includes(state.id) ? '#ffd470' : reserve.has(ids[0]) ? '#89cedc' : '#fff5db'
+      g.fillStyle = selected(ids) ? '#ffd470' : reserve.has(ids[0]) ? '#89cedc' : '#fff5db'
       const p = cellCenter(map, { x, y })
       g.fillRect(p.x * sx - 1.5, p.y * sy - 1.5, 3, 3)
     }
     g.globalAlpha = 1
   }
 
-  function overview(frame) {
-    const width = mini.clientWidth, height = mini.clientHeight
+  function overview(frame, width, height) {
     if (!width || !height) return
     const sx = width / extent.width, sy = height / extent.height
     const g = prepare(mini, width, height)
@@ -525,7 +525,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
         const p = cellCenter(map, { x, y }, step)
         g.arc(left + p.x, top + p.y, Math.max(3.2, step * 0.37), 0, Math.PI * 2)
         const waiting = reserve.has(ids[0])
-        const color = ids.includes(state.id) ? '#ffd063' : waiting ? '#94e9ff' : '#caf8e8'
+        const color = selected(ids) ? '#ffd063' : waiting ? '#94e9ff' : '#caf8e8'
         g.fillStyle = waiting ? '#132829a0' : color
         g.fill()
         g.strokeStyle = waiting ? color : '#172423'
@@ -536,23 +536,21 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     }
   }
 
-  // During a drag translate the last terrain pass. Repaint only when the
-  // viewport leaves the painted margin. At release, snap the grid to pixels again.
   function drawTerrain(frame, pan) {
-    const pad = pan ? 144 : 0
     const art = !!(image?.complete && image.naturalWidth)
-    const { width, height, step, left, top } = frame
-    if (!pan || !backdrop || backdrop.width !== width || backdrop.height !== height ||
-        backdrop.step !== step || backdrop.art !== art ||
-        Math.abs(left - backdrop.left) > pad || Math.abs(top - backdrop.top) > pad) {
-      const area = pan ? paddedFrame(frame, pad) : frame
-      ground.style.width = pan ? area.width + 'px' : ''
-      ground.style.height = pan ? area.height + 'px' : ''
+    const dpr = window.devicePixelRatio
+    const cached = backdrop?.art === art && backdrop.dpr === dpr ? backdrop.area : null
+    const area = terrainFrame(frame, pan, cached)
+    if (area !== cached) {
+      // Keep the fitted surface on its own layer through the zero offset.
+      ground.style.willChange = frame.step === frame.overview ? 'transform' : ''
+      ground.style.width = area.width === frame.width ? '' : area.width + 'px'
+      ground.style.height = area.height === frame.height ? '' : area.height + 'px'
       groundPass(area)
-      backdrop = pan ? { width, height, step, left, top, art } : null
+      backdrop = { area, art, dpr }
     }
-    ground.style.transform = pan ?
-      'translate(' + (left - backdrop.left - pad) + 'px,' + (top - backdrop.top - pad) + 'px)' : ''
+    const dx = frame.left - area.left, dy = frame.top - area.top
+    ground.style.transform = dx || dy ? 'translate3d(' + dx + 'px,' + dy + 'px,0)' : ''
   }
 
   function scaleActors(frame, names) {
@@ -579,8 +577,10 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
 
   function draw(frame, focus, pan) {
     const { x0, x1, y0, y1, left, top, step } = frame
+    // Read layout before writing the new transforms.
+    const mw = mini.clientWidth, mh = mini.clientHeight
     drawTerrain(frame, pan)
-    overview(frame)
+    overview(frame, mw, mh)
     const names = step >= 24 || step > frame.overview
     const resized = lastScale?.step !== step || lastScale?.names !== names
     if (resized) {
@@ -613,6 +613,8 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     }
     if (compact && step >= 24) {
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) add(x, y)
+      // Let the keyboard anchor leave the clip while the pointer is held.
+      if (pan) add(focus.x, focus.y)
     } else {
       if (names) {
         for (const { x, y } of pieces) {
@@ -621,7 +623,10 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
       }
       add(focus.x, focus.y)
       const p = state.cursor
-      if (p && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) add(p.x, p.y)
+      // Keep the one selected tile at fit zoom. Recreating it as the edge
+      // crosses the cursor repeatedly registers its portrait and focus.
+      if (p && (step === frame.overview ? p.x >= 0 && p.x < cols && p.y >= 0 && p.y < rows :
+        p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1)) add(p.x, p.y)
     }
     for (const [key, node] of nodes) {
       if (!seen.has(key)) { node.remove(); nodes.delete(key) }

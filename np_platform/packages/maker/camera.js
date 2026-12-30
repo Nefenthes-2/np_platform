@@ -31,6 +31,22 @@ export function paddedFrame(frame, pad) {
     y0: Math.max(0, y0 - dy), y1: Math.min(frame.rows, y1 + dy) }
 }
 
+// A fitted board is already smaller than the viewport. Paint it centered
+// once, even when the editor opens at a remembered off-center position.
+// At other scales keep just a small margin around the visible part.
+export function terrainFrame(frame, pan, previous) {
+  const { width, height, cols, rows, step, overview, left, top, map } = frame
+  const fit = step === overview
+  if (!fit && !pan) return frame
+  const pad = fit ? 0 : 144
+  if (previous?.step === step && previous.width === width + 2 * pad && previous.height === height + 2 * pad &&
+      previous.map === map && previous.cols === cols && previous.rows === rows &&
+      (fit ? previous.step === previous.overview :
+        Math.abs(left + pad - previous.left) <= pad && Math.abs(top + pad - previous.top) <= pad))
+    return previous
+  return fit ? cameraFrame(width, height, cols, rows, {}, map) : paddedFrame(frame, pad)
+}
+
 export function zoomCamera(frame, factor, px = frame.width / 2, py = frame.height / 2) {
   const { step, cx, cy, width, height, overview } = frame
   if (!factor) return {}
