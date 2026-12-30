@@ -18,6 +18,9 @@ const projectSigns = new Set([
 ])
 
 const drawings = {
+  import: 'M12 2v12m-5-5 5 5 5-5M4 13v7h16v-7',
+  picture: 'M3 4h18v16H3ZM3 17l5-6 4 4 3-3 6 6M16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  layers: 'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
   labels: 'M2 19 8 5l6 14M4 14h8m3-3c1-3 7-3 7 1v7m0-5c-10-2-8 9 0 3',
   layout: 'M3 4h18v16H3ZM3 8h18M8 8v12M16 8v12M8 16h8',
   grip: 'M8 5h.1M15 5h.1M8 12h.1M15 12h.1M8 19h.1M15 19h.1',

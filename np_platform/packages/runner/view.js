@@ -1,5 +1,6 @@
 import { entityPreview } from './ui/entity-preview.js'
 import { actionAccess, actionButton } from './ui/action-access.js'
+import { importWindow } from './ui/imports.js'
 import { workshopWindow } from './ui/workshop.js'
 import { saveNotice } from './ui/editions.js'
 import { paperWindow } from './ui/paper.js'
@@ -191,7 +192,7 @@ export function mountRunner(root, api) {
   }
   const palette = worldPalette({
     pointer, catalog: workshop.list, create: createAt, canCreate: () => !!state.extras?.workshop,
-    library: studio, draw: mode => {
+    library: studio, importFile: kind => files.open(kind), draw: mode => {
       pointer()
       return mode === 'mark' ? setMarking(true) : ink.pick(mode)
     },
@@ -211,6 +212,17 @@ export function mountRunner(root, api) {
     },
   })
   center.prepend(palette.node)
+  const files = importWindow({ screen, api, status: () => state, stage, palette: palette.node,
+    at: board.point, apply: workshop.applyImport, report,
+    ready: () => !disposed && !busy && !gesture && !modal.active() && !panelOpen() && !arrange.active(),
+    begin() {
+      context.close()
+      palette.cancel()
+      pointer()
+      suspendInput()
+      hidePeek()
+      description.dismiss()
+    } })
   const strokes = worldStrokes({ ...board.surface, palette, status: () => state,
     blocked: () => disposed || !!busy || modal.active() || panelOpen() || arrange.active() })
   const history = box('rn-chat-list')
@@ -433,7 +445,8 @@ export function mountRunner(root, api) {
       ...(gm ? [state.excursion
         ? tool('tools', t('Вылазка'), 'compass', modal.tools, 'rn-primary', t('Ведущий · подсказки и возврат к кампании'))
         : tool('tools', t('Ведущий'), 'crown', modal.tools)] : []),
-      ...(gm && state.extras?.workshop ? [tool('workshop', t('Мастерская'), 'hammer', studio)] : []),
+      ...(gm && state.extras?.workshop ? [tool('workshop', t('Мастерская'), 'hammer', studio),
+        tool('import', t('Импорт'), 'import', () => files.open())] : []),
       ...(state.paper ? [tool('paper', t('Листочек'), 'edit', () => { suspendInput(); paper.open() })] : []),
       tool('chat', unread ? t('Чат · ') + unread : t('Чат'), 'chat', toggleChat, 'rn-push', t('Чат (Ctrl + Enter)')),
       tool('players', t('Игроки'), 'group', modal.players),
@@ -697,6 +710,8 @@ export function mountRunner(root, api) {
     context.show({
       view, actor, target, anchor, event, existing,
       blocked: view.role === 'gm' && !actor ? '' : blocked,
+      importFile: state.extras?.workshop && view.role === 'gm' && !picker.active()
+        ? () => files.open(undefined, target.x != null ? target : undefined) : null,
       creation: state.extras?.workshop && view.role === 'gm' && target.x != null && !picker.active()
         ? { create: createAt, catalog: workshop.list, favorites: palette.favorites } : null,
       choose(entity) {
@@ -1228,6 +1243,7 @@ export function mountRunner(root, api) {
     access.update(next)
     paper.update(next)
     workshop.update(next)
+    files.update(next)
     timer.observe(next)
     // Повторный ответ о пустой сессии не должен закрывать вход по ссылке.
     if (api.web && !view && state.connection === 'offline' &&
@@ -1720,6 +1736,7 @@ export function mountRunner(root, api) {
       turns.reset()
       palette.cancel()
       access.destroy()
+      files.destroy()
       workshop.destroy()
       paper.destroy()
       strokes.destroy()

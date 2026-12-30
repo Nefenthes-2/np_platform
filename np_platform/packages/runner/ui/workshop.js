@@ -114,7 +114,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
         pending = null
         const now = status()
         if (disposed || active || workshopSeat(now) !== job.seat || now.view.sessionId !== job.next) return
-        if (job.id) select?.(job.id)
+        if (job.id && now.view.entities[job.id]) select?.(job.id)
         report?.(t('Правка применена.'))
       })
     }
@@ -454,5 +454,25 @@ export function workshopWindow({ screen, api, status, report, select }) {
     return load()
   }
 
-  return { open, list, create, update, destroy }
+  // Both entry points use the same one-shot receipt. The edition can
+  // reach a delegated GM before their RPC finishes.
+  async function applyImport(plan) {
+    const now = status(), seat = workshopSeat(now)
+    if (active || adding || disposed || !seat || pending) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+    const job = pending = { seat, from: now.view.sessionId, id: plan.kind === 'entity' ? plan.id : undefined }
+    try {
+      const result = await api.exchange('workshop.apply', { token: plan.token }, job.from)
+      if (result?.ok !== true) throw Error(t('Применение не подтверждено. Проверьте партию.'))
+      if (pending === job && !result.pending) {
+        Object.assign(job, { done: true, expected: result.sessionId })
+        advance(status())
+      } else if (pending === job) pending = null
+      return result
+    } catch (reason) {
+      if (pending === job) pending = null
+      throw reason
+    }
+  }
+
+  return { open, list, create, update, destroy, applyImport }
 }

@@ -100,13 +100,16 @@ function conflicts(ties) {
 }
 
 function comparison(before, after) {
+  // On the owner route the host already stripped out all non-pack layers,
+  // including their kind and private references.
+  const visible = rows => layersOf(rows.map(row => ({ kind: 'pack', ...row })))
   // Safe for an owner playing as a guest. A skip may include a private
   // property path and reason. Only the fact of the skip can appear here.
-  const previous = new Map(layersOf(before).map((p, index) => [p.id, { p, index }]))
+  const previous = new Map(visible(before).map((p, index) => [p.id, { p, index }]))
   const list = box('rn-pack-list')
   const value = (p, index) => t('№{index} · приоритет {value}', { index: index + 1, value: effective(p) }) +
     ' · ' + stateLabel(p)
-  layersOf(after).forEach((p, index) => {
+  visible(after).forEach((p, index) => {
     const old = previous.get(p.id)
     const a = old ? value(old.p, old.index) : '—'
     const b = value(p, index)
@@ -124,11 +127,12 @@ function changedValue(label, value) {
     value === undefined ? span('rn-muted', t('Отсутствует')) : el('pre', '', JSON.stringify(value)))
 }
 
-function consequences({ revision: rev, warnings }, count) {
+function consequences({ revision: rev, warnings, packId }, count) {
   return stack(line(span('', revision(rev)), span('', t('Изменений · {count}', { count })),
     span(warnings ? 'rn-pack-gold' : 'rn-good', t('Конфликтов после применения · {count}', { count: warnings }))),
   box('rn-pack-caution', icon('info'), span('',
-    t('После применения начнётся новый сеанс. Ведущему нужно будет заново подтвердить назначения персонажей. Проект автора сохранится без изменений.'))))
+    t(packId ? 'Пакет может изменить правила и доступ к данным для всех. Назначения персонажей сохранятся.'
+      : 'После применения начнётся новый сеанс. Ведущему нужно будет заново подтвердить назначения персонажей. Проект автора сохранится без изменений.'))))
 }
 
 export function packDialogs({ api, status, show, close, report, setLive }) {
@@ -441,13 +445,15 @@ export function packDialogs({ api, status, show, close, report, setLive }) {
     const request = status()?.extras?.packs?.approval
     if (!request?.id) return false
     const { id, revision: rev, fromName, count } = request
-    const page = screen('approval', t('Изменение приоритетов'), s => {
+    const page = screen('approval', t(request.packId ? 'Подключить пакет' : 'Изменение приоритетов'), s => {
       const next = s.extras.packs.approval
       return owner(s) && s.view.revision === rev && next?.id === id && next.revision === rev &&
         next.fromName === fromName && next.count === count
     })
     if (!page) return false
-    page.content.append(el('strong', '', t('Ведущий «{name}» предлагает изменить порядок или приоритеты пакетов.', { name: fromName })))
+    page.content.append(el('strong', '', request.packId
+      ? t('Ведущий «{name}» предлагает подключить пакет «{pack}».', { name: fromName, pack: request.packId })
+      : t('Ведущий «{name}» предлагает изменить порядок или приоритеты пакетов.', { name: fromName })))
     page.run('packs.proposal', { id }, proposal => {
       if (proposal.fromName !== fromName || proposal.revision !== rev || proposal.count !== count)
         throw Error(expired())

@@ -1,4 +1,7 @@
 export default {
+  'Подключить пакет': 'Enable pack',
+  'Ведущий «{name}» предлагает подключить пакет «{pack}».': 'GM “{name}” wants to enable “{pack}”.',
+  'Пакет может изменить правила и доступ к данным для всех. Назначения персонажей сохранятся.': 'The pack may affect rules and access for everyone. Character assignments will carry over.',
   'Пакеты': 'Packs',
   'Конфликт пакетов': 'Pack conflict',
   'Пакеты с равным приоритетом задали разные значения.': 'Packs with equal priority set different values.',

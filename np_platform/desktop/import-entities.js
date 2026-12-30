@@ -127,6 +127,7 @@ export function entityInfo(env, row, chosenOwnerField) {
     const def = reference(fields, ownerField, 'selection.ownerField')
     ensure(def.relation && !group(def.type), 'TYPE', 'selection.ownerField', 'выберите одиночную связь с владельцем')
     entry.ownerField = ownerField
+    if (def.type.endsWith('?')) entry.ownerOptional = true
     entry.owners = candidates(env, base(def.type)).filter(p => participant.has(p.id))
     const old = get(row.entity.relations, ownerField)
     if (entry.owners.some(e => e.id === old)) entry.owner = old
@@ -135,6 +136,9 @@ export function entityInfo(env, row, chosenOwnerField) {
       : 'Проверьте владельца. Связь определена по правилам текущей кампании.'
   } else if (row.portable && Object.values(fields).some(def => def.relation && !group(def.type))) {
     entry.warning = 'Файл не задаёт личного владельца. Проверьте доступ перед добавлением.'
+    entry.ownerFields = Object.entries(fields).filter(([, def]) => def.relation && !group(def.type))
+      .map(([name, def]) => ({ name, optional: def.type.endsWith('?'),
+        owners: candidates(env, base(def.type)).filter(p => participant.has(p.id)) }))
   }
 
   const { refs, slots } = connectionFields(row, fields)
@@ -149,6 +153,7 @@ export function entityInfo(env, row, chosenOwnerField) {
     }
     if (names.has(ownerField)) options = options.filter(o => participant.has(o.id))
     const link = { id, fields: [...names], type: wanted.join(' · '), options }
+    if (link.fields.every(f => fields[f].type.endsWith('?'))) link.optional = true
     if (!slots.has(id) && options.some(item => item.id === id)) link.value = id
     if (options.some(item => isLocal(env, item.id))) layer = true
     entry.links.push(link)

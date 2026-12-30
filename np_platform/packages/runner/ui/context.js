@@ -163,7 +163,11 @@ export function targetMenu(screen, api, access) {
         pin.dataset.contextMark = ''
         footer.append(pin)
       }
-      if (importFile) footer.append(item(t('Импорт'), 'open', importFile))
+      if (importFile) {
+        const load = item(t('Импорт'), 'import', importFile)
+        load.dataset.contextImport = ''
+        footer.append(load)
+      }
       if (footer.childElementCount) menu.append(footer)
       locate()
       async function worker() {

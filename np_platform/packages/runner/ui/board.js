@@ -838,6 +838,7 @@ export function createBoard(stage, controls) {
 
   return {
     surface: { board, scroller },
+    point: event => map ? locate(event) : undefined,
     art(next) {
       status = next
       const before = background.active()

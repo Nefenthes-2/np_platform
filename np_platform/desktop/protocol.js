@@ -22,7 +22,7 @@ const makerScreens = [
 const runnerScreens = [
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|sound\.css|music-transfer\.js)$/,
   /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion|preferences|world-palette|room-files|room-hub|paper|workshop|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format)\.js)$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion|preferences|world-palette|room-files|room-hub|paper|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format)\.js)$/,
 ]
 
 export const platformHome = 'np://desktop/desktop/platform.html'
