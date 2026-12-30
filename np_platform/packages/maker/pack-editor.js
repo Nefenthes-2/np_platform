@@ -1,12 +1,13 @@
 // An open manager edits one private candidate. Only Project resolves conflicts.
 // A successful final review is a single Maker edit (or a new, saved document).
 import { check, copy, Draft, get, group, list, move, names, record, set } from './model.js'
-import { active, badge, box, confirmEdit, dialog, el, heading, hint, input, item, jsonDialog,
+import { active, badge, box, button, confirmEdit, dialog, el, heading, hint, input, item, jsonDialog,
   labeled, mini, recordRow, row, section, span, stack } from './ui.js'
 import { configure, issuesOf, packRows, putPack, removePack, summaryOf } from './pack-model.js'
 import { command, entityFieldDialog, headerDialog, packTag, priorityInput, reportActions } from './pack-forms.js'
 import { changesView, entriesView, layersView, mapView } from './pack-review.js'
 import { address, reportText } from './pack-report.js'
+import { confirmPackExport, externalOwners } from './export-access.js'
 
 const policyName = value => value === 'atomic' ? 'Целиком · atomic' : 'Частично · fluid'
 const earlier = 'В старом формате каждый пакет заменяет сущность целиком в порядке подключения. Исходная сборка и её сохранения продолжат работать отдельно.'
@@ -137,10 +138,16 @@ function packDetail(manager, info) {
     confirmEdit(ctx, 'Убрать пакет «' + id + '»?',
       'Из черновика исчезнет пакет и его местный приоритет. Отдельный файл .nppack останется на диске.',
       'Убрать', () => edit('Снят пакет', next => removePack(next, index))))
-  const exportFile = ctx.api.exportPack && command('export', 'Экспорт .nppack', 'export', () => run(async valid => {
-    const result = await ctx.api.exportPack(pack)
-    if (valid() && result) notify('Пакет сохранён · ' + result.path)
-  }))
+  const exportFile = ctx.api.exportPack && command('export', 'Экспорт .nppack', 'export', async () => {
+    const active = enabled && !layer?.skipped && answer.buildId
+    const owners = externalOwners(pack, active ? project : undefined, answer.report)
+    if (owners.size && !(await confirmPackExport(ctx, owners))) return
+    if (!manager.valid()) return
+    await run(async valid => {
+      const result = await ctx.api.exportPack(pack)
+      if (valid() && result) notify('Пакет сохранён · ' + result.path)
+    })
+  })
   const deps = list(pack.requires).map(dep => {
     if (typeof dep?.id !== 'string') return span('mk-pack-problem', 'Укажите ID в свойствах пакета.')
     const text = dep.id + (dep.version ? ' · ' + dep.version : ' · любая версия')
@@ -171,7 +178,7 @@ function composition(manager) {
   function create(selection) {
     const available = selection ? answer.available : undefined
     if (selection && !available) return manager.notify('Для отбора данных нужна успешная сборка.', true)
-    headerDialog(ctx, { project, available, async submit(options, modal) {
+    headerDialog(ctx, { project, available, report: answer.report, async submit(options, modal) {
       const pack = available ? await ctx.api.makePack(project, options) : { format: 2, ...options }
       if (!modal.open || !manager.valid() || !pack) return false
       add(pack)

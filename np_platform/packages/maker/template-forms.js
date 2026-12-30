@@ -1,4 +1,5 @@
-import { check, copy, entityLabel, entries, fieldUI, list, sceneBoards, set } from './model.js'
+import { check, copy, entityInfo, entityLabel, entries, fieldUI, list, sceneBoards, set } from './model.js'
+import { confirmEntityExport } from './export-access.js'
 import { acceptImport, importOptions, previewTemplate } from './templates.js'
 import { valueControl } from './script-controls.js'
 import { accessDetails, cardAccess, instanceAccess, patchAccess } from './access.js'
@@ -129,13 +130,17 @@ export function exportButton(ctx, id) {
   if (sceneBoards(source.campaign.scene).some(([, b]) => b?.map?.terrain?.id === id))
     return hint('Сущность с сеткой цен переносится вместе с проектом.')
   const control = button('Сохранить .npent', 'export', async () => {
-    control.disabled = true
     try {
+      const card = entityInfo(source, id)
+      if (card?.ownerField && !(await confirmEntityExport(ctx, id, card))) return
+      if (ctx.source !== source || !control.isConnected) return
+      control.disabled = true
       const done = await api.exportEntity(copy(source), id)
       if (done && ctx.source === source) ctx.message('Сохранена заготовка · ' + entityLabel(source, id))
     } catch (e) { ctx.message(e.message, true) }
     finally { control.disabled = false }
   }, '', 'Сохранить сущность с полями, связями, портретом и настройками доступа')
+  control.disabled = source.pack_format === 2 && !!ctx.checking
   control.dataset.maker = 'export-entity'
   return control
 }

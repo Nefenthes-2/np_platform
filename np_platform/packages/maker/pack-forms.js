@@ -3,6 +3,7 @@ import { active, area, box, button, dialog, hint, input, jsonDialog,
   labeled, mini, pair, row, section, select, span, stack, toggle } from './ui.js'
 import { priorityOf, sections, uniqueId } from './pack-model.js'
 import { address } from './pack-report.js'
+import { inventoryLinks } from './export-access.js'
 
 export function packTag(node, tag) {
   node.dataset.pack = tag
@@ -54,8 +55,11 @@ function requirements(entries) {
   }
 }
 
-function selectionForm(available) {
+function selectionForm(available, owners) {
   const checked = Object.fromEntries(sections.map(([key]) => [key, new Set()]))
+  const help = hint('Подписи и нужные изображения добавятся автоматически. Выберите также связанные типы и объекты, если их нет в другой игре.')
+  const notice = packTag(box('mk-pack-warning'), 'owner-notice')
+  notice.setAttribute('role', 'status')
   const search = packTag(input('', 'Найти по ID', 'search'), 'selection-query')
   search.setAttribute('aria-label', 'Искать в выбранной группе')
   search.onkeydown = event => { if (event.key === 'Enter' && !event.ctrlKey) event.preventDefault() }
@@ -76,6 +80,15 @@ function selectionForm(available) {
   const chosen = () => Object.values(checked).reduce((total, items) => total + items.size, 0)
   function refresh() {
     counts.textContent = 'Всего выбрано · ' + chosen()
+    const missing = new Set()
+    for (const [item, { owner }] of owners) {
+      if (checked.entities.has(item) && !checked.entities.has(owner)) missing.add(owner)
+    }
+    notice.hidden = !missing.size
+    help.hidden = !!missing.size
+    notice.replaceChildren()
+    if (missing.size) notice.append('Владельцы вне выбора. Проверьте доступ к их инвентарю перед экспортом.',
+      box('mk-hint', [...missing].join(', ')))
     for (const { key, title, tab, label } of controls) {
       label.textContent = title + ' · ' + checked[key].size + '/' + list(available[key]).length
       active(tab, key === category)
@@ -116,9 +129,7 @@ function selectionForm(available) {
   search.oninput = draw
   draw()
   return {
-    node: section('Из итогового проекта',
-      hint('Подписи и нужные изображения добавятся автоматически. Выберите также связанные типы и объекты, если их нет в другой игре.'),
-      tabs, row(search, all, clear), rows, counts),
+    node: section('Из итогового проекта', help, notice, tabs, row(search, all, clear), rows, counts),
     read() {
       check(chosen(), 'Сначала выберите данные в одной из групп.')
       return Object.fromEntries(sections.filter(([key]) => checked[key].size)
@@ -127,7 +138,7 @@ function selectionForm(available) {
   }
 }
 
-export function headerDialog(ctx, { project, pack, available, submit }) {
+export function headerDialog(ctx, { project, pack, available, report, submit }) {
   const id = packTag(input(pack?.id ?? uniqueId(list(project.packs).map(p => p?.id), 'pack-')), 'id')
   id.readOnly = !!pack
   const name = packTag(input(pack?.name, 'Необязательно'), 'name')
@@ -145,7 +156,7 @@ export function headerDialog(ctx, { project, pack, available, submit }) {
   }
   policy.onchange()
   const dependencies = !available && requirements(pack?.requires)
-  const selection = available && selectionForm(available)
+  const selection = available && selectionForm(available, inventoryLinks(project, report))
   const body = stack(row(labeled('ID пакета', id), labeled('Версия', version), labeled('Название пакета', name)),
     pair(labeled('Приоритет автора', priority), labeled('Политика конфликтов', policy)), explanation,
     !available && dependencies.node, selection?.node)
