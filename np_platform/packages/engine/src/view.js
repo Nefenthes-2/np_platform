@@ -114,7 +114,9 @@ export function projectView(build, live, sessionId, user) {
       id, type, label: meta?.label ?? id, fields, fieldInfo, ancestors,
       actions, controlled: controlled || !!(actions.length && intervening(build, state, user, id)),
     }
-    if (meta?.portrait) entity.portrait = meta.portrait
+    // Ссылка на попутно использованный портрет тоже открывает байты фона.
+    if (meta?.portrait && (!state.sight || meta.portrait !== build.scene.map.background))
+      entity.portrait = meta.portrait
     if (typeof meta?.description === 'string' && !state.mentions?.(meta.description)) entity.description = meta.description
     if (!gm) entity.assigned = canControl(state, user, id)
     if (index?.positions.has(id) && Object.hasOwn(fields, build.scene.map.x) && Object.hasOwn(fields, build.scene.map.y))

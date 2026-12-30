@@ -1,8 +1,9 @@
 import { sightGrid, visitVisible } from '../vision.js'
 import { isHex } from '../grid.js'
 import { requireThat, record, token } from './protocol.js'
-import { loadMemory, branchMemory, remember } from './exploration.js'
+import { loadMemory, branchMemory, remember, observedMaterial } from './exploration.js'
 import { level } from './access.js'
+import { concealed } from './visibility.js'
 
 // Флаг u считает кодовые точки, включая знаки за пределами BMP.
 const badgePattern = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,6}$/u
@@ -17,8 +18,9 @@ export function validateMap(build, { index, schema }) {
     const invalidLandscape = 'Проверьте размер оформления карты и легенду'
     requireThat(record(landscape) && record(landscape.legend) && Array.isArray(landscape.rows) &&
       landscape.rows.length === index.tiles.length && landscape.rows.every(row =>
-        typeof row === 'string' && row.length === index.width && /^[A-Za-z0-9]+$/.test(row) &&
-        [...row].every(code => Object.hasOwn(landscape.legend, code))),
+        typeof row === 'string' && row.length === index.width &&
+        [...row].every(code => (map.standard && code === ' ') ||
+          (/^[A-Za-z0-9]$/.test(code) && Object.hasOwn(landscape.legend, code)))),
     'MAP', invalidLandscape)
     for (const item of Object.values(landscape.legend)) {
       requireThat(record(item) && (item.opaque === undefined || typeof item.opaque === 'boolean'), 'MAP', invalidLandscape)
@@ -50,23 +52,29 @@ export function openFog(build, live, restored) {
 }
 
 export function createFog(map, index, memory) {
-  if (!map?.fog) return null
+  const manualOnly = !map?.fog
+  if (manualOnly && !map?.visibility?.hidden) return null
+  const grid = manualOnly
+    ? { width: index.width, height: index.tiles.length, grid: map.grid }
+    : sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid })
   return {
-    grid: sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid }),
+    grid, manualOnly, visibility: map.visibility,
     tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
     sources: new Map(), memory, cache: new Map(),
   }
 }
 
 function gridFor(fog, map, index) {
-  if (index.tiles === fog.tiles && map.landscape === fog.landscape) return fog.grid
+  if (index.tiles === fog.tiles && map.landscape === fog.landscape && map.visibility === fog.visibility)
+    return fog.grid
   requireThat(index.width === fog.grid.width && index.tiles.length === fog.grid.height,
     'MAP', 'Размер карты с туманом не должен меняться во время партии')
   return sightGrid({ tiles: index.tiles, landscape: map.landscape, grid: map.grid })
 }
 
 function observeSource(build, schema, world, id, player, index, grid, previous) {
-  const { field, radius: fallback } = build.scene.map.fog
+  const { map } = build.scene
+  const { field, radius: fallback } = map.fog
   const { x, y } = index.positions.get(id)
   const type = build.script.entities[id].type
   const value = field && Object.hasOwn(schema.types[type].fields, field) ? world.get(id, field) : null
@@ -74,7 +82,12 @@ function observeSource(build, schema, world, id, player, index, grid, previous) 
   if (previous && previous.x === x && previous.y === y && previous.radius === radius &&
       previous.player === player) return previous
   const source = { x, y, radius, player, cells: [] }
-  visitVisible(grid, source, cell => source.cells.push(cell))
+  // Спрятанный разведчик не оставляет ни ореола, ни следа новой
+  // разведки. Раскрытие ведущим само по себе не разведка фигуры.
+  if (!concealed(map, x, y)) visitVisible(grid, source, cell => {
+    if (!map.visibility?.hidden || !concealed(map, cell % index.width, Math.floor(cell / index.width)))
+      source.cells.push(cell)
+  })
   return source
 }
 
@@ -104,6 +117,7 @@ export function recordStep(trail, build, live, world, index) {
 export function nextFog(build, live, previousFog, { trail, retained } = {}) {
   const { state, index, schema, world } = live
   const { map } = build.scene
+  if (!map.fog) return createFog(map, index, null)
   const last = trail ?? previousFog
   const grid = gridFor(last, map, index)
   const memory = trail?.memory ?? branchMemory(last.memory)
@@ -112,6 +126,8 @@ export function nextFog(build, live, previousFog, { trail, retained } = {}) {
     for (const [id, player] of Object.entries(state.assignments)) {
       if (!index.positions.has(id) || state.pending.includes(id) || state.hidden.includes(id)) continue
       if (level(build.ui?.entities?.[id]?.visibility) === 'private') continue
+      const { x, y } = index.positions.get(id)
+      if (concealed(map, x, y)) continue
       const previous = retained?.get(id) ?? (grid === last.grid ? last.sources.get(id) : null)
       const source = observeSource(build, schema, world, id, player, index, grid, previous)
       sources.set(id, source)
@@ -120,7 +136,7 @@ export function nextFog(build, live, previousFog, { trail, retained } = {}) {
       if (!retained || source !== previous) remember(memory, id, source.cells, index.tiles, state.revision)
     }
   }
-  return { grid, tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
+  return { grid, visibility: map.visibility, tiles: index.tiles, landscape: map.landscape, edited: !!map.materialHistory,
     sources, memory, cache: new Map() }
 }
 
@@ -135,13 +151,20 @@ export function knowledge(fog, player, visibilityOnly = false) {
   if (cached) return cached
   const { width, height } = fog.grid
   const visible = new Uint8Array(width * height)
+  if (fog.manualOnly) visible.fill(2)
   for (const [, source] of sources)
     for (const cell of source.cells) visible[cell] = 2
+  // Временное значение 3 не даёт подставить старое наблюдение
+  // поверх закрытой клетки. В ответе видимость всегда 0, 1 или 2.
+  for (const [y, values] of fog.visibility?.rows ?? []) {
+    for (const [x, code] of values) visible[y * width + x] = code === '2' ? 2 : 3
+  }
   // На промежуточных ревизиях достаточно прав на фигуру и источник
   // действия. Стоимость и память по всей карте нужны лишь на концах окна.
   if (visibilityOnly) return { width, visible }
   const remembered = sources.map(([id]) => fog.memory?.pieces.get(id)).filter(Boolean)
   const observed = fog.edited && remembered.length ? new Float64Array(width * height) : null
+  const materials = remembered.some(p => p.material) ? new Uint8Array(width * height) : null
   const tiles = [], rows = []
   let minCost = Infinity
   for (let y = 0; y < height; y++) {
@@ -150,13 +173,15 @@ export function knowledge(fog, player, visibilityOnly = false) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x
       let cost = null
-      if (visible[i]) cost = fog.tiles[y][x]
+      if (visible[i] === 3) visible[i] = 0
+      else if (visible[i]) cost = fog.tiles[y][x]
       else {
         let when = 0
         for (const history of remembered) {
           if (history.when[i] <= when) continue
           when = history.when[i]
           cost = history.cost[i]
+          if (materials) materials[i] = history.material?.[i] ?? 0
           visible[i] = 1
         }
         if (observed) observed[i] = when
@@ -168,7 +193,7 @@ export function knowledge(fog, player, visibilityOnly = false) {
     rows.push(mask)
     tiles.push(row)
   }
-  const result = { width, minCost, tiles, rows, visible, observed }
+  const result = { width, minCost, tiles, rows, visible, observed, materials }
   if (isHex(fog.grid)) result.grid = 'hex'
   fog.cache?.set(key, result)
   return result
@@ -198,19 +223,17 @@ export function mapView(index, map, sight) {
       if (sight.rows[y][x] === '0') line += ' '
       else {
         let code = row[x]
-        if (sight.rows[y][x] === '1' && map.materialHistory) {
+        if (sight.rows[y][x] === '1' && (map.materialHistory || sight.materials)) {
           const i = y * sight.width + x
-          const changes = map.materialHistory.get(i)
-          // Первая правка ПОСЛЕ наблюдения помнит прежний материал.
-          const change = changes?.find(item => item.revision > sight.observed[i])
-          if (change) code = change.before
+          code = observedMaterial(map, sight.width, i, sight.observed?.[i], sight.materials)
         }
-        known.add(code)
+        if (code !== ' ') known.add(code)
         line += code
       }
     }
     return line
   })
-  result.landscape = { rows: publicRows, legend: Object.fromEntries([...known].map(id => [id, legend[id]])) }
+  if (!map.standard || known.size)
+    result.landscape = { rows: publicRows, legend: Object.fromEntries([...known].map(id => [id, legend[id]])) }
   return result
 }

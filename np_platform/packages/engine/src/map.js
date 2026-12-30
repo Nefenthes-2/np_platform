@@ -1,5 +1,6 @@
 import { requireThat, counter, record, token } from './protocol.js'
 import { gridKind, isHex, neighbors } from '../grid.js'
+import { validateVisibility } from './visibility.js'
 
 // Работаем только с локальной копией сцены. В старые карты и снимки
 // поле grid не добавляем, политику правил в NP Script не передаём.
@@ -8,7 +9,9 @@ export function configureMaps(scene, { grid = 'square', assets }) {
   for (const board of [scene, ...Object.values(scene.atlas?.boards ?? {})]) {
     const map = board?.map
     if (!map) continue
-    requireThat(record(map) && (map.grid === undefined || ['square', 'hex'].includes(map.grid)),
+    requireThat(record(map) && ['visibility', 'standard', 'materialHistory'].every(k => !Object.hasOwn(map, k)),
+      'MAP', 'Правки ведущего не входят в описание исходной карты')
+    requireThat(map.grid === undefined || ['square', 'hex'].includes(map.grid),
       'MAP', 'Укажите квадратную или шестиугольную сетку карты')
     const kind = gridKind(grid, map)
     requireThat(grid === 'both' || grid === kind, 'MAP', 'Правила не поддерживают сетку карты')
@@ -54,6 +57,7 @@ export function terrainIndex(world, map) {
     row.every(cost => Number.isFinite(cost) && cost >= 0)), 'MAP', 'Нужна прямоугольная сетка стоимости клеток')
   if (map.landscape) requireThat(map.landscape.rows?.length === tiles.length &&
     map.landscape.rows[0]?.length === width, 'MAP', 'Размер настила должен совпасть с оформлением')
+  validateVisibility(map, width, tiles.length)
   let minCost = Infinity
   for (const row of tiles) for (const cost of row) if (cost > 0 && cost < minCost) minCost = cost
   return { tiles, width, minCost }

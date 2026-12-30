@@ -77,7 +77,7 @@ export function envelope(request) {
   requireThat(token(kind) && Object.hasOwn(commands, kind))
   const keys = ['sessionId', 'requestId', 'revision', 'kind', ...commands[kind]]
   const optional = kind === 'mode' ? ['participants', 'actor']
-    : kind === 'paint' ? ['cost', 'material']
+    : kind === 'paint' ? ['cost', 'material', 'visibility']
     : kind === 'stamp' ? ['cells', 'count', 'hidden']
     : kind === 'batch' ? ['field', 'value']
     : kind === 'ruling' ? ['change']

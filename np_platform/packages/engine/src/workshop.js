@@ -2,6 +2,7 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { counter, record, requireThat, token } from './protocol.js'
 import { membersOf } from './modes.js'
 import { absent, terrainIndex } from './map.js'
+import { planBoard } from './board-edits.js'
 
 function compatible(ok, why) {
   requireThat(ok, 'INCOMPATIBLE', why)
@@ -11,7 +12,9 @@ function compatible(ok, why) {
 // параметры заготовки. Одного сходства имени с заготовкой недостаточно.
 function blanks(from, to, previous, options) {
   const valid = record(options) && [null, Object.prototype].includes(Object.getPrototypeOf(options)) &&
-    Object.keys(options).every(key => key === 'replace')
+    Object.keys(options).every(key => key === 'replace' || key === 'replaceMap')
+  compatible(valid && (options.replaceMap === undefined || typeof options.replaceMap === 'boolean'),
+    'Для замены статической карты укажите replaceMap как логическое значение.')
   const ids = valid && Object.hasOwn(options, 'replace') && options.replace !== undefined ? options.replace : []
   compatible(valid && Array.isArray(ids) && ids.every(token) && new Set(ids).size === ids.length,
     'Для замены укажите список разных ID заготовок в replace.')
@@ -54,8 +57,8 @@ function mapChanges(before, after, fresh) {
   }
 }
 
-// Из сравнения сцен исключаются только проверенные добавления. Сетки,
-// правила переходов, старые команды, видимость и карты сверяет transferState.
+// Из сравнения сцен исключаются только проверенные добавления и
+// разрешённые явно изменения активной карты. Правила переходов прежние.
 export function workshopPlan(from, to, previous, options) {
   const replaced = blanks(from, to, previous, options)
   const fresh = new Set(replaced)
@@ -80,16 +83,21 @@ export function workshopPlan(from, to, previous, options) {
       team.members = prior.members
     }
   }
+  const replaceMap = planBoard(from, to, scene, previous, options.replaceMap)
   const firstMap = !before.map && !!scene.map
   if (firstMap) {
-    compatible(previous.state.turns.mode === 'free' && !scene.atlas && Array.isArray(scene.map.terrain),
-      'Первую карту можно добавить в свободном режиме. Нужен статический настил без атласа.')
+    // Существующие герои не получают позицию задним числом.
+    // Явный импорт не запускает смену режима или первый ход заново.
+    compatible(previous.state.turns.mode === 'free' || options.replaceMap === true,
+      'Первую карту можно добавить в свободном режиме или явно импортировать во время боя.')
+    compatible(!scene.atlas && Array.isArray(scene.map.terrain),
+      'Для первой карты нужен статический настил без атласа.')
     additions([], scene.map.pieces, fresh, 'список фигур первой карты')
     scene.map = before.map
   } else mapChanges(before.map, scene.map, fresh)
   for (const [key, board] of Object.entries(scene.atlas?.boards ?? {}))
     mapChanges(before.atlas?.boards[key]?.map, board.map, fresh)
-  return { scene, fresh, joined, hidden, replaced, firstMap }
+  return { scene, fresh, joined, hidden, replaced, firstMap, replaceMap }
 }
 
 // Диагностика относится только к повторной сверке уже проверенной истории

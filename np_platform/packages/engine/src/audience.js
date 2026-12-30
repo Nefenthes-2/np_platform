@@ -59,7 +59,8 @@ export function recipient(build, live, user, { visibilityOnly = false, sessionId
 }
 
 export function restrictedEntry(build, entry) {
-  return !!entry.public && (!!build.atlas || !!build.scene.map?.fog || entry.refs.some(id => build.owners.has(id)))
+  return !!entry.public && (!!build.atlas || !!build.scene.map?.fog ||
+    !!build.scene.map?.visibility?.hidden || entry.refs.some(id => build.owners.has(id)))
 }
 
 function witnessed(state, player, entry, action) {
@@ -87,7 +88,7 @@ export function recordWitnesses(build, before, live) {
     entry.refs.some(id => level(build.ui?.entities?.[id]?.visibility) !== 'public')
   const changes = deltas(build, entry)
   if (!restricted && !changes.length) return
-  const players = before.fog
+  const players = before.fog && !before.fog.manualOnly
     ? new Set([...before.fog.sources.values()].map(s => s.player))
     : new Set(Object.values(before.state.assignments))
   // Для обычной публичной записи проверяем также наблюдателя без фигур.

@@ -6,7 +6,8 @@ import { describeCommand } from './actions.js'
 import { deltas } from './journal.js'
 import { copyMeta } from './brush-objects.js'
 import { isBrush } from './brushes.js'
-import { open, refreshSight, sessionBuild } from './state.js'
+import { open, refreshSight, sessionBuild, snapshot as saveLive } from './state.js'
+import { preserveBoard } from './board-edits.js'
 import { requireThat } from './protocol.js'
 import { gridKind } from '../grid.js'
 import { checkPlacements, workshopConflict, workshopPlan, workshopState } from './workshop.js'
@@ -335,11 +336,15 @@ export function prepareWorkshop(from, to, saved, options, current, limits) {
     workshopState(from, to, build, result.state, plan)
     const live = open(build, result.state, undefined, limits)
     checkPlacements(live, plan.fresh)
+    if (plan.replaceMap) preserveBoard(previous, live)
     if (current) {
       // Ни опции createSession, ни снимок не могут подтвердить места.
       live.state.pending = [...current.state.pending]
-      refreshSight(live, live.fog, { retained: current.fog?.sources })
+      refreshSight(live, live.fog, plan.replaceMap ? undefined : { retained: current.fog?.sources })
     }
+    // После импорта кодируем стоимость относительно нового настила.
+    // Состояние из файла не получает подтверждённых мест живого стола.
+    if (plan.replaceMap) result.state = { ...saveLive(live), pending: result.state.pending }
     return { ...result, build, live }
   } catch (error) {
     if (error.code === 'INCOMPATIBLE') throw error

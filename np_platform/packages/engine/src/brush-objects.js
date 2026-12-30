@@ -61,7 +61,8 @@ export function stamp(build, state, schema, cmd, live, receipts, created) {
   // ведущий специально открыл. Решение не зависит от вошедших игроков.
   const parent = build.created?.get(source)
   const protectedSpare = !cells && !!(parent?.protectedSpare || build.excluded?.has(source) ||
-    (map?.pieces.includes(source) && (map.fog || (map.presence && Object.hasOwn(map.presence, source)))))
+    (map?.pieces.includes(source) && (map.fog || map.visibility?.hidden ||
+      (map.presence && Object.hasOwn(map.presence, source)))))
   const closed = hidden ?? (protectedSpare || state.hidden.includes(source))
   // Запас не занимает клетку, но при постановке его копии снова
   // действует условие появления исходного образца на этой доске.

@@ -50,7 +50,12 @@ test('Атлас. Одна координата на трёх досках, дв
   const [, hold] = t.send(stamp('crate', point(2, 2))).worldTools.created
   assert.ok(t.view().entities[hold])
   t.send(setBoard('pier'))
-  assert.equal(t.view('gm').worldTools.materials, undefined)
+  // У причала нет авторской легенды. Палитра доступна сразу, вид
+  // нетронутой доски остаётся прежним до первого покрытия.
+  assert.equal(t.view('gm').map.landscape, undefined)
+  assert.equal(t.view('gm').worldTools.materials.x.kind, 'wall')
+  assert.equal(t.view('gm').worldTools.materialCosts.x, 0)
+  assert.equal(t.view('gm').worldTools.materials.D, undefined)
   assert.equal(t.view().entities[hold], undefined)
   assert.equal(t.view().entities[deck], undefined)
   const prior = t.save().world

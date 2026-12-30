@@ -19,7 +19,7 @@ import { fieldIndex } from './fields.js'
 import { level } from './access.js'
 import { configureAudience, recordWitnesses, restrictedEntry } from './audience.js'
 import { noteTravel } from './journal.js'
-import { saveMemory } from './exploration.js'
+import { saveMemory, saveMaterials, loadMaterials } from './exploration.js'
 import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
 import { validateParameters } from './parameters.js'
@@ -40,7 +40,7 @@ export function sessionBuild(source) {
 export function snapshot(live) {
   const { state, world, fog, index } = live
   const memory = live.memories ? saveBoards(live) : saveMemory(fog?.memory, index)
-  return structuredClone({ ...state, ...memory, world: world.save() })
+  return structuredClone({ ...state, ...memory, ...saveMaterials(live), world: world.save() })
 }
 
 function validateWorld(build, world, saved) {
@@ -144,7 +144,7 @@ function validateState(build, world, state, schema) {
       continue
     }
     if (isStroke(entry.kind)) {
-      const next = replayStroke(active, expected, schema, entry, cancelled.has(i), flags)
+      const next = replayStroke(active, expected, schema, entry, cancelled.has(i), flags, world)
       if (cancelled.has(i)) {
         undone = replayBoard(next, entry)
         continue
@@ -275,6 +275,7 @@ export function open(build, saved, seed, limits) {
   const live = { build: active, world, state, schema, index, timed: build.timers.length > 0 }
   if (active.atlas) loadBoards(active, live, restored)
   else live.fog = openFog(active, live, restored)
+  loadMaterials(live)
   if (active.access || active.atlas || live.fog || active.owners.size || active.conditionalPieces || active.created || active.filterBrush)
     live.fields = fieldIndex(active, schema)
   return live
@@ -321,7 +322,8 @@ export function finish(build, live, before, trail) {
 // При живой смене сборки права владельцев остаются за теми же местами.
 // Источники обзора нужно вычислить по новому миру даже без нового хода.
 export function refreshSight(live, previousFog, options) {
-  live.fog = previousFog ? nextFog(live.build, live, previousFog, options) : null
+  live.fog = previousFog ? nextFog(live.build, live, previousFog, options)
+    : createFog(live.build.scene.map, live.index, null)
   if (live.memories && live.fog?.memory) {
     live.memories = new Map(live.memories)
     live.memories.set(live.state.board, live.fog.memory)

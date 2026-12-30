@@ -1,4 +1,34 @@
 import { counter, record, requireThat } from './protocol.js'
+import { paintVisibility } from './visibility.js'
+import { terrainIndex } from './map.js'
+
+// Это палитра ведущего на доске без авторского оформления. Пробел
+// внутри созданного слоя сохраняет изначальный вид незакрашенных клеток.
+const surfaces = {
+  f: { label: 'Пол', kind: 'floor', color: '#a28c73' },
+  x: { label: 'Стена', kind: 'wall', color: '#403941' },
+  g: { label: 'Трава', kind: 'grass', color: '#91aa62' },
+  p: { label: 'Дорога', kind: 'road', color: '#c4a15f' },
+  h: { label: 'Подлесок', kind: 'forest', color: '#4b7749' },
+  w: { label: 'Глубокая вода', kind: 'water', color: '#286887', opaque: false },
+  v: { label: 'Брод', kind: 'water', color: '#56acb8' },
+  b: { label: 'Мост', kind: 'bridge', color: '#b86c39' },
+}
+const prices = { f: 1, x: 0, g: 1, p: 1, h: 2, w: 0, v: 2, b: 1 }
+
+export function palette(map) {
+  if (!map) return {}
+  return map.landscape && !map.standard ? { materials: map.landscape.legend }
+    : { materials: surfaces, materialCosts: prices }
+}
+
+// Определяем цену до выбора ветви мира. В закрытой команде останется
+// конкретная стоимость, не зависящая от последующих версий палитры.
+export function pricedPaint({ build, schema }, cmd) {
+  if (cmd.cost !== undefined || typeof cmd.material !== 'string') return cmd
+  const cost = palette(build.scene.map).materialCosts?.[cmd.material]
+  return Number.isFinite(cost) && canPaintCost(build, schema) ? { ...cmd, cost } : cmd
+}
 
 export function canPaintCost(build, schema) {
   const terrain = build.scene.map?.terrain
@@ -76,13 +106,10 @@ export function changePieces(build, added, erased, gate) {
 // Для памяти разведки достаточно истории только перекрашенных клеток.
 // Версию наблюдения уже содержит explored. Историю получаем из закрытого
 // журнала и не дублируем карты или их легенды в файле сохранения.
-function paintMaterial(build, { cells, material, revision }) {
-  const { map } = build.scene
-  const rows = map.landscape.rows.slice()
+function paintMaterial(map, { cells, material, revision }, index) {
+  const rows = map.landscape ? map.landscape.rows.slice() : Array(index.tiles.length).fill(' '.repeat(index.width))
   const changed = new Map()
-  // Даже без запоминания клеток прежние копии оформления в полях
-  // мира остаются закрыты за туманом и на других досках.
-  const history = map.fog || build.atlas ? new Map(map.materialHistory) : null
+  const history = map.fog && map.fog.memory !== false ? new Map(map.materialHistory) : null
   for (const { x, y } of cells) {
     if (rows[y][x] === material) continue
     if (!changed.has(y)) changed.set(y, [...rows[y]])
@@ -94,7 +121,8 @@ function paintMaterial(build, { cells, material, revision }) {
   }
   if (!changed.size) return map
   for (const [y, row] of changed) rows[y] = row.join('')
-  return { ...map, landscape: { ...map.landscape, rows }, ...(history && { materialHistory: history }) }
+  const landscape = { legend: map.landscape?.legend ?? surfaces, rows }
+  return { ...map, landscape, ...(history && { materialHistory: history }), ...(!map.landscape && { standard: true }) }
 }
 
 function paintPrices(tiles, { cells, cost }) {
@@ -106,18 +134,29 @@ function paintPrices(tiles, { cells, cost }) {
   return rows
 }
 
-export function paint(build, schema, cmd, live, receipts) {
-  const { cost, material, cells } = cmd
-  checkCells(build, cells, 1024, live?.index)
+export function paint(build, schema, cmd, live, receipts, restoredWorld) {
+  const { cost, material, cells, visibility } = cmd
   const { map } = build.scene
+  // Для первого покрытия нужны фактические размеры динамического поля.
+  // При загрузке отменённый штрих проверяем, но не строим его слой.
+  const index = live?.index ?? (restoredWorld && map && !map.landscape && material !== undefined
+    ? terrainIndex(restoredWorld, map) : undefined)
+  checkCells(build, cells, 1024, index)
   const { terrain, landscape } = map
-  requireThat(cost !== undefined || material !== undefined, 'PAINT', 'Выберите стоимость или материал')
+  requireThat(cost !== undefined || material !== undefined || visibility !== undefined,
+    'PAINT', 'Выберите стоимость, материал или видимость')
   let updated = map
   if (material !== undefined) {
-    requireThat(typeof material === 'string' && /^[A-Za-z0-9]$/.test(material) && landscape &&
-      Object.hasOwn(landscape.legend, material), 'PAINT', 'Выберите материал из легенды текущей карты')
-    updated = paintMaterial(build, cmd)
+    const { materials, materialCosts } = palette(map)
+    requireThat(typeof material === 'string' && /^[A-Za-z0-9]$/.test(material) &&
+      Object.hasOwn(materials, material), 'PAINT', 'Выберите материал из легенды текущей карты')
+    if (live && materialCosts && cost === undefined) {
+      requireThat(cells.every(({ x, y }) => !!index.tiles[y][x] === !!materialCosts[material]),
+        'PAINT', 'Проходимость этого настила задают правила. Выберите совместимое покрытие')
+    }
+    if (landscape || index) updated = paintMaterial(map, cmd, index)
   }
+  if (visibility !== undefined) updated = paintVisibility(updated, cmd)
   if (cost !== undefined) {
     requireThat(Number.isFinite(cost) && cost >= 0, 'PAINT', 'Стоимость клетки должна быть числом от нуля')
     requireThat(canPaintCost(build, schema), 'PAINT', 'Стоимость задаёт недоступное для записи поле правил')
@@ -133,7 +172,7 @@ export function paint(build, schema, cmd, live, receipts) {
       requireThat(cells.every(({ x, y }) => actual[y]?.[x] === cost), 'PAINT', 'Правила изменили стоимость выбранных клеток')
     }
   }
-  if (live) requireThat(updated.landscape !== landscape ||
+  if (live) requireThat(updated.landscape !== landscape || updated.visibility !== map.visibility ||
     (cost !== undefined && cells.some(({ x, y }) => live.index.tiles[y][x] !== cost)),
   'PAINT', 'Такие значения уже заданы')
   return updated === map ? build : withMap(build, updated)

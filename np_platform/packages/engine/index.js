@@ -10,6 +10,7 @@ import { recipient } from './src/audience.js'
 import { rememberTravel, revalidateTravel } from './src/travel.js'
 import { applyStroke, isBrush, undoBrush } from './src/brushes.js'
 import { prepareWorkshop } from './src/transfer.js'
+import { pricedPaint } from './src/brush-maps.js'
 export { lineOfSight, visibilityMask } from './vision.js'
 export { transferState, transferWorkshop } from './src/transfer.js'
 
@@ -53,6 +54,7 @@ function makeSession(build, live, limits) {
   function brush(user, cmd, preview = false) {
     requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
     if (cmd.kind === 'undoBrush') return undoBrush(live, cmd)
+    if (cmd.kind === 'paint') cmd = pricedPaint(live, cmd)
     const metadata = (cmd.kind === 'batch' && (cmd.op === 'hide' || cmd.op === 'show')) ||
       (cmd.kind === 'paint' && (cmd.cost === undefined || Array.isArray(live.build.scene.map?.terrain)))
     const candidate = draft(live, cmd.kind, metadata ? live.world : undefined, { preview })

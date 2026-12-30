@@ -2,7 +2,8 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { GM, fieldIndex } from './fields.js'
 import { requireThat } from './protocol.js'
 import { configureMovement } from './movement.js'
-import { canPaintCost, paint } from './brush-maps.js'
+import { canPaintCost, paint, palette } from './brush-maps.js'
+import { visibilityRows } from './visibility.js'
 import { batch, stamp, stampable } from './brush-objects.js'
 
 export const isStroke = kind => kind === 'paint' || kind === 'stamp' || kind === 'batch'
@@ -11,14 +12,14 @@ export const isBrush = kind => isStroke(kind) || kind === 'undoBrush'
 export function worldTools(build, live) {
   const { schema } = live
   const { map } = build.scene
-  const materials = map?.landscape?.legend
   return {
     created: [...(build.created?.keys() ?? [])],
     stampable: live.world.ids.filter(id => stampable(build, schema, id)),
     // В обычном листе можно настроить стартовую позицию резерва.
     // Пакетное изменение поля исключает координаты на всех досках.
     ...(map && { coordinates: { x: map.x, y: map.y, pieces: [...(build.atlas?.pieces ?? map.pieces)] } }),
-    ...(materials && { materials }),
+    ...palette(map),
+    ...(map?.visibility && { visibility: visibilityRows(map, live.index) }),
     canPaintCost: canPaintCost(build, schema),
     canUndo: !!live.undo,
   }
@@ -28,7 +29,9 @@ export function brushText(cmd) {
   if (cmd.kind === 'paint') {
     const cost = cmd.cost === undefined ? '' : ' · цена ' + cmd.cost
     const material = cmd.material === undefined ? '' : ' · материал ' + cmd.material
-    return 'Ведущий изменил клетки · ' + cmd.cells.length + cost + material
+    const modes = { hide: 'скрыть', show: 'раскрыть', auto: 'авто' }
+    const visibility = cmd.visibility === undefined ? '' : ' · видимость ' + modes[cmd.visibility]
+    return 'Ведущий изменил клетки · ' + cmd.cells.length + cost + material + visibility
   }
   if (cmd.kind === 'stamp') return 'Ведущий создал копии «' + cmd.source + '» · ' + (cmd.count ?? cmd.cells.length)
   if (cmd.kind === 'undoBrush') return 'Ведущий отменил последний штрих'
@@ -70,17 +73,17 @@ function record(build, cmd, receipts = [], created = []) {
 
 // Сеанс и проверка журнала применяют одни и те же правки метаданных.
 // Только живая ветвь получает доступ к NP Script для изменения мира.
-function stroke(build, state, schema, cmd, live) {
+function stroke(build, state, schema, cmd, live, restoredWorld) {
   const receipts = [], created = []
   let next
-  if (cmd.kind === 'paint') next = paint(build, schema, cmd, live, receipts)
+  if (cmd.kind === 'paint') next = paint(build, schema, cmd, live, receipts, restoredWorld)
   if (cmd.kind === 'stamp') next = stamp(build, state, schema, cmd, live, receipts, created)
   if (cmd.kind === 'batch') next = batch(build, state, schema, cmd, live, receipts)
   // На открытой карте раньше могло не быть журнала видимости полей.
   // Для предшествующих записей сохраняем исходный доступ. Дальше
   // следим и за формулами, которые зависят от скрытой копии.
   if (!build.filterBrush && !build.atlas && !build.scene.map?.fog && !build.owners.size && !build.conditionalPieces &&
-      (cmd.kind === 'stamp' || cmd.op === 'hide' || cmd.op === 'show'))
+      (cmd.kind === 'stamp' || cmd.op === 'hide' || cmd.op === 'show' || cmd.visibility === 'hide'))
     next = { ...next, filterBrush: cmd.revision + 1 }
   return { next, receipts: receipts.map(compact), created }
 }
@@ -106,10 +109,10 @@ export function undoBrush(live, cmd) {
   return { ...live.undo, state }
 }
 
-export function replayStroke(build, state, schema, entry, cancelled, flags) {
+export function replayStroke(build, state, schema, entry, cancelled, flags, world) {
   const { command, receipts } = entry
   const shadow = cancelled ? { ...state, hidden: state.hidden.slice() } : state
-  const { next, created } = stroke(build, shadow, schema, command)
+  const { next, created } = stroke(build, shadow, schema, command, undefined, cancelled ? undefined : world)
   const count = command.kind === 'paint' ? Number(command.cost !== undefined && !Array.isArray(build.scene.map.terrain))
     : command.op === 'erase' ? command.actors.length : Number(command.kind === 'stamp' || command.op === 'set')
   requireThat(receipts.length === count && receipts.every(r => Array.isArray(r?.changes)) &&
