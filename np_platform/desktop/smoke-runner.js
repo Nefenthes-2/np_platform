@@ -447,7 +447,12 @@ export async function studioRunner({ click, until, invoke, js, perform }, point,
     assert.equal(await js(doc + '.lang'), language)
     assert.equal(await js(doc + '.dataset.npTheme'), language === 'en' ? 'garnet' : 'emerald')
     assert.equal(await js(doc + '.dataset.npShape'), language === 'en' ? 'hex' : 'square')
-    assert.equal(await js('document.querySelector("#runner [data-runner=save]").innerText'), language === 'en' ? 'Save' : 'Сохранить')
+    // Compact menus may collapse the caption into a labelled icon.
+    const save = 'document.querySelector("#runner [data-runner=save]")'
+    const label = language === 'en' ? 'Save' : 'Сохранить'
+    assert.equal(await js(save + '.getAttribute("aria-label")'), label)
+    assert.equal(await js(save + '.dataset.npHint'), label + ' (Ctrl + S)')
+    assert.equal(await js(save + '.querySelector(".rn-caption").textContent'), label)
     assert.equal(await js('document.querySelector("#context").innerText'), view.name)
     const result = await invoke('status')
     assert.equal(result.view.sessionId, after.sessionId)
