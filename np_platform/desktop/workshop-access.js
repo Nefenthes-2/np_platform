@@ -88,7 +88,13 @@ export function applyAccess(ui, access) {
 }
 
 function cardEqual(a, b) {
-  return entityAccessKeys.every(k => a[k] === b[k])
+  // A reset from the form sends the effective levels. Reuse the author's
+  // precise representation, including omitted defaults and the old gm alias.
+  return entityAccessKeys.every(k => {
+    if (k === 'visibility') return level(a[k]) === level(b[k])
+    if (k === 'inventoryVisibility') return level(a[k] ?? 'owner') === level(b[k] ?? 'owner')
+    return a[k] === b[k]
+  })
 }
 
 export function changeAccess(work, home, edit, env) {

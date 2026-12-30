@@ -50,7 +50,7 @@ export async function accessTutorial({ win, table, frames, testPath }) {
     const { view, extras } = await status()
     const { card, fields, actions } = await invoke('exchange', 'workshop.access',
       { id: 'ira', stamp: extras.workshop.stamp }, view.sessionId)
-    return { card: { visibility: 'public', inventoryVisibility: 'owner', ...card }, fields, actions }
+    return { card, fields, actions }
   }
 
   async function fill(key, text) {

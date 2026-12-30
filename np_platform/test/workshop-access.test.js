@@ -122,6 +122,28 @@ test('Уровни полей и действий распространяютс
   assert.equal(view(host).revision, revision)
 })
 
+test('Сброс карточки возвращает исходные права без записи явных значений по умолчанию', async t => {
+  for (const original of [{}, { visibility: 'gm', inventoryVisibility: 'owner' }]) {
+    const source = await example('crossing')
+    Object.assign(source.campaign.ui.entities.ira, original)
+    const base = buildProject(source), g = game(t, source)
+    const before = await read(g, 'ira')
+    const after = { visibility: original.visibility ? 'private' : 'public', inventoryVisibility: 'owner' }
+    await change(g, 'ira', { visibility: 'protected', inventoryVisibility: 'private', team: 'Запад' })
+    await change(g, 'lev', { description: 'Писарь' })
+    await change(g, 'ira', { ...after, team: null })
+    assert.deepEqual(await read(g, 'ira'), before)
+    const layer = decodeSave(g.download(), base).workshop.layer
+    assert.deepEqual(Object.keys(layer.access.entities), ['lev'])
+    const copy = game(t)
+    copy.recover(g.project(), g.download())
+    assert.deepEqual(await read(copy, 'ira'), before)
+    assert.equal((await read(copy, 'lev')).card.description, 'Писарь')
+    await change(copy, 'lev', { description: null })
+    assert.equal(decodeSave(copy.download(), base).workshop?.layer.access, undefined)
+  }
+})
+
 test('Правка доступа · данные вне схемы, чужой ID и устаревший запрос не меняют стол', async t => {
   const source = await example('crossing'), base = buildProject(source)
   const g = game(t, source)
