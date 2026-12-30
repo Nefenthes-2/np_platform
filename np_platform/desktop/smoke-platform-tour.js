@@ -267,6 +267,8 @@ export async function fullTour({ win, home, table, maker, at, frames, guide, tes
     await checkTheme('garnet')
     await home.click('[data-pref-option=emerald]')
     await checkTheme('emerald')
+    await home.click('[data-pref-option=daylight]')
+    await checkTheme('daylight')
     await home.click('[data-pref-action=cancel]')
     await checkTheme('night')
     assert.equal(await page('location.hash'), '#np9-start')
