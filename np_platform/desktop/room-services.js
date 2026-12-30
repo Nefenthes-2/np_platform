@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { copyDesk } from '../packages/runner/src/copy-desk.js'
 import { encodeProject } from '../packages/project/index.js'
 import { partyBytes, selectedMaterial, previewSelection } from './party-state.js'
+import { portalVotes } from './portal-votes.js'
 import { priorityDesk } from './priority-desk.js'
 import { hostTransfer } from './host-transfer.js'
 import { writeCheckpoint } from './material-files.js'
@@ -18,6 +19,7 @@ const title = value => String(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim
 export function roomServices({ storage, table, home, away, install, resetLibrary, stop, flush }) {
   const people = () => table().members?.() ?? []
   const notify = () => table().refreshExtras?.()
+  const votes = portalVotes({ session: () => (away() ?? home()).session, people, notify })
   const piles = priorityDesk({ root: storage.root, openPath: storage.openPath, home, away, people, install, notify })
   const workshop = gameWorkshop({ home, away, people, install, proposePack: piles.proposePack,
     takeUpload: (...args) => table().takeUpload(...args) })
@@ -48,6 +50,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
   }
 
   function reset() {
+    votes.clear()
     workshop.clear()
     request = undefined
     piles.clear()
@@ -56,6 +59,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
   }
 
   function dispose() {
+    votes.clear()
     workshop.clear()
     copies?.dispose()
     move?.dispose()
@@ -111,6 +115,8 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
   function summary(seat, view) {
     if (!game || !home()) return
     const extras = {}
+    const poll = votes.summary(seat, view)
+    if (poll) extras.portal = poll
     const packs = piles.summary(seat, view)
     if (packs) extras.packs = packs
     if (seat.gm) {
@@ -220,6 +226,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     try {
       if (op.startsWith('move.')) return await move.command(seat.id, op.slice(5), data)
       requireActive()
+      if (op === 'portal.vote') return votes.vote(seat, data)
       if (op.startsWith('workshop.')) return await workshop.command(seat, op, data)
       if (op === 'copy.selection') {
         if (!seat.host) forbidden()
@@ -255,6 +262,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
       canHost, summary, reset, exchange,
       frozen: () => !!(closed || move?.frozen()),
       disconnect(id) {
+        votes.disconnect(id)
         copies?.disconnect(id)
         move?.disconnect(id)
         piles.clear()
