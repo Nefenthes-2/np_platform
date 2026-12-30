@@ -36,7 +36,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
   function followTheme(frame, address) {
     frame.web.ipc.on('np:guide-theme', (event, name) => {
       if (event.senderFrame !== frame.web.mainFrame || event.senderFrame.url !== address ||
-          !['emerald', 'night', 'garnet'].includes(name)) return
+          !['emerald', 'night', 'garnet', 'daylight'].includes(name)) return
       frame.theme = name
       if (frame === current) syncTheme()
     })

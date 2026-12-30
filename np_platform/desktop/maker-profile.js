@@ -30,7 +30,7 @@ function settings(readLanguage, readPreferences, previous, storageChange) {
   if (typeof locale !== 'string' || !/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/i.test(locale)) locale = 'ru'
   const value = stored(preferenceKey)
   try { prefs = readPreferences ? readPreferences(value) : JSON.parse(value) } catch { /* damaged preference */ }
-  const theme = ['night', 'garnet'].includes(prefs?.theme) ? prefs.theme : 'emerald'
+  const theme = ['night', 'garnet', 'daylight'].includes(prefs?.theme) ? prefs.theme : 'emerald'
   const shape = ['circle', 'hex'].includes(prefs?.shape) ? prefs.shape : 'square'
   const brightness = Number.isFinite(prefs?.brightness) ? Math.min(140, Math.max(60, Math.round(prefs.brightness))) : 100
   const active = pack?.pack?.language === locale ? pack.pack : null

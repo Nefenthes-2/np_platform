@@ -14,7 +14,7 @@ const text = {
   shape: 'Форма фигур',
   shapes: [['square', 'Квадрат'], ['circle', 'Круг'], ['hex', 'Гекс']],
   theme: 'Тема',
-  themes: [['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат']],
+  themes: [['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат'], ['daylight', 'Дневной свет']],
   turn: 'Ваш ход',
   brightness: 'Яркость',
   volume: 'Громкость',

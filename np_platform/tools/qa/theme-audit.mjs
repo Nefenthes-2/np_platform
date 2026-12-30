@@ -3,6 +3,7 @@
 // node --preserve-symlinks tools/qa/theme-audit.mjs --out=before --shots=maker-predicate,web-paper
 // node --preserve-symlinks tools/qa/theme-audit.mjs --out=after --compare=before/audit.json
 // Optional PLAYWRIGHT_PATH, BROWSER_PATH, --areas=platform,maker,index,web and --width=1024 --height=680.
+// Add --contrast=daylight or --contrast=all to find candidate contrast issues.
 // Use a new output directory on each run. Add --strict=true to reject
 // leftover green UI fills. Canvas content and user colour swatches are excluded.
 import assert from 'node:assert/strict'
@@ -34,7 +35,7 @@ let web
 async function launch(area) {
   const page = await browser.newPage({ viewport, locale: 'ru-RU', serviceWorkers: 'block' })
   page.on('pageerror', e => errors.push(area + ' ' + diagnostic(e)))
-  page.setDefaultTimeout(4800)
+  page.setDefaultTimeout(10_000)
   page.setDefaultNavigationTimeout(30_000)
   if (area === 'web') {
     const backups = autosaves({ store: { list: () => [], write() {} } })
@@ -103,7 +104,7 @@ async function openExample(page, mode, id = 'lighthouse') {
 
 // Only measure painted UI, including generated header ornaments, inside the
 // foremost dialog (if any). Game content and semantic signals are out of scope.
-function computedPanels() {
+function computedPanels(scanContrast) {
   const ignored = [
     'svg', 'img', 'canvas', 'video', 'meter', 'progress', 'option', 'input[type=color]',
     '.gen-legend', '.gen-heat-grid', '.gen-chip', '.mk-zone-sample',
@@ -128,6 +129,51 @@ function computedPanels() {
     const hit = document.elementFromPoint(Math.max(0, left) + width / 2, Math.max(0, top) + height / 2)
     if (!hit || !e.contains(hit) && !hit.contains(e)) return 0
     return Math.round(width * height)
+  }
+  // Probe normal text against CSS fills. Ignore images and canvas artwork and
+  // report contrast candidates for visual review. Never copy text or input values.
+  const pen = scanContrast && document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const colors = new Map(), bases = new WeakMap()
+  function parseColor(color) {
+    if (!colors.has(color)) {
+      pen.clearRect(0, 0, 1, 1)
+      pen.fillStyle = color
+      pen.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data
+      colors.set(color, [r, g, b, a / 255])
+    }
+    return colors.get(color)
+  }
+  const cover = (paint, base) => base.map((v, i) => paint[i] * paint[3] + v * (1 - paint[3]))
+  function surface(el) {
+    if (!el) return [255, 255, 255]
+    if (bases.has(el)) return bases.get(el)
+    const s = getComputedStyle(el)
+    const fill = parseColor(s.backgroundColor)
+    let color = cover(fill, fill[3] === 1 ? [0, 0, 0] : surface(el.parentElement))
+    if (s.backgroundImage.startsWith('linear-gradient')) {
+      const stops = s.backgroundImage.match(/(?:rgba?|color|oklab|oklch)\([^)]+\)/g) || []
+      if (stops.length) {
+        const a = cover(parseColor(stops[0]), color)
+        const b = cover(parseColor(stops.at(-1)), color)
+        color = a.map((v, i) => (v + b[i]) / 2)
+      }
+    }
+    bases.set(el, color)
+    return color
+  }
+  const luminance = rgb => rgb.map(v => v / 255)
+    .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+  const hex = rgb => '#' + rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')
+  function contrast(el, s) {
+    if (el.closest(':disabled,[aria-disabled=true],input[type=range],input[type=file]')) return
+    const base = surface(el)
+    const ink = cover(parseColor(s.color), base)
+    const a = luminance(base), b = luminance(ink)
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    const min = parseFloat(s.fontSize) >= (Number(s.fontWeight) >= 700 ? 18.67 : 24) ? 3 : 4.5
+    return { fg: hex(ink), bg: hex(base), ratio: Math.round(ratio * 100) / 100, min }
   }
   const modal = document.querySelectorAll('dialog:modal')
   const open = [...document.querySelectorAll('dialog[open],.rn-dialog,.rn-layout-menu,.rn-target-menu')].filter(e => e.getClientRects().length)
@@ -156,6 +202,7 @@ function computedPanels() {
       add('background-color', s.backgroundColor)
       if (s.backgroundImage.includes('gradient') && !s.backgroundImage.includes('url('))
         add('background-image', s.backgroundImage)
+      if (text && !suffix && scanContrast) row.contrast = contrast(el, s)
       if (text || suffix && s.content !== '""') add('color', s.color)
       const sides = new Set()
       for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
@@ -196,15 +243,15 @@ function palette(value) {
   return values
 }
 
-function compare(rows, night, garnet) {
+function compare(rows, ...variants) {
   const index = list => new Map(list.map(row => [row.key, row]))
-  const n = index(night), g = index(garnet), grouped = new Map()
+  const byTheme = variants.map(index), grouped = new Map()
   let sampled = 0, changed = 0
   for (const { key, selector, paints, area } of rows) {
-    if (n.get(key)?.selector !== selector || g.get(key)?.selector !== selector) continue
+    if (byTheme.some(t => t.get(key)?.selector !== selector)) continue
     for (const [property, value] of Object.entries(paints)) {
       sampled++
-      const unchanged = ['night', 'garnet'].filter((_, i) => (i ? g : n).get(key).paints[property] === value)
+      const unchanged = themes.slice(1).filter((_, i) => byTheme[i].get(key).paints[property] === value)
       if (!unchanged.length) {
         changed++
         continue
@@ -224,7 +271,7 @@ function compare(rows, night, garnet) {
 }
 
 const screens = {}
-const themes = ['emerald', 'night', 'garnet']
+const themes = ['emerald', 'night', 'garnet', 'daylight']
 const folder = options.out && resolve(options.out)
 const shots = new Set((options.shots || '').split(','))
 async function theme(page, name) {
@@ -253,21 +300,31 @@ async function sample(page, name) {
             .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
           const light = luminance(getComputedStyle(button).backgroundColor)
           const dark = luminance(getComputedStyle(button.querySelector('svg')).color)
-          return (light + 0.05) / (dark + 0.05)
+          return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
         })
         assert.ok(contrast >= 4.5, name + ' · ' + id + ' · play icon contrast ' + contrast)
       }
       proxies.push(await page.evaluate(() => getComputedStyle(document.querySelector(
         'body[data-component=platform],.np-head')).getPropertyValue('--np-panel').trim()))
-      rows.push(await page.evaluate(computedPanels))
-      if (folder && (shots.has('all') || shots.has(name)))
+      rows.push(await page.evaluate(computedPanels, options.contrast === id || options.contrast === 'all'))
+      if (folder && (shots.has('all') || shots.has(name) || shots.has(id)))
         await page.screenshot({path: join(folder, name + '-' + id + '.png'), animations: 'disabled'})
     }
   } finally {
     await theme(page, base || 'emerald')
   }
-  assert.equal(new Set(proxies).size, 3, name + ' did not receive all three theme palettes')
+  assert.equal(new Set(proxies).size, themes.length, name + ' did not receive all theme palettes')
   const result = compare(...rows)
+  for (const [i, list] of rows.entries()) {
+    const checked = list.filter(row => row.contrast)
+    if (!checked.length) continue
+    const issues = new Map()
+    for (const { selector, contrast: pair } of checked) {
+      if (pair.ratio < pair.min) issues.set(selector + pair.fg + pair.bg, { selector, ...pair })
+    }
+    result.contrast ??= {}
+    result.contrast[themes[i]] = { checked: checked.length, review: [...issues.values()] }
+  }
   result.palette = Object.fromEntries(themes.map((id, i) => [id, proxies[i]]))
   assert(result.sampled, 'No visible styles on ' + name)
   screens[name] = result
@@ -347,6 +404,7 @@ async function makerPanels(page) {
   await open('add-status', by('add-status'), () =>
     open('hook', page.locator('.mk-status-hook-button').first()))
   await section('entities')
+  await page.locator('[data-entity=ira]').first().click()
   await open('access', page.getByText('Карточка и доступ', { exact: true }).first())
   await open('entity-library', by('entity-library'), async () => {
     await page.locator('[data-library-tab=entities]').click()

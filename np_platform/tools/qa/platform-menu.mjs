@@ -94,15 +94,19 @@ try {
   }
   await page.setViewportSize({width:1366,height:768})
   // A themed background with the original menu panels is a partial update.
-  const palette = () => page.evaluate(() => {
-    const css = selector => getComputedStyle(document.querySelector(selector))
-    return [
-      css('.compass').borderTopColor, css('.compass').backgroundImage,
-      css('#choices [data-action=maker]').backgroundImage, css('#recent-heading').color,
-      css('#recents').backgroundColor, css('#bottom button').borderTopColor,
-      css('.sky').filter, css('.brand').color,
-    ]
-  })
+  const palette = async () => {
+    // When the preview closes, its swatch can leave the pointer over Maker.
+    await page.mouse.move(1, 1)
+    return page.evaluate(() => {
+      const css = selector => getComputedStyle(document.querySelector(selector))
+      return [
+        css('.compass').borderTopColor, css('.compass').backgroundImage,
+        css('#choices [data-action=maker]').backgroundImage, css('#recent-heading').color,
+        css('#recents').backgroundColor, css('#bottom button').borderTopColor,
+        [css('.sky').filter, css('.sky').backgroundImage].join(' '), css('.brand').color,
+      ]
+    })
+  }
   const emerald = await palette()
   const switchTheme = async id => {
     await click('settings')
@@ -110,7 +114,7 @@ try {
     await page.waitForSelector('html[data-np-theme="'+id+'"]')
     return palette()
   }
-  for(const id of ['night','garnet']){
+  for(const id of ['night','garnet','daylight']){
     const preview = await switchTheme(id)
     assert.ok(preview.every((v,i)=>v!==emerald[i]), id+' must change every launcher surface')
     await page.keyboard.press('Escape')

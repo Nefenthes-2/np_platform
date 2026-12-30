@@ -155,6 +155,7 @@
   & .np-pref-shape .np-pref-sample { flex: none; height: 15px; width: 15px; background: currentColor }
   & [data-pref-option=circle] .np-pref-sample { border-radius: 50% }
   & [data-pref-option=hex] .np-pref-sample { clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%) }
+  & .np-pref-theme .np-pref-choices { grid-template-columns: repeat(4, minmax(0, 1fr)) }
   & .np-pref-theme label { flex-direction: column; gap: 4px; padding-block: 9px }
   & .np-pref-theme .np-pref-sample {
     width: 69%; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px #fff2;
@@ -163,6 +164,7 @@
   & [data-pref-option=emerald] { --tile: #235149; --tint: #76c6ae; --trim: #e5bc70 }
   & [data-pref-option=night] { --tile: #23395f; --tint: #75dffa; --trim: #b7caff }
   & [data-pref-option=garnet] { --tile: #73354c; --tint: #ffa8bd; --trim: #ffcb89 }
+  & [data-pref-option=daylight] { --tile: #eeeade; --tint: #006659; --trim: #805018 }
   & .np-pref-slider {
     display: grid; align-items: center; gap: 12px; grid-template-columns: 94px minmax(0,1fr) 45px;
     min-height: 44px; font-weight: 600;
@@ -240,6 +242,12 @@
 
 /* Preserve the authored terrain, maps, portraits, player colours and ink.
    The palette belongs to the Runner, library and shell, never Maker. */
+:root[data-np-theme=daylight] #np-preferences-panel {
+  color-scheme: light;
+  box-shadow: 0 18px 70px #112b3159, 0 0 0 4px #fff9;
+  & .np-pref-board > span:last-child { text-shadow: none }
+  &::backdrop { background: #19333582 }
+}
 :root[data-np-theme=night] :where(body[data-component=platform],.np-head,#library,.np-runner,body > dialog,#np-note,.np-hint) {
   --np-bg: #0a1020; --np-panel: #131f38; --np-surface: #25395b;
   --np-ink: #edf4ff; --np-muted: #b7c8e3; --np-line: #5e769c;
@@ -250,7 +258,7 @@
   --np-ink: #ffefee; --np-muted: #e6c6d0; --np-line: #a26d71;
   --np-gold: #ffcb89; --np-accent: #ffa8bd; --np-danger: #ffa18b;
 }
-:root:is([data-np-theme=night],[data-np-theme=garnet]) {
+:root:is([data-np-theme=night],[data-np-theme=garnet],[data-np-theme=daylight]) {
   & :where(.np-head,#library,.np-runner,body > dialog) {
     --np-raise: linear-gradient(160deg, var(--np-surface), var(--np-panel));
     --np-shadow: linear-gradient(160deg, var(--np-panel), var(--np-bg));

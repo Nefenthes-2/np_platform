@@ -23,6 +23,7 @@ export default {
   'Изумруд': 'Emerald',
   'Полночь': 'Midnight',
   'Гранат': 'Garnet',
+  'Дневной свет': 'Daylight',
   'Ваш ход': 'Your turn',
   'Яркость': 'Brightness',
   'Громкость': 'Volume',

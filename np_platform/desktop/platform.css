@@ -18,6 +18,22 @@ body[data-component=platform] {
   background: radial-gradient(ellipse at 68% 46%, transparent 20%, color-mix(in srgb,var(--dark) 27%,transparent) 80%, color-mix(in srgb,var(--dark) 54%,transparent)),
     url(./shore.svg) center 51% / 100% 100% no-repeat;
 }
+:root[data-np-theme=daylight] .sky {
+  opacity: .77;
+  background-blend-mode: screen;
+  background-image: linear-gradient(160deg, #ebb87566, #4aa5a740 60%, #efe6cd8c), url(./shore.svg);
+}
+:root[data-np-theme=daylight] body[data-component=platform] {
+  & #release { background: var(--np-bg); color: var(--np-ink); padding: 5px 9px; border-radius: 4px }
+  & main > .compass {
+    box-shadow: inset 0 0 0 4px var(--dark), inset 0 0 0 5px var(--line),
+      0 6px 12px #112c3126, 0 18px 54px #102f3459;
+  }
+  & .brand { text-shadow: none }
+  & .crest { box-shadow: 0 0 0 1px var(--np-gold), 0 0 0 5px var(--dark), 0 0 0 6px var(--line), 0 4px 12px #18312d44 }
+  & #recents { box-shadow: 0 6px 32px #112c314d }
+  & #choices button:not([data-action=quit]) { box-shadow: inset 0 -2px #58381814, 0 2px 6px #19353521 }
+}
 :root[data-np-theme=night] .sky { filter: hue-rotate(37deg) saturate(1.05) }
 :root[data-np-theme=night] .crest img { filter: hue-rotate(187deg) saturate(.85) brightness(1.12) }
 :root[data-np-theme=garnet] .sky { filter: hue-rotate(160deg) saturate(.72) }

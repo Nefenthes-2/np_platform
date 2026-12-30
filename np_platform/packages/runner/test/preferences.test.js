@@ -52,7 +52,7 @@ test('Runner · clean profile and corrupt local settings always start with usabl
 })
 
 test('Runner · local options contain no campaign, participant or language data', () => {
-  for (const shape of ['square', 'circle', 'hex']) for (const theme of ['emerald', 'night', 'garnet']) {
+  for (const shape of ['square', 'circle', 'hex']) for (const theme of ['emerald', 'night', 'garnet', 'daylight']) {
     const values = { shape, theme, brightness: 137, volume: 0, muted: true }
     const raw = JSON.stringify({ ...values, language: 'en', name: 'Ира', sessionId: 'desk', party: ['ira'] })
     assert.deepEqual(readPreferences(raw), values)

@@ -38,7 +38,8 @@ const initial = { shape: 'square', theme: 'emerald', brightness: 100, volume: 40
 const trigger = '#np-preferences', panel = '#np-preferences-panel'
 const pref = field => '[data-pref="' + field + '"]'
 const action = id => '[data-pref-action="' + id + '"]'
-const sizes = [[1366,768],[1024,680],[981,720],[940,650],[721,680],[568,320],[480,640],[390,844],[320,568]]
+const sizes = process.argv.includes('--desktop') ? [[1024,680],[1366,768],[1920,1080]] :
+  [[1366,768],[1024,680],[981,720],[940,650],[721,680],[568,320],[480,640],[390,844],[320,568]]
 const errors = []
 const mime = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg' }
@@ -241,8 +242,8 @@ async function checkLabels(page, code) {
   assert.equal(await page.inputValue(pref('language')), code)
   assert.deepEqual(await page.locator(pref('language') + ' option').allTextContents(), ['Русский', 'English'])
   assert.deepEqual(await page.locator('[data-pref-option]').allTextContents(), en
-    ? ['Square', 'Circle', 'Hex', 'Emerald', 'Midnight', 'Garnet']
-    : ['Квадрат', 'Круг', 'Гекс', 'Изумруд', 'Полночь', 'Гранат'])
+    ? ['Square', 'Circle', 'Hex', 'Emerald', 'Midnight', 'Garnet', 'Daylight']
+    : ['Квадрат', 'Круг', 'Гекс', 'Изумруд', 'Полночь', 'Гранат', 'Дневной свет'])
   assert.deepEqual(await page.locator(panel + ' footer button').allTextContents(),
     en ? ['Reset', 'Cancel', 'Apply'] : ['Сбросить', 'Отмена', 'Применить'])
   assert.equal(await page.getAttribute(action('close'), 'aria-label'),
@@ -453,8 +454,20 @@ async function exercise(shell) {
   await setup(page, 'ru')
   await page.evaluate(() => prefs.open())
   await checkLabels(page, 'ru')
+  await choose('daylight')
+  await state(page, { ...initial, theme: 'daylight' }, initial)
+  await click(action('apply'))
+  await page.reload()
+  await setup(page, 'ru')
+  const daylight = { ...initial, theme: 'daylight' }
+  await state(page, daylight, daylight)
+  await click(trigger)
   await choose('night')
   await page.evaluate(() => prefs.close())
+  await state(page, daylight, daylight)
+  await click(trigger)
+  await click(action('reset'))
+  await click(action('apply'))
   await state(page, initial, initial)
   // The host can close the native dialog during a preview.
   await click(trigger)

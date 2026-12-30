@@ -18,7 +18,7 @@
 }
 
 /* The standalone Maker shell does not require the Runner stylesheet. */
-:root:is([data-np-theme=night],[data-np-theme=garnet]) body[data-component=maker] {
+:root:is([data-np-theme=night],[data-np-theme=garnet],[data-np-theme=daylight]) body[data-component=maker] {
   color: var(--np-ink); background: var(--np-bg);
   & :focus-visible { outline-color: var(--np-accent) }
   & .np-head, & .np-question {
@@ -58,7 +58,7 @@
 
 /* Maker's base sheet already maps the NP variables to the short names.
    Leave the original emerald styling and all author swatches untouched. */
-:root:is([data-np-theme=night],[data-np-theme=garnet]) body[data-component=maker] .np-maker {
+:root:is([data-np-theme=night],[data-np-theme=garnet],[data-np-theme=daylight]) body[data-component=maker] .np-maker {
   --mk-shade: linear-gradient(160deg, var(--panel), var(--bg));
   --mk-raised: linear-gradient(160deg, var(--surface), var(--panel));
   --mk-chosen: color-mix(in srgb, var(--gold) 19%, var(--panel));
