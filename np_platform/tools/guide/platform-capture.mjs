@@ -24,6 +24,20 @@ await mkdir(out)
 await mkdir(frames)
 const seen = new Set()
 
+async function copyFrame(from, into, id, actions) {
+  assert.match(id, /^[a-z0-9]+-[a-z0-9-]+$/)
+  assert.ok(!seen.has(id), id)
+  seen.add(id)
+  const png = await readFile(join(from, id + '.png'))
+  const marks = JSON.parse(await readFile(join(from, id + '.json'), 'utf8'))
+  assert.equal(png.readUInt32BE(16), 1366, id)
+  assert.equal(png.readUInt32BE(20), 768, id)
+  assert.equal(marks.length, actions.length, id)
+  for (const ext of ['.png', '.json']) {
+    await copyFile(join(from, id + ext), join(into, id + ext), constants.COPYFILE_EXCL)
+  }
+}
+
 function route(id) {
   if (id.startsWith('pm9-')) return 'maker'
   if (id.startsWith('ps9-')) return 'paper'
@@ -32,7 +46,6 @@ function route(id) {
   if (id.startsWith('mk51-')) return 'gestures'
   if (id.startsWith('zl51-')) return 'zones'
   if (id.startsWith('pg51-')) return 'graph'
-  if (id.startsWith('v51-')) return 'web'
   if (/^np9-(online|host|invitation|player)$/.test(id)) return 'network'
   return 'full'
 }
@@ -55,34 +68,35 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
     const actual = encodeProject(await readProject(join(profile, 'Черновик')))
     assert.ok(actual.equals(expected.bytes), 'Please refresh ' + lesson.name + ' after the tutorial changed.')
   }
-  for (const { steps } of sections('--platform').chapters) {
+  for (const { source, steps } of sections('--platform').chapters) {
+    if (source === 'web') continue
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue
       assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51)-[a-z0-9-]+$/)
-      assert.ok(!seen.has(id), id)
-      seen.add(id)
-      const png = await readFile(join(profile, id + '.png'))
-      const marks = JSON.parse(await readFile(join(profile, id + '.json'), 'utf8'))
-      assert.equal(png.readUInt32BE(16), 1366, id)
-      assert.equal(png.readUInt32BE(20), 768, id)
-      assert.equal(marks.length, actions.length, id)
-      for (const ext of ['.png', '.json']) {
-        await copyFile(join(profile, id + ext), join(frames, id + ext), constants.COPYFILE_EXCL)
-      }
+      await copyFrame(profile, frames, id, actions)
     }
   }
 }
 
-// The web guest and GM views need independent tabs in the same room.
+// Each exercise creates a clean browser context and writes only its own frames.
+const exercises = new Map([
+  ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
+])
 const web = join(out, 'web')
-execFileSync(process.execPath, ['--preserve-symlinks', join(root, 'tools/qa/portal-vote.mjs'), '--guide-screens=' + web], {
-  cwd: root, timeout: 240_000, windowsHide: true, env, stdio: 'inherit',
-})
+await mkdir(web)
+for (const name of exercises.values()) {
+  console.log('Runner Web ·', name)
+  const folder = join(out, name)
+  execFileSync(process.execPath, ['--preserve-symlinks', join(root, 'tools/qa/' + name + '.mjs'), '--guide-screens=' + folder], {
+    cwd: root, timeout: 240_000, windowsHide: true, env, stdio: 'inherit',
+  })
+}
 for (const { source, steps } of sections('--platform').chapters) {
   for (const [id, , actions] of steps) {
     if (source !== 'web') continue
-    assert.match(id, /^v51-[a-z0-9-]+$/)
-    assert.equal(JSON.parse(await readFile(join(web, id + '.json'), 'utf8')).length, actions.length)
+    const name = exercises.get(id.split('-')[0])
+    assert.ok(name, id)
+    await copyFrame(join(out, name), web, id, actions)
   }
 }
 const book = join(out, 'NP-Platform-guide.html')

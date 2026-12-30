@@ -4,11 +4,11 @@ export const topics = [
   ['start', 'Первые шаги', 'Выберите сторону стола и сыграйте первую партию.',
     'np9-start np9-profile bridge studio-copy studio-open cargo-save 13-settings'],
   ['adventure', 'Приключения', 'Маршруты, торговля, посылки и разные исходы заданий.',
-    'travel-one travel-two trade travel-three delivery watch cargo-one'],
+    'lt51-open travel-one travel-two trade travel-three delivery watch cargo-one'],
   ['map', 'Карта и движение', 'Сетка, путь, общая клетка и переход в бой.',
-    'v51-file t95-wall map-north library pick group-start share-aim gate-shelf gate-d travel/library travel/fight travel/contest'],
+    'fh51-start v51-file t95-wall map-north library pick group-start share-aim gate-shelf gate-d travel/library travel/fight travel/contest'],
   ['combat', 'Бой и очередь', 'Ходите по одному, ведите команду и выбирайте цели на поле.',
-    'outpost two-choices round pushed combat-outpost combat-rescue arena-options combat-arena host-duel combat-duel bar relay-shelf'],
+    'w551-open outpost two-choices round pushed combat-outpost combat-rescue arena-options combat-arena host-duel combat-duel bar relay-shelf'],
   ['table', 'Игровой стол', 'Панели, рисование и совместная работа на карте.',
     't95-import ps9-open desk orders pencil free-mode'],
   ['lead', 'Ведущему', 'Правьте мир, меняйте правила и управляйте видимостью.',
@@ -90,6 +90,7 @@ export function adjustment(chapter, step, version) {
 }
 
 const seeAlso = {
+  'lt51-open': 'fh51-start', 'fh51-start': 'w551-open', 'w551-open': 'outpost',
   'mk51-open': 'mk51-cell', 'mk51-cell': 'zl51-start', 'zl51-start': 'pg51-library', 'pg51-library': 'v51-file',
   'v51-file': 'np9-online', 't95-open': 't95-wall', 't95-wall': 't95-import', 't95-import': 't95-players', 't95-players': 't95-music',
   't95-music': 'np9-online', 'audio': 't95-music', 'np9-start': 't95-open', 'np9-profile': 'np9-start', 'np9-online': '08a-host',
