@@ -16,6 +16,20 @@ const binary = async bytes => {
   return frame
 }
 
+test('Старые карточки, карты и пакеты отделяют портреты и фоны от текста перед загрузкой', async () => {
+  const portrait = { ...image, id: 'облик' }
+  for (const payload of [
+    { value: { template: { portrait } } },
+    { map: { background: 'облик' }, assets: { облик: image } },
+    { value: { assets: { облик: image } } },
+  ]) {
+    const source = Buffer.from(JSON.stringify(payload, null, 2))
+    assert.throws(() => verifyPlainImport(source))
+    const frame = await binary(source)
+    assert.deepEqual(Buffer.from(await decodeImport(frame, readJSON)), source)
+  }
+})
+
 test('Старый проект и JSON с повтором в дочернем пакете сохраняют ID, порядок, пробелы и все байты', async () => {
   const { source } = await examplePacks()
   source.assets.fixture = image

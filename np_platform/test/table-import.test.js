@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { uploadFile } from '../desktop/music-transfer.js'
+import { encodeImport, sourceType } from '../web/import-media.js'
 import { gameController } from '../desktop/game.js'
 import { examplePacks } from '../tools/pack-examples.js'
 import { sample } from '../packages/project/spec/sample.js'
@@ -20,10 +22,7 @@ function setup(t, source) {
   const send = (op, payload) => gm.exchange(op, payload, status().view.sessionId)
   const ws = (op, payload = {}) => send('workshop.' + op, payload)
   const upload = async (name, data) => {
-    const { id, chunkSize } = await send('upload.begin', { purpose: 'import', name, mime: '', size: data.length })
-    for (let offset = 0; offset < data.length; offset += chunkSize) {
-      await send('upload.chunk', { id, offset, data: data.subarray(offset, offset + chunkSize) })
-    }
+    const id = await uploadFile(send, new File([data], name), 'import', status().view.sessionId)
     return ws('import', { id })
   }
   async function add(name, data, selection = {}) {
@@ -153,6 +152,45 @@ test('Импортированные пакеты хранятся отдель�
   await assert.rejects(runner.add('дубль.nppack', encodePack(gauge)), /подключён/)
 })
 
+test('Сетевой .npent с портретом передаётся порциями по HTTP и TLS без встроенного Base64', async t => {
+  const { gm, owner, player } = await mediaRoom(t, scene())
+  const png = await readFile(new URL('../web/portraits/lev.png', import.meta.url))
+  const source = sample()
+  source.assets.лев = { name: 'Лев.png', mime: 'image/png', data: png.toString('base64') }
+  source.campaign.ui.entities.вика.portrait = 'лев'
+  const original = encodeEntity(source, 'вика')
+  assert.ok(original.includes(source.assets.лев.data))
+  const chunks = []
+  const send = async (op, payload, sessionId) => {
+    assert.equal(sessionId, gm.view.sessionId)
+    if (op === 'upload.chunk') {
+      const { id, data, offset } = payload
+      assert.ok(data.length <= 48 * 1024)
+      chunks.push(data)
+      return gm.call(op, { id, offset }, { raw: data })
+    }
+    if (op === 'upload.begin') assert.equal(payload.mime, sourceType)
+    return gm.call(op, payload)
+  }
+  const id = await uploadFile(send, new File([original], 'Вика.NPENT'), 'import', gm.view.sessionId)
+  assert.ok(chunks.length > 1)
+  const wire = Buffer.concat(chunks)
+  assert.ok(!wire.includes(source.assets.лев.data))
+  assert.ok(wire.includes(png))
+  assert.equal(wire.indexOf(png), wire.lastIndexOf(png))
+  const file = await gm.call('workshop.import', { id })
+  assert.ok(!JSON.stringify(file).includes(source.assets.лев.data))
+  const plan = await gm.call('workshop.preview', request(file, { position: { x: 2, y: 1 }, participant: true }))
+  await gm.call('workshop.apply', { token: plan.token })
+  await Promise.all([gm, owner, player].map(p => p.poll(s => s.view.entities[plan.id]?.portrait)))
+  const after = gm.view.sessionId
+  const damaged = Buffer.from(wire)
+  damaged[wire.indexOf(png) + 32] ^= 1
+  const bad = await gm.upload('import', 'Вика.npent', sourceType, damaged)
+  await gm.call('workshop.import', { id: bad }, { code: 400 })
+  assert.equal(gm.view.sessionId, after)
+})
+
 test('ГМ загружает портрет и лист по Web и TLS. Доступ и адресат проверяются при каждой операции', async t => {
   const { gm, owner, player, delegate } = await mediaRoom(t, scene())
   const bytes = await art()
@@ -165,14 +203,15 @@ test('ГМ загружает портрет и лист по Web и TLS. Дос
   const plan = await gm.call('workshop.preview', request(file, { background: true }))
   const ok = await gm.call('workshop.apply', { token: plan.token })
   await Promise.all([gm, owner, player].map(p => p.poll(s => s.view.sessionId === ok.sessionId && s.view.map.background)))
-  const character = await gm.call('workshop.import', { id: await gm.upload('import', 'игрок.npent', '', hero()) })
+  const portraitFile = await encodeImport(hero())
+  const character = await gm.call('workshop.import', { id: await gm.upload('import', 'игрок.npent', sourceType, portraitFile) })
   const edit = request(character, { position: { x: 3, y: 1 }, participant: true })
   const preview = await gm.call('workshop.preview', edit)
   await delegate(gm, owner)
   await owner.call('workshop.apply', { token: preview.token }, { code: 400 })
   await delegate(owner, gm)
   await gm.call('workshop.apply', { token: preview.token }, { code: 400 })
-  const next = await gm.call('workshop.import', { id: await gm.upload('import', 'игрок.npent', '', hero()) })
+  const next = await gm.call('workshop.import', { id: await gm.upload('import', 'игрок.npent', sourceType, portraitFile) })
   const latest = await gm.call('workshop.preview', { stamp: next.stamp, edit: { ...edit.edit, material: next.material } })
   await gm.call('workshop.apply', { token: latest.token })
   await Promise.all([gm, owner, player].map(p => p.poll(s => s.view.entities[latest.id])))

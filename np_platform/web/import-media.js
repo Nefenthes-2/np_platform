@@ -1,9 +1,11 @@
 import { mediaLimit, encodeMedia, decodeMedia } from './media.js'
 
-// A user may import an old JSON project, save or generator. Extract its
+// A user may import an old JSON project, save, entity or generator. Extract its
 // images before the HTTP request. Keep the original text around the values
 // so the Project reader still sees duplicate keys, numeric tokens and order.
 export const sourceType = 'application/x-np-source'
+export const isSourceDocument = name => /\.(?:npent|npprj|nppack|json)$/i.test(name)
+export { mediaLimit }
 export const sourceLimit = mediaLimit + 192 * 1024 // bounded index for 512 images
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 const encode = new TextEncoder()
@@ -19,6 +21,8 @@ function locations(bytes) {
   function section() {
     if (!current) return 'root'
     if (current.kind === 'root' && key === 'value') return 'content'
+    if (current.kind === 'content' && key === 'template') return 'template'
+    if (current.kind === 'template' && key === 'portrait') return 'image'
     if (current.kind === 'packs') return 'pack'
     if (current.kind === 'assets') return 'image'
     if (current.kind === 'root' || current.kind === 'content') {

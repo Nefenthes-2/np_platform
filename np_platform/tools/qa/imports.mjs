@@ -20,7 +20,9 @@ const menu = () => page.locator('[data-runner="import"]').click()
 const ref = name => ({ name, buffer: encodeEntity(actor, 'ariel'), mimeType: 'application/octet-stream' })
 const actor = openRules()
 actor.campaign.entities.ariel = { type: 'Character', fields: { hp: 9, armor: 2, power: 3 } }
-actor.campaign.ui.entities = { ariel: { label: 'Ариэль', icon: 'bow' } }
+const portraitBytes = await readFile(new URL('../../web/portraits/lev.png', import.meta.url))
+actor.assets.archer = { name: 'Лучник.png', mime: 'image/png', data: portraitBytes.toString('base64') }
+actor.campaign.ui.entities = { ariel: { label: 'Ариэль', icon: 'bow', portrait: 'archer' } }
 const image = { name: 'Ира.png', mimeType: 'image/png', buffer: await readFile(new URL('../../examples/art/ira.png', import.meta.url)) }
 async function deliver(target, file) {
   console.log('Drop', file.name, file.buffer.length)
@@ -90,7 +92,16 @@ try {
     if (width === 390) await capture('phone')
   }
   await page.keyboard.press('Escape')
+  const blocks = []
+  const collect = request => {
+    if (request.headers()['x-np-upload']) blocks.push(request.postDataBuffer())
+  }
+  page.on('request', collect)
   await deliver(at(10, 7), ref('Персонаж.npent'))
+  page.off('request', collect)
+  const wire = Buffer.concat(blocks)
+  assert.ok(blocks.length > 1 && wire.includes(portraitBytes))
+  assert.ok(!wire.includes(actor.assets.archer.data))
   assert.ok(await part('participant').isChecked())
   assert.ok(await part('place').isChecked())
   assert.equal(await part('x').inputValue(), '10')
@@ -105,6 +116,7 @@ try {
   const placed = await apply()
   assert.deepEqual(placed.entities.ariel.position, { x: 10, y: 7 })
   assert.equal(placed.entities.ariel.label, 'Лея')
+  assert.ok(placed.entities.ariel.portrait)
   assert.ok(placed.turns.participants.includes('ariel'))
   await at(10, 7).locator('.rn-portrait').waitFor()
   await deliver(at(10, 7), image)

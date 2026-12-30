@@ -1,5 +1,6 @@
 export default {
   'Изображение': 'Image',
+  'Повреждены данные изображения или превышен лимит передачи.': 'The image data is damaged or exceeds the transfer limit.',
   'Пакет расширений': 'Expansion pack',
   'Что добавить за стол?': 'What would you like to bring to the table?',
   'Перетащите файл сюда, на клетку карты или в библиотеку слева.': 'Drop a file here, on a map cell or in the library on the left.',

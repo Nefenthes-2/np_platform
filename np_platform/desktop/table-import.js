@@ -1,3 +1,5 @@
+import { readJSON } from '../packages/project/index.js'
+import { decodeImport, isSourceDocument, sourceType, verifyPlainImport } from '../web/import-media.js'
 import { importCatalog, prepareImport, readImport, removeBackground } from './import-files.js'
 import { importLayer } from './party-imports.js'
 import { proposedParty } from './party-state.js'
@@ -10,8 +12,12 @@ function context({ build, stock, session, choices, workshop }) {
 
 const active = home => home.imports?.source ?? home.source
 
-export function inspectUpload(home, upload) {
-  const material = readImport(upload.name, upload.data)
+export async function inspectUpload(home, upload) {
+  let { name, mime, data } = upload
+  if (isSourceDocument(name)) {
+    data = mime === sourceType ? await decodeImport(data, readJSON) : verifyPlainImport(data)
+  }
+  const material = readImport(name, data)
   const catalog = importCatalog(active(home), material, context(home))
   return { material, catalog }
 }

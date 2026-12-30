@@ -50,11 +50,18 @@ export function gameWorkshop({ home, away, people, install, takeUpload, proposeP
     if (op === 'workshop.import') {
       record(data, 'Импорт', ['id'])
       const upload = takeUpload(seat, data.id, 'import')
-      plan = held = undefined
-      const { material, catalog } = inspectUpload(current, upload)
-      const id = randomUUID()
-      held = { id, seat: seat.id, tag, material }
-      return { ...catalog, material: id, stamp: tag }
+      plan = undefined
+      const pending = held = {}
+      return inspectUpload(current, upload).then(({ material, catalog }) => {
+        // Decoding legacy images checks their hashes asynchronously. Another
+        // upload, move or change of GM invalidates the unfinished catalogue.
+        if (held !== pending || current !== home() || away() ||
+            !people().some(row => row.gm && row.id === seat.id) ||
+            stamp(current.session.view('gm')) !== tag) stale()
+        const id = randomUUID()
+        held = { id, seat: seat.id, tag, material }
+        return { ...catalog, material: id, stamp: tag }
+      })
     }
     if (op === 'workshop.cancel') {
       record(data, 'Импорт', ['material'])

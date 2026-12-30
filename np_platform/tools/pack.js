@@ -94,6 +94,12 @@ async function assemble(component) {
     if (!(await lstat(src)).isFile()) throw Error('Expected file: ' + src)
     await copyFile(src, join(app, 'desktop', file))
   }
+  if (component !== 'maker') {
+    await mkdir(join(app, 'web'))
+    for (const file of ['media.js', 'import-media.js']) {
+      await copyFile(join(root, 'web', file), join(app, 'web', file))
+    }
+  }
   for (const part of ['packages/engine', 'packages/project', 'packages/shared',
       ...(suite ? ['packages/maker', 'packages/runner'] : ['packages/' + component])]) {
     await copy(join(root, part), join(app, part), ['.html', '.css', '.js', '.cjs', '.svg', '.png'])

@@ -20,6 +20,7 @@ const makerScreens = [
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|entity-library|access|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
 ]
 const runnerScreens = [
+  /^\/web\/(?:import-media|media)\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|sound\.css|music-transfer\.js)$/,
   /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
   /^\/packages\/runner\/(?:ui\/(?:ink|layout|excursion|preferences|world-palette|room-files|room-hub|paper|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format)\.js)$/,

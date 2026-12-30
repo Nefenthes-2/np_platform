@@ -220,7 +220,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     try {
       if (op.startsWith('move.')) return await move.command(seat.id, op.slice(5), data)
       requireActive()
-      if (op.startsWith('workshop.')) return workshop.command(seat, op, data)
+      if (op.startsWith('workshop.')) return await workshop.command(seat, op, data)
       if (op === 'copy.selection') {
         if (!seat.host) forbidden()
         return home().changes.list().map(({ key, label, excluded }) => ({ key, label, excluded }))
