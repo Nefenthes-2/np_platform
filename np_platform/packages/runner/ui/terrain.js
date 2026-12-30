@@ -280,7 +280,7 @@ function pictureGrid(ctx, size, height, hex, density) {
   ctx.stroke()
 }
 
-function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, density, layers) {
+function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, density, layers, grid) {
   const bitmap = document.createElement('canvas')
   bitmap.width = size
   const height = bitmap.height = hex ? Math.ceil(size * hexHeight) : size
@@ -295,7 +295,7 @@ function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, densi
   ctx.fillStyle = !light ? '#091417' : backdrop ? (blocked ? '#0c18232e' : '#06181907') : color
   ctx.fillRect(0, 0, size, height)
   if (light) {
-    if (!backdrop) {
+    if (!backdrop && grid) {
       const gradient = ctx.createLinearGradient(0, 0, size, size)
       gradient.addColorStop(0, '#fffceb09')
       gradient.addColorStop(1, '#0616144a')
@@ -327,6 +327,7 @@ function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, densi
       ctx.fillRect(0, 0, size, height)
     }
   }
+  if (!grid) return bitmap
   if (backdrop) {
     pictureGrid(ctx, size, height, hex, density)
     return bitmap
@@ -396,8 +397,9 @@ export function terrainLayer(board, fallback) {
     return { canvas, ctx, painted: [], tiles: hex ? [] : null }
   }
 
-  function draw(viewport, width, height, size, generation, map, legend, pieces, mode, image = false, zones) {
+  function draw(viewport, width, height, size, generation, map, legend, pieces, mode, image = false, zones, hidden) {
     // Limit both the number of canvases and the backing store on high-DPI screens.
+    const relief = !hidden?.has('terrain'), shade = !hidden?.has('fog'), grid = !hidden?.has('grid')
     const raw = Math.max(12, Math.round(size * Math.min(2, window.devicePixelRatio || 1)))
     const enabled = width * height >= 400 && size <= 72 && typeof Path2D === 'function'
     if (unit && (!enabled || unit !== size || raw !== pixels || hex !== isHex(map) || backdrop !== image)) reset()
@@ -433,8 +435,8 @@ export function terrainLayer(board, fallback) {
           const surface = light ? legend.get(map.landscape?.rows[y]?.[x]) : null
           const cost = light ? map.tiles[y][x] : null
           const entity = light === 2 && pieces.has(x + ',' + y)
-          const kind = surface?.kind ?? (!cost ? 'wall' : cost !== 1 ? 'water-base' : '')
-          const color = surface?.color ?? (!cost ? '#171e21' : cost !== 1 ? '#25565f' : '#364d44')
+          const kind = !relief ? '' : surface?.kind ?? (!cost ? 'wall' : cost !== 1 ? 'water-base' : '')
+          const color = !relief ? '#334849' : surface?.color ?? (!cost ? '#171e21' : cost !== 1 ? '#25565f' : '#364d44')
           const zone = light === 2 ? zones?.at(x, y) : undefined
           const base = !light ? 'hidden' : backdrop ? [!cost, light, !cost && entity].join('/') : [kind, color, !cost, light, entity].join('/')
           const variant = zone?.signature ? base + zone.signature : base
@@ -444,7 +446,8 @@ export function terrainLayer(board, fallback) {
           if (painted[slot] === state) continue
           if (!stamps.has(variant)) {
             if (stamps.size >= 96) stamps.delete(stamps.keys().next().value)
-            stamps.set(variant, stamp(pixels, kind, color, !cost, light, entity, hex, backdrop, pixels / size, zone?.layers))
+            stamps.set(variant, stamp(pixels, kind, color, relief && !cost, !shade && light === 1 ? 2 : light,
+              entity, hex, backdrop, pixels / size, zone?.layers, grid))
           }
           const sprite = stamps.get(variant)
           if (hex) {
@@ -464,7 +467,10 @@ export function terrainLayer(board, fallback) {
           for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
             const { sprite, label, light } = item.tiles[j * block + i]
             const x = (i + (j & 1) / 2) * pixels, y = j * rowStep * pixels
-            ctx.drawImage(sprite, x, y, pixels, hexHeight * pixels)
+            // With the grid disabled, cover the antialiased edge shared by
+            // adjacent hexes. Do not spread an overlay over a fog boundary.
+            const bleed = !grid && relief && !map.fog && !backdrop ? .75 : 0
+            ctx.drawImage(sprite, x - bleed, y - bleed, pixels + 2 * bleed, hexHeight * pixels + 2 * bleed)
             if (label) caption(ctx, x, y, pixels, font, label, light, true)
           }
         }

@@ -22,7 +22,7 @@ const files = new Set([
   ...['en', 'portal', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js', '/packages/runner/ui/import-fields.js',
   ...['forms','model','catalog','access'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
-  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'portal-vote', 'turn-feedback', 'player-view', 'workshop', 'imports'].flatMap(name => [
+  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'portal-vote', 'turn-feedback', 'player-view', 'map-layers', 'workshop', 'imports'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',
   ]),

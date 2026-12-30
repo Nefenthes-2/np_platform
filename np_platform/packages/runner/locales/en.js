@@ -17,6 +17,7 @@ import preferences from './preferences.js'
 import packs from './pack-dialogs.js'
 import changes from './session-dialogs.js'
 import files from './room-files.js'
+import mapLayers from './map-layers.js'
 import playerView from './player-view.js'
 import turnFeedback from './turn-feedback.js'
 import hub from './room-hub.js'
@@ -24,7 +25,7 @@ import hub from './room-hub.js'
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
   ...portal, ...access, ...soundEN, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
-  ...packs, ...changes, ...files, ...hub, ...imports, ...turnFeedback, ...playerView,
+  ...packs, ...changes, ...files, ...hub, ...imports, ...turnFeedback, ...playerView, ...mapLayers,
   'Настройки': 'Settings',
   'Закрыть': 'Close',
   'Отмена': 'Cancel',

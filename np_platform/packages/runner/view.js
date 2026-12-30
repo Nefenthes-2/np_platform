@@ -9,6 +9,7 @@ import { modeLabel, roomNotice, t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
 import { worldPalette } from './ui/world-palette.js'
 import { worldStrokes } from './ui/world-strokes.js'
+import { mapLayers } from './ui/map-layers.js'
 import { createBoard } from './ui/board.js'
 import { boardLeader, distance, overBoard } from './ui/camera.js'
 import { isHex } from '../engine/grid.js'
@@ -95,6 +96,7 @@ export function mountRunner(root, api) {
   const mapLabel = span('rn-map-label')
   const mapSize = span('rn-push')
   const overview = tool('overview', '', 'map', toggleOverview, 'rn-flat', t('Мини-карта'))
+  const layerTool = tool('mapLayers', '', 'layers', null, 'rn-flat', t('Слои карты'))
   const labelTool = tool('tileLabels', '', 'labels', openLabels, 'rn-flat', t('Подписи на клетках'))
   labelTool.setAttribute('aria-haspopup', 'dialog')
   const centerMap = tool('center', '', 'aim', returnToActor, 'rn-flat', t('К персонажу'))
@@ -107,7 +109,7 @@ export function mountRunner(root, api) {
   const order = box('rn-aim-order', orderLabel, confirmTarget, tool('cancelTarget', '', 'close', cancel, 'rn-flat', t('Отмена (Esc)')))
   order.tabIndex = -1
   order.hidden = true
-  const caption = box('rn-captionbar', icon('map', 16), mapLabel, mapSize, labelTool, markTool, overview, centerMap, order)
+  const caption = box('rn-captionbar', icon('map', 16), mapLabel, mapSize, layerTool, labelTool, markTool, overview, centerMap, order)
   overview.hidden = centerMap.hidden = true
   const chat = box('rn-chat')
   const peek = box('rn-peek')
@@ -148,6 +150,7 @@ export function mountRunner(root, api) {
     placing: () => placing, canMark, mark: openMark, context: openContext })
   const ink = createInk({ stage, ...board.surface, windows, report, send: sketch, begin() {
     if (busy || gesture || modal.active() || panelOpen() || !state.view?.map) return false
+    layers.reveal('ink')
     palette.cancel()
     arrange.close()
     context.close()
@@ -160,6 +163,21 @@ export function mountRunner(root, api) {
     return true
   } })
   markTool.before(ink.button)
+  const layers = mapLayers({
+    screen, anchor: layerTool, board, report,
+    start() {
+      if (!state.view?.map || modal.active() || panelOpen()) return false
+      suspendInput()
+      context.close()
+      hidePeek()
+      description.dismiss()
+      return true
+    },
+    beforeHide(key) {
+      if (key === 'ink') ink.cancel()
+      if (key === 'labels' && marking) setMarking(false)
+    },
+  })
   const picker = actionPicker({ access, panel: pickerPanel, board, api, dispatch, cancel, report, inspect: refreshHints,
     canWalk: id => !busy && !disposed && !modal.active() && !panelOpen() && !!screen.getClientRects().length &&
       !document.hidden && !chat.contains(document.activeElement) && !state.view?.paused && !gesture &&
@@ -578,6 +596,7 @@ export function mountRunner(root, api) {
     const profile = mapProfile
     modal.cellLabels(mapLabels.get(profile), mode => {
       if (profile !== mapProfile || !state.view?.map) return
+      if (mode !== 'off') layers.reveal('labels')
       applyLabels(mode, true)
       if (!writeLabelMode(profile, mode)) report(t('Настройка действует до закрытия окна. Сохранить её на устройстве не удалось.'))
     })
@@ -819,6 +838,7 @@ export function mountRunner(root, api) {
       if (state.view?.role !== 'gm' || !state.view.map || busy) return
       if (gesture || picker.active() || placing)
         return report(t('Для отметки завершите текущее действие или отмените его клавишей Esc.'))
+      layers.reveal('labels')
       stopSteps()
       hidePeek()
     }
@@ -1336,6 +1356,7 @@ export function mountRunner(root, api) {
     welcome.hidden = !!view
     game.hidden = !view
     if (!view) {
+      layers.update(null)
       cancel()
       selected = null
       screen.classList.remove('rn-player')
@@ -1354,6 +1375,7 @@ export function mountRunner(root, api) {
     }
     welcome.replaceChildren()
     const profile = profileName(state), key = profileKey(view.role, profile)
+    layers.update(key, view)
     if (mapProfile !== key) {
       mapProfile = key
       applyLabels(mapLabels.get(key) ?? readLabelMode(key), false)
@@ -1470,7 +1492,7 @@ export function mountRunner(root, api) {
   }
 
   function inputCaptured(node) {
-    return !!node?.closest?.('input,textarea,select,[contenteditable],[role=menu],.rn-window:not(.rn-rack),.rn-window-bar,.rn-overlay,dialog[open]')
+    return !!node?.closest?.('input,textarea,select,[contenteditable],[role=menu],.rn-window:not(.rn-rack),.rn-window-bar,.rn-overlay,.rn-layer-picker,dialog[open]')
   }
 
   function canStep(actorId, setup, aiming = false) {
@@ -1629,6 +1651,13 @@ export function mountRunner(root, api) {
   }
 
   function keyboard(event) {
+    if (layers.active()) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (!event.repeat) layers.close(true)
+      }
+      return
+    }
     if (panelOpen()) return suspendInput()
     if (!event.repeat) stopSteps()
     if (event.defaultPrevented || !screen.getClientRects().length || event.altKey || event.isComposing) return
@@ -1774,6 +1803,7 @@ export function mountRunner(root, api) {
       vote.destroy()
       paper.destroy()
       strokes.destroy()
+      layers.destroy()
       ink.destroy()
       arrange.destroy()
       windows.destroy()

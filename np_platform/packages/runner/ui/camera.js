@@ -270,11 +270,12 @@ export function createOverview(stage, move) {
       !(preference ?? (area.width >= 510 && area.height >= 240))
   }
 
-  function render(map, legend, pieces, selected, current) {
+  function render(map, legend, pieces, selected, current, hidden) {
+    const relief = !hidden?.has('terrain'), shade = !hidden?.has('fog')
     const w = map.tiles[0].length, h = map.tiles.length
     const extent = gridSize(map, w, h)
     const hex = isHex(map)
-    const signature = JSON.stringify([hex, ...legend])
+    const signature = JSON.stringify([hex, relief, shade, ...legend])
     if (extent.width !== width || extent.height !== height || signature !== palette) {
       width = extent.width
       height = extent.height
@@ -319,13 +320,13 @@ export function createOverview(stage, move) {
       for (let x = 0; x < w; x++) {
         const light = sight(map, x, y)
         if (!light && hex) continue
-        base.fillStyle = light ? (legend.get(row[x])?.color ?? fallback(map.tiles[y][x])) : '#091215'
+        base.fillStyle = !light ? '#091215' : !relief ? '#334849' : legend.get(row[x])?.color ?? fallback(map.tiles[y][x])
         if (hex) {
           const box = cellBox(map, { x, y })
           hexPath(base, box.x * sx, box.y * sy, sx, box.height * sy)
           base.fill()
         } else base.fillRect(x * scale, y * scale, scale, scale)
-        if (light === 1) {
+        if (shade && light === 1) {
           base.fillStyle = '#09121599'
           if (hex) base.fill()
           else base.fillRect(x * scale, y * scale, scale, scale)

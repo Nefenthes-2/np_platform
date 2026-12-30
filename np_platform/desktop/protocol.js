@@ -23,7 +23,7 @@ const runnerScreens = [
   /^\/web\/(?:import-media|media)\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|sound\.css|music-transfer\.js)$/,
   /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/packages\/runner\/(?:ui\/(?:ink|layout|turn-feedback|player-view|excursion|preferences|world-palette|room-files|room-hub|paper|portal-vote|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format|picture-ids)\.js)$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout|turn-feedback|player-view|map-layers|excursion|preferences|world-palette|room-files|room-hub|paper|portal-vote|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format|picture-ids)\.js)$/,
 ]
 
 export const platformHome = 'np://desktop/desktop/platform.html'

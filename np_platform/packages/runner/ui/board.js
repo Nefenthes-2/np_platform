@@ -1,7 +1,7 @@
 import { t } from '../locale.js'
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
 import { cellLabel, fontSize, isLabelMode } from './cell-labels.js'
-import { terrainLayer, backgroundLayer, zoneLayer, zoneSurface } from './terrain.js'
+import { terrainLayer, backgroundLayer, boardOutline, zoneLayer, zoneSurface } from './terrain.js'
 import { cellAt, cellBox, cellCenter, gridSize, hexHeight, hexPoints, isHex, rowStep } from '../../engine/grid.js'
 import { predictedPath, sameTravel } from './actions.js'
 import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWindow,
@@ -26,7 +26,8 @@ export function createBoard(stage, controls) {
   const terrain = terrainLayer(board, refreshTerrain)
   const zones = zoneLayer(refreshTerrain, terrain.forgetStamps)
   const background = backgroundLayer(board, refreshTerrain)
-  let raster = false, labelMode = 'auto'
+  let raster = false, labelMode = 'auto', hiddenLayers = new Set()
+  const captions = () => hiddenLayers.has('labels') ? 'off' : labelMode
   board.dataset.labels = labelMode
   board.setAttribute('role', 'group')
   const frame = box('rn-frame', board)
@@ -319,11 +320,13 @@ export function createBoard(stage, controls) {
       delete board.dataset.grid
       board.style.removeProperty('--rn-hex')
     }
-    background.update(next)
+    if (hiddenLayers.has('image')) background.clear()
+    else background.update(next)
     zones.update(next)
     free = !map
     scroller.classList.toggle('rn-free', free)
     if (free) {
+      board.classList.remove('rn-plain-base')
       controls.mapControls(false, false)
       frame.removeAttribute('style')
       board.removeAttribute('style')
@@ -371,7 +374,8 @@ export function createBoard(stage, controls) {
     } else if (!manual && view.role === 'player' && position && view.entities[id]?.controlled &&
       !Object.values(before.entities).some(e => e.controlled)) focusPiece = position
     generation++
-    mini.render(map, legend, pieces, id, view.turns.current)
+    if (resized || changed) board.style.removeProperty('--rn-plain-outline')
+    overview(view)
     layout()
     if (refocus) cells.get(key(position.x, position.y))?.button.focus({ preventScroll: true })
     // Следим только за перемещением выбранной управляемой фигуры. Это
@@ -390,6 +394,13 @@ export function createBoard(stage, controls) {
 
   // Смещение только на элементе портрета. Карта, выбор, камера, фокус,
   // мини-карта и подсказки всё время работают с подтверждёнными клетками.
+  function overview(view) {
+    board.classList.toggle('rn-plain-base', !view.map.fog && hiddenLayers.has('terrain'))
+    if (isHex(view.map) && hiddenLayers.has('terrain') && !board.style.getPropertyValue('--rn-plain-outline'))
+      board.style.setProperty('--rn-plain-outline', boardOutline(view.map))
+    mini.render(view.map, legend, pieces, selected, view.turns.current, hiddenLayers)
+  }
+
   function slideFace(face, origin, steps, anchor, pending, elapsed = 0) {
     const duration = Math.min(1250, steps.length * 135)
     if (elapsed >= duration) return
@@ -638,11 +649,11 @@ export function createBoard(stage, controls) {
     tile.classList.toggle('rn-draggable', !!entity && !!controls.dragKind(entity, false))
     tile.classList.toggle('rn-mine', !!entity?.controlled && status.view.role === 'player')
     const backdrop = background.active()
-    const text = cellLabel(labelMode, target, size, backdrop)
-    const layer = zones.at(x, y)
+    const text = cellLabel(captions(), target, size, backdrop)
+    const layer = hiddenLayers.has('zones') ? undefined : zones.at(x, y)
     const painted = layer?.layers.length
     const signature = painted ? layer.signature + (raster ? '/raster' : '/' + size) : ''
-    if (cell.zone === signature && cell.backdrop === backdrop && (cell.raster === raster || entity) && cell.caption === text && cost === old.cost && light === old.light && old.label === target.label &&
+    if (cell.filters === hiddenLayers && cell.zone === signature && cell.backdrop === backdrop && (cell.raster === raster || entity) && cell.caption === text && cost === old.cost && light === old.light && old.label === target.label &&
         old.stack?.length === target.stack?.length &&
         mark?.shared === old.mark?.shared && mark?.text === old.mark?.text &&
         old.surface?.kind === surface?.kind && old.surface?.color === surface?.color &&
@@ -657,6 +668,7 @@ export function createBoard(stage, controls) {
       return
     }
     cell.raster = raster
+    cell.filters = hiddenLayers
     cell.backdrop = backdrop
     cell.zone = signature
     cell.caption = text
@@ -680,7 +692,7 @@ export function createBoard(stage, controls) {
       tile.append(span('rn-pin', icon('eye', 16)))
     } else delete tile.dataset.mark
     tile.classList.toggle('rn-unknown', !light)
-    tile.classList.toggle('rn-memory', light === 1)
+    tile.classList.toggle('rn-memory', light === 1 && !hiddenLayers.has('fog'))
     if (map.fog) tile.dataset.sight = light
     else delete tile.dataset.sight
     if (surface) {
@@ -807,7 +819,8 @@ export function createBoard(stage, controls) {
     range = region
     const focused = document.activeElement
     const active = board.contains(focused)
-    raster = terrain.draw({ x0, x1, y0, y1 }, width, height, size, generation, map, legend, pieces, labelMode, background.active(), zones)
+    raster = terrain.draw({ x0, x1, y0, y1 }, width, height, size, generation, map, legend, pieces,
+      captions(), background.active(), hiddenLayers.has('zones') ? null : zones, hiddenLayers)
     const fragment = document.createDocumentFragment()
     const partial = scrolling && raster && !drag?.actor && !controls.choosing()
     // On a steady pan only the raster, figures and pins need to move into
@@ -904,8 +917,21 @@ export function createBoard(stage, controls) {
     art(next) {
       status = next
       const before = background.active()
-      background.update(next)
+      if (hiddenLayers.has('image')) background.clear()
+      else background.update(next)
       if (zones.update(next) || before !== background.active()) refreshTerrain()
+    },
+    layers(hidden, redraw = true) {
+      hiddenLayers = new Set(hidden)
+      stage.dataset.hiddenLayers = [...hidden].join(' ')
+      // The hit map, costs, selection and camera stay unchanged. Discard
+      // stamps as their visual content can differ for the same terrain ID.
+      terrain.reset()
+      if (hidden.has('image')) background.clear()
+      else if (redraw && status) background.update(status)
+      if (redraw && map) overview(status.view)
+      generation++
+      if (redraw) draw()
     },
     labels(mode, redraw = true) {
       if (!isLabelMode(mode) || mode === labelMode) return
