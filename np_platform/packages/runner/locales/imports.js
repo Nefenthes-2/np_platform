@@ -49,7 +49,7 @@ export default {
   'Образец доступен ведущему, на столе не появится.': 'The template will be available to the GM without placing it on the table.',
   'Добавится в состав сцены. Управление выдаётся отдельно.': 'This character will join the roster. Assign control separately.',
   'Заменится настил активной карты. Фигуры, зоны и настройки обзора сохранятся.': 'Terrain on the active map will be replaced. Pieces, areas and vision settings will carry over.',
-  'Новый фон виден ведущему.': 'The new background is visible to the GM.',
+  'Новый фон виден только ведущему.': 'Only the GM can see the new background.',
   'Новый фон виден всем за столом.': 'The new background is visible to everyone.',
   'Изображение останется в материалах проекта.': 'The image will stay in the project assets.',
   'Проверьте владельца. Связь определена по правилам текущей кампании.': 'Check the owner. The link was inferred from the current rules.',

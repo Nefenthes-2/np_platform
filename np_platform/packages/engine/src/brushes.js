@@ -19,6 +19,7 @@ export function worldTools(build, live) {
     // Пакетное изменение поля исключает координаты на всех досках.
     ...(map && { coordinates: { x: map.x, y: map.y, pieces: [...(build.atlas?.pieces ?? map.pieces)] } }),
     ...palette(map),
+    ...(live.fog && { backgroundRestricted: true }),
     ...(map?.visibility && { visibility: visibilityRows(map, live.index) }),
     canPaintCost: canPaintCost(build, schema),
     canUndo: !!live.undo,

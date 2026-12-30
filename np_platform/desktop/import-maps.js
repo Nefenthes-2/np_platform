@@ -161,6 +161,12 @@ function setLandscape(env, map, incoming) {
     Array.from(renamed, ([prev, next]) => prev + ' → ' + next).join(', ') + '.')
 }
 
+function backgroundNotice(env, map) {
+  // A GM sees the entire map even when guests receive a masked view.
+  return map.fog || env.view?.worldTools?.backgroundRestricted
+    ? 'Новый фон виден только ведущему.' : 'Новый фон виден всем за столом.'
+}
+
 export function changeMap(env, row, { replace }) {
   const info = mapInfo(env, row)
   ensure(!info.error, 'MAP', 'map', info.error)
@@ -176,7 +182,7 @@ export function changeMap(env, row, { replace }) {
   env.lines.push(info.label + ' · ' + info.width + ' × ' + info.height,
     'Фигуры и сценарии из файла не переносятся.')
   if (info.warning) env.lines.push(info.warning)
-  if (row.image) env.lines.push(map.fog ? 'Новый фон виден ведущему.' : 'Новый фон виден всем за столом.')
+  if (row.image) env.lines.push(backgroundNotice(env, map))
   return { title: env.map ? 'Заменить настил карты' : 'Добавить карту', id: row.id }
 }
 
@@ -192,7 +198,7 @@ export function changeBackground(env, image) {
   const id = env.addAsset(image)
   ensure(id !== map.background, 'NO_CHANGE', 'map.background', 'это изображение уже служит фоном')
   map.background = id
-  env.lines.push(image.name, map.fog ? 'Новый фон виден ведущему.' : 'Новый фон виден всем за столом.')
+  env.lines.push(image.name, backgroundNotice(env, map))
   return { title: 'Сменить фон карты', id }
 }
 

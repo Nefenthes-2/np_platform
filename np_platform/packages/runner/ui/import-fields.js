@@ -104,7 +104,7 @@ function imageFields(form, { cell, view }) {
     ...(rows.length ? [['portrait', t('Портрет')]] : [])], option), 'image-mode')
   const target = options('portrait', rows, cell?.entity?.id, 'Выберите сущность')
   const person = label(t('Сущность'), target)
-  const mask = !!view.map && (view.worldTools?.visibility?.some(line => line.includes('1')) || !!view.map.fog)
+  const mask = view.worldTools?.backgroundRestricted || view.map?.fog
   const hint = span('rn-muted', t(mask ? 'При тумане фон виден только ведущему.' : 'Картинка растянется до границ карты.'))
   function change() {
     person.hidden = mode.value !== 'portrait'

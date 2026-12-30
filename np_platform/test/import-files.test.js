@@ -219,6 +219,24 @@ test('При добавлении JPEG на первую карту Мастер
   assert.deepEqual(restored.session.view('gm').entities[placed.id].position, position)
 })
 
+test('Предпросмотр фона учитывает ручное закрытие клетки и отмену на пустом столе', async () => {
+  const home = start(blankProject(undefined, { width: 5, height: 4 }))
+  const file = readImport('план.png', await picture('lighthouse.png'))
+  const selection = { key: 'image:план', background: true }
+  const plan = () => preview(home, file, selection)
+  const shared = 'Новый фон виден всем за столом.'
+  assert.ok(plan().lines.includes(shared))
+  send(home, { kind: 'paint', cells: [{ x: 1, y: 1 }], visibility: 'hide' })
+  assert.equal(gm(home).view.worldTools.backgroundRestricted, true)
+  const closed = plan()
+  assert.ok(closed.lines.includes('Новый фон виден только ведущему.'))
+  assert.ok(!closed.lines.includes(shared))
+  assert.equal(install(home, closed).session.view('guest').map.background, undefined)
+  send(home, { kind: 'undoBrush' })
+  assert.ok(plan().lines.includes(shared))
+  assert.equal(install(home, plan()).session.view('guest').map.background, 'план')
+})
+
 test('Связанный настил доступен как отдельная матрица. На исходной карте с туманом можно менять только фон', async () => {
   const source = sample()
   source.campaign.scene.hidden = [] // Let the player see the grid itself.
@@ -235,7 +253,10 @@ test('Связанный настил доступен как отдельная
   assert.deepEqual(copied.build.scene.map.fog, source.campaign.scene.map.fog)
   assert.deepEqual(copied.build.script.entities, {})
   const png = readImport('пристань.png', await picture('lighthouse.png'))
-  const installed = install(home, preview(home, png, { key: 'image:пристань', background: true }))
+  const change = preview(home, png, { key: 'image:пристань', background: true })
+  assert.equal(gm(home).view.worldTools.backgroundRestricted, true)
+  assert.ok(change.lines.includes('Новый фон виден только ведущему.'))
+  const installed = install(home, change)
   send(installed, { kind: 'assign', actor: 'вика', player: 'a' })
   assert.equal(installed.session.view('gm').map.background, 'пристань')
   const visible = installed.session.view('a').map
