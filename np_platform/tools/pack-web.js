@@ -6,7 +6,7 @@ import { library } from '../desktop/catalog.js'
 import { example } from '../desktop/examples.js'
 import { encodeProject, readProject } from '../packages/project/index.js'
 import { signalEdition } from '../desktop/signal-demo.js'
-import { exportPrevious, exportTabletop } from './travel/previous.mjs'
+import { exportLegacy090, exportPrevious, exportTabletop } from './travel/previous.mjs'
 import { checkWebModules } from './web-modules.mjs'
 
 import { distributeGuides } from './guide/distribute.mjs'
@@ -74,7 +74,7 @@ for (const file of [
   ...['run.js','installation.js','autosave.js','backup-store.js','server.js','lifecycle.js','table.js','controls.js','recovery.js','recovery.css','index.html','app.js','bridge.js','media.js','media-client.js','import-media.js','style.css'].map(n => 'web/' + n),
   ...['examples.js','catalog.js','game.js','excursion.js','excursion-entities.js','generator-library.js','generator-file.js','edition.js','signal-demo.js','practice.js','training.js','question.js','sound.js','sound-set.js','theme.css','library.js','library.css','panels.css','mark.svg'].map(n => 'desktop/' + n),
   ...['blank-source.js','blank-dialog.js','blank-dialog.css','launch-icons.js','escape.js','hints.js','open-rules.js',
-    'workshop.js','workshop-catalog.js','workshop-layer.js','workshop-edits.js','workshop-formulas.js',
+    'workshop.js','workshop-catalog.js','workshop-layer.js','workshop-edits.js','workshop-formulas.js','workshop-access.js',
     'playable.js', 'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'conflict-reports.js'].map(n => 'desktop/' + n),
   ...library.flatMap(story => ['examples/' + story.file, 'examples/art/' + story.cover]),
@@ -89,8 +89,11 @@ const portrait = (name, data) => ({ name, mime: 'image/png', data: data.toString
 const road = await example('expedition', portrait, new URL('../web/portraits/', import.meta.url))
 await exportPrevious(dir, road)
 await exportPrevious(dir, await example('crossing', portrait, new URL('../web/portraits/', import.meta.url)))
-for (const { key } of library)
-  await exportTabletop(dir, key, await example(key, portrait, new URL('../web/portraits/', import.meta.url)))
+for (const { key } of library) {
+  const source = await example(key, portrait, new URL('../web/portraits/', import.meta.url))
+  await exportTabletop(dir, key, source)
+  await exportLegacy090(dir, key, source)
+}
 await writeFile(join(dir, 'expedition-signal.npprj'), encodeProject(signalEdition(road)), { flag: 'wx' })
 const gate = await example('tidegate', portrait, new URL('../web/portraits/', import.meta.url))
 await writeFile(join(dir, 'tidegate.npprj'), encodeProject(gate), { flag: 'wx' })

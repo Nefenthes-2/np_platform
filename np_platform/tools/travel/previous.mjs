@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { encodeLegacyProject } from '../../packages/project/index.js'
+import { encodeLegacyProject, encodeProject } from '../../packages/project/index.js'
 import { signalEdition } from '../../desktop/signal-demo.js'
 
 // SHA-256 of the entire shipped .npprj, including the envelope. Build IDs
@@ -28,12 +28,17 @@ const archives060 = {
   'travel-five': '4b67ba43aae95e4e0ec6ae8aa91bd592a384553095dd65c94bb380dcfbf313b5',
 }
 
-// Each 0.6.0 file is the original .npprj value with only assets[id].data
+const archives090 = {
+  arena: '47f080b3be220ffffee504ba8a8ef57d3ab358c046000438ba1cb2317e26f47c',
+  outpost: '2cdbd55d9af7d81b5df2f17544164e597db5536c3ed2345cb80fb878648c916f',
+}
+
+// Each release file is the original .npprj value with only assets[id].data
 // omitted. Preserve the old names, metadata and order even if the new
 // library rearranges assets or adds map backgrounds.
-function tabletopCampaign(key, source, { allowPlain = false } = {}) {
+function tabletopCampaign(key, source, { allowPlain = false, release = '0.6.0' } = {}) {
   assert.equal(source.id, key, 'Wrong library campaign for ' + key)
-  const file = new URL('./legacy/0.6.0/' + key + '.json', import.meta.url)
+  const file = new URL('./legacy/' + release + '/' + key + '.json', import.meta.url)
   const prior = JSON.parse(readFileSync(file, 'utf8'))
   assert.equal(prior.id, key)
   const assets = source.assets ?? {}
@@ -61,11 +66,11 @@ export function previousCampaign(document) {
   return prior
 }
 
-async function exportEditions(dir, prior, checksums) {
+async function exportEditions(dir, prior, checksums, encode = encodeLegacyProject) {
   const editions = [[prior.id, prior]]
   if (prior.id === 'expedition') editions.push(['expedition-signal', signalEdition(prior)])
   const files = editions.map(([name, project]) => {
-    const bytes = encodeLegacyProject(project)
+    const bytes = encode(project)
     const hash = createHash('sha256').update(bytes).digest('hex')
     assert.equal(hash, checksums[name], 'Unexpected legacy archive for ' + name)
     return [name, bytes]
@@ -84,4 +89,11 @@ export async function exportPrevious(directory, source) {
 export async function exportTabletop(out, key, source) {
   if (!Object.hasOwn(archives060, key) || key === 'expedition-signal') return
   await exportEditions(join(out, 'legacy', '0.6.0'), tabletopCampaign(key, source), archives060)
+}
+
+// 0.9.0 shipped ZIP projects. Keep the older JSON-only export independent.
+export async function exportLegacy090(out, key, source) {
+  if (!Object.hasOwn(archives090, key)) return
+  const prior = tabletopCampaign(key, source, { release: '0.9.0' })
+  await exportEditions(join(out, 'legacy', '0.9.0'), prior, archives090, encodeProject)
 }
