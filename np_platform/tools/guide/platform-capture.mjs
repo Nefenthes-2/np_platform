@@ -43,6 +43,7 @@ function route(id) {
   if (id.startsWith('ps9-')) return 'paper'
   if (id.startsWith('pa94-')) return 'access'
   if (id.startsWith('t95-')) return 'table'
+  if (id.startsWith('in60-')) return 'inspector'
   if (id.startsWith('mk51-')) return 'gestures'
   if (id.startsWith('zl51-')) return 'zones'
   if (id.startsWith('pg51-')) return 'graph'
@@ -50,7 +51,7 @@ function route(id) {
   return 'full'
 }
 
-for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'gestures', 'zones', 'graph']) {
+for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'gestures', 'inspector', 'zones', 'graph']) {
   console.log('NP Platform ·', name)
   const output = execFileSync(electron, [root, '--smoke', '--smoke-platform', '--smoke-platform-' + name], {
     cwd: root, timeout: 240_000, windowsHide: true, env, encoding: 'utf8',
@@ -72,7 +73,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
     if (source === 'web') continue
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue
-      assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51)-[a-z0-9-]+$/)
+      assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51|in60)-[a-z0-9-]+$/)
       await copyFrame(profile, frames, id, actions)
     }
   }
@@ -81,6 +82,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
 // Each exercise creates a clean browser context and writes only its own frames.
 const exercises = new Map([
   ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
+  ['tu60', 'handover'], ['qp60', 'placement'],
 ])
 const web = join(out, 'web')
 await mkdir(web)

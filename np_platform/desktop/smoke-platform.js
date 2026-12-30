@@ -135,6 +135,7 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
   await maker.point('np9-maker', '[data-quick=entity]', '[data-quick=save]', '[data-quick=np]')
   const makerExercises = {
     gestures: () => import('./smoke-platform-gestures.js'),
+    inspector: () => import('./smoke-platform-inspector.js'),
     zones: () => import('./smoke-platform-zones.js'),
     graph: () => import('./smoke-platform-graph.js'),
   }
