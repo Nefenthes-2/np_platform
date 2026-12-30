@@ -9,6 +9,17 @@
   & > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
   &.rn-negative { border-color: var(--danger) }
 }
+.np-runner .rn-world-imprint {
+  position: absolute; z-index: 8; pointer-events: none; user-select: none;
+  max-width: min(275px, calc(100% - 8px)); max-height: 5.2em; overflow: hidden;
+  color: var(--ink); background: var(--panel); border: 1px solid var(--accent);
+  box-shadow: 0 2px 8px #0008; border-radius: 4px; padding: 5px 8px;
+  overflow-wrap: anywhere; font-size: 13px; line-height: 1.3;
+  &.rn-negative { color: var(--danger); border-color: currentColor }
+}
+.np-runner .rn-world-stroke[data-mode=create]:not(.rn-over-limit) {
+  color: var(--accent); stroke-width: 2px; fill-opacity: .38;
+}
 .np-runner .rn-world-palette {
   position: relative; z-index: 8; flex: 0 0 40px; isolation: isolate;
   width: 40px; height: 100%; min-height: 0; overflow: visible;
@@ -153,8 +164,10 @@
   & .rn-world-query { grid-template-columns: minmax(0,1fr) 42% }
   & .rn-world-query :is(input, select) { padding: 5px 6px; font-size: 13px }
   & .rn-world-summary {
-    justify-content: space-between; flex-wrap: wrap; gap: 3px;
-    & button { min-height: 28px; font-size: 13px; padding: 3px 6px }
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
+    & button { min-width: 0; min-height: 28px; font-size: 13px; padding: 3px 4px }
+    & button:last-child { grid-column: 1 / -1 }
+    & .rn-caption { white-space: normal; overflow-wrap: anywhere }
   }
   & .rn-world-body .rn-world-rows {
     flex: 1 1 0; min-height: 103px; overflow: hidden auto; background: var(--bg);
@@ -201,6 +214,19 @@
     & > button:has(.rn-world-name) { justify-content: flex-start }
   }
   & .rn-world-body .rn-world-catalog { min-height: 148px }
+  & [data-section=add] .rn-world-body { gap: 7px }
+  & .rn-world-amount, & .rn-world-repeat {
+    display: flex; align-items: center; gap: 8px; min-height: 30px; color: var(--ink);
+  }
+  & .rn-world-amount {
+    justify-content: space-between;
+    & input { min-width: 68px; width: 30% }
+  }
+  & .rn-world-repeat {
+    cursor: pointer;
+    &:has(:checked) { color: var(--accent) }
+  }
+  & [data-section=confirm] strong { overflow-wrap: anywhere }
   & .rn-world-body .rn-world-presets {
     max-height: 140px; min-height: 0; overflow: hidden auto; border: var(--rule); background: var(--bg);
   }
@@ -239,6 +265,13 @@
     & .rn-world-heading h3 { font-size: 16px }
     & .rn-world-footer { flex-direction: column }
     & .rn-world-footer button { width: 100% }
+  }
+}
+@container world-rail (height < 560px) {
+  .np-runner .rn-world-palette [data-section=list] {
+    & .rn-world-body { padding-block: 7px; gap: 5px }
+    & .rn-world-feedback { padding-block: 4px }
+    & .rn-world-footer { padding-block: 5px }
   }
 }
 @container world-rail (height < 360px) {

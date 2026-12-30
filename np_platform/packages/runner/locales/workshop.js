@@ -149,4 +149,7 @@ export default {
   'Список недоступен.': 'List unavailable.',
   'Не удалось получить предпросмотр. Повторите проверку.': 'Could not load the preview. Check the edit again.',
   'Применение не подтверждено. Проверьте партию.': 'The edit was not confirmed. Check the game.',
+  'Все поля': 'All fields',
+  'Только обязательные': 'Required only',
+  'Для связи «{name}» нет подходящих объектов. Сначала создайте объект нужного типа.': 'No object matches “{name}”. Create an object of the required type first.',
 }

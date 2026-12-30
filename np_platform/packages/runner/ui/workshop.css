@@ -141,6 +141,8 @@
   & .rn-ws-pair, & .rn-ws-custom {
     display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 15px;
   }
+  & .rn-ws-optional { display: none }
+  & .rn-ws-section:has([data-workshop=all-fields]) { flex-wrap: wrap }
   & .rn-ws-field {
     min-width: 0;
     &:has(textarea,[data-workshop=add-target]) { grid-column: 1 / -1 }

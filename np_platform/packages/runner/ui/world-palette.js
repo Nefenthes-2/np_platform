@@ -103,7 +103,7 @@ export function worldPalette({ status, dispatch, report, change, select,
   panel.append(box('rn-world-heading', title, back), body, feedback, footer)
   panel.hidden = node.hidden = true
   node.append(rail, panel)
-  let context, view, draft, pending, armed, confirmation, tab, language, translation
+  let context, view, draft, pending, armed, creating, confirmation, tab, language, translation
   let buttons, labels, sizeObserver, revision, footerReason
   const getView = () => status()?.view
   const available = now => !!toolsOf(now) && context === sectionKey(now)
@@ -114,7 +114,11 @@ export function worldPalette({ status, dispatch, report, change, select,
   const transfer = placement && sourceDrag({
     panel, placement, message,
     ready: () => tab === 'add' && canAdd() && available(getView()) && !pending && revision === getView().revision,
-    commit: (source, cell) => external(() => create(source, cell), source),
+    commit(source, cell) {
+      if (!draft.catalog.repeat) return external(() => create(source, cell), source)
+      choose(source, false)
+      void apply([cell])
+    },
   })
 
   function createRail() {
@@ -207,7 +211,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       draw: !!view.map && !!draw, stamp: true, list: true, undo: true }
     for (const key of defaultOrder)
       buttons[key].hidden = !available[key] || prefs.layout.hidden.includes(key)
-    availability(buttons.undo, pending ? t('Дождитесь завершения правки.') :
+    availability(buttons.undo, pending || creating ? t('Дождитесь завершения правки.') :
+      confirmation?.many ? t('Сначала подтвердите или отмените создание.') :
       confirmation ? t('Сначала подтвердите или отмените удаление.') :
       !tools.canUndo && t('Отмена доступна сразу после правки ведущего.'))
     refreshFooter()
@@ -216,14 +221,15 @@ export function worldPalette({ status, dispatch, report, change, select,
       b.setAttribute('aria-expanded', String(tab === key))
       b.setAttribute('aria-pressed', String(on))
       const placing = on && armed.mode === 'create'
-      b.querySelector('.rn-world-badge').textContent = on ? placing ? '+' : String(armed.radius) : ''
+      b.querySelector('.rn-world-badge').textContent = on ? placing ? armed.repeat ? '×' : '+' : String(armed.radius) : ''
       const action = !on ? '' : placing ? activeTitle() : activeTitle() + ' · ' + t('Радиус {n}', { n: armed.radius })
-      describe(b, on ? action + ' · Esc' : tips[key] || label)
+      describe(b, on ? action + (armed.repeat ? '' : ' · Esc') : tips[key] || label)
     }
     reflectDrawing()
     node.dataset.mode = armed?.mode ?? ''
     node.dataset.shape = armed?.shape ?? 'free'
-    node.setAttribute('aria-busy', String(!!pending))
+    node.dataset.repeat = String(!!armed?.repeat)
+    node.setAttribute('aria-busy', String(!!pending || !!creating))
   }
 
   function message(text, error = false) {
@@ -261,9 +267,13 @@ export function worldPalette({ status, dispatch, report, change, select,
     transfer?.cancel()
     forgetCatalog()
     const previous = tab
+    if (previous === 'list') draft.list.top = body.querySelector('.rn-world-rows')?.scrollTop ?? draft.list.top
     const giveBack = panel.contains(document.activeElement)
     tab = confirmation = null
-    if (draft) draft.forgetPins = false
+    if (draft) {
+      draft.forgetPins = false
+      draft.catalog.repeat = false
+    }
     sizeObserver?.disconnect()
     panel.hidden = true
     node.parentElement?.classList.remove('rn-palette-open')
@@ -274,9 +284,9 @@ export function worldPalette({ status, dispatch, report, change, select,
   }
 
   function cancel() {
-    if (!tab && !armed) return false
-    const wasActive = !!armed
-    armed = null
+    if (!tab && !armed && !creating) return false
+    const wasActive = !!armed || !!creating
+    armed = creating = null
     closePanel()
     refreshRail()
     if (wasActive) change()
@@ -288,6 +298,8 @@ export function worldPalette({ status, dispatch, report, change, select,
     if (tab === key) return cancel()
     if (key === 'add' && !canAdd()) return
     draft.forgetPins = false
+    draft.catalog.repeat = false
+    creating = null
     forgetCatalog()
     const wasActive = !!armed
     armed = confirmation = null
@@ -308,7 +320,8 @@ export function worldPalette({ status, dispatch, report, change, select,
   }
 
   function activeTitle() {
-    if (armed.mode === 'create') return armed.source?.label || t('Пустая сущность')
+    if (armed.mode === 'create') return [armed.source?.label || t('Пустая сущность'),
+      (armed.previous?.hidden ?? armed.source?.hidden) && t('Скрыт'), armed.repeat && t('Повторять до Esc')].filter(Boolean).join(' · ')
     if (armed.mode === 'paint') return brushName(view, armed)
     if (armed.mode === 'zone') {
       const name = view.map.zones?.find(z => z.id === armed.id)?.label ?? armed.id
@@ -323,15 +336,16 @@ export function worldPalette({ status, dispatch, report, change, select,
 
   function arm(options) {
     if (!available(getView()) || pending) return
-    armed = { radius: draft.radius, ...options, tab }
+    armed = { radius: draft.radius, tab, ...options }
     const label = activeTitle()
     closePanel()
     refreshRail()
     change()
-    const help = options.mode === 'create' ? t('Щёлкните по клетке. Esc отменяет размещение.') :
+    const help = options.repeat ? t('Выберите следующую клетку мышью или стрелками и Enter.') :
+      options.mode === 'create' ? t('Щёлкните по клетке. Esc отменяет размещение.') :
       options.shape && options.shape !== 'free' ? t('Протяните от первой клетки до последней. Esc отключает кисть.') :
       t('Ведите по карте. Esc отключает кисть.')
-    report(label + ' · ' + help)
+    if (!options.previous) report(label + ' · ' + help)
   }
 
   function settings() {
@@ -365,10 +379,108 @@ export function worldPalette({ status, dispatch, report, change, select,
     }
   }
 
-  function choose(source, outside) {
-    if (!canAdd() || !available(getView()) || pending) return
-    if (outside || !getView().map) return external(() => create(source), source)
-    arm({ mode: 'create', source, radius: 0 })
+  function choose(source, outside, keyboard = false) {
+    if (!canAdd() || !available(getView()) || pending || creating) return
+    if (outside || !getView().map) {
+      const field = body.querySelector('[data-world=create-count]')
+      const count = field ? field.valueAsNumber : 1
+      if (!Number.isInteger(count) || count < 1 || count > limits.stamp) {
+        field?.focus()
+        return message(t('Укажите целое количество от 1 до 64.'), true)
+      }
+      if (count === 1) return external(() => create(source), source)
+      confirmation = { many: true, source, count, revision }
+      message('')
+      refreshRail()
+      redraw(true)
+      footer.firstElementChild.focus({ preventScroll: true })
+      return
+    }
+    const repeat = draft.catalog.repeat
+    arm({ mode: 'create', source, radius: 0, repeat })
+    if (keyboard) placement?.board.querySelector('.rn-cell[tabindex="0"]')?.focus({ preventScroll: true })
+  }
+
+  function confirmCreation() {
+    const { source, count } = confirmation
+    body.append(hint(t('Вне карты')), el('strong', '', source?.label || t('Пустая сущность')),
+      hint(t('Экземпляров · {n}', { n: count })),
+      hint(source?.hidden ? t('Скрыт от игроков') : t('Видимость определяется правилами стола.')),
+      hint(t('Управление выдаётся отдельно в меню «Ведущий» → «Назначить персонажей».')))
+    const back = tool('cancel-many', t('Назад'), () => {
+      confirmation = null
+      refreshRail()
+      redraw(true)
+      body.querySelector('[data-world=create-count]')?.focus()
+    }, 'back', t('Назад'))
+    const label = t('Создать · {n}', { n: count })
+    footer.append(back, tool('create-many', label, () => {
+      if (!confirmation?.many || confirmation.revision !== getView()?.revision || creating) return
+      void place(source, undefined, count)
+    }, 'check', label, 'rn-primary'))
+  }
+
+  // Never infer that a changed session is the result of our own click.
+  // Workshop hands the continuation back only after the receipt and live
+  // view match. Cancel, a new tool, another board or lost access revokes it.
+  // A workshop edit replaces the table edition. Capture the camera here so
+  // a direct drag from the catalog and a click on the board behave alike.
+  function rememberCamera() {
+    const board = placement?.board
+    const scroller = board?.closest('.rn-scroll')
+    if (!scroller) return
+    const unit = () => parseFloat(board.style.getPropertyValue('--rn-unit'))
+    const size = unit(), left = scroller.scrollLeft, top = scroller.scrollTop
+    return () => {
+      if (!board.isConnected || !placement.ready() || !size || !unit()) return
+      if (size !== unit()) placement.scale?.(size / unit())
+      const ratio = unit() / size
+      scroller.scrollTo(left * ratio, top * ratio)
+    }
+  }
+
+  async function place(source, position, count = 1, refocus) {
+    if (!available(getView()) || !canAdd() || creating || pending) return false
+    const sample = armed
+    const restoreCamera = position && rememberCamera()
+    const { query, filter, shown, outside, listTop } = draft.catalog
+    const request = creating = {
+      position, count, previous: sample?.previous,
+      from: view.sessionId, scene: view.scene, board: view.map?.board?.id,
+      current: () => creating === request && available(getView()) && canAdd(),
+      editing() { request.inEditor = true },
+      stop() { if (creating === request) cancel() },
+      resume(edit, id) {
+        if (!request.current() || edit.kind !== 'create' || edit.source !== (source?.id ?? null) ||
+            !!edit.position !== !!position) return false
+        creating = null
+        Object.assign(draft.catalog, { query, filter, shown, outside, listTop, count: String(edit.count ?? 1) })
+        remember(source)
+        if (!position) {
+          open('add')
+          body.querySelector('[data-world=create-count]')?.focus({ preventScroll: true })
+          message(t('Создано экземпляров · {n}', { n: edit.count ?? 1 }))
+          return true
+        }
+        const { position: placed } = edit
+        if (!sample?.repeat || !view.entities[id]?.position) return false
+        arm({ ...sample, previous: edit, last: placed })
+        restoreCamera?.()
+        refocus?.(placed)
+        return true
+      },
+    }
+    if (!position) closePanel()
+    refreshRail()
+    try {
+      const accepted = await create(source, request)
+      if (!accepted && !request.inEditor) request.stop()
+      return !!accepted
+    } catch (error) {
+      if (request.current()) report(error.message, true)
+      request.stop()
+      return false
+    }
   }
 
   function forgetCatalog() {
@@ -529,6 +641,9 @@ export function worldPalette({ status, dispatch, report, change, select,
     const differentLanguage = language !== readLanguage() || translation !== languagePack()
     const wasActive = !!armed
     if (reset) {
+      if (creating && (identity || !access || creating.scene !== now.scene ||
+          creating.board !== now.map?.board?.id || creating.next && creating.next !== now.sessionId)) creating = null
+      if (creating && now.sessionId !== creating.from) creating.next = now.sessionId
       closePanel()
       armed = pending = null
       draft = next && initial(now)
@@ -545,6 +660,7 @@ export function worldPalette({ status, dispatch, report, change, select,
       drawingRoot = drawingSurface = null
       language = translation = buttons = track = null
       node.dataset.mode = ''
+      delete node.dataset.repeat
       delete node.dataset.shape
       node.removeAttribute('aria-busy')
       if (wasActive) change()
@@ -628,16 +744,26 @@ export function worldPalette({ status, dispatch, report, change, select,
     return false
   }
 
-  async function apply(cells) {
-    if (!armed || pending || !available(getView())) return false
+  function placementReason(point) {
+    if (creating) return t('Дождитесь завершения правки.')
+    if (getView()?.map?.tiles[point.y]?.[point.x] === 0)
+      return t('Клетка непроходима. Выберите пол или освободите клетку кистью.')
+    if (armed?.last?.x === point.x && armed.last.y === point.y)
+      return t('Здесь уже стоит ваш предыдущий экземпляр. Выберите другую клетку.')
+    return ''
+  }
+
+  async function apply(cells, refocus) {
+    if (!armed || pending || creating || !available(getView())) return false
     if (armed.mode === 'create') {
       if (!canAdd()) return false
       const { source } = armed
       return attempt(() => {
         const current = getView()
         const point = chosenCell(current, cells?.[0])
-        if (current.map.tiles[point.y][point.x] === 0)
-          throw Error(t('Клетка непроходима. Выберите пол или освободите клетку кистью.'))
+        const why = placementReason(point)
+        if (why) throw Error(why)
+        if (armed.repeat) return place(source, point, 1, refocus)
         return external(() => create(source, point), source)
       })
     }
@@ -649,15 +775,16 @@ export function worldPalette({ status, dispatch, report, change, select,
     const focus = document.activeElement
     const old = !fresh && panel.contains(focus) && focus.dataset.world
     const scroll = fresh ? 0 : body.scrollTop
-    const listTop = fresh ? 0 : body.querySelector('.rn-world-rows')?.scrollTop
-    title.textContent = confirmation ? t('Удаление копий') : labels[tab]
+    const listTop = fresh ? tab === 'list' && draft.list.top : body.querySelector('.rn-world-rows')?.scrollTop
+    title.textContent = confirmation?.many ? t('Создать вне карты') : confirmation ? t('Удаление копий') : labels[tab]
     panel.setAttribute('aria-label', title.textContent)
     panel.dataset.section = confirmation ? 'confirm' : tab
     if (fresh) panel.scrollTop = 0
     body.replaceChildren()
     footer.replaceChildren()
     footerReason = ''
-    if (confirmation) confirmRemoval()
+    if (confirmation?.many) confirmCreation()
+    else if (confirmation) confirmRemoval()
     else if (tab === 'paint' || tab === 'shapes') paintPanel()
     else if (tab === 'add') addPanel()
     else if (tab === 'settings') settingsPanel()
@@ -673,7 +800,8 @@ export function worldPalette({ status, dispatch, report, change, select,
     if (old) {
       const replacement = [...panel.querySelectorAll('[data-world]')].find(item =>
         item.dataset.world === old && item.dataset.id === focus.dataset.id)
-      replacement?.focus({ preventScroll: true })
+      if (replacement && !replacement.disabled) replacement.focus({ preventScroll: true })
+      else if (tab === 'list') body.querySelector('[data-world=search]')?.focus({ preventScroll: true })
       if (replacement && typeof focus.selectionStart === 'number')
         replacement.setSelectionRange(focus.selectionStart, focus.selectionEnd)
     }
@@ -824,6 +952,7 @@ export function worldPalette({ status, dispatch, report, change, select,
     const created = new Set(toolsOf(view).created)
     const search = control('search', t('Поиск объектов'), input(draft.search, 'search', t('Имя, тип, ID, поле или значение')), value => {
       draft.search = value
+      rows.scrollTop = draft.list.top = 0
       draft.shown = 40
       message('')
       results()
@@ -833,6 +962,7 @@ export function worldPalette({ status, dispatch, report, change, select,
     if (view.map) filters.push(['map', t('На карте')], ['outside', t('Вне карты')])
     const filter = control('filter', t('Фильтр объектов'), dropdown(filters, draft.filter), value => {
       draft.filter = value
+      rows.scrollTop = draft.list.top = 0
       draft.shown = 40
       message('')
       results()
@@ -840,6 +970,8 @@ export function worldPalette({ status, dispatch, report, change, select,
     const summary = box('rn-world-summary')
     const rows = box('rn-world-rows')
     const count = hint('')
+    count.dataset.world = 'selected'
+    count.setAttribute('role', 'status')
     body.append(box('rn-world-query', search, filter), summary, rows, count)
     results()
     operationPanel(false)
@@ -857,18 +989,40 @@ export function worldPalette({ status, dispatch, report, change, select,
     function results() {
       const matches = filterObjects(view, draft.search, draft.filter, checked)
       const found = matches.filter(e => checked.has(e.id)).length
-      const all = found === matches.length && !!found
-      const label = all ? t('Снять у найденных') : t('Выбрать найденные')
-      const toggle = tool('all', label, () => {
+      const empty = !matches.length && t('Ничего не найдено.')
+      const visible = tool('visible', t('Выбрать видимые'), () => {
+        // Count actual rows in the list viewport, including partial rows.
+        // Object visibility to players is an independent filter.
+        const clip = rows.getBoundingClientRect(), box = body.getBoundingClientRect()
+        const top = Math.max(clip.top, box.top), bottom = Math.min(clip.bottom, box.bottom)
         const ids = new Set(checked)
-        for (const e of matches) all ? ids.delete(e.id) : ids.add(e.id)
+        let any = false
+        for (const row of rows.querySelectorAll('.rn-world-row')) {
+          const bounds = row.getBoundingClientRect()
+          if (bounds.top >= bottom) break
+          if (bounds.bottom <= top) continue
+          ids.add(row.querySelector('[data-world=check]').dataset.id)
+          any = true
+        }
+        if (!any) return message(t('Прокрутите панель до списка объектов.'), true)
         setChecked(ids)
-      }, all ? 'minus' : 'check', t('Все · {n}', { n: matches.length }), 'rn-flat')
-      availability(toggle, !matches.length && t('Ничего не найдено.'))
-      toggle.setAttribute('aria-pressed', String(all))
+      }, null, t('Выбрать видимые'), 'rn-flat')
+      availability(visible, empty)
+      if (!empty) {
+        visible.dataset.npHint = t('Добавить строки, которые сейчас видны в списке. Скрытие от игроков не влияет.')
+        visible.setAttribute('aria-description', visible.dataset.npHint)
+      }
+      const label = t('Все найденные · {n}', { n: matches.length })
+      const all = tool('all', label, () => {
+        const ids = new Set(checked)
+        for (const e of matches) ids.add(e.id)
+        setChecked(ids)
+      }, null, label, 'rn-flat')
+      availability(all, empty || matches.length + checked.size - found > limits.batch &&
+        t('За раз можно изменить до {limit} объектов.', { limit: limits.batch }))
       const clear = tool('clear', t('Снять выбор'), () => setChecked(new Set()), null, t('Снять выбор'), 'rn-flat')
       availability(clear, !checked.size && t('Нет выбранных объектов.'))
-      summary.replaceChildren(toggle, clear)
+      summary.replaceChildren(visible, all, clear)
       const outside = checked.size - found
       count.textContent = t('Выбрано · {n}', { n: checked.size }) +
         (outside ? ' · ' + t('вне фильтра · {n}', { n: outside }) : '')
@@ -973,6 +1127,13 @@ export function worldPalette({ status, dispatch, report, change, select,
     body.append(optionFinder(choice, 'field', t('Поле'), labeled(t('Поле'), choice)))
     if (!field) return
     const type = field.type.replace(/\?$/, '')
+    if (entities.length > 1 && data === draft.list) {
+      const first = entities[0].fields[field.name]
+      const mixed = entities.some(e => JSON.stringify(e.fields[field.name]) !== JSON.stringify(first))
+      const status = hint(mixed ? t('Текущие значения различаются.') : t('Текущее значение одинаково.'))
+      status.dataset.world = 'field-state'
+      body.append(status)
+    }
     const refs = targets(view, type)
     const sample = entities.find(e => e.fields[field.name] != null)?.fields[field.name]
     field.structured = !!sample && typeof sample === 'object'
@@ -1018,15 +1179,17 @@ export function worldPalette({ status, dispatch, report, change, select,
 
   update()
   return {
-    node, update, cancel, apply, settings, remember,
+    node, update, cancel, apply, settings, remember, placementReason,
+    get sample() { return armed?.mode === 'create' && canAdd() ? activeTitle() : '' },
+    get waiting() { return !!creating },
     get favorites() { return new Set(available(getView()) && canAdd() ? prefs.pins.ids : []) },
     get shape() { return armed?.shape ?? 'free' },
     get visibility() {
       if (armed?.mode === 'zone') return armed.erase ? 'erase' : 'zone'
       return armed?.mode === 'paint' ? armed.visibility ?? null : null
     },
-    get active() { return !!armed && available(getView()) },
-    get mode() { return armed && available(getView()) ? armed.mode : null },
+    get active() { return !!(armed || creating?.position) && available(getView()) },
+    get mode() { return available(getView()) ? armed?.mode ?? (creating?.position ? 'create' : null) : null },
     get radius() { return armed?.radius ?? 0 },
   }
 }

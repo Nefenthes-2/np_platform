@@ -65,6 +65,7 @@ function review(data, edit, answer) {
         ? t('У «{id}» сохранятся участие в составе, скрытие и прежние права. Группа появится вне карты. Новых прав игроки не получат.', { id: edit.id })
         : t('Эти образцы добавятся вместе. Фигуры не появятся на карте, игроки не получат управление.')))
   } else if (edit.kind === 'create' || edit.kind === 'convert') {
+    if (edit.count > 1) node.append(head(t('Экземпляров · {n}', { n: edit.count })))
     node.append(objectSummary(data, edit))
   } else if (edit.kind === 'formula') {
     const formula = data.formulas.find(item => item.id === edit.id)
@@ -91,19 +92,25 @@ function checkList(data) {
 export function workshopWindow({ screen, api, status, report, select, openSheet }) {
   let active, pending, disposed = false
 
+  function discard() {
+    const job = pending
+    pending = null
+    job?.placement?.stop()
+  }
+
   function advance(next) {
     const job = pending
     if (!job) return
     const session = next?.view?.sessionId
     if (job.seat !== workshopSeat(next) || (job.next && job.next !== session)) {
-      pending = null
+      discard()
       return
     }
     if (session !== job.from) job.next = session
     // A transport receipt can identify the replacement explicitly. The
     // ordinary {ok, id?} response still works without a receipt.
     if (job.next && job.expected && job.next !== job.expected) {
-      pending = null
+      discard()
       return
     }
     if (job.next && job.done && !job.scheduled) {
@@ -113,7 +120,18 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
         if (pending !== job) return
         pending = null
         const now = status()
-        if (disposed || active || workshopSeat(now) !== job.seat || now.view.sessionId !== job.next) return
+        if (disposed || active || workshopSeat(now) !== job.seat || now.view.sessionId !== job.next) {
+          job.placement?.stop()
+          return
+        }
+        // Only a matching receipt and the matching live edition may carry
+        // a series across the boundary. Do not select or refocus on cancel.
+        if (job.placement) {
+          if (!job.placement.current()) return
+          if (job.expected === job.next && job.id && now.view.entities[job.id] &&
+              job.placement.resume(job.edit, job.id)) return
+          job.placement.stop()
+        }
         if (job.id && now.view.entities[job.id]) select?.(job.id)
         report?.(t('Правка применена.'))
       })
@@ -129,7 +147,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
   function destroy() {
     disposed = true
     fetching = null
-    pending = null
+    discard()
     active?.close()
   }
 
@@ -157,14 +175,20 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
 
   // Selection is the confirmation for a single new piece. A prepared token
   // is still required. Anything requiring input opens the ordinary editor.
-  async function create(source, cell) {
+  async function create(source, cell, placement) {
+    // The local palette may provide a request instead of a bare coordinate.
+    // Only the ordinary, explicit edit below is ever sent to the host.
+    if (cell && Object.hasOwn(cell, 'position') && typeof cell.current === 'function') {
+      placement = cell
+      cell = placement.position
+    }
     if (adding || pending || active || disposed) return false
     const initial = status()
     const seat = workshopSeat(initial)
     if (!seat) return false
     const from = initial.view.sessionId, key = workshopVersion(initial)
     const valid = () => !disposed && !active && workshopSeat(status()) === seat &&
-      status().view.sessionId === from && workshopVersion(status()) === key
+      status().view.sessionId === from && workshopVersion(status()) === key && (!placement || placement.current())
     adding = true
     let job
     try {
@@ -174,16 +198,35 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       if (source && !current) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
       const position = cell && { x: cell.x, y: cell.y }
       const participant = !!current?.playable
+      const count = placement?.count ?? 1
       const edit = { kind: 'create', source: current?.id ?? null, participant, ...(position && { position }) }
+      if (count > 1) edit.count = count
+      const previous = placement?.previous
+      if (previous?.kind === 'create' && previous.source === edit.source && position) {
+        for (const key of ['fields', 'custom', 'label', 'participant', 'hidden']) {
+          if (Object.hasOwn(previous, key)) edit[key] = previous[key]
+        }
+        if (current?.hidden) edit.hidden = true
+      }
+      async function completeFields(problem) {
+        if (!valid()) return false
+        placement?.editing()
+        await open({ source: edit.source, ...position, participant, problem, count, placement })
+        if (!active && !pending) placement?.stop()
+        return false
+      }
+      const missing = current?.fields.find(field => field.required && field.value === undefined &&
+        !Object.hasOwn(edit.fields ?? {}, field.name) &&
+        !(position && (field.name === data.map?.x || field.name === data.map?.y)))
+      if (missing) return await completeFields(t('Заполните поле «{name}».', { name: missing.label || missing.name }))
       let plan
       try {
         plan = await api.exchange('workshop.preview', checkedPayload({ stamp: data.stamp, edit }), from)
       } catch (reason) {
-        if (valid()) await open({ source: edit.source, ...position, participant, problem: reason.message })
-        return false
+        return await completeFields(reason.message)
       }
       if (!valid() || !plan?.token) return false
-      job = pending = { seat, from, id: plan.id }
+      job = pending = { seat, from, id: plan.id, edit, placement }
       const result = await api.exchange('workshop.apply', { token: plan.token }, from)
       if (pending !== job) return false
       if (!result?.ok) throw Error(t('Применение не подтверждено. Проверьте партию.'))
@@ -191,8 +234,8 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       advance(status())
       return true
     } catch (reason) {
-      if (job && pending === job) pending = null
       if (valid()) report?.(reason.message, true)
+      if (job && pending === job) discard()
       return false
     } finally { adding = false }
   }
@@ -200,7 +243,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
   async function open(options = {}) {
     const start = status(), seat = workshopSeat(start)
     if (disposed || !seat || active || !screen.isConnected) return false
-    pending = null
+    discard()
     const sessionId = start.view.sessionId
     let board = start.view.map?.board?.id
     const opener = document.activeElement
@@ -225,18 +268,21 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
     const dialog = marked(el('dialog', 'rn-workshop', header, stage, feedback, footer), 'window')
     dialog.setAttribute('aria-label', t('Мастерская'))
     closeButton.autofocus = true
-    let busy, version, data, catalog, token, reviewId, stale = false, focus, ready = false
+    let busy, version, data, catalog, token, reviewId, reviewEdit, stale = false, focus, ready = false
     const scope = { close, observe }
     active = scope
 
     function close(keepJob = false) {
       if (active !== scope) return
       active = null
-      if (!keepJob) pending = null
+      if (!keepJob) {
+        discard()
+        options.placement?.stop()
+      }
       if (dialog.open) dialog.close()
       dialog.replaceChildren()
       dialog.remove()
-      catalog = data = token = reviewId = focus = null
+      catalog = data = token = reviewId = reviewEdit = focus = null
       if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true })
     }
 
@@ -309,7 +355,10 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
         // A changed definition always needs a new, explicit choice and preview.
         const nextBoard = status().view.map?.board?.id
         const retain = data && board === nextBoard && JSON.stringify({ ...data, stamp: next.stamp }) === JSON.stringify(next)
-        if (board !== nextBoard) options = { id: options.id }
+        if (board !== nextBoard) {
+          options.placement?.stop()
+          options = { id: options.id }
+        }
         board = nextBoard
         const replacement = retain ? catalog : workshopCatalog(next, options, {
           preview, inspect: select && inspect, clear,
@@ -341,14 +390,17 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
         if (active === scope) {
           busy = null
           footerState()
-          ;(catalog?.node.querySelector('[aria-selected=true]') ?? retry).focus({ preventScroll: true })
+          const missing = options.problem && catalog?.node.querySelector(
+            '[data-missing]:not([hidden]) :is(input, select, textarea, button):enabled')
+          if (missing) missing.focus()
+          else (catalog?.node.querySelector('[aria-selected=true]') ?? retry).focus({ preventScroll: true })
         }
       }
     }
 
     function editAgain() {
       if (active !== scope || !catalog) return
-      token = reviewId = null
+      token = reviewId = reviewEdit = null
       error('')
       if (!catalog.node.isConnected) stage.replaceChildren(catalog.node)
       footerState()
@@ -374,9 +426,9 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
         stage.replaceChildren(review(data, command, answer))
         token = answer.token
         reviewId = answer.id
+        reviewEdit = command
       } catch (reason) {
         if (observe(status()) && !stale) {
-          error(reason.message)
           const row = reason.workshopField && [...stage.querySelectorAll('.rn-ws-field')]
             .find(el => el.dataset.field === reason.workshopField)
           const custom = Number.isInteger(reason.workshopCustom) && stage.querySelectorAll('.rn-ws-custom')[reason.workshopCustom]
@@ -385,6 +437,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
             row?.querySelector('input:not([type=search]), textarea, select, button') ||
             stage.querySelector('input:invalid, select:invalid')
           if (invalid) {
+            if (invalid.closest('.rn-ws-optional')) stage.querySelector('[data-workshop=all-fields]')?.click()
             if (invalid.closest('.rn-filtered-field')) {
               const search = stage.querySelector(custom ? '[data-find-fields=custom]' : '[data-find-fields=template]')
               if (search) {
@@ -396,6 +449,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
             invalid.setAttribute('aria-invalid', 'true')
             invalid.focus()
           }
+          error(reason.message)
         }
       } finally {
         if (active === scope) {
@@ -411,7 +465,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
 
     async function apply() {
       if (busy || !token || !observe(status()) || stale) return
-      const job = { seat, from: sessionId, id: reviewId }
+      const job = { seat, from: sessionId, id: reviewId, placement: options.placement, edit: reviewEdit }
       pending = job
       busy = 'apply'
       footerState()

@@ -23,7 +23,7 @@ export function sourceRows(sources, favorites, recent, query, filter) {
 }
 
 export function newCatalog() {
-  return { query: '', filter: '', shown: pageSize, outside: false }
+  return { query: '', filter: '', shown: pageSize, outside: false, repeat: false, count: '1' }
 }
 
 function subtitle(source, offMap) {
@@ -154,7 +154,7 @@ export function sourceDrag({ panel, placement, ready, commit, message }) {
 export function creationPanel({ body, model, map, favorites, recent, tool, choose, pin, drag, reload }) {
   const outside = model.outside || !map
   const blank = t('Создать пустую сущность…')
-  const empty = tool('blank', blank, () => choose(null, outside), 'plus', blank, 'rn-primary')
+  const empty = tool('blank', blank, event => choose(null, outside, event.detail === 0), 'plus', blank, 'rn-primary')
   if (!outside) drag?.(empty, null)
   body.append(empty)
   if (map) {
@@ -162,6 +162,7 @@ export function creationPanel({ body, model, map, favorites, recent, tool, choos
       const label = off ? t('Вне карты') : t('На карте')
       const b = tool(off ? 'add-outside' : 'add-map', label, () => {
         model.outside = off
+        model.repeat = false
         reload(false)
       }, null, label)
       b.setAttribute('aria-pressed', String(off === outside))
@@ -169,10 +170,25 @@ export function creationPanel({ body, model, map, favorites, recent, tool, choos
     })
     body.append(box('rn-world-segments', ...choices))
   }
+  if (outside) {
+    const count = input(model.count, 'number')
+    count.min = '1'
+    count.max = '64'
+    count.step = '1'
+    count.required = true
+    count.dataset.world = 'create-count'
+    count.addEventListener('input', () => { model.count = count.value })
+    body.append(el('label', 'rn-world-amount', span('', t('Экземпляров · 1–64')), count))
+  } else {
+    const repeat = input('', 'checkbox')
+    repeat.checked = model.repeat
+    repeat.dataset.world = 'repeat'
+    repeat.addEventListener('change', () => { model.repeat = repeat.checked })
+    body.append(el('label', 'rn-world-repeat', repeat, t('Повторять до Esc')))
+  }
   body.append(el('p', 'rn-world-hint', outside ?
-    t('Объект появится в списке. Его можно настроить в мастерской.') :
-    drag ? t('Перетащите образец или выберите его и щёлкните по клетке. Без координат — вне карты.') :
-      t('Выберите образец, затем клетку. Объекты без координат создаются вне карты.')))
+    t('Выберите образец. Несколько экземпляров потребуют подтверждения.') :
+    t('Перетащите образец или выберите клетку мышью либо стрелками и Enter.')))
   if (!model.enabled) return
   // The host can finish loading the catalog in the middle of a drag on
   // the always-available blank button. Replace only the progress message.
@@ -215,9 +231,12 @@ function sourceList({ body, model, outside, favorites, recent, tool, choose, pin
     model.query = query.value
     model.filter = filter.value
     model.shown = pageSize
-    entries.scrollTop = 0
+    model.listTop = entries.scrollTop = 0
     show()
   }
+  entries.addEventListener('scroll', () => {
+    if (entries.isConnected) model.listTop = entries.scrollTop
+  })
   query.addEventListener('input', search)
   filter.addEventListener('change', search)
   show()
@@ -237,7 +256,7 @@ function sourceList({ body, model, outside, favorites, recent, tool, choose, pin
       const name = source.label || source.id
       const detail = subtitle(source, off && !outside)
       const title = [name, detail, source.id].filter(Boolean).join(' · ')
-      const pick = tool('use-source', title, () => choose(source, off), null, '', 'rn-flat')
+      const pick = tool('use-source', title, event => choose(source, off, event.detail === 0), null, '', 'rn-flat')
       pick.dataset.id = source.id
       if (!off) drag?.(pick, source)
       const glyph = source.hidden ? 'blind' : last >= 0 ? 'time' : off ? 'chest' : 'place'
@@ -259,5 +278,6 @@ function sourceList({ body, model, outside, favorites, recent, tool, choose, pin
       items.push(more)
     }
     entries.replaceChildren(...items)
+    if (model.listTop) entries.scrollTop = model.listTop
   }
 }

@@ -215,7 +215,7 @@ export function mountRunner(root, api) {
   const palette = worldPalette({
     pointer, catalog: workshop.list, create: createAt, canCreate: () => !!state.extras?.workshop,
     placement: {
-      screen, board: board.surface.board,
+      screen, board: board.surface.board, scale: board.scale,
       ready: () => !disposed && !busy && !gesture && !modal.active() && !panelOpen() &&
         !arrange.active() && !windows.moving() && !board.panning() && !!state.view?.map,
       begin() {
@@ -258,7 +258,7 @@ export function mountRunner(root, api) {
       hidePeek()
       description.dismiss()
     } })
-  const strokes = worldStrokes({ ...board.surface, palette, status: () => state,
+  const strokes = worldStrokes({ ...board.surface, step: board.step, focus: board.focus, palette, status: () => state,
     blocked: () => disposed || !!busy || modal.active() || panelOpen() || arrange.active() })
   const history = box('rn-chat-list')
   history.setAttribute('role', 'log')

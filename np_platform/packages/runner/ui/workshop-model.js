@@ -115,10 +115,15 @@ export function parseField(field, raw) {
 // Only the selected catalogue entry defines writable properties. Coordinates
 // are supplied once, through position. Off-map objects can have ordinary
 // numeric fields with the same names as the board's axes.
-export function objectEdit({ source, target, map }, { label, hidden, participant, position, fields, custom }) {
+export function objectEdit({ source, target, map }, { label, hidden, participant, position, fields, custom, count = 1 }) {
   if (target && !target.blank) throw Error(t('Преобразовать можно только пустой объект.'))
   const edit = target ? { kind: 'convert', id: target.id } : { kind: 'create' }
   edit.source = source?.id ?? null
+  if (!Number.isInteger(count) || count < 1 || count > 64) throw Error(t('Укажите целое количество от 1 до 64.'))
+  if (count > 1) {
+    if (target || position) throw Error(t('Несколько экземпляров можно создать только вне карты.'))
+    edit.count = count
+  }
   if (label.trim()) edit.label = label.trim()
   edit.hidden = !!hidden
   edit.participant = !!participant
@@ -130,6 +135,8 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
     const values = []
     for (const field of source.fields) {
       if (position && (field.name === map.x || field.name === map.y)) continue
+      // An omitted, unedited default belongs to the source on the host.
+      if (!fields.has(field.name) && (!field.required || field.value !== undefined)) continue
       try {
         const value = parseField(field, fields.get(field.name))
         if (value !== undefined) values.push([field.name, value])

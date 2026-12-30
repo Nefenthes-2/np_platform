@@ -9,7 +9,7 @@ const origins = {
 
 // Keep the pointer path continuous when the submenu opens to the left.
 // On narrow displays the same card becomes a drill-down with a back button.
-export function creationMenu({ screen, parent, target, create, catalog, favorites, run, valid, signal }) {
+export function creationMenu({ screen, parent, target, create, catalog, favorites, run, valid, signal, locate }) {
   const title = t('Добавить сущность')
   const trigger = button(title, 'plus', () => expand(true), 'rn-context-item rn-primary', '')
   trigger.append(span('rn-push', icon('next', 16)))
@@ -37,22 +37,26 @@ export function creationMenu({ screen, parent, target, create, catalog, favorite
     const y = anchor.top - screenBox.top - 48
     panel.style.top = Math.max(6, Math.min(y, screenBox.height - panel.offsetHeight - 6)) + 'px'
   }
-  function choice(source) {
+  function choice(source, quick = false) {
     const outside = source?.canPlace === false
     const label = source ? source.label : t('Создать пустую сущность…')
-    const glyph = source ? origins[source.kind]?.[1] ?? 'chest' : 'plus'
+    const glyph = !source ? 'plus' : quick ? 'star' : origins[source.kind]?.[1] ?? 'chest'
     const b = button(label, glyph, run(() => create(source, outside ? undefined : { x: target.x, y: target.y })),
       'rn-context-item', '')
-    b.dataset.contextSource = source?.id ?? ''
+    b.dataset[quick ? 'contextQuick' : 'contextSource'] = source?.id ?? ''
     b.setAttribute('role', 'menuitem')
     b.tabIndex = -1
-    const text = outside ? t('Вне карты') : source?.type !== label ? source?.type : ''
-    if (text) b.append(span('rn-context-cost', text))
+    const detail = [source?.hidden && t('Скрыт'), outside ? t('Вне карты') : source?.type !== label && source?.type]
+      .filter(Boolean).join(' · ')
+    if (detail) b.append(span('rn-context-cost', detail))
     if (!outside && !target.cost) {
       b.disabled = true
       b.dataset.npHint = t('Клетка непроходима. Выберите пол или освободите клетку кистью.')
       b.setAttribute('aria-description', b.dataset.npHint)
-    } else if (outside) b.dataset.npHint = t('Этот образец доступен только вне карты.')
+    } else if (outside) {
+      b.dataset.npHint = t('Этот образец доступен только вне карты.')
+      b.setAttribute('aria-description', b.dataset.npHint)
+    } else if (source) b.dataset.npHint = [label, detail, source.id].filter(Boolean).join(' · ')
     return b
   }
   function focusFirst() {
@@ -106,7 +110,7 @@ export function creationMenu({ screen, parent, target, create, catalog, favorite
         items.replaceChildren()
         for (const [kind, [label]] of Object.entries(origins)) {
           const group = matches.filter(s => (favorites.has(s.id) ? 'pinned' : s.kind) === kind)
-          if (group.length) items.append(box('rn-create-category', t(label)), ...group.map(choice))
+          if (group.length) items.append(box('rn-create-category', t(label)), ...group.map(source => choice(source)))
         }
         if (!matches.length && words[0]) items.append(note(t('Ничего не найдено.')))
       }
@@ -120,11 +124,53 @@ export function creationMenu({ screen, parent, target, create, catalog, favorite
   trigger.addEventListener('pointerenter', event => {
     if (event.pointerType === 'mouse' && screen.clientWidth > 640) timer = setTimeout(() => expand(false), 80)
   })
-  trigger.addEventListener('keydown', event => {
+  function openBranch(event) {
     if (event.key === 'ArrowRight') { event.preventDefault(); expand(true) }
-  })
+  }
+  trigger.addEventListener('keydown', openBranch)
+  const items = [trigger]
+  if (!target.entity && !target.stack?.length) {
+    // The first click on an empty cell never requires a catalog round trip.
+    const empty = choice(null, true)
+    empty.classList.add('rn-primary')
+    empty.addEventListener('keydown', openBranch)
+    trigger.classList.remove('rn-primary')
+    items.unshift(empty)
+    if (favorites.size && target.cost) {
+      // Reserve the rows before positioning the menu. A slow lookup must
+      // not put a different command under the pointer.
+      const slots = Array.from({ length: Math.min(favorites.size, 3) }, () => {
+        const loading = button(t('Загружаем мастерскую…'), 'star', null, 'rn-context-item', '')
+        loading.disabled = true
+        loading.setAttribute('aria-busy', 'true')
+        return loading
+      })
+      items.splice(1, 0, ...slots)
+      void pins(slots)
+    }
+  }
+  async function pins(slots) {
+    let pinned = []
+    try {
+      const { sources } = await catalog()
+      const available = new Map(sources.filter(s => s.canPlace !== false).map(s => [s.id, s]))
+      pinned = [...favorites].map(id => available.get(id)).filter(Boolean)
+    } catch {
+      // The full creation menu shows the host's error and remains available.
+    }
+    if (signal.aborted || !valid() || !parent.contains(trigger)) return
+    slots.forEach((slot, i) => {
+      if (pinned[i]) slot.replaceWith(choice(pinned[i], true))
+      else slot.remove()
+    })
+    locate?.()
+    if (panel) position()
+  }
   parent.addEventListener('pointerover', e => { if (!contains(e.target) && !keyboard) hide() }, { signal })
   parent.addEventListener('scroll', () => { if (panel) hide() }, { signal })
   signal.addEventListener('abort', () => hide(), { once: true })
-  return { trigger, contains, hide }
+  // A single fragment also works with a menu that mounts just the branch.
+  const entries = document.createDocumentFragment()
+  entries.append(...items)
+  return { trigger: entries, items, contains, hide }
 }

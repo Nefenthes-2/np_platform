@@ -189,30 +189,64 @@ function customFields(saved = []) {
   }
 }
 
-function fieldSet(source, map) {
+function fieldSet(source, map, fillMissing) {
   const rows = source.fields.map(field => ({ field, ...editField(field) }))
+  const missing = row => row.field.required && row.field.value == null
+  if (fillMissing) rows.sort((a, b) => Number(missing(b)) - Number(missing(a)))
   const entries = rows.map(({ node, field, read }) => ({
     node, key: [field.label, field.name, field.type].join(' '),
     text: () => [read(), ...Array.from(node.querySelectorAll('option:checked'), item => item.text)].join(' '),
   }))
   const filter = fieldFinder('template', () => entries)
-  const node = box('rn-ws-stack', section('list', t('Поля образца')), filter.node,
-    box('rn-ws-pair', ...rows.map(row => row.node)))
+  const heading = section('list', t('Поля образца'))
+  const node = box('rn-ws-stack', heading, filter.node, box('rn-ws-pair', ...rows.map(row => row.node)))
+  let short = !!fillMissing
+  const more = action('all-fields', '', null, () => {
+    short = !short
+    if (short) filter.refresh(true)
+    refresh()
+  }, 'rn-flat')
+  if (fillMissing) {
+    heading.append(more)
+    for (const row of rows) {
+      // Collapsing the optional rows must never discard an explicit edit.
+      row.node.addEventListener('input', e => { if (e.target.type !== 'search') row.edited = true })
+      row.node.addEventListener('change', e => { if (e.target.type !== 'search') row.edited = true })
+      row.node.addEventListener('click', e => { if (e.target.closest('button')) row.edited = true })
+    }
+    filter.field.addEventListener('input', () => {
+      if (filter.field.value && short) { short = false; refresh() }
+    })
+  }
+  function refresh() {
+    if (!fillMissing) return
+    const visible = rows.filter(row => !row.node.hidden)
+    const needed = visible.filter(missing)
+    more.hidden = !needed.length || needed.length === visible.length
+    more.textContent = short ? t('Все поля') : t('Только обязательные')
+    more.setAttribute('aria-expanded', String(!short))
+    for (const row of rows) {
+      row.node.toggleAttribute('data-missing', missing(row))
+      row.node.classList.toggle('rn-ws-optional', !!needed.length && short && !missing(row))
+    }
+  }
   return {
     node,
     place(on) {
       for (const row of rows) row.node.hidden = on && [map.x, map.y].includes(row.field.name)
       node.hidden = rows.every(row => row.node.hidden)
+      refresh()
       filter.refresh()
     },
-    read: () => new Map(rows.filter(row => !row.node.hidden).map(row => [row.field.name, row.read()])),
+    read: () => new Map(rows.filter(row => !row.node.hidden && (row.edited || !row.node.classList.contains('rn-ws-optional')))
+      .map(row => [row.field.name, row.read()])),
   }
 }
 
 export function objectForm({ data, options, target, source, draft, change, preview }) {
   const { nextId, map } = data
   const custom = !source && (draft.custom ??= customFields(target?.custom))
-  const fields = source && fieldSet(source, map)
+  const fields = source && fieldSet(source, map, !target && options.problem && options.source === source.id)
   const id = target?.id ?? nextId
   const name = marked(input(draft.label ?? target?.label ?? '', 'text', source?.label || id), 'label')
   const conceal = draft.conceal ??= new Map()
@@ -236,6 +270,8 @@ export function objectForm({ data, options, target, source, draft, change, previ
   const cell = cellInside(map, options) ? options : target?.position
   const canPlace = !!(map && (!source || source.canPlace))
   const place = canPlace && check('place', t('На карте'), draft.place ?? cellInside(map, cell), 'map')
+  const count = !target && number('count', draft.count ?? options.count ?? 1, 1, 64)
+  const quantity = count && label(t('Экземпляров · 1–64'), count)
   const body = box('rn-ws-stack rn-ws-object',
     target && line(action('back-object', t('К объекту'), 'back', () => change('objects'), 'rn-flat'),
       span('rn-muted', t('ID сохранится'))),
@@ -262,6 +298,10 @@ export function objectForm({ data, options, target, source, draft, change, previ
     }
   }
   body.append(box('rn-ws-flags', hidden.node, participant.node, place && place.node), assign)
+  if (quantity) {
+    count.required = true
+    body.append(quantity)
+  }
   let x, y
   if (canPlace) {
     x = number('x', draft.x ?? cell?.x ?? 0, 0, map.width - 1)
@@ -271,6 +311,10 @@ export function objectForm({ data, options, target, source, draft, change, previ
     body.append(axes)
     place.field.onchange = () => {
       axes.hidden = !place.field.checked
+      if (quantity) {
+        quantity.hidden = place.field.checked
+        count.disabled = quantity.hidden
+      }
       fields?.place(place.field.checked)
     }
     place.field.onchange()
@@ -281,14 +325,21 @@ export function objectForm({ data, options, target, source, draft, change, previ
   body.append((custom || fields).node)
   return {
     node: body,
+    reason() {
+      const field = source?.fields.find(f => f.required && f.relation && !isMany(f) && !f.options?.length)
+      return field ? t('Для связи «{name}» нет подходящих объектов. Сначала создайте объект нужного типа.',
+        { name: field.label || field.name }) : ''
+    },
     keep() {
       conceal.set(origin, hidden.field.checked)
       Object.assign(draft, { label: name.value, participant: participant.field.checked })
+      if (count) draft.count = count.value
       if (place) Object.assign(draft, { x: x.value, y: y.value, place: place.field.checked })
     },
     read: () => objectEdit({ source, target, map }, {
       label: name.value, hidden: hidden.field.checked, participant: participant.field.checked,
       position: place && place.field.checked && { x: x.valueAsNumber, y: y.valueAsNumber },
+      count: count && !count.disabled ? count.valueAsNumber : 1,
       fields: fields && fields.read(), custom: custom && custom.read(),
     }),
   }

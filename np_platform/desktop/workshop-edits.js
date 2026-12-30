@@ -40,7 +40,7 @@ function newBlank(work, build, id, fields = []) {
     const known = work.types.find(row => JSON.stringify(row.fields) === JSON.stringify(names))
     type = known?.id ?? uniqueId(taken, 'NPBlank_field_')()
   } else type = blankTypeName(build.script)
-  if (!has(build.script.types, type)) work.types.push({ id: type, fields: names })
+  if (!has(build.script.types, type) && !work.types.some(row => row.id === type)) work.types.push({ id: type, fields: names })
   return { type, ...(fields.length && { fields: values }) }
 }
 
@@ -102,10 +102,10 @@ function typed(specimen, edit, env, id) {
   return result
 }
 
-function member(work, home, edit, env) {
+function member(work, home, edit, env, allocated = env.catalog.nextId) {
   const replacing = edit.kind === 'convert'
   record(edit, 'Объект', ['kind','source','fields','custom','label','participant','hidden','position', ...(replacing ? ['id'] : [])])
-  const id = replacing ? edit.id : env.catalog.nextId
+  const id = replacing ? edit.id : allocated
   const old = replacing && env.catalog.entities.find(row => row.id === id)
   requireValue(!replacing || old?.blank, 'Преобразовать можно только заготовку.')
   for (const flag of ['hidden','participant']) {
@@ -145,6 +145,21 @@ function member(work, home, edit, env) {
   return { title: replacing ? 'Преобразовать объект' : 'Создать объект', id, lines, replace: replacing ? [id] : [] }
 }
 
+// Reserve IDs from the same catalog as a single edit. The private layer is
+// validated, installed and journalled once, even for a full set of copies.
+function createObjects(work, home, edit, env) {
+  const { count = 1, ...spec } = edit
+  requireValue(Number.isInteger(count) && count >= 1 && count <= 64,
+    'Укажите целое количество от 1 до 64.')
+  requireValue(count === 1 || !has(spec, 'position'), 'Несколько экземпляров можно создать только вне карты.')
+  const first = member(work, home, spec, env)
+  if (count === 1) return first
+  const ids = [first.id]
+  for (let n = 1; n < count; n++) ids.push(member(work, home, spec, env, env.next()).id)
+  first.lines.splice(1, 0, '× ' + count + ' · ' + ids.join(', '))
+  return first
+}
+
 function capture(work, home, id, label, view) {
   const saved = home.session.save().world.entities
   requireValue(has(saved, id), 'На столе нет этого объекта.')
@@ -169,6 +184,8 @@ export function editLayer(home, edit, env) {
   let result
   switch (kind) {
     case 'create':
+      result = createObjects(work, home, edit, env)
+      break
     case 'convert':
       result = member(work, home, edit, env)
       break
