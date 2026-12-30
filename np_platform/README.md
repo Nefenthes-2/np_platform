@@ -4,7 +4,9 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP Platform 0.9.51 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+**NP Platform 0.9.60 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+
+**New in 0.9.60.** Select a piece and then an empty cell in Maker. The [inspector](packages/maker/INSPECTOR.md) follows the selection immediately. Ctrl-click to edit a common field across pieces. [Pan with the mouse wheel held down](packages/maker/CAMERA.md) even with a brush active. In Runner, use Players to check a guest’s view. Enable repeated placement in the creation panel and press Esc to finish. The [new illustrated lessons](docs/GUIDES.md#новые-уроки-0960) are available offline.
 
 Search for **0.9.51** in the campaign library to play [Одна находка на двоих](docs/LOOT.md), [Сад солёного ветра](docs/FARHEX.md) or [Соляной дозор](docs/WATCH5.md). Their illustrated lessons start at `#lt51-open`, `#fh51-start` and `#w551-open` in the offline guide.
 
@@ -149,7 +151,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.51` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.60` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 

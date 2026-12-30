@@ -1,6 +1,28 @@
-# Проверка NP Platform 0.9.51
+# Проверка NP Platform 0.9.60
 
 В готовой поставке выберите «Руководства» или откройте `guides/index.html#np9-start` без подключения к сети. В [общем сборнике](GUIDES.md) есть первые шаги в новом меню, примеры создания кампании и главы «От черновика к игре». Сохраните отметку к шагу, закройте окно справки и снова откройте его. Восстановится запись текущего профиля.
+
+## Настольная проверка 0.9.60
+
+Проверьте пустую кампанию и готовый проект. Для сценариев с интерфейсом укажите Playwright и Edge по [инструкции](GUIDES.md). Из каталога `np_platform` выполните нужные проверки.
+
+```powershell
+node --preserve-symlinks tools/qa/maker-layout.mjs --desktop
+node --preserve-symlinks packages/maker/checks/browser.mjs --inspector --catalog --packs
+node --preserve-symlinks packages/maker/checks/map-layers.mjs
+node --preserve-symlinks tools/qa/placement.mjs
+node --preserve-symlinks tools/qa/import-retry.mjs
+node --preserve-symlinks tools/qa/player-view.mjs
+node --preserve-symlinks tools/qa/media-table.mjs
+node --preserve-symlinks tools/qa/desk-flow.mjs
+node --preserve-symlinks tools/qa/desk-focus.mjs
+node --preserve-symlinks packages/runner/qa/turn-feedback.mjs
+```
+
+- В [инспекторе Maker](../packages/maker/INSPECTOR.md) переключайте фигуру, клетку, зону, портал и связь. Заголовок и адресат должны совпасть. Введите значение, уйдите к другой цели и вернитесь к правке. Отмена общей правки должна вернуть исходное поле у каждого участника.
+- Для [замера перемещения](../packages/maker/CAMERA.md) сравните одну карту, размер окна, DPI и версию Electron. Пройдите обе диагонали с открытым инспектором не менее десяти секунд. Сохраняйте JSON каждого запуска, включая превышения 50 мс. Перепроверьте привязку курсора и отсутствие мазка. Выполните отдельный замер в Runner.
+- Откройте вид игрока до и после передачи роли. Сравните карточки, туман, фоны и список с тем, что видит второй клиент. Повторите путь при новом расходе сил, голосование после отказа и импорт с занятым ID. Во всех трёх случаях потребуется новое подтверждение.
+- Уроки с реальными снимками и ключами собраны в разделе [«Новые уроки 0.9.60»](GUIDES.md#новые-уроки-0960).
 
 ## Три приключения из библиотеки
 
@@ -22,14 +44,14 @@ node --preserve-symlinks tools/qa/watch5.mjs
 Для сценариев с интерфейсом укажите Playwright и Edge, как описано в [руководстве по сборке](GUIDES.md). Из каталога `np_platform` можно запустить каждую проверку отдельно.
 
 ```powershell
-node --preserve-symlinks tools/qa/maker-layout.mjs
+node --preserve-symlinks tools/qa/maker-layout.mjs --desktop
 node --preserve-symlinks packages/maker/checks/browser.mjs --catalog --layers --large
 node --preserve-symlinks packages/maker/checks/portal-graph.mjs
 node --preserve-symlinks packages/runner/qa/map-creation.mjs
 node --preserve-symlinks packages/runner/qa/map-gestures.mjs
 node --preserve-symlinks packages/runner/qa/map-zones.mjs
 node --preserve-symlinks packages/runner/qa/map-pan.mjs
-node --preserve-symlinks tools/qa/portal-vote.mjs
+node --preserve-symlinks tools/qa/portal-vote.mjs --desktop
 node --preserve-symlinks tools/qa/theme-audit.mjs --strict=true
 ```
 
@@ -78,7 +100,7 @@ node tools/guide/platform-capture.mjs qa/platform
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
 ```powershell
-$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.51').Path
+$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.60').Path
 node --preserve-symlinks tools/qa/platform-web.mjs --replace
 node --preserve-symlinks tools/qa/quick-placement.mjs
 node --preserve-symlinks tools/qa/imports.mjs
@@ -107,7 +129,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.51 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.60 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.
@@ -134,9 +156,9 @@ node tools/guide/build.mjs pack-shots NP-Packs-guide.html --packs
 node tools/guide/check.mjs NP-Packs-guide.html --packs
 ```
 
-Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.51 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
+Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.60 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
 
-В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.51 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.60 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
 
 ---
 
