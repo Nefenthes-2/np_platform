@@ -198,14 +198,14 @@ export function mountRunner(root, api) {
     chat.classList.toggle('rn-chat-private', personal)
     chatTitle.textContent = personal ? t('Лично') : t('Чат')
     replyGM.setAttribute('aria-pressed', String(personal))
-    replyGM.title = personal ? t('Вернуться в общий чат. Личный черновик сохранится.') :
+    replyGM.dataset.npHint = personal ? t('Вернуться в общий чат. Личный черновик сохранится.') :
       t('Написать только ведущему. Общий черновик сохранится.')
     replyGM.setAttribute('aria-label', personal ? t('Вернуться в общий чат') : t('Написать только ведущему'))
     draft.maxLength = personal ? 996 : 1000
     draft.placeholder = personal ? t('Только ведущему') : t('Сообщение')
     draft.setAttribute('aria-label', personal ? t('Личное сообщение ведущему') : t('Сообщение в чат'))
-    send.title = personal ? t('Отправить только ведущему') : t('Отправить')
-    send.setAttribute('aria-label', send.title)
+    send.dataset.npHint = personal ? t('Отправить только ведущему') : t('Отправить')
+    send.setAttribute('aria-label', send.dataset.npHint)
     if (!reset) draft.focus()
   }
   changeRecipient(false, true)
@@ -460,10 +460,10 @@ export function mountRunner(root, api) {
     const currentBoard = view.map?.board
     if (currentBoard) {
       mapSize.dataset.board = currentBoard.id
-      mapSize.title = currentBoard.label + ' · ' + size
+      mapSize.dataset.npHint = currentBoard.label + ' · ' + size
       mapSize.replaceChildren(span('rn-board-name', currentBoard.label), span('', size))
     } else {
-      mapSize.removeAttribute('title')
+      mapSize.removeAttribute('data-np-hint')
       delete mapSize.dataset.board
       mapSize.textContent = size
     }
@@ -472,8 +472,8 @@ export function mountRunner(root, api) {
     markTool.setAttribute('aria-pressed', String(marking))
     centerMap.hidden = !tiles || !(actor?.position ?? view.entities[selected]?.position)
     for (const [b, label, id] of [[centerMap, t('К персонажу'), 'center'], [overview, t('Мини-карта'), 'minimap']]) {
-      b.title = withKey(label, id)
-      b.setAttribute('aria-label', b.title)
+      b.dataset.npHint = withKey(label, id)
+      b.setAttribute('aria-label', b.dataset.npHint)
     }
     inspect(board.inspected())
   }
@@ -482,8 +482,8 @@ export function mountRunner(root, api) {
     mapLabels.set(mapProfile, mode)
     board.labels(mode, redraw)
     labelTool.dataset.labels = mode
-    labelTool.title = t('Подписи на клетках · ') + labelModes.find(([id]) => id === mode)[1]
-    labelTool.setAttribute('aria-label', labelTool.title)
+    labelTool.dataset.npHint = t('Подписи на клетках · ') + labelModes.find(([id]) => id === mode)[1]
+    labelTool.setAttribute('aria-label', labelTool.dataset.npHint)
   }
 
   function openLabels() {
@@ -541,7 +541,7 @@ export function mountRunner(root, api) {
         confirmTarget.querySelector('.rn-caption').textContent !== summary.label || orderLabel.textContent !== summary.text)) {
       confirmTarget.disabled = !summary.ready
       confirmTarget.querySelector('.rn-caption').textContent = summary.label
-      orderLabel.textContent = orderLabel.title = summary.text
+      orderLabel.textContent = orderLabel.dataset.npHint = summary.text
     }
     for (const b of party.querySelectorAll('[data-actor]')) {
       const entity = state.view?.entities[b.dataset.actor]
@@ -592,7 +592,7 @@ export function mountRunner(root, api) {
     }
     else text = view.map ? t('ЛКМ · лист персонажа    ПКМ · действия по цели') : t('Выберите объект сцены. ПКМ · действия по цели')
     if (mapLabel.textContent !== text) {
-      mapLabel.title = text
+      mapLabel.dataset.npHint = text
       mapLabel.textContent = text
     }
   }
@@ -603,7 +603,7 @@ export function mountRunner(root, api) {
     selectedAction = null
     order.hidden = true
     delete order.dataset.aimed
-    orderLabel.textContent = orderLabel.title = ''
+    orderLabel.textContent = orderLabel.dataset.npHint = ''
     picker.clear()
     actions.hidden = false
     tabs.finish()
@@ -715,8 +715,8 @@ export function mountRunner(root, api) {
     marking = value
     game.classList.toggle('rn-marking', value)
     markTool.setAttribute('aria-pressed', String(value))
-    markTool.title = value ? t('Отменить выбор клетки (Esc)') : t('Отметить клетку · также правой кнопкой мыши')
-    markTool.setAttribute('aria-label', markTool.title)
+    markTool.dataset.npHint = value ? t('Отменить выбор клетки (Esc)') : t('Отметить клетку · также правой кнопкой мыши')
+    markTool.setAttribute('aria-label', markTool.dataset.npHint)
     if (value && keyboard) board.focusCursor()
     inspect(board.inspected())
   }
@@ -889,7 +889,7 @@ export function mountRunner(root, api) {
       const text = Array.isArray(value) && value.length > 30 ? t('Значений · ') + value.length : readable(view, value)
       const row = box('rn-detail', span('', label), span('', text || '—'))
       if (e.fieldInfo[field].type === 'String' && text.length > 10) row.classList.add('rn-summary')
-      row.title = label + ' · ' + text
+      row.dataset.npHint = label + ' · ' + text
       details.append(row)
     }
     for (const [key, s] of Object.entries(e.statuses ?? {})) {
@@ -989,8 +989,8 @@ export function mountRunner(root, api) {
       }
       const mine = player && e.controlled
       const now = !state.practiceResult && view.turns.current === id
-      b.title = e.label + (mine ? t(' · ваш персонаж') : '') + (now ? t(' · текущий ход') : '')
-      b.setAttribute('aria-label', b.title)
+      b.dataset.npHint = e.label + (mine ? t(' · ваш персонаж') : '') + (now ? t(' · текущий ход') : '')
+      b.setAttribute('aria-label', b.dataset.npHint)
       b.classList.toggle('rn-mark', selected === id)
       b.classList.toggle('rn-turn', now)
       b.classList.toggle('rn-mine', mine)
@@ -1100,7 +1100,7 @@ export function mountRunner(root, api) {
     footer.replaceChildren(icon(view.role === 'gm' ? 'crown' : 'group'), span('', role),
       span('rn-push', stamp + ' / ' + view.revision),
       tool('dice', t('Кубики'), 'dice', modal.dice, 'rn-flat rn-dice-tool', withKey(t('Бросить кубики'), 'dice')))
-    footer.title = saved ? saved.path + ' · ' + saved.turn : t('Версия состояния · ') + view.revision
+    footer.dataset.npHint = saved ? saved.path + ' · ' + saved.turn : t('Версия состояния · ') + view.revision
   }
 
   function renderScene(path) {
@@ -1161,7 +1161,7 @@ export function mountRunner(root, api) {
         line.append(icon('dice', 16), el('strong', 'rn-total', formula + ' = ' + total),
           box('rn-values', t('Кости · ') + values.join(', ') + (bonus ? (bonus < 0 ? ' − ' : ' + ') + Math.abs(bonus) : '')))
       } else line.append(entry.text)
-      line.title = new Date(entry.at).toLocaleTimeString('ru')
+      line.dataset.npHint = new Date(entry.at).toLocaleTimeString('ru')
       return line
     }))
     if (bottom) history.scrollTop = history.scrollHeight
@@ -1255,9 +1255,9 @@ export function mountRunner(root, api) {
       selected = null
       screen.classList.remove('rn-player')
       delete sheet.dataset.actorId
-      footer.removeAttribute('title')
-      mapLabel.textContent = mapLabel.title = mapSize.textContent = ''
-      mapSize.removeAttribute('title')
+      footer.removeAttribute('data-np-hint')
+      mapLabel.textContent = mapLabel.dataset.npHint = mapSize.textContent = ''
+      mapSize.removeAttribute('data-np-hint')
       delete mapSize.dataset.board
       arrange.clear()
       ink.update(next)
@@ -1500,7 +1500,7 @@ export function mountRunner(root, api) {
           return [(payer === id ? '' : entity.label + ' · ') + label + ' ' + value]
         })
         const summary = balances.length ? t('После шага · ') + balances.join(' · ') : costText(view, previousCosts, true)
-        mapLabel.textContent = mapLabel.title = actor.label + ' · (' + after.x + ', ' + after.y + ') · ' + summary
+        mapLabel.textContent = mapLabel.dataset.npHint = actor.label + ' · (' + after.x + ', ' + after.y + ') · ' + summary
       }
       expected = { x, y }
       const concurrent = travel && state.view.revision > view.revision

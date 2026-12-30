@@ -18,7 +18,7 @@ function shortName(text) {
 
 function nameInput(value, placeholder) {
   const control = input(value, placeholder)
-  const update = () => { control.title = control.value }
+  const update = () => { control.dataset.npHint = control.value }
   control.addEventListener('input', update)
   update()
   return control
@@ -35,7 +35,7 @@ function fieldType(choices, original = 'Number') {
   const control = select(choices, key, false)
   if (control.selectedIndex < 0)
     control.add(new Option('Из проекта · ' + (key || 'тип не задан'), key, false, true))
-  const update = () => { control.title = control.selectedOptions[0]?.textContent || '' }
+  const update = () => { control.dataset.npHint = control.selectedOptions[0]?.textContent || '' }
   control.onchange = update
   update()
   return { control, read: () => control.value === key ? original : control.value }
@@ -161,7 +161,7 @@ export function dataTypeSection(ctx) {
       item.dataset.typeKind = spec.id
       item.dataset.typeName = name
       const open = item.querySelector('.mk-item')
-      open.title = fields ? [name, ...fields.slice(0, 3).map(f => f.name)].join(' · ') : name
+      open.dataset.npHint = fields ? [name, ...fields.slice(0, 3).map(f => f.name)].join(' · ') : name
       open.disabled = !fields
       items.push(item)
     }

@@ -347,7 +347,7 @@ export function mountMaker(root, bridge) {
     if (panel.contains(old)) {
       if (old.dataset.cell) focus = { cell: old.dataset.cell }
       else if (old.dataset.maker) focus = { maker: old.dataset.maker }
-      else focus = { title: old.title, name: old.getAttribute('aria-label') }
+      else focus = { title: old.dataset.npHint, name: old.getAttribute('aria-label') }
     }
     renderedPage = state.page; renderedKey = key
     for (const dispose of ctx.dispose.splice(0)) dispose()
@@ -380,7 +380,7 @@ export function mountMaker(root, bridge) {
     if (focus?.cell && ctx.board) ctx.board.restoreFocus()
     else if (focus) {
       const node = [...panel.querySelectorAll('button,input,textarea,select')].find(n =>
-        focus.maker ? n.dataset.maker === focus.maker : focus.title ? n.title === focus.title :
+        focus.maker ? n.dataset.maker === focus.maker : focus.title ? n.dataset.npHint === focus.title :
           focus.name && n.getAttribute('aria-label') === focus.name)
       node?.focus({ preventScroll: true })
     }

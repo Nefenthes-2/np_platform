@@ -127,8 +127,8 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
   })
   const custom = input(color, 'color')
   custom.dataset.ink = 'color'
-  custom.title = t('Свой цвет')
-  custom.setAttribute('aria-label', custom.title)
+  custom.dataset.npHint = t('Свой цвет')
+  custom.setAttribute('aria-label', custom.dataset.npHint)
   custom.addEventListener('input', () => choose(brush, custom.value.toUpperCase()))
   const palette = box('rn-ink-palette', ...swatches, box('rn-ink-custom', custom, icon('edit', 14)))
   const personal = control('mine', t('Мой цвет'), t('Вернуть цвет, назначенный за этим столом'), () => choose(brush, assigned))
@@ -182,7 +182,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     const me = line?.owner == null || scope?.me === line.owner
     const name = me ? t('Вы') : authors.get(line.owner) ?? t('Бывший участник')
     author.textContent = name
-    author.title = t('Автор штриха · {name}', { name })
+    author.dataset.npHint = t('Автор штриха · {name}', { name })
     author.style.setProperty('--swatch', line?.color ?? color)
   }
 
@@ -203,7 +203,7 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
     swatches.forEach((swatch, i) => {
       const owner = members.findIndex((member, n) => seatColor(member, n) === colors[i][0])
       const text = colors[i][1] + (owner < 0 ? '' : ' · ' + members[owner].name)
-      swatch.title = text
+      swatch.dataset.npHint = text
       swatch.setAttribute('aria-label', text)
     })
     showColor()

@@ -26,7 +26,7 @@ function openPaper(screen, api, state, pen, release) {
   const dialog = tag(el('dialog', 'rn-paper'), 'window')
   dialog.setAttribute('aria-label', t('Листочек'))
   const grip = tag(box('rn-paper-grip', icon('grip'), head(t('Листочек'))), 'grip')
-  grip.title = t('Перетащите окно за заголовок. Двойной щелчок меняет размер.')
+  grip.dataset.npHint = t('Перетащите окно за заголовок. Двойной щелчок меняет размер.')
   const title = full => full ? t('Вернуть размер') : t('Развернуть лист')
   const fit = control('fit', '', 'fit', null, title(false))
   const quit = control('close', '', 'close', close, t('Закрыть (Esc)'))
@@ -53,8 +53,8 @@ function openPaper(screen, api, state, pen, release) {
   const brush = control('brush', t('Кисть'), 'edit', () => tool(false))
   const rubber = control('erase', t('Ластик'), '', () => tool(true), t('Стирать только свои штрихи'))
   const color = tag(input(pen.color, 'color'), 'color')
-  color.title = t('Цвет кисти')
-  color.setAttribute('aria-label', color.title)
+  color.dataset.npHint = t('Цвет кисти')
+  color.setAttribute('aria-label', color.dataset.npHint)
   color.addEventListener('input', () => { pen.color = color.value; tool(false) })
   const palette = box('rn-paper-palette')
   for (const value of colors) {
@@ -150,7 +150,7 @@ function openPaper(screen, api, state, pen, release) {
     }
     subtitle.textContent = page === 'common' ? t('Видят все участники комнаты') :
       page === 'personal' ? t('Видите только вы') : t('Только вы и {names}', { names: names(members) })
-    subtitle.title = subtitle.textContent
+    subtitle.dataset.npHint = subtitle.textContent
     count.textContent = t('Штрихов · {count}', { count: sheet?.count ?? 0 })
     undo.disabled = blocked || !sheet?.canUndo
     clear.disabled = blocked || !sheet?.mine

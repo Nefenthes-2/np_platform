@@ -169,7 +169,7 @@ function command(source, tr) {
 // Keep the board (often thousands of cells), JSON, formulas, party cards,
 // search results and previews out of both the initial walk and later mutations.
 const ignore = [
-  'svg', 'canvas:not(.mk-navigator canvas)', 'img', 'script', 'style', 'pre', 'code', 'datalist', '[contenteditable]',
+  '.np-hint', 'svg', 'canvas:not(.mk-navigator canvas)', 'img', 'script', 'style', 'pre', 'code', 'datalist', '[contenteditable]',
   '.np-blank [data-blank=language]', '.np-blank [data-blank=example]', '.np-blank-file',
   '[translate=no]', '.np-generator', '.mk-chart', '.mk-card', '.mk-chip > *', '.mk-bar', '.mk-stats',
   '.mk-hero', '.mk-error', '.mk-value > *', '.mk-description', '.mk-fragment', '.mk-tree', '.mk-preview:not(.mk-campaign .mk-preview)',
@@ -419,8 +419,8 @@ function makerText(node, value, tr, label) {
 }
 
 function makerAttribute(node, key, value, tr, label) {
-  if (node.matches('.mk-chip')) return key === 'aria-label' && value === 'Покрытие · ' + node.title
-    ? tr('Покрытие') + ' · ' + node.title : value
+  if (node.matches('.mk-chip')) return key === 'aria-label' && value === 'Покрытие · ' + node.dataset.npHint
+    ? tr('Покрытие') + ' · ' + node.dataset.npHint : value
   if (key === 'placeholder') {
     // Fields can borrow a placeholder from an inherited author label.
     const dialog = node.closest('dialog')
@@ -438,7 +438,7 @@ function makerAttribute(node, key, value, tr, label) {
   if (node.matches('.mk-fx-structure .mk-badge, [data-formula-path=root], .mk-fx-inspector > .mk-row:first-child'))
     return formulaLabel(node, value, tr)
   if (node.matches('.mk-status-hook-button')) return hookHint(node, value, tr)
-  if (node.matches('.mk-record > .mk-item') && key === 'title') return recordLabel(node, value, false, tr)
+  if (node.matches('.mk-record > .mk-item') && key === 'data-np-hint') return recordLabel(node, value, false, tr)
   if (node.matches('.mk-scale, .mk-navigator canvas')) return staticText(commands, value, tr)
   if (node.matches('[data-campaign],.mk-map-tip,.mk-gen-sample,.mk-toolbar,.mk-choices,.mk-formula > .mk-form > .mk-heading h2'))
     return command(value, tr)
@@ -561,7 +561,7 @@ function blankSource(element, key, dialog) {
 }
 
 const scope = '#maker, .np-maker, .np-head, #library, dialog.np-question, dialog.np-blank, #np-note'
-const attributes = ['title', 'aria-label', 'placeholder']
+const attributes = ['data-np-hint', 'aria-label', 'placeholder']
 
 export function mountMakerProfile({ t, readLanguage, readPreferences }) {
   const root = document.documentElement
@@ -586,9 +586,9 @@ export function mountMakerProfile({ t, readLanguage, readPreferences }) {
   function paint(node, key, maker) {
     // Several selects copy the visible option label into their tooltip on
     // change. Preserve its source even when the change was made in English.
-    if (maker && key === 'title' && node.matches('select')) {
+    if (maker && key === 'data-np-hint' && node.matches('select')) {
       const selected = node.selectedOptions[0]
-      if (selected?.firstChild && node.title === selected.textContent)
+      if (selected?.firstChild && node.dataset.npHint === selected.textContent)
         return apply(node, key, profile.locale === 'ru' ? null : value => option(selected, value, tr, label),
           label(selected.firstChild))
     }

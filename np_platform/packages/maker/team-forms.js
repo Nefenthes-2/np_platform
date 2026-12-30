@@ -118,7 +118,7 @@ function openTeams(ctx, original, participants, zones, accept) {
   function status() {
     count.textContent = teams.length + ' / ' + teamLimit
     add.disabled = teams.length >= teamLimit || teams.length >= roster.size
-    add.title = teams.length >= teamLimit ? 'Достигнут предел команд' :
+    add.dataset.npHint = teams.length >= teamLimit ? 'Достигнут предел команд' :
       add.disabled ? 'Для новой команды добавьте ещё одного участника сцены.' : ''
     try {
       validate()
@@ -173,7 +173,7 @@ function openTeams(ctx, original, participants, zones, accept) {
       focusTeam(Math.min(index, teams.length - 1))
     })
     remove.disabled = teams.length <= 2
-    if (remove.disabled) remove.title = 'Нужны хотя бы две команды. Отключить их можно в настройках режима.'
+    if (remove.disabled) remove.dataset.npHint = 'Нужны хотя бы две команды. Отключить их можно в настройках режима.'
     const header = row(badge(index + 1), name, arrows, remove)
     const members = team.members.map((id, i) => member(id, index, i))
     const node = box('mk-section mk-team', header, members,

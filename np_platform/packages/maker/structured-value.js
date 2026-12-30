@@ -61,7 +61,7 @@ function collection(plan, scalar) {
         row.up.disabled = i === 0
         row.down.disabled = i === rows.length - 1
       }
-      for (const b of row.buttons.children) setLabel(b, b.title + ' · ' + (i + 1))
+      for (const b of row.buttons.children) setLabel(b, b.dataset.npHint + ' · ' + (i + 1))
     }
     list.replaceChildren(...rows.map(row => row.node))
     if (focus) {

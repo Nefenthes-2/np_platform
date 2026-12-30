@@ -86,7 +86,7 @@ function picker(tab, rows, choose) {
         b.dataset.id = row.item.id
         if (hasBlank) b.dataset.kind = row.item.kind
         b.append(icon(row.glyph, 16), box('', span('', row.title), row.detail && span('rn-muted', row.detail)))
-        b.title = [row.title, row.detail].filter(Boolean).join(' · ')
+        b.dataset.npHint = [row.title, row.detail].filter(Boolean).join(' · ')
         buttons.set(row.item, b)
         list.append(b)
         index++
@@ -130,7 +130,7 @@ function groupOffer(data, preview) {
   const titles = names.slice(0, 3).join(' · ')
   const rest = names.length > 3 && span('rn-good', t('ещё {n}', { n: names.length - 3 }))
   const added = box('rn-ws-group-names', span('', titles), rest)
-  added.title = titles
+  added.dataset.npHint = titles
   const title = box('rn-ws-line', add, span('rn-muted', t('Образцов · {n}', { n: names.length })))
   return box('rn-ws-group', title, added,
     note(t('Вся группа появится вне карты. Управление останется у ведущего.')))

@@ -142,7 +142,7 @@ export function movePanels(screen) {
   if (mini) {
     grip = document.createElement('span')
     grip.className = 'rn-mini-grip'
-    grip.title = t('Переместить мини-карту · двойной щелчок для сброса')
+    grip.dataset.npHint = t('Переместить мини-карту · двойной щелчок для сброса')
     mini.append(grip)
     sizes.observe(mini.parentElement)
     miniWatch = new MutationObserver(() => {

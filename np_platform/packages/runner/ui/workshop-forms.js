@@ -166,8 +166,8 @@ function customFields(saved = []) {
       add.focus()
     }, 'rn-flat', t('Убрать поле'))
     name.oninput = () => {
-      remove.title = name.value.trim() ? t('Убрать поле «{name}»', { name: name.value.trim() }) : t('Убрать поле')
-      remove.setAttribute('aria-label', remove.title)
+      remove.dataset.npHint = name.value.trim() ? t('Убрать поле «{name}»', { name: name.value.trim() }) : t('Убрать поле')
+      remove.setAttribute('aria-label', remove.dataset.npHint)
     }
     name.oninput()
     const row = box('rn-ws-custom', label(t('Имя поля'), name), label(t('Тип'), type), slot, remove)

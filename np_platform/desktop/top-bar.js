@@ -1,3 +1,4 @@
+import { installHints } from './hints.js'
 import { freeEscape } from './escape.js'
 import { lineIcon } from './launch-icons.js'
 import { library } from './catalog.js'
@@ -12,6 +13,7 @@ export function blankChoice(t, current = false, web = false) {
 // Buttons proxy the current UI action, so disabling a command in the game or
 // editor also disables its shortcut. No access to files is granted by a menu.
 export function topBar({ bridge, t, ui, maker = false, blank }) {
+  installHints()
   const head = document.querySelector('.np-head')
   const brand = head.querySelector('.np-brand')
   const context = head.querySelector('.np-context')
@@ -24,7 +26,7 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
   const controls = []
   const labels = new Map()
   function label(button, text) {
-    button.title = t(text)
+    button.dataset.npHint = t(text)
     button.setAttribute('aria-label', button.dataset.quick === 'np' ?
       (maker ? 'Maker' : 'Runner') + ' · ' + t(text) : t(text))
     const span = button.querySelector('span')

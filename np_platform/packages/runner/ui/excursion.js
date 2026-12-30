@@ -558,7 +558,7 @@ export function showExcursion({ show, dispatch, status, back, generators }) {
       const result = await generators('export', read())
       if (current() && result) tell(t('Шаблон передан для сохранения.') + ' ' + fileNote)
     }))
-    download.title = t('Экспорт шаблона.') + ' ' + fileNote
+    download.dataset.npHint = t('Экспорт шаблона.') + ' ' + fileNote
     download.setAttribute('aria-description', fileNote)
     return download
   }
@@ -598,7 +598,7 @@ export function showExcursion({ show, dispatch, status, back, generators }) {
     const { templates } = catalog
     const create = control('new', t('С нуля'), 'plus', () => openEditor(() => preset('blank')))
     const fromFile = control('import', t('Импорт'), 'open', () => openEditor(() => generators('import')))
-    fromFile.title = t('Импорт шаблона.') + ' ' + fileNote
+    fromFile.dataset.npHint = t('Импорт шаблона.') + ' ' + fileNote
     fromFile.setAttribute('aria-description', fileNote)
     const reset = control('reset', t('Вернуть из проекта…'), 'load', () =>
       ask(t('Вернуть библиотеку проекта?'), t('Все изменения библиотеки этого стола будут потеряны. Экспортируйте нужные шаблоны заранее. Карты и исходный проект останутся без изменений.'),
@@ -697,14 +697,14 @@ export function showExcursion({ show, dispatch, status, back, generators }) {
       return { options, assets }
     }, true)
     const apply = control('save', index < 0 ? t('Сохранить в библиотеке') : t('Сохранить изменения'), 'save', save, 'rn-primary')
-    apply.title = t('Сохранить шаблон в этой партии (Ctrl+S). Открытая карта не изменится.')
+    apply.dataset.npHint = t('Сохранить шаблон в этой партии (Ctrl+S). Открытая карта не изменится.')
     start.classList.remove('rn-primary')
-    start.title = t('Открыть этот вариант без сохранения изменений в библиотеке')
+    start.dataset.npHint = t('Открыть этот вариант без сохранения изменений в библиотеке')
     const exportDraft = exportFile(read)
     const toggle = control('party', '', 'group', () =>
       toggle.setAttribute('aria-expanded', toggle.getAttribute('aria-expanded') !== 'true'), 'rn-trip-party')
     toggle.append(heading)
-    toggle.title = t('Показать или скрыть участников вылазки')
+    toggle.dataset.npHint = t('Показать или скрыть участников вылазки')
     toggle.setAttribute('aria-expanded', 'false')
     const bar = box('rn-trip-editor-bar', head(index < 0 ? t('Новый шаблон') : t('Правка шаблона')),
       span('rn-muted', excursion ? t('Сохранение не меняет открытую карту.') : t('Сохранение действует только в этой партии.')), code, toggle, people)

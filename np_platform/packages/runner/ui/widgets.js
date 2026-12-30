@@ -100,7 +100,7 @@ export function icon(name, size = 18) {
 export function button(text, glyph, click, cls = '', title = text) {
   const b = el('button', cls, glyph && icon(glyph), text && span('rn-caption', text))
   b.type = 'button'
-  if (title) b.title = title
+  if (title) b.dataset.npHint = title
   if (!text && title) b.setAttribute('aria-label', title)
   if (click) b.addEventListener('click', click)
   return b

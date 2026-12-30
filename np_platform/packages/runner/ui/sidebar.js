@@ -125,7 +125,7 @@ export function sideTabs(side, sheet, orders, picker, onSelect) {
         if (!active) select(id)
       }
       buttons[id].classList.toggle('rn-separated', !!raise)
-      buttons[id].title = raise ? t('{label} · показать отдельное окно', { label: names[id] }) : names[id]
+      buttons[id].dataset.npHint = raise ? t('{label} · показать отдельное окно', { label: names[id] }) : names[id]
     },
     detached: id => separate.has(id),
     current: () => active,

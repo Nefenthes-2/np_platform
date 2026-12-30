@@ -180,11 +180,11 @@ function modifierAmount(ctx, scope, initial) {
       return
     }
     const original = value
-    sample.textContent = change.title = typeof value === 'string' ? value : 'Формула'
+    sample.textContent = change.dataset.npHint = typeof value === 'string' ? value : 'Формула'
     // Formatting is a preview only. Never write it into the author's tree.
     if (record(value)) Promise.resolve().then(() => ctx.api.parse('expression', original))
       .then(({ tree }) => ctx.api.format({ category: 'expression', tree }))
-      .then(text => { if (value === original) sample.textContent = change.title = text })
+      .then(text => { if (value === original) sample.textContent = change.dataset.npHint = text })
       .catch(() => { /* An unknown tree can still be kept verbatim. */ })
   }
   render()
@@ -279,7 +279,7 @@ function handler(ctx, scope, draft, key, label) {
     const details = !known ? 'Сохранится в исходнике' : !commands?.length ? 'Добавить команды' :
       commands.length === 1 && typeof commands[0] === 'string' ? display(commands[0]) : 'Команд · ' + commands.length
     control.disabled = !known
-    control.title = details
+    control.dataset.npHint = details
     control.replaceChildren(icon(commands?.length ? 'edit' : 'plus'),
       box('mk-status-hook-text', el('strong', '', label), el('small', '', details)))
   }

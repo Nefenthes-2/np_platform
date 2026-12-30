@@ -11,7 +11,7 @@ import { library } from '../desktop/catalog.js'
 const files = new Set([
   '/web/app.js', '/web/bridge.js', '/web/controls.js', '/web/recovery.js', '/web/recovery.css', '/web/style.css',
   '/web/media.js', '/web/media-client.js', '/web/import-media.js',
-  '/desktop/blank-dialog.js', '/desktop/blank-dialog.css', '/desktop/launch-icons.js', '/desktop/escape.js',
+  '/desktop/blank-dialog.js', '/desktop/blank-dialog.css', '/desktop/launch-icons.js', '/desktop/escape.js', '/desktop/hints.js',
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/packages/runner/view.js', '/packages/runner/style.css',

@@ -24,7 +24,7 @@ export function boardPicker(ctx, page = 'map') {
   const pick = select(options, state.boardKey ?? '')
   pick.dataset.maker = 'board-picker'
   pick.setAttribute('aria-label', 'Открыть карту')
-  pick.title = pick.selectedOptions[0]?.text + ' · Выбор карты для редактирования'
+  pick.dataset.npHint = pick.selectedOptions[0]?.text + ' · Выбор карты для редактирования'
   pick.onchange = () => {
     ctx.go({ ...boardPatch(state, pick.value || null), page })
     if (page === 'map') ctx.board?.restoreFocus()

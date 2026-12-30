@@ -22,7 +22,7 @@ function detailRow(source, key, item, index, { diff, fieldLabel }) {
     const label = field ? fieldLabel({ id, field }) : entityLabel(source, id)
     if (id) {
       li.dataset.trialEntity = id
-      li.title = field ? id + '.' + field : id
+      li.dataset.npHint = field ? id + '.' + field : id
     }
     if (field) li.dataset.trialField = field
     if (key === 'writes') li.append(diff(label, item.before, item.after))
@@ -30,7 +30,7 @@ function detailRow(source, key, item, index, { diff, fieldLabel }) {
     if (key === 'events') li.append(label, span('mk-muted', ' · ' + item.name))
     if (key === 'suppressed') li.append(label, hint(item.path))
   }
-  return { li, text: (li.title + ' ' + li.textContent).toLowerCase() }
+  return { li, text: (li.dataset.npHint + ' ' + li.textContent).toLowerCase() }
 }
 
 function group(source, details, key, name, helpers) {

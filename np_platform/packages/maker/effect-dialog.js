@@ -89,7 +89,7 @@ export function openEffects(ctx, options) {
   if (context) {
     context.classList.add('mk-effect-params')
     context.dataset.effect = 'params'
-    context.title = params
+    context.dataset.npHint = params
   }
   const body = stack(tools, context, ready, list)
   const modal = dialog(ctx, options.title || 'Последствия', body, () => {

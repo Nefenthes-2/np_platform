@@ -98,8 +98,8 @@ function preview() {
 export function mountPreferences(parent, { sound, language = 'ru', onLanguage, heading = text.title } = {}) {
   const trigger = action('open', '', open)
   trigger.id = 'np-preferences'
-  trigger.title = t(heading)
-  trigger.setAttribute('aria-label', trigger.title)
+  trigger.dataset.npHint = t(heading)
+  trigger.setAttribute('aria-label', trigger.dataset.npHint)
   trigger.setAttribute('aria-haspopup', 'dialog')
   trigger.setAttribute('aria-controls', 'np-preferences-panel')
   trigger.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 2-.6 2.5L7 5.9 4.5 5 2.4 8.6l2 1.8v3.2l-2 1.8L4.5 19l2.5-.9 2.4 1.4L10 22h4l.6-2.5 2.4-1.4 2.5.9 2.1-3.6-2-1.8v-3.2l2-1.8L19.5 5l-2.5.9-2.4-1.4L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>'
@@ -108,7 +108,7 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage, h
   const dismiss = action('close', icon('close', 21), close)
   dismiss.autofocus = true
   dismiss.setAttribute('aria-label', t(text.close))
-  const title = el('h2', '', trigger.title)
+  const title = el('h2', '', trigger.dataset.npHint)
   title.id = 'np-preferences-title'
   const note = el('p', '', t(text.local))
   const header = el('header', '', box('', title, note), dismiss)

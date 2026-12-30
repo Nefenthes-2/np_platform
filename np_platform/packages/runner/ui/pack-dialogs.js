@@ -48,7 +48,7 @@ function stateLabel(p) {
 function description(p) {
   const policy = p.conflict_policy ?? 'fluid'
   const tag = span('rn-pack-policy', policy)
-  tag.title = policy === 'atomic' ? t('При проигрыше пропускается весь пакет.') : t('Независимые изменения сохраняются.')
+  tag.dataset.npHint = policy === 'atomic' ? t('При проигрыше пропускается весь пакет.') : t('Независимые изменения сохраняются.')
   const name = titleOf(p)
   return box('rn-pack-name', el('strong', '', name), line(
     name !== p.id && span('', p.id), span('', t('Версия {version}', { version: p.version })), tag,

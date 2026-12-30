@@ -11,7 +11,7 @@ export async function makeFrontier({ js, click, until, invoke }, point, author) 
       const dialogs = 'document.querySelectorAll("#maker dialog[open]")'
       const count = await js(dialogs + '.length')
       assert.ok(count > 0)
-      await js('Array.from(' + dialogs + ').at(-1).querySelector("button[title=Закрыть]").click()')
+      await js('Array.from(' + dialogs + ').at(-1).querySelector("button[data-np-hint=Закрыть]").click()')
       await until(dialogs + '.length === ' + (count - 1))
     }
     const visible = async (label, key) => {

@@ -207,8 +207,8 @@ export function sizePaper(dialog, grip, stage, canvas, fit, title) {
     full = !full
     dialog.classList.toggle('rn-paper-full', full)
     fit.setAttribute('aria-pressed', String(full))
-    fit.title = title(full)
-    fit.setAttribute('aria-label', fit.title)
+    fit.dataset.npHint = title(full)
+    fit.setAttribute('aria-label', fit.dataset.npHint)
     place()
   }
   grip.addEventListener('pointerdown', e => {

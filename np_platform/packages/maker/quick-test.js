@@ -230,7 +230,7 @@ function showBoard(container, source, view, actor, choose, camera, note) {
       const tile = viewport.querySelector('[data-cell="' + x + ',' + y + '"]')
       if (tile) {
         tile.dataset.quickStack = ids.length
-        tile.title = ids.map(id => entities[id].label).join(', ')
+        tile.dataset.npHint = ids.map(id => entities[id].label).join(', ')
       }
     }
   }
@@ -334,7 +334,7 @@ export function quickTest(root, view, source, dispatch) {
   modal.setAttribute('aria-label', 'Пробная игра')
   const close = tag(button('В черновик', 'close', () => modal.close(), '', 'Закрыть пробу · Esc'), 'close')
   const name = span('mk-quick-name', view.name)
-  name.title = view.name
+  name.dataset.npHint = view.name
   const head = box('mk-heading', icon('play'), el('h2', '', 'Пробная игра'), name, spacer(), close)
   const phase = tag(box('mk-quick-phase'), 'turn')
   const board = box('mk-quick-board')

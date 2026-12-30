@@ -20,6 +20,16 @@ body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-co
 body > main { position: relative; min-height: 0; min-width: 0; }
 body > main > section { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 [hidden] { display: none !important; }
+
+.np-hint[role=tooltip] {
+  position: fixed; inset: auto; z-index: 2147483647;
+  width: max-content; max-width: min(25rem, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+  margin: 0; padding: 7px 11px; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line;
+  font: 13px/1.45 var(--np-sans); letter-spacing: normal; text-align: left;
+  color: var(--np-ink); background: linear-gradient(165deg, var(--np-panel), var(--np-bg));
+  border: 1px solid var(--np-line); border-left: 3px solid var(--np-gold); border-radius: 6px;
+  pointer-events: none; user-select: none; box-shadow: 0 5px 16px #0007;
+}
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }

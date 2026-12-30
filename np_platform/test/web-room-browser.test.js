@@ -403,7 +403,7 @@ async function lighthouse(t) {
       await click(guest, runner('packs'))
     }
   }
-  await guest.locator('.rn-details [title="Цена настройки · 1"]').waitFor({ state: 'attached' })
+  await guest.locator('.rn-details [data-np-hint="Цена настройки · 1"]').waitFor({ state: 'attached' })
   const won = await play(guest, 'Настроить', '[data-target=panel]')
   assert.equal(won.entities.lev.fields.ценаНастройки, 1)
   assert.equal(won.entities.panel.fields.процент, 100)

@@ -21,7 +21,7 @@ export function palette({ ops, fields, enums, node, wrap, choose, useOp, allowRo
       if (kind === 'dice' && !allowRoll) continue
       if (kind === 'field' && !fields.size || kind === 'enum' && !enums.size) continue
       const b = command(kind, name, glyph, () => choose(kind))
-      if (kind === 'dice') b.title = 'Только в командах действия'
+      if (kind === 'dice') b.dataset.npHint = 'Только в командах действия'
       values.append(b)
     }
   }
@@ -36,9 +36,9 @@ export function palette({ ops, fields, enums, node, wrap, choose, useOp, allowRo
     actions.replaceChildren(...visible.map(op => {
       const b = button(op.label, '', () => useOp(op))
       b.dataset.formulaOp = op.key
-      if (op.help) b.title = op.help
+      if (op.help) b.dataset.npHint = op.help
       if (op.group === 'project') {
-        b.title = op.label + '(' + op.roles.join(', ') + ')'
+        b.dataset.npHint = op.label + '(' + op.roles.join(', ') + ')'
         b.append(el('small', '', op.roles.join(' · ') || 'Без параметров'))
       }
       return b
@@ -79,7 +79,7 @@ export function fieldPicker(fields, selected, expected, pick, enumeration = fals
         if (enumeration) node.dataset.formulaEnum = field.path
         node.append(box('', el('strong', '', field.label || field.path), el('small', '', fieldHint(field))),
           badge(typeLabel(field.type)))
-        node.title = fieldHint(field) + ' · ' + typeLabel(field.type)
+        node.dataset.npHint = fieldHint(field) + ' · ' + typeLabel(field.type)
         results.append(node)
       }
       if (matches.length > start + 80) {
@@ -190,7 +190,7 @@ export function collectionEditor(node, { current, put, rename, selectBranch }) {
   list.disabled = !sources.length
   list.options[0].disabled = true
   list.dataset.formula = 'collection-source'
-  list.title = list.selectedOptions[0].text
+  list.dataset.npHint = list.selectedOptions[0].text
   list.onchange = () => put(makeCollection(op, { var: list.value }, scope, args()[1]))
   const expression = command('collection-expression', 'Формула набора', 'formula', () => selectBranch(source.key))
   const sourceRow = box('mk-fx-pair', labeled('Набор', list), expression)
@@ -249,7 +249,7 @@ export function operationEditor(node, ops, { selectBranch, change, extend, remov
     ...children.map((child, i) => {
       const edit = button('', 'right', () => selectBranch(child.key), 'mk-fx-operand')
       edit.dataset.formulaChild = i
-      edit.title = [child.role, child.field?.group, child.title].filter(Boolean).join(' · ')
+      edit.dataset.npHint = [child.role, child.field?.group, child.title].filter(Boolean).join(' · ')
       edit.append(el('span', '', child.role), el('strong', '', child.title))
       return row(edit, op.extend && children.length > op.min &&
         mini('Убрать · ' + child.role, 'trash', () => remove(i)))

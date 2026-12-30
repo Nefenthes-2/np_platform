@@ -323,7 +323,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
         count.textContent = t('Выбрано · {count} из {total}', { count: selected.size, total: available.length })
         preview.disabled = !selected.size
         all.disabled = !available.length
-        all.title = all.lastChild.textContent = selected.size && selected.size === available.length ? t('Снять выбор') : t('Выбрать все')
+        all.dataset.npHint = all.lastChild.textContent = selected.size && selected.size === available.length ? t('Снять выбор') : t('Выбрать все')
         for (const [key, check] of checks) check.checked = selected.has(key)
       }
       let focus

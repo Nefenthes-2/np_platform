@@ -64,7 +64,7 @@ export function pathSelect(items, initial, placeholder = 'Выберите…') 
   if (initial && !items.some(f => f.path === initial))
     field.add(new Option('Из исходника · ' + initial, initial))
   field.value = initial || ''
-  const update = () => { field.title = field.selectedOptions[0]?.textContent || '' }
+  const update = () => { field.dataset.npHint = field.selectedOptions[0]?.textContent || '' }
   field.addEventListener('change', update)
   update()
   return field

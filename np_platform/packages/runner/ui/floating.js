@@ -73,8 +73,8 @@ export function floatingWindows(body) {
         handle.tabIndex = fixed ? -1 : 0
         handle.setAttribute('aria-label', fixed ? label : handleHelp)
         dock.replaceChildren(icon(fixed ? 'detach' : 'dock'))
-        dock.title = fixed ? t('Вынести в отдельное окно') : dockLabel
-        dock.setAttribute('aria-label', dock.title)
+        dock.dataset.npHint = fixed ? t('Вынести в отдельное окно') : dockLabel
+        dock.setAttribute('aria-label', dock.dataset.npHint)
         ;(slot ?? layer).append(node)
         if (fixed) for (const prop of ['left', 'top', 'width', 'height', 'z-index']) node.style.removeProperty(prop)
         else node.style.zIndex = frames.indexOf(frame) + 1

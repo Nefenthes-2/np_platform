@@ -264,7 +264,7 @@ async function checkSoundLabels(page, code, muted) {
   assert.equal(await button.getAttribute('aria-label'), en ? 'Sound and dialogue' : 'Звук и реплики')
   assert.equal(await page.textContent('.np-caption strong'), 'Сбросить')
   assert.equal(await page.textContent('.np-caption span'), 'Закрыть')
-  assert.equal(await page.getAttribute('.np-caption', 'title'), en ? 'Read the full line' : 'Прочесть реплику целиком')
+  assert.equal(await page.getAttribute('.np-caption', 'data-np-hint'), en ? 'Read the full line' : 'Прочесть реплику целиком')
   await button.click()
   assert.equal(await soundPanel.locator('h2').textContent(), en ? 'Sound and dialogue' : 'Звук и реплики')
   assert.equal(await soundPanel.getAttribute('aria-label'), await button.getAttribute('aria-label'))

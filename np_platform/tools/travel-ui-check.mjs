@@ -90,7 +90,7 @@ async function observe(page, url, errors) {
 }
 
 async function revision(page) {
-  const title = await page.locator('.rn-footer').getAttribute('title')
+  const title = await page.locator('.rn-footer').getAttribute('data-np-hint')
   return Number(title?.match(/\d+$/)?.[0])
 }
 

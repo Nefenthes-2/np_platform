@@ -33,6 +33,45 @@ try {
   page.setDefaultTimeout(4500)
   await page.goto('http://desktop/desktop/platform.html')
   await page.waitForSelector('body[data-ready]')
+  // The keyboard, a disabled button, and a native dialog all use the same
+  // themed text-only hint. There must be no browser title competing with it.
+  assert.equal(await page.locator('[title]').count(), 0)
+  const tip = page.locator('#np-hint')
+  await page.locator('#classic').hover()
+  await tip.waitFor()
+  assert.equal(await tip.innerText(), 'Прежний вид')
+  await page.keyboard.press('Tab')
+  await page.evaluate(() => {
+    const d = document.createElement('dialog')
+    const b = document.createElement('button')
+    b.id = 'hint-check'
+    b.disabled = true
+    b.textContent = 'Ход'
+    b.dataset.npHint = '<img src=x> · Пропустите ход'
+    b.setAttribute('aria-describedby', 'previous')
+    d.append(b)
+    document.body.append(d)
+    d.showModal()
+  })
+  const check = page.locator('#hint-check')
+  await check.hover()
+  await tip.waitFor()
+  assert.equal(await tip.innerText(), '<img src=x> · Пропустите ход')
+  assert.equal(await tip.locator('img').count(), 0)
+  assert.equal(await check.getAttribute('aria-describedby'), 'previous np-hint')
+  await check.evaluate(b => b.dataset.npHint = 'Новое правило')
+  await page.waitForFunction(() => document.getElementById('np-hint')?.textContent === 'Новое правило')
+  await check.evaluate(b => b.closest('dialog').close())
+  await tip.waitFor({state:'detached'})
+  assert.equal(await check.getAttribute('aria-describedby'), 'previous')
+  await check.evaluate(b => b.closest('dialog').remove())
+  await page.keyboard.press('Tab')
+  await page.locator('#classic').focus()
+  await tip.waitFor()
+  assert.equal(await tip.innerText(), 'Прежний вид')
+  await page.keyboard.press('Escape')
+  await tip.waitFor({state:'detached'})
+  await page.mouse.move(0,0)
   async function checkNames() {
     const labels = await page.locator('#choices [data-action] .copy').evaluateAll(rows => rows.map(row => row.firstChild.data))
     assert.deepEqual(labels.slice(0, 2), ['Maker', 'Runner'])

@@ -248,7 +248,7 @@ export function mapPage(ctx) {
     brushFor(map, state) ? 'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок' :
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
-  help.title = tip
+  help.dataset.npHint = tip
   const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), board.notice, help, spacer(), status))
   let nav
   if (tiles.length * tiles[0].length > 480) {

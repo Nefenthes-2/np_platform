@@ -53,10 +53,10 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     const active = loop.seconds
     face.replaceChildren(icon('time', 16), String(current.time))
     face.classList.toggle('np-clock-running', !!active)
-    face.title = t('Игровое время · {time}', { time: current.time }) +
+    face.dataset.npHint = t('Игровое время · {time}', { time: current.time }) +
       ' · ' + (active ? t('+1 каждые {seconds} с · нажмите для остановки', { seconds: active })
         : t('продвинуть или включить часы'))
-    face.setAttribute('aria-label', face.title)
+    face.setAttribute('aria-label', face.dataset.npHint)
   }
 
   function dismiss() {
@@ -132,7 +132,7 @@ export function tableClock({ screen, dispatch, report, blocked }) {
   function control(view) {
     if (view.role !== 'gm') {
       const field = span('rn-time rn-push', icon('time',16), String(view.time))
-      field.title = t('Игровое время')
+      field.dataset.npHint = t('Игровое время')
       return field
     }
     current = view

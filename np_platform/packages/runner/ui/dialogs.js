@@ -53,7 +53,7 @@ function travelRow(group, view, full, members, opened, turns) {
     const n = opened.get(first) ?? 0
     toggle.replaceChildren(n ? '▾ ' : '▸ ', phrase())
     toggle.setAttribute('aria-expanded', String(n > 0))
-    toggle.title = n ? t('Свернуть перемещения') : t('Показать перемещения')
+    toggle.dataset.npHint = n ? t('Свернуть перемещения') : t('Показать перемещения')
     list.hidden = !n
     list.replaceChildren()
     if (!n) return
@@ -927,7 +927,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
             if (gm) pass.setAttribute('aria-label', t('Передать роль · {name}', { name: m.name }))
             if (gm && materials) {
               const description = t('Файлы останутся у владельца комнаты.')
-              pass.title = title + '. ' + description
+              pass.dataset.npHint = title + '. ' + description
               pass.setAttribute('aria-description', description)
             }
             if (focusedDelegate === m.id) refocus = pass
@@ -1069,7 +1069,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     perform.type = 'submit'
     perform.dataset.runner = 'checkRoll'
     const pause = button(t('Пауза для игроков'), 'time', toggle)
-    pause.removeAttribute('title')
+    pause.removeAttribute('data-np-hint')
     pause.dataset.runner = 'checkPause'
     const back = button(t('Общие кубики'), 'dice', dice, 'rn-flat')
     const result = box('rn-check-outcome')
@@ -1077,7 +1077,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const publicText = box('rn-note')
     const publish = button(t('Отправить итог в общий чат'), 'send', share)
     publish.dataset.runner = 'shareCheck'
-    publish.removeAttribute('title')
+    publish.removeAttribute('data-np-hint')
     const outcome = input('', 'text', t('Что произошло после проверки?'))
     outcome.maxLength = 400
     outcome.name = 'note'

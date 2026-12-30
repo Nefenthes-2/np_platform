@@ -190,7 +190,7 @@ async function customize() {
     assert.ok(catalog.assetIds.includes(face.id) && catalog.assetIds.includes(art.id))
   }
   assert.match(await page.locator('.rn-trip-meta').innerText(), /заметки ведущего/)
-  assert.match(await trip('export').getAttribute('title'), /заметки ведущего/)
+  assert.match(await trip('export').getAttribute('data-np-hint'), /заметки ведущего/)
   const template = catalog.templates.at(-1)
   assert.equal(template.name, 'Лес у моста')
   assert.equal(template.grid, 'hex')

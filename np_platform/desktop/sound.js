@@ -53,21 +53,21 @@ function button(label, onClick) {
 export function mountSound(parent) {
   const trigger = button('', open)
   trigger.id = 'np-sound'
-  trigger.title = t('Звук и реплики')
+  trigger.dataset.npHint = t('Звук и реплики')
   trigger.hidden = true
-  trigger.setAttribute('aria-label', trigger.title)
+  trigger.setAttribute('aria-label', trigger.dataset.npHint)
   trigger.setAttribute('aria-haspopup','dialog')
   // Only a fixed, bundled symbol uses SVG markup. All project values are text.
   trigger.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="np-speaker" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/><path class="np-quiet" d="m16 9 6 6m0-6-6 6"/></svg>'
   parent.append(trigger)
   const notice = button('',open)
   notice.className = 'np-caption'
-  notice.title = t('Прочесть реплику целиком')
+  notice.dataset.npHint = t('Прочесть реплику целиком')
   notice.hidden = true
   notice.setAttribute('aria-live','polite')
   parent.before(notice)
   const dialog = node('dialog','np-sound-dialog')
-  dialog.setAttribute('aria-label',trigger.title)
+  dialog.setAttribute('aria-label',trigger.dataset.npHint)
   document.body.append(dialog)
   const tracks = new Map(), voices = new Map()
   const music = new Audio(), speech = new Audio()
@@ -77,7 +77,7 @@ export function mountSound(parent) {
   let nearby = [], current, talking, timeout
   const warning = node('p','np-audio-warning')
   const destination = node('div', 'np-audio-files')
-  const title = node('h2','',trigger.title)
+  const title = node('h2','',trigger.dataset.npHint)
   const level = node('input','')
   level.type = 'range'
   level.dataset.soundLevel = 'volume'

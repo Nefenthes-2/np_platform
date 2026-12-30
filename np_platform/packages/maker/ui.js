@@ -88,7 +88,7 @@ export function item(name, detail, glyph, click, selected = false) {
   const b = button('', '', click, 'mk-item')
   b.append(typeof glyph === 'string' ? icon(glyph, 21) : glyph,
     span('mk-item-text', el('strong', '', name), detail && el('small', '', detail)))
-  b.title = String(name)
+  b.dataset.npHint = String(name)
   return active(b, selected)
 }
 
@@ -112,7 +112,7 @@ export function display(value, signed = false) {
 export function button(text, glyph, click, cls = '', tip = '') {
   const b = el('button', 'mk-button ' + cls, glyph && icon(glyph), text && span('', text))
   b.type = 'button'
-  if (tip) b.title = tip
+  if (tip) b.dataset.npHint = tip
   if (!text && tip) b.setAttribute('aria-label', tip)
   if (click) b.addEventListener('click', click)
   return b

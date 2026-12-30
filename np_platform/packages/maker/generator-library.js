@@ -105,7 +105,7 @@ export function generatorDialog(ctx, index = -1, incoming) {
   })
   const samples = box('mk-gen-sample', el('span', '', 'Пример'), el('label', '', 'Героев', party),
     el('label', '', 'Код карты', seed), roll)
-  samples.title = 'Группа и код меняют только пример. В партии их выбирает ведущий.'
+  samples.dataset.npHint = 'Группа и код меняют только пример. В партии их выбирает ведущий.'
   let modal, apply
   const pickImage = ctx.api.pickImage && (async () => {
     const asset = await ctx.api.pickImage('background')

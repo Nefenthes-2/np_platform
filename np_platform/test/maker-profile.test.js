@@ -29,7 +29,7 @@ function shell(t, data = {}, denied = false) {
   class Observer {
     observe(element, options) {
       assert.equal(element, document.body)
-      assert.deepEqual(options.attributeFilter, ['title', 'aria-label', 'placeholder'])
+      assert.deepEqual(options.attributeFilter, ['data-np-hint', 'aria-label', 'placeholder'])
       listening = true
     }
     takeRecords() { return [] }

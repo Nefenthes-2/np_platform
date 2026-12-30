@@ -52,7 +52,7 @@ export function openFormula(ctx, options) {
   const form = modal.querySelector('form')
   const submit = form.querySelector('button[type=submit]')
   const error = form.querySelector('[role=alert]')
-  modal.querySelector('h2').title = title
+  modal.querySelector('h2').dataset.npHint = title
   submit.disabled = true
 
   let draft, structure, mode, timer, cache
@@ -96,7 +96,7 @@ export function openFormula(ctx, options) {
     redo.disabled = !draft.future.length
     next.hidden = !slots.some(n => n.key !== draft.selected)
     count.textContent = slots.length ? 'Заполнить · ' + slots.length : typeLabel(structure.list[0].type || expected)
-    count.title = count.textContent
+    count.dataset.npHint = count.textContent
     note.className = problem ? 'mk-alert' : 'mk-hint'
     preview.textContent = ''
     if (problem) { note.textContent = problem.error; return }
@@ -136,7 +136,7 @@ export function openFormula(ctx, options) {
   function drawNode(node, control) {
     control.classList.toggle('mk-fx-missing', node.kind === 'slot')
     control.classList.toggle('mk-fx-invalid', !!node.error)
-    control.title = node.role + ' · ' + node.title + (node.kind === 'field' ? ' · ' + node.value.var : '')
+    control.dataset.npHint = node.role + ' · ' + node.title + (node.kind === 'field' ? ' · ' + node.value.var : '')
     const role = node.field?.group ? node.role + ' · ' + node.field.group : node.role
     control.replaceChildren(el('small', '', role), el('strong', '', node.title))
   }
@@ -251,7 +251,7 @@ export function openFormula(ctx, options) {
     const type = node.expected || node.type || node.preferred
     const back = command('back', 'Назад', 'undo', () => show('edit'), 'mk-subtle')
     const heading = row(el('strong', '', node.role), spacer(), type && badge(typeLabel(type)), selecting && back)
-    heading.title = node.role + (type ? ' · ' + typeLabel(type) : '')
+    heading.dataset.npHint = node.role + (type ? ' · ' + typeLabel(type) : '')
     let content
     if (mode === 'field' || mode === 'enum') {
       content = fieldPicker(mode === 'enum' ? enums : fields, node.value?.var, node.expected || node.preferred,

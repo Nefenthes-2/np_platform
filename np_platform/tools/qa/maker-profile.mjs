@@ -53,7 +53,7 @@ async function audit(area) {
       if ((!el.getClientRects().length && !el.matches('select > option')) ||
           el.closest('.mk-chart,svg,pre,code,.mk-party,.mk-log,.mk-item-text,.mk-hero,[data-quick-actor]') ||
           el.matches('.mk-item')) continue
-      const values = [el.getAttribute('aria-label'), el.title, el.placeholder,
+      const values = [el.getAttribute('aria-label'), el.dataset.npHint, el.placeholder,
         ...[...el.childNodes].filter(ch => ch.nodeType === 3).map(ch => ch.data)]
       for (const value of values) {
         if (typeof value !== 'string' || !/[а-яё]/i.test(value)) continue
@@ -175,7 +175,7 @@ try {
   await open(null)
   await audit('Empty rules')
   assert.equal(await maker('save').innerText(), 'Save')
-  assert.equal(await maker('save').getAttribute('title'), 'Save draft · Ctrl + S')
+  assert.equal(await maker('save').getAttribute('data-np-hint'), 'Save draft · Ctrl + S')
   assert.equal(await page.evaluate(async () => {
     let written = 0
     const observer = new MutationObserver(records => { written += records.length })
@@ -283,25 +283,25 @@ try {
     await audit(title)
     await closeForm()
   }
-  await inspectForm(page.locator('#maker [title="Map settings"]:visible').first(), 'Grid')
-  await inspectForm(page.locator('.mk-map-head [title="Vision and fog"]'), 'Fog')
+  await inspectForm(page.locator('#maker [data-np-hint="Map settings"]:visible').first(), 'Grid')
+  await inspectForm(page.locator('.mk-map-head [data-np-hint="Vision and fog"]'), 'Fog')
   for (const id of ['floor', 'wall', 'waves', 'place', 'erase', 'zone', 'land', 'sight', 'numbers', 'select']) {
     const brush = page.locator('[data-tool="' + id + '"]')
-    assert.doesNotMatch(await brush.getAttribute('title'), /[а-яё]/i)
+    assert.doesNotMatch(await brush.getAttribute('data-np-hint'), /[а-яё]/i)
     await brush.click()
     if (id === 'land') {
       const chip = page.locator('.mk-palette .mk-chip').first()
-      assert.equal(await chip.getAttribute('aria-label'), 'Material · ' + await chip.getAttribute('title'))
+      assert.equal(await chip.getAttribute('aria-label'), 'Material · ' + await chip.getAttribute('data-np-hint'))
     }
     await audit(id)
   }
   await maker('entities').click()
   await audit('entities')
   assert.equal(await page.locator('[data-entity=ira] strong').textContent(), 'Сохранить')
-  assert.equal(await page.locator('[data-entity=lev]').getAttribute('title'), 'Сущности')
+  assert.equal(await page.locator('[data-entity=lev]').getAttribute('data-np-hint'), 'Сущности')
   await inspectForm(maker('empty-entity'), 'Empty entity')
-  await inspectForm(page.locator('.mk-main [title="Label and portrait"]'), 'Appearance')
-  await inspectForm(page.locator('.mk-left [title="New entity"]'), 'Entity')
+  await inspectForm(page.locator('.mk-main [data-np-hint="Label and portrait"]'), 'Appearance')
+  await inspectForm(page.locator('.mk-left [data-np-hint="New entity"]'), 'Entity')
   await inspectForm(maker('save-template'), 'New template')
   await maker('entity-library').click()
   await page.locator('[data-library-tab=entities]').click()
@@ -322,15 +322,15 @@ try {
   await audit('add-function')
   const resultType = dialog.locator('select[aria-label="Result type"]')
   await resultType.selectOption('String')
-  assert.equal(await resultType.getAttribute('title'), 'Text (String)')
+  assert.equal(await resultType.getAttribute('data-np-hint'), 'Text (String)')
   await language('ru')
-  assert.equal(await dialog.locator('select[aria-label="Тип результата"]').getAttribute('title'), 'Текст (String)')
+  assert.equal(await dialog.locator('select[aria-label="Тип результата"]').getAttribute('data-np-hint'), 'Текст (String)')
   await language('en')
   assert.equal(await resultType.inputValue(), 'String')
-  assert.equal(await resultType.getAttribute('title'), 'Text (String)')
+  assert.equal(await resultType.getAttribute('data-np-hint'), 'Text (String)')
   await closeForm()
   await closeForm()
-  await inspectForm(page.locator('.mk-main [title="Type properties"]'), 'Type')
+  await inspectForm(page.locator('.mk-main [data-np-hint="Type properties"]'), 'Type')
   const tool = text => page.locator('.mk-main').getByRole('button', { name: text, exact: true }).first()
   for (const name of ['Field', 'Formula', 'Relation', 'Grid step']) await inspectForm(tool(name), name)
   await tool('Action').click()
@@ -341,13 +341,13 @@ try {
   await maker('add-status').click()
   await audit('Status')
   const hook = dialog.locator('.mk-status-hook-button').first()
-  assert.equal(await hook.getAttribute('title'), 'Add commands')
+  assert.equal(await hook.getAttribute('data-np-hint'), 'Add commands')
   // The same hook may already contain an authored command with exactly the
   // same spelling as its empty prompt. A filled formula can have a literal too.
   await hook.evaluate(async button => {
     const { icon } = await import('../packages/maker/ui.js')
     button.querySelector('svg').replaceWith(icon('edit'))
-    button.title = button.querySelector('small').textContent = 'Добавить команды'
+    button.dataset.npHint = button.querySelector('small').textContent = 'Добавить команды'
     const root = document.createElement('button')
     root.className = 'mk-fx-node'
     root.dataset.formulaPath = 'root'
@@ -360,7 +360,7 @@ try {
   const formula = dialog.locator('[data-formula-path=root]')
   for (const lang of ['en', 'ru', 'en']) {
     await language(lang)
-    assert.equal(await hook.getAttribute('title'), 'Добавить команды')
+    assert.equal(await hook.getAttribute('data-np-hint'), 'Добавить команды')
     assert.equal(await hook.locator('small').textContent(), 'Добавить команды')
     assert.equal(await formula.locator('small').textContent(), lang === 'ru' ? 'Результат' : 'Result')
     assert.equal(await formula.locator('strong').textContent(), 'Результат')

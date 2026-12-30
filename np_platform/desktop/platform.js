@@ -1,10 +1,12 @@
 import { readLanguage, languagePack, setLanguage, t } from '../packages/runner/locale.js'
 import { mountPreferences } from '../packages/runner/ui/preferences.js'
 import { mountQuestion } from './question.js'
+import { installHints } from './hints.js'
 import { freeEscape } from './escape.js'
 import { lineIcon } from './launch-icons.js'
 import { library } from './catalog.js'
 
+installHints()
 const api = window.npMenu
 const get = id => document.getElementById(id)
 const node = (tag, cls, ...children) => {
@@ -45,8 +47,8 @@ function button(id, mark, title, handle, label = false) {
   const button = get(id)
   button.replaceChildren(icon(mark))
   if (label) button.append(t(title))
-  button.title = t(title)
-  button.setAttribute('aria-label', button.title)
+  button.dataset.npHint = t(title)
+  button.setAttribute('aria-label', button.dataset.npHint)
   button.onclick = () => run(handle)
 }
 function changeLanguage(code, pack = languagePack()) {
@@ -252,15 +254,15 @@ function recentList() {
     const time = node('time','',item.missing ? t('Файл недоступен') : format.format(changed))
     time.dateTime = changed.toISOString()
     const kind = group === 'play' && !item.missing ? t(item.hasSave ? 'Сохранение' : 'С начала') : ''
-    entry.title = [name, kind, item.hint, t('Изменено') + ' · ' + format.format(changed),t('Открыто') + ' · ' + format.format(item.recentAt)].filter(Boolean).join('\n')
+    entry.dataset.npHint = [name, kind, item.hint, t('Изменено') + ' · ' + format.format(changed),t('Открыто') + ' · ' + format.format(item.recentAt)].filter(Boolean).join('\n')
     const title = node('span','recent-title',node('strong','',name))
     if (kind) title.append(node('small',item.hasSave ? 'saved' : '',kind))
     entry.append(node('span','copy',title,time))
     entry.disabled = item.missing === true
     entry.onclick = () => run(() => navigate(group === 'play' ? 'runner' : 'maker', 'recent', { id: item.id }))
     const remove = node('button','',icon('close'))
-    remove.title = t('Убрать из списка') + ' · ' + name
-    remove.setAttribute('aria-label',remove.title)
+    remove.dataset.npHint = t('Убрать из списка') + ' · ' + name
+    remove.setAttribute('aria-label',remove.dataset.npHint)
     remove.dataset.remove = item.id
     remove.onclick = () => run(async () => { await api.forget(group,item.id); await refresh() })
     line.append(entry,remove)

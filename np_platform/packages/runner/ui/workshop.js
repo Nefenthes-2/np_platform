@@ -245,7 +245,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
         data = next
         version = requested
         stale = false
-        name.textContent = name.title = data.name ?? ''
+        name.textContent = name.dataset.npHint = data.name ?? ''
         catalog = replacement
         stage.replaceChildren(catalog.node)
         catalog.mounted()

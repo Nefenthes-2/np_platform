@@ -1,5 +1,6 @@
 import { chooseBlank } from '/desktop/blank-dialog.js'
 import { library as examples } from '/desktop/catalog.js'
+import { installHints } from '/desktop/hints.js'
 import { freeEscape } from '/desktop/escape.js'
 import { lineIcon } from '/desktop/launch-icons.js'
 import { mountSound } from '/desktop/sound.js'
@@ -12,6 +13,7 @@ import { connect } from './bridge.js'
 import { serverControls } from './controls.js'
 import { mountRecovery } from './recovery.js'
 
+installHints()
 const $ = selector => document.querySelector(selector)
 document.documentElement.lang = readLanguage()
 // Only the marked static shell is translated here, before any project or player data is mounted.
@@ -399,8 +401,8 @@ async function init() {
   function fullIcon() {
     const active = !!document.fullscreenElement
     full.setAttribute('aria-pressed', String(active))
-    full.title = t(active ? 'Выйти из полного экрана' : 'Полный экран')
-    full.setAttribute('aria-label', full.title)
+    full.dataset.npHint = t(active ? 'Выйти из полного экрана' : 'Полный экран')
+    full.setAttribute('aria-label', full.dataset.npHint)
     full.replaceChildren(lineIcon(active ? 'restore' : 'full'))
   }
   full.hidden = !document.fullscreenEnabled

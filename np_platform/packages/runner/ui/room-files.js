@@ -131,10 +131,10 @@ export function roomFiles({ api, status, show, close, room, setLive, connectionF
       move.setAttribute('aria-label', t('Передать хост · {name}', { name }))
       move.disabled = !canHost(s, id)
       if (move.disabled) {
-        move.title = activeMove(s.extras.move) ? t('Передача хоста уже началась.')
+        move.dataset.npHint = activeMove(s.extras.move) ? t('Передача хоста уже началась.')
           : s.extras.move?.available === false ? t('Передача хоста недоступна на этом компьютере.')
             : t('Этот клиент не может открыть комнату на своём устройстве.')
-        move.setAttribute('aria-description', move.title)
+        move.setAttribute('aria-description', move.dataset.npHint)
       }
       group.append(move)
     }
@@ -426,7 +426,7 @@ export function roomFiles({ api, status, show, close, room, setLive, connectionF
             () => open(t('Копия доступна получателю.')), reset)
         }, {}, 'rn-primary')
         persistent.addEventListener('change', () => {
-          once.title = once.querySelector('.rn-caption').textContent =
+          once.dataset.npHint = once.querySelector('.rn-caption').textContent =
             persistent.checked ? t('Разрешить до отключения') : t('Выдать один раз')
         })
         const edit = control('edit', selectable ? t('Изменить выбор') : t('Обновить предпросмотр'),

@@ -240,7 +240,7 @@ export function createOverview(stage, move) {
   canvas.tabIndex = 0
   canvas.setAttribute('role', 'group')
   canvas.setAttribute('aria-label', t('Мини-карта. Перемещайте камеру мышью или стрелками.'))
-  canvas.title = t('Переместить камеру · щелчок, перетаскивание или стрелки')
+  canvas.dataset.npHint = t('Переместить камеру · щелчок, перетаскивание или стрелки')
   // The movable title bar lives outside the projection. Every pixel of the
   // canvas, including both corners, must still navigate the main board.
   const projection = document.createElement('div')

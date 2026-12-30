@@ -11,7 +11,7 @@ function typedSelect(choices, current) {
   // even when a short list of common types would not include them.
   const known = choices.some(([type]) => type === current)
   const control = select(known ? choices : [...choices, [current, current + ' · из исходника']], current)
-  const title = () => { control.title = control.selectedOptions[0]?.textContent || '' }
+  const title = () => { control.dataset.npHint = control.selectedOptions[0]?.textContent || '' }
   control.addEventListener('change', title)
   title()
   return control

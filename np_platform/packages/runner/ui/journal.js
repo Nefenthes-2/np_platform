@@ -56,7 +56,7 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
     caption.textContent = full ? t('Журнал партии') : t('Журнал')
     expand.hidden = !!slot
     expand.querySelector('.rn-caption').textContent = full ? t('Кратко') : t('Все')
-    expand.title = full ? t('Последние события') : t('Полный журнал')
+    expand.dataset.npHint = full ? t('Последние события') : t('Полный журнал')
     frame.attach(slot)
     frame.show(full ? 'full' : 'short')
     if (dirty || changed) render(true)

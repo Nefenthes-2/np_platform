@@ -140,7 +140,7 @@ export function roomHub({ status, layer, refreshRoom, ...shell }) {
     }
     const label = [title, ...labels].join(' · ')
     if (control.getAttribute('aria-label') === label) return
-    control.title = label
+    control.dataset.npHint = label
     control.setAttribute('aria-label', label)
     control.setAttribute('aria-haspopup', 'dialog')
     control.querySelector('.rn-room-badge')?.remove()

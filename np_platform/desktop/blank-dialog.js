@@ -114,7 +114,7 @@ export async function chooseBlank({ t = x => x, examples = [], current = false, 
     const filename = node('span', '', t('Выбрать файл'))
     file.onchange = () => {
       filename.textContent = file.files[0]?.name || t('Выбрать файл')
-      filename.title = filename.textContent
+      filename.dataset.npHint = filename.textContent
     }
     file.setAttribute('aria-label', t('Файл с правилами'))
     fileField = node('label', 'np-blank-field', t('Файл с правилами'),

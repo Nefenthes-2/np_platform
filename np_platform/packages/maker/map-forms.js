@@ -375,7 +375,7 @@ function numbersPanel(ctx, layer, settings, openMap) {
     const label = fieldUI(source, layer.type, name).label
     return [name, label && label !== name ? name + ' · ' + label : name]
   })], layer.field || '')
-  field.title = field.selectedOptions[0]?.textContent || ''
+  field.dataset.npHint = field.selectedOptions[0]?.textContent || ''
   field.onchange = () => ctx.go({ numberField: field.value, numberErase: false })
   const title = heading('Числа', layer.id && badge(layer.id))
   const picker = layer.fields.length > 0 && labeled('Поле правил', field)

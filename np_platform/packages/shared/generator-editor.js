@@ -37,7 +37,7 @@ function button(name, action, fn, cls) {
   if (glyphs[action]) {
     control.append(lineIcon(glyphs[action], 18))
     control.classList.add('gen-mini')
-    control.title = name
+    control.dataset.npHint = name
     control.setAttribute('aria-label', name)
   } else control.textContent = name
   return control
@@ -100,7 +100,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     section = 'properties'
     render(true)
   })
-  reset.title = t('Вернуть исходный шаблон. Сброс тоже можно отменить.')
+  reset.dataset.npHint = t('Вернуть исходный шаблон. Сброс тоже можно отменить.')
   node.append(box('gen-top', nav, row(undo, redo, reset)), box('gen-main', body, preview.node), errors, fileError)
   let page = 'general', indices = {}, section = 'properties', brush = 0
   let issue, disposed = false, picking = false, heatCanvas, cancelStroke
@@ -475,8 +475,8 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
         cell.textContent = value
         cell.dataset.empty = String(value === 0)
         cell.style.setProperty('--gen-heat', (value * .008).toFixed(3))
-        cell.title = t('Ряд {row}, столбец {col} · {value}', { row: Math.floor(i / 5) + 1, col: i % 5 + 1, value })
-        cell.setAttribute('aria-label', cell.title)
+        cell.dataset.npHint = t('Ряд {row}, столбец {col} · {value}', { row: Math.floor(i / 5) + 1, col: i % 5 + 1, value })
+        cell.setAttribute('aria-label', cell.dataset.npHint)
       })
     }
     updates.push(() => {
@@ -557,7 +557,7 @@ export function generatorEditor({ template, context, seed = '1', count = 1, onCh
     updates.push(() => {
       const background = page === 'backgrounds'
       const title = background ? get(data.assets, entry.asset)?.name || t('Выбрать фон') : entry.label || t('Без названия')
-      control.title = String(title)
+      control.dataset.npHint = String(title)
       name.textContent = title
       control.dataset.off = String(entry.weight === 0)
       let detail = entry.weight === 0 ? t('Выключено') : t('Вес {weight}', { weight: entry.weight ?? '…' })

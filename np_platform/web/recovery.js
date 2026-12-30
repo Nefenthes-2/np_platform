@@ -52,7 +52,7 @@ function snapshotRow(item, selected, onSelect, clock) {
     time.textContent = clock.format(at)
   } else time.textContent = t('Время неизвестно')
   const title = tag('b', 'rec-name', String(item.name))
-  title.title = title.textContent
+  title.dataset.npHint = title.textContent
   const reason = t(reasons.get(item.reason) ?? 'Снимок')
   const info = tag('span', 'rec-reason', item.room ? t('Комната') : t('За одним экраном'), ' · ', reason)
   const details = tag('span', 'rec-details', title, time, info,

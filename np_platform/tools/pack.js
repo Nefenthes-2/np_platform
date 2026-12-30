@@ -63,7 +63,7 @@ async function assemble(component) {
     name: name + '-' + component, version, productName: product, npComponent: component, type, main, description,
   }, null, 2))
   const common = [
-    'top-bar.js', 'top-bar.css', 'blank-source.js', 'blank-dialog.js', 'blank-dialog.css', 'open-rules.js', 'launch-icons.js', 'escape.js',
+    'top-bar.js', 'top-bar.css', 'blank-source.js', 'blank-dialog.js', 'blank-dialog.css', 'open-rules.js', 'launch-icons.js', 'escape.js', 'hints.js',
     'playable.js', 'catalog.js', 'components.js', 'diagnostic.js', 'documents.js', 'examples.js', 'files.js',
     'conflict-reports.js', 'maker-review.js',
     'generator-file.js', 'library.css', 'library.js', 'main.js', 'mark.svg', 'panels.css',

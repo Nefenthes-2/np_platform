@@ -79,7 +79,7 @@ function rowFor(index, initial, status, dispatch) {
     feedback.classList.toggle('rn-good', !error)
   }
   function review(stale) {
-    submit.title = submit.querySelector('.rn-caption').textContent = stale ? t('Сверить') : t('Применить')
+    submit.dataset.npHint = submit.querySelector('.rn-caption').textContent = stale ? t('Сверить') : t('Применить')
     if (stale) message(t('Партия изменилась. Ввод сохранён. Нажмите «Сверить», чтобы проверить новое значение.'), true)
   }
   function refresh() {
