@@ -125,7 +125,7 @@ body > dialog:where(#guide, #transport, #server-panel) button:hover { color: #ff
 .server-stats div + div { border-left: 1px solid #81734c6b }
 .server-stats strong { display: block; font: 26px var(--np-serif); color: #f0d7a2 }
 .server-option { display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600 }
-.server-option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #83ceb5 }
+.server-option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--np-accent) }
 #server-panel p { margin: 6px 0; font-size: 14px; color: #b7c9bd }
 #server-panel #server-mode { margin-left: 28px }
 #server-panel #server-backups { margin: 8px 0 0 28px; color: #a4d8c6; background: transparent;
