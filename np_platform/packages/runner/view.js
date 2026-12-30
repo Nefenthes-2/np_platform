@@ -168,7 +168,7 @@ export function mountRunner(root, api) {
       description.dismiss()
     },
   })
-  mapArea.prepend(palette.node)
+  center.prepend(palette.node)
   const strokes = worldStrokes({ ...board.surface, palette, status: () => state,
     blocked: () => disposed || !!busy || modal.active() || panelOpen() || arrange.active() })
   const history = box('rn-chat-list')

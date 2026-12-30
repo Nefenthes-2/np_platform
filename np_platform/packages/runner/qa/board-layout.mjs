@@ -110,6 +110,20 @@ async function panel(page, controls, scroll = false) {
   }
 }
 
+async function rail({ page, load }, grid) {
+  for (const source of [await makeBlank({ source: 'open', map: true, grid }), await example('crossing')]) {
+    await load(source)
+    const b = await page.evaluate(() => {
+      const bounds = selector => document.querySelector(selector).getBoundingClientRect()
+      const left = bounds('.rn-world-palette')
+      const top = bounds('.rn-center')
+      const toolbar = bounds('[data-slot=north]')
+      return [left.top - top.top, left.bottom - top.bottom, toolbar.left - left.right, bounds('.rn-sea').left - left.right]
+    })
+    for (const delta of b) assert.ok(Math.abs(delta) < 1, 'Rail must span center beside toolbar, map and caption. Offsets ' + b.join(', '))
+  }
+}
+
 async function palette({ page, load, language }, grid, sizes) {
   const en = language === 'en'
   // Hover a native disabled control, then try a real pointer click. Waiting
@@ -431,24 +445,28 @@ const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH
 try {
   const desktop = await render(browser, 1366, 768, 1.75, 'en', false)
   const narrow = await render(browser, 360, 760, 2, 'ru', true)
-  await coveredBrush(desktop, 'square')
-  const overlay = await render(browser, 1366, 768, 1, 'ru', true)
-  await coveredBrush(overlay, 'hex')
-  await overlay.page.close()
-  await palette(desktop, 'square', [[820,545], [571,380], [546,320], [1024,680], [1366,768]])
-  await palette(narrow, 'hex', [[412,796], [360,640], [320,500], [375,812]])
-  for (const grid of ['square', 'hex']) {
-    await mapChecks(desktop, grid)
-    await mapChecks(narrow, grid)
+  await rail(desktop, 'square')
+  await rail(narrow, 'hex')
+  if (!process.argv.includes('--rail')) {
+    await coveredBrush(desktop, 'square')
+    const overlay = await render(browser, 1366, 768, 1, 'ru', true)
+    await coveredBrush(overlay, 'hex')
+    await overlay.page.close()
+    await palette(desktop, 'square', [[820,545], [571,380], [546,320], [1024,680], [1366,768]])
+    await palette(narrow, 'hex', [[412,796], [360,640], [320,500], [375,812]])
+    for (const grid of ['square', 'hex']) {
+      await mapChecks(desktop, grid)
+      await mapChecks(narrow, grid)
+    }
+    await permissions(desktop, 'hex')
+    await permissions(narrow, 'square')
+    await cards(desktop)
+    await cards(narrow)
+    const fresh = await render(browser, 1024, 680, 1, 'en', false)
+    await fresh.page.evaluate(() => { document.documentElement.dataset.npShape = 'square' })
+    await resizeAtMinimum(fresh)
+    await fresh.page.close()
   }
-  await permissions(desktop, 'hex')
-  await permissions(narrow, 'square')
-  await cards(desktop)
-  await cards(narrow)
-  const fresh = await render(browser, 1024, 680, 1, 'en', false)
-  await fresh.page.evaluate(() => { document.documentElement.dataset.npShape = 'square' })
-  await resizeAtMinimum(fresh)
-  await fresh.page.close()
   await desktop.page.close()
   await narrow.page.close()
   assert.deepEqual(errors, [])

@@ -73,6 +73,13 @@
   & .rn-center.rn-no-tools .rn-turn-cue { top: 8px }
   & .rn-center > .rn-map-area { grid-row: 2; grid-column: 1 }
   & .rn-center > .rn-captionbar { grid-row: 3; grid-column: 1 }
+  /* The GM's tools share the full height of the table, including when
+     the upper toolbar is floating or the caption wraps on a small screen. */
+  & .rn-center:has(> .rn-world-palette:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr);
+    & > .rn-world-palette { grid-row: 1 / -1; grid-column: 1 }
+    & > :is([data-slot="north"], .rn-map-area, .rn-captionbar) { grid-column: 2 }
+  }
   & .rn-captionbar > button { flex: none }
   & .rn-split {
     display: block; position: absolute; z-index: 3; inset: 3px -3px 3px auto;
