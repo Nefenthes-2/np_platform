@@ -4,6 +4,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { library } from '../desktop/catalog.js'
 import { example } from '../desktop/examples.js'
+import { signalEdition } from '../desktop/signal-demo.js'
 import { createSession } from '../packages/engine/index.js'
 import { buildProject, importProject, readSave, writeSave } from '../packages/project/index.js'
 import { folder } from '../packages/project/spec/sample.js'
@@ -21,7 +22,7 @@ function send(game, user, command) {
   return result.view
 }
 
-test('В каталог 0.9.0 попадают «Арена», «Мост» и «Заслон» с исходными именами и порядком портретов', async t => {
+test('В каталог 0.9.0 попадают пять прежних проектов с исходными именами и порядком портретов', async t => {
   const out = await folder(t)
   for (const { key } of library) {
     const source = await illustrated(key)
@@ -34,7 +35,9 @@ test('В каталог 0.9.0 попадают «Арена», «Мост» и �
     assert.deepEqual(source, before)
   }
   const dir = join(out, 'legacy', '0.9.0')
-  assert.deepEqual((await readdir(dir)).sort(), ['arena.npprj', 'crossing.npprj', 'outpost.npprj'])
+  assert.deepEqual((await readdir(dir)).sort(), [
+    'arena.npprj', 'crossing.npprj', 'expedition-signal.npprj', 'expedition.npprj', 'outpost.npprj',
+  ])
   const file = join(dir, 'arena.npprj')
   const original = await readFile(file)
   const arena = await importProject(file)
@@ -134,6 +137,56 @@ test('Мост · точный снимок 0.9.0 продолжает путь,
   assert.doesNotMatch(JSON.stringify(player), /Тайный брод|секрет|отступил/)
   for (const name of ['настил', 'фигуры']) assert.ok(!Object.hasOwn(player.entities.shore.fields, name))
 })
+
+for (const flare of [false, true]) {
+  const name = flare ? 'expedition-signal' : 'expedition'
+  test('Вахта видна обоим игрокам, личная вещь видна только владельцу · ' + name, async t => {
+    const out = await folder(t)
+    const source = await illustrated('expedition')
+    await exportLegacy090(out, 'expedition', source)
+    const old = buildProject(await importProject(join(out, 'legacy', '0.9.0', name + '.npprj')))
+    assert.equal(old.version, flare ? '1.1.2' : '1.0.2')
+    const build = buildProject(flare ? signalEdition(source) : source)
+    const start = createSession(build)
+    function joinPlayers(table) {
+      send(table, 'gm', { kind: 'assign', player: 'one', actor: 'ira' })
+      send(table, 'gm', { kind: 'assign', player: 'two', actor: 'lev' })
+    }
+    function checkWatch(table, owner) {
+      for (const [user, hero] of [['one', 'ira'], ['two', 'lev']]) {
+        const view = table.view(user)
+        assert.equal(!!view.entities.glass, hero === owner)
+        if (hero !== owner) assert.ok(!/латунный визир/i.test(JSON.stringify(view)))
+        const rows = view.entities[hero].panels.flatMap(panel => panel.rows)
+        const watch = rows.find(row => row.title === 'Вахта на тракте')
+        assert.deepEqual(watch?.fields, ['час', 'помеха'])
+        assert.match(watch.text, /каждые пять единиц времени/)
+      }
+    }
+    joinPlayers(start)
+    checkWatch(start, 'lev')
+    const give = { kind: 'action', action: 'Отдать', actor: 'lev', args: { цель: 'glass' } }
+    send(start, 'two', give)
+    checkWatch(start, 'ira')
+    assert.equal(build.version, flare ? '1.1.3' : '1.0.3')
+    const slot = join(out, name + '.npsave')
+    await writeSave(slot, build, start.save())
+    const restored = createSession(build, { state: await readSave(slot, build) })
+    joinPlayers(restored)
+    checkWatch(restored, 'ira')
+    const prior = createSession(old)
+    joinPlayers(prior)
+    send(prior, 'two', give)
+    const legacy = join(out, 'старая партия.npsave')
+    await writeSave(legacy, old, prior.save())
+    await assert.rejects(readSave(legacy, build), { code: 'BUILD_MISMATCH' })
+    const resumed = createSession(old, { state: await readSave(legacy, old) })
+    joinPlayers(resumed)
+    assert.equal(resumed.view('one').entities.glass.fields.хозяин, 'ira')
+    send(resumed, 'one', { ...give, actor: 'ira' })
+    assert.ok(resumed.view('two').entities.glass)
+  })
+}
 
 // Captured with Engine and Project from a7c872f (0.9.0), seed 1. Each GM
 // played one action. These include the original session IDs and receipts,

@@ -29,6 +29,8 @@ const archives060 = {
 }
 
 const archives090 = {
+  expedition: '0d64dccf92d9250cf8b9887e7a4c63daf83bee030af5e710d806361572dfa968',
+  'expedition-signal': 'b6afed907e6c5d5e96335618ffac536482bd3d285e0cec714514e3aa6c07e7d6',
   crossing: '2043f42cf85c3c3619bbca3163296d03a404dcbd600500e7e6ecff2ac2231e7d',
   arena: '47f080b3be220ffffee504ba8a8ef57d3ab358c046000438ba1cb2317e26f47c',
   outpost: '2cdbd55d9af7d81b5df2f17544164e597db5536c3ed2345cb80fb878648c916f',
@@ -94,7 +96,7 @@ export async function exportTabletop(out, key, source) {
 
 // 0.9.0 shipped ZIP projects. Keep the older JSON-only export independent.
 export async function exportLegacy090(out, key, source) {
-  if (!Object.hasOwn(archives090, key)) return
+  if (!Object.hasOwn(archives090, key) || key === 'expedition-signal') return
   const prior = tabletopCampaign(key, source, { release: '0.9.0' })
   await exportEditions(join(out, 'legacy', '0.9.0'), prior, archives090, encodeProject)
 }

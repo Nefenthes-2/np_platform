@@ -54,6 +54,7 @@ foreach ($name in @('NP Runner.exe', 'languages/English.json', 'resources/app/pa
     if (!(Test-Path -LiteralPath (Join-Path $binary $name) -PathType Leaf)) { throw "Missing $name" }
 }
 $demos = @('expedition-signal.npprj', 'guard.npprj', 'guard-shift.npprj', 'travel-five.npprj', 'relay.npprj', 'tidegate.npprj',
+    'legacy/0.9.0/expedition.npprj', 'legacy/0.9.0/expedition-signal.npprj',
     'legacy/0.9.0/arena.npprj', 'legacy/0.9.0/crossing.npprj', 'legacy/0.9.0/outpost.npprj',
     'legacy/0.6.0/arena.npprj', 'legacy/0.6.0/barfight.npprj', 'legacy/0.6.0/crossing.npprj',
     'legacy/0.6.0/expedition.npprj', 'legacy/0.6.0/expedition-signal.npprj', 'legacy/0.6.0/lighthouse.npprj',
