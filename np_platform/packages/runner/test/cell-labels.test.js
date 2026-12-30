@@ -29,6 +29,18 @@ test('Подписи карты · базовая цена, автор, мест
   assert.equal(map.landscape.legend.a.badge, undefined)
 })
 
+test('Обычная единица скрыта и в виде значка. Явный выбор автора или цены её возвращает', () => {
+  const ordinary = { ...info(1), surface: { ...info(1).surface, badge: '1' } }
+  for (const backdrop of [false, true]) {
+    assert.equal(cellLabel('auto', ordinary, 52, backdrop), '')
+    assert.equal(cellLabel('price', ordinary, 52, backdrop), '1')
+    assert.equal(cellLabel('badge', ordinary, 52, backdrop), '1')
+    assert.equal(cellLabel('auto', info(1), 52, backdrop), 'Л')
+  }
+  assert.equal(cellLabel('auto', { ...ordinary, cost: 3 }, 52), '3')
+  assert.match(ordinary.label, /×1/)
+})
+
 test('Уменьшение скрывает автоматические подписи и не превращает длинную цену в короткую', () => {
   assert.deepEqual(text('auto', 39), ['', '', ''])
   assert.deepEqual(text('auto', 40), ['3', 'Л', ''])

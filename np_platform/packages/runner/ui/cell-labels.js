@@ -48,7 +48,13 @@ export function cellLabel(mode, { cost, surface, entity, light, x, y }, size, ba
   const width = size - 7
   let value
   switch (mode) {
-    case 'auto': value = surface?.badge ?? (!backdrop && cost !== 1 ? price : ''); break
+    case 'auto': {
+      // Some terrain catalogues store the default price as a badge too.
+      // Keep that explicit badge in author/price modes, not on every tile.
+      const badge = surface?.badge?.trim()
+      value = badge && badge !== '1' ? badge : (!backdrop && cost !== 1 ? price : '')
+      break
+    }
     case 'price': value = price; break
     case 'badge': value = surface?.badge; break
     case 'coords': value = x + ',' + y; break
