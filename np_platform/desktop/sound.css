@@ -89,3 +89,59 @@ dialog.np-sound-dialog[data-panel=music] { width: min(660px, calc(100vw - 24px))
   .np-sound-dialog .np-music-buttons button { flex-grow: 1 }
   .np-sound-dialog .np-music-row .np-music-buttons { margin-inline-start: auto }
 }
+
+/* A one-line control attached to the loudspeaker. Keep the GM mixer modal. */
+dialog.np-sound-dialog[data-panel=volume] {
+  position: fixed;
+  inset: auto;
+  z-index: 9800;
+  margin: 0;
+  width: min(287px, calc(100vw - 16px));
+  max-width: none;
+  padding: 8px;
+  padding-right: 44px;
+  background: linear-gradient(150deg,var(--np-surface),var(--np-panel));
+  border-color: var(--np-line);
+  border-radius: 6px;
+  box-shadow: 0 7px 22px #0006;
+}
+.np-sound-dialog[data-panel=volume] header {
+  position: absolute;
+  top: 8px;
+  right: 7px;
+  margin: 0;
+}
+.np-sound-dialog[data-panel=volume] header h2 { display: none }
+.np-sound-dialog[data-panel=volume] :is(header,.np-volume-bar) button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--np-muted);
+  font-size: 0;
+}
+.np-sound-dialog[data-panel=volume] header button::before { content: '×'; font: 22px/1 var(--np-sans) }
+.np-sound-dialog[data-panel=volume] :is(header,.np-volume-bar) button:hover {
+  background: var(--np-panel);
+  border-color: var(--np-line);
+  color: var(--np-ink);
+}
+.np-sound-dialog[data-panel=volume] .np-volume-bar {
+  margin: 0;
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+.np-sound-dialog[data-panel=volume] .np-volume-bar label { gap: 8px; min-width: 0 }
+.np-sound-dialog[data-panel=volume] .np-volume-bar input { cursor: pointer; margin: 0; height: 28px }
+.np-sound-dialog[data-panel=volume] .np-volume-bar button { flex: none; color: var(--np-accent) }
+.np-sound-dialog[data-panel=volume] .np-volume-bar button[aria-pressed=true] { color: var(--np-muted) }
+.np-sound-dialog .np-volume-bar svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7;
+}
+.np-volume-bar [aria-pressed=true] .np-speaker, .np-volume-bar [aria-pressed=false] .np-quiet { display: none }

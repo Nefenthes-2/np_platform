@@ -122,6 +122,7 @@ const modesFor = view => {
 export function mountSound(parent, { exchange } = {}) {
   const trigger = button('', () => open('volume'))
   trigger.id = 'np-sound'
+  trigger.setAttribute('aria-expanded', 'false')
   const system = button('', () => open('music'))
   system.id = 'np-music'
   hint(system, t('Аудиосистема'))
@@ -163,8 +164,9 @@ export function mountSound(parent, { exchange } = {}) {
   const value = node('output', '')
   const toggle = button('', () => setLevels({ muted: !muted }))
   toggle.dataset.soundLevel = 'muted'
-  const volumeBar = node('div', 'np-level np-volume-bar',
-    node('label', '', t('Громкость'), level, value), toggle)
+  toggle.innerHTML = trigger.innerHTML
+  level.setAttribute('aria-label', t('Громкость'))
+  const volumeBar = node('div', 'np-level np-volume-bar', toggle, node('label', '', level, value))
   const read = node('input', '')
   read.type = 'checkbox'
   read.checked = true
@@ -198,7 +200,7 @@ export function mountSound(parent, { exchange } = {}) {
     level.value = String(volume)
     level.setAttribute('aria-valuetext', volume + '%')
     value.textContent = volume + '%'
-    toggle.textContent = muted ? t('Включить') : t('Выключить')
+    hint(toggle, muted ? t('Включить') : t('Выключить'))
     toggle.setAttribute('aria-pressed', String(muted))
     feedback.textContent = quiet ? '' : blocked ? t('Нажмите «Воспроизвести», чтобы разрешить звук.')
       : error ? t('Не удалось воспроизвести запись. Проверьте соединение и формат файла.') : ''
@@ -473,9 +475,47 @@ export function mountSound(parent, { exchange } = {}) {
     dialog.scrollTop = y
   }
 
+  let outside = false
+  let anchor
+  function placeVolume() {
+    if (!dialog.open || panel !== 'volume') return
+    const button = trigger.getBoundingClientRect()
+    const { width, height } = dialog.getBoundingClientRect()
+    const left = Math.min(button.right - width, window.innerWidth - width - 8)
+    const below = button.bottom + 6
+    const top = below + height <= window.innerHeight - 8 ? below : button.top - height - 6
+    dialog.style.left = Math.max(8, left) + 'px'
+    dialog.style.top = Math.max(8, top) + 'px'
+  }
+  function showVolume() {
+    dialog.show()
+    trigger.setAttribute('aria-expanded', 'true')
+    placeVolume()
+    level.focus({ preventScroll: true })
+    anchor = new AbortController()
+    const { signal } = anchor
+    const dismiss = event => {
+      if (dialog.contains(event.target) || trigger.contains(event.target)) return
+      outside = true
+      closePanel()
+    }
+    document.addEventListener('pointerdown', dismiss, { capture: true, signal })
+    document.addEventListener('focusin', dismiss, { capture: true, signal })
+    window.addEventListener('resize', placeVolume, { signal })
+    const observer = new ResizeObserver(placeVolume)
+    observer.observe(dialog)
+    observer.observe(trigger)
+    signal.addEventListener('abort', () => observer.disconnect())
+  }
+
   function open(which) {
+    if (dialog.open && panel === 'volume') {
+      closePanel()
+      if (which === 'volume') return
+    }
     if (!shown() || dialog.open || (which === 'music' && !canEdit())) return
     gesture()
+    outside = false
     panel = dialog.dataset.panel = which
     warning.textContent = ''
     title.textContent = which === 'music' ? t('Аудиосистема') : which === 'lines' ? t('Реплики') : t('Мой звук')
@@ -487,11 +527,19 @@ export function mountSound(parent, { exchange } = {}) {
     if (which !== 'volume') dialog.append(destination)
     clearCaption()
     render()
-    dialog.showModal()
-    if (which === 'volume') level.focus()
-    else dialog.scrollTop = 0
+    if (which === 'volume') showVolume()
+    else {
+      dialog.showModal()
+      dialog.scrollTop = 0
+    }
   }
   function cleanPanel() {
+    if (anchor) {
+      anchor.abort()
+      anchor = null
+      trigger.setAttribute('aria-expanded', 'false')
+      dialog.style.left = dialog.style.top = ''
+    }
     cancel()
     destination.replaceChildren()
     warning.textContent = ''
@@ -502,12 +550,18 @@ export function mountSound(parent, { exchange } = {}) {
     if (dialog.open) dialog.close()
     cleanPanel()
   }
-  dialog.addEventListener('keydown', event => event.stopPropagation())
+  dialog.addEventListener('keydown', event => {
+    event.stopPropagation()
+    if (event.key === 'Escape' && panel === 'volume') {
+      event.preventDefault()
+      dialog.close()
+    }
+  })
   dialog.addEventListener('close', () => {
     if (dialog.open) return
     const back = panel === 'music' ? system : trigger
     cleanPanel()
-    if (!back.hidden) back.focus({ preventScroll: true })
+    if (!outside && !back.hidden) back.focus({ preventScroll: true })
   })
 
   function reset() {

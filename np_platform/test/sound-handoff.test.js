@@ -25,7 +25,10 @@ class Element {
   focus() {}
   click() { return this.onclick() }
   addEventListener(name, fn) { this.events[name] = fn }
+  show() { this.open = true }
   showModal() { this.open = true }
+  style = {}
+  getBoundingClientRect() { return { top:0, bottom:32, right:384, height:32, width:64 } }
   close() { this.open = false; this.events.close() }
   get textContent() { return this.children.map(c => c.textContent ?? c).join('') }
   set textContent(value) { this.replaceChildren(value) }
@@ -62,7 +65,8 @@ function setup(t) {
   }
   const body = new Element(), parent = new Element()
   const doc = Object.assign(new Element(), { body, hidden:false, createElement:tag => new Element(tag) })
-  const globals = { document: doc, window: new Element(), Audio: Player }
+  class SizeObserver { observe() {} disconnect() {} }
+  const globals = { document: doc, window: new Element(), Audio: Player, ResizeObserver: SizeObserver }
   const saved = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   Object.assign(globalThis, globals)
   let sound
