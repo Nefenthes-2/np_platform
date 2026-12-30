@@ -40,7 +40,7 @@ function compileFields(type, units) {
         env,
         def.paths[name],
         name === 'calc' ? def.type : 'Number',
-        path + '.' + name,
+        { indexPath: path + '.' + name },
       )
       def[name] = fn
       for (const ref of fn.reads) {
@@ -61,16 +61,18 @@ function compileAction(input, env, path, units) {
   fields(input, ['params', 'when', 'cost', 'do'], path)
   const params = parameters(input.params, units.model, path + '.params')
   const vars = new Map([...env, ...params])
-  const when = input.when === undefined ? null : units.build('predicate', input.when, vars, path + '.when')
+  const build = (category, source, at, expected) =>
+    units.build(category, source, vars, at, expected, { action: true })
+  const when = input.when === undefined ? null : build('predicate', input.when, path + '.when')
   const costs = entries(input.cost, path + '.cost').map(([name, value]) => {
     const ref = name.includes('.') ? name : 'self.' + name
     const at = path + '.cost.' + name
     const link = writable(ref, vars, compilation(units.model), at)
     if (link.type !== 'Number') fail('COST', at, 'стоимость вычитается из числового поля')
-    const amount = units.build('expression', value, vars, at, 'Number')
+    const amount = build('expression', value, at, 'Number')
     return { ...link, amount, path: at }
   })
-  const effect = units.build('effect', input.do, vars, path + '.do')
+  const effect = build('effect', input.do, path + '.do')
   return { params, when, costs, effect, path }
 }
 

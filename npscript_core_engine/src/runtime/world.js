@@ -166,9 +166,10 @@ export class World {
     this.graph.settle()
   }
 
-  context(vars) {
+  context(vars, map = this.tx?.map) {
     const ctx = {
       vars,
+      map,
       spend: this.spend,
       read: (owner, slot) => this.graph.read(owner.slots[slot]),
       warn: (path, message) => (this.tx?.warnings ?? this.warnings).push({ path, message }),
@@ -331,10 +332,30 @@ export class World {
     }
   }
 
-  atomic(operation) {
+  // Запрос к карте может читать позицию, но не открывать вложенную запись
+  // или подменять бюджет во время проверки условия и цены.
+  #checking = false
+  requireIdle() {
+    if (this.tx || this.#checking) fail('MAP', 'map', 'во время расчёта допустимо только чтение')
+  }
+
+  preview(operation) {
+    this.requireIdle()
+    this.spend = budget(this.maxEvaluations)
+    this.#checking = true
+    try {
+      return operation()
+    } finally {
+      this.#checking = false
+    }
+  }
+
+  atomic(operation, map) {
+    this.requireIdle()
     this.spend = budget(this.maxEvaluations)
     const seed = this.seed
     const tx = {
+      map,
       undo: [],
       saved: new Set(),
       modified: new Set(),

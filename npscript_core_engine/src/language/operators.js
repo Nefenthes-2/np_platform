@@ -22,6 +22,7 @@ export const math = {
 }
 
 export const selectors = ['map', 'filter', 'sum', 'count', 'any', 'all', 'min_by', 'max_by', 'sort_by']
+export const locationOperators = Object.freeze(['zoneValue', 'inZone', 'terrainAt'])
 export const operators = Object.freeze([
   ...Object.keys(math),
   '==',
@@ -34,6 +35,7 @@ export const operators = Object.freeze([
   'has',
   'roll',
   ...selectors,
+  ...locationOperators,
 ])
 
 export function arity(args, min, max, path) {

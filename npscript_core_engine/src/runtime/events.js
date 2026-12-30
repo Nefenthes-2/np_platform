@@ -180,7 +180,7 @@ export function resolveActions(row, spend) {
   return available
 }
 
-export function prepareAction(world, row, name, args) {
+export function prepareAction(world, row, name, args, map) {
   if (typeof name !== 'string') fail('ACTION', row.id + '.actions', 'нужно имя действия')
   const offer = resolveActions(row, world.spend).get(name)
   if (!offer) fail('ACTION', row.id + '.actions.' + name, 'действие недоступно')
@@ -191,7 +191,7 @@ export function prepareAction(world, row, name, args) {
     if (!Object.hasOwn(args, key)) fail('ARGUMENT', path, 'нужно значение')
     vars[key] = world.decode(args[key], type, path)
   }
-  const ctx = world.context(vars)
+  const ctx = world.context(vars, map)
   // Предпросмотр не должен накапливать предупреждения в живом мире.
   if (!world.tx) ctx.warn = undefined
   if (action.when && !action.when(ctx)) fail('WHEN', action.when.path, 'условие действия не выполнено')

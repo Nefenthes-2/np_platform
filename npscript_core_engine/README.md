@@ -80,6 +80,8 @@ console.log(engine.check('sam', 'Train').ok)   // false
 
 ## Integrating NP Maker and NP Engine
 
+The [zone example](examples/zones.json) uses [`zoneValue`](docs/events.md#параметры-слоя) to read a number, a string and a flag from the layer that fired a trigger. The host can supply [`inZone` and `terrainAt`](docs/api.md#запросы-к-карте) to check a location and price an action.
+
 Inspect the rules before creating any entities. During play, look up the actions granted to the current pass owner.
 
 ```js

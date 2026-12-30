@@ -2,6 +2,7 @@ import { fail, fields, identifier, NPScriptError } from './language/errors.js'
 import { validateInput, budget } from './language/limits.js'
 import { decode, encode, measure, parseType } from './language/types.js'
 import { describeLambda } from './language/index.js'
+import { mapReaders } from './language/locations.js'
 import { compileProgram } from './compiler/program.js'
 import { describeProgram } from './compiler/describe.js'
 import { World } from './runtime/world.js'
@@ -112,6 +113,7 @@ export class Engine {
   // после проверки типов, всех экземпляров и связей.
   reload(project) {
     const old = this.#world
+    old.requireIdle()
     const program = compileProgram(structuredClone(validateInput(project)), old.program)
     const { entities, entityOrder } = old.save()
     this.#instance = new World(program, entities, {
@@ -180,12 +182,13 @@ export class Engine {
       via,
     }))
   }
-  check(id, name, args = {}) {
+  check(id, name, args = {}, map) {
     const w = this.#world
     try {
-      w.spend = budget(w.maxEvaluations)
-      validateInput(args, 'args')
-      const { costs } = prepareAction(w, w.row(id), name, args)
+      const { costs } = w.preview(() => {
+        validateInput(args, 'args')
+        return prepareAction(w, w.row(id), name, args, mapReaders(map))
+      })
       return {
         ok: true,
         costs: [...costs].map(([field, amount]) => ({ id: field.row.id, field: field.def.name, amount })),
@@ -195,9 +198,9 @@ export class Engine {
       return { ok: false, reason: e.message, ...e.toJSON() }
     }
   }
-  run(id, name, args = {}) {
+  run(id, name, args = {}, map) {
     const w = this.#world
-    return w.atomic(() => runAction(w, w.row(id), name, validateInput(args, 'args')))
+    return w.atomic(() => runAction(w, w.row(id), name, validateInput(args, 'args')), mapReaders(map))
   }
   apply(id, name, stacks = 1) {
     const w = this.#world
@@ -207,11 +210,11 @@ export class Engine {
     const w = this.#world
     return w.atomic(() => removeStatus(w, w.row(id), name))
   }
-  emit(id, name, value = null) {
+  emit(id, name, value = null, map) {
     identifier(name, 'event')
     const w = this.#world
     const data = structuredClone(validateInput(value, 'event.value'))
-    return w.atomic(() => enqueue(w, w.row(id), { name, value: data }))
+    return w.atomic(() => enqueue(w, w.row(id), { name, value: data }), mapReaders(map))
   }
   tick(id) {
     const w = this.#world

@@ -21,12 +21,15 @@ export class Units {
     if (declared === effective) return this
     return {
       model: this.model,
-      build: (category, source, env, path, expected) =>
-        this.build(category, source, env, path, expected, effective + path.slice(declared.length)),
+      build: (category, source, env, path, expected, options) =>
+        this.build(category, source, env, path, expected, {
+          ...options,
+          indexPath: effective + path.slice(declared.length),
+        }),
     }
   }
 
-  build(category, source, env, path, expected, indexPath = path) {
+  build(category, source, env, path, expected, { indexPath = path, action = false } = {}) {
     const key = JSON.stringify([category, source, [...env], expected])
     this.keySize += key.length
     if (this.keySize > limits.characters * 2) fail('LIMIT', path, 'слишком большой объём кода')
@@ -35,6 +38,7 @@ export class Units {
       old &&
       old.fn.path === path &&
       old.key === key &&
+      old.action === action &&
       old.layouts.every(([name, layout]) => this.model.types.get(name)?.layout === layout) &&
       old.signatures.every(([name, signature]) => this.model.functions.get(name)?.signature === signature)
     ) {
@@ -52,7 +56,11 @@ export class Units {
       }
     }
     const body = tree ? source.tree : source
-    const state = compilation(this.model, { random: category === 'effect' })
+    const state = compilation(this.model, {
+      random: category === 'effect',
+      action,
+      trigger: env.get('event') === '$event',
+    })
     const fn =
       category === 'effect'
         ? compileBlock(body, { env, state, path, tree })
@@ -66,7 +74,7 @@ export class Units {
     const signatures = [...state.calls].map((name) => [name, this.model.functions.get(name).signature])
     fn.reads = [...state.reads]
     fn.calls = [...state.calls]
-    this.index.set(indexPath, { key, fn, layouts, signatures, source })
+    this.index.set(indexPath, { key, fn, layouts, signatures, source, action })
     this.report.compiled.push(indexPath)
     this.report.folded += state.folded
     return fn

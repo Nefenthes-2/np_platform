@@ -1,0 +1,33 @@
+{
+  "types": {
+    "Разведчик": {
+      "fields": {
+        "силы": { "default": 20, "min": 0 },
+        "маска": false,
+        "предупреждение": "",
+        "покрытие": ""
+      },
+      "triggers": {
+        "газ": {
+          "event": "Газ",
+          "when": "zoneValue('активен', true)",
+          "do": [
+            "self.силы -= max(0, zoneValue('сила', 1))",
+            "self.маска = zoneValue('нужнаМаска', false)",
+            "self.предупреждение = zoneValue('надпись', 'Газ')",
+            "log(event.value.zone, event.value.label, self.предупреждение)"
+          ]
+        }
+      },
+      "actions": {
+        "Проба": {
+          "params": { "x": "Number", "y": "Number" },
+          "when": "inZone('станция') && inZone('пробы', x, y)",
+          "cost": { "силы": "terrainAt(x, y) == 'g' ? 2 : 1" },
+          "do": ["self.покрытие = terrainAt(x, y)", "log(terrainAt(), self.покрытие)"]
+        }
+      }
+    }
+  },
+  "entities": { "ира": { "type": "Разведчик" } }
+}

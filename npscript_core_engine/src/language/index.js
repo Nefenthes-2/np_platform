@@ -3,6 +3,7 @@ import { compilation, compileValue } from './expression.js'
 import { compileBlock } from './effects.js'
 import { budget, validateInput } from './limits.js'
 import { dice } from './operators.js'
+import { mapReaders } from './locations.js'
 import { measure } from './types.js'
 
 export { NPScriptError, diagnostic } from './errors.js'
@@ -31,7 +32,7 @@ function standalone(category, source, tree = false) {
   const fn = category === 'effect' ? compileBlock(source, options) : compileValue(source, options)
   const run = (vars = {}, runtime = {}) => {
     const spend = budget(runtime.maxEvaluations)
-    const result = fn({ ...runtime, vars, spend })
+    const result = fn({ ...runtime, vars, spend, map: mapReaders(runtime.map) })
     if (category === 'effect') return checkedCommands(result, spend)
     measure(result, spend, '$')
     return result

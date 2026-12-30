@@ -12,7 +12,7 @@ import {
   element,
   decode,
 } from '../language/types.js'
-import { operators } from '../language/operators.js'
+import { locationOperators, operators } from '../language/operators.js'
 import { commands } from '../language/effects.js'
 import { budget, depthLimit, inputCounter, limits } from '../language/limits.js'
 
@@ -206,10 +206,12 @@ export function defineSchema(project) {
       }
     }
   }
+  const reserved = new Set([...operators, ...commands, 'let', 'var', 'lambda', 'for_each'])
   for (const [name, raw] of entries(project.functions, 'functions')) {
     const path = 'functions.' + name
     identifier(name, path)
-    if ([...operators, ...commands, 'let', 'var', 'lambda', 'for_each'].includes(name))
+    // Сохраняем прежние функции проектов, названные как новые операции карты.
+    if (!locationOperators.includes(name) && reserved.has(name))
       fail('NAME', path, 'имя зарезервировано')
     fields(raw, ['params', 'returns', 'calc', 'when'], path)
     if ((raw.calc === undefined) === (raw.when === undefined))
@@ -229,6 +231,7 @@ export function defineSchema(project) {
       signature: JSON.stringify([[...params], returns]),
     })
   }
-  model.valuesKey = JSON.stringify([project.structs, project.enums])
+  const shadowed = locationOperators.filter((name) => model.functions.has(name))
+  model.valuesKey = JSON.stringify([project.structs, project.enums, shadowed])
   return model
 }

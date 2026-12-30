@@ -13,7 +13,8 @@ import {
   schema,
   sameValue,
 } from './types.js'
-import { arity, asBool, asNumber, dice, math, selectors } from './operators.js'
+import { arity, asBool, asNumber, dice, locationOperators, math, selectors } from './operators.js'
+import { locationExpression } from './locations.js'
 
 const literal = (value, type = literalType(value)) => ({ type, value, constant: true, run: () => value })
 const computed = (type, run) => ({ type, run })
@@ -357,6 +358,7 @@ function buildExpression(node, env, state, path) {
       return ctx.call(op, vars)
     })
   }
+  if (locationOperators.includes(op)) return locationExpression(op, nodes, state, at)
   fail('OPERATOR', at, 'неизвестная операция "' + op + '"')
 }
 
