@@ -178,14 +178,19 @@ function profileTasks(trace) {
   const end = trace.find(e => e.name === 'maker-camera-end')
   return trace.filter(e => e.pid === start.pid && e.tid === start.tid && e.dur >= 20000 &&
     e.ts <= end.ts && e.ts + e.dur >= start.ts).sort((a, b) => a.ts - b.ts)
-    .map(e => ({ name: e.name, at: round((e.ts - start.ts) / 1000), ms: round(e.dur / 1000) }))
+    .map(e => {
+      const tag = e.args?.chrome_mojo_event_info?.mojo_interface_tag
+      const task = { name: e.name, at: round((e.ts - start.ts) / 1000), ms: round(e.dur / 1000) }
+      if (typeof tag === 'string' && /^[\w.]{1,80}\.mojom\.\w{1,80}$/.test(tag)) task.service = tag
+      return task
+    })
 }
 
 export async function measure(page, chart, gesture, paints, profile) {
   const cdp = await page.context().newCDPSession(page)
   const trace = []
   const categories = '-*,blink.user_timing,disabled-by-default-devtools.timeline.frame' +
-    (profile ? ',devtools.timeline,blink,v8,blink_gc,disabled-by-default-v8.gc' : '')
+    (profile ? ',toplevel,ipc,mojom,renderer.scheduler,devtools.timeline,blink,v8,blink_gc,disabled-by-default-v8.gc' : '')
   cdp.on('Tracing.dataCollected', ({ value }) => {
     for (const e of value) if (profile && e.dur >= 20000 || e.name.startsWith('maker-camera-') ||
       e.name === 'SubmitCompositorFrameToPresentationCompositorFrame' ||

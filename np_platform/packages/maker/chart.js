@@ -53,8 +53,10 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   let space = false, refresh = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
-  function updateFrame() {
-    frame = cameraFrame(wrap.clientWidth, wrap.clientHeight, cols, rows, state.camera, map)
+  // At fractional Windows scaling clientWidth rounds but pointer coordinates
+  // and CSS transforms retain subpixels. Use the same bounds for all three.
+  function updateFrame({ width, height } = wrap.getBoundingClientRect()) {
+    frame = cameraFrame(width, height, cols, rows, state.camera, map)
   }
   function draw() {
     animation = 0
@@ -88,8 +90,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     draw()
   }
   function fit() {
-    if (!wrap.clientWidth || !wrap.clientHeight) return
-    updateFrame()
+    const rect = wrap.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    updateFrame(rect)
     now()
   }
   function changeCamera(next) {
@@ -478,7 +481,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   mini.onpointerup = navigate
   const resize = new ResizeObserver(() => {
     if (ctx.root.closest('[hidden]')) return blur()
-    if (wrap.clientWidth !== frame?.width || wrap.clientHeight !== frame?.height) {
+    const { width, height } = wrap.getBoundingClientRect()
+    if (width !== frame?.width || height !== frame?.height) {
       if (motion) cancel()
       if (!disposed) fit()
     }

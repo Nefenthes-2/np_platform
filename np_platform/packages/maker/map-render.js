@@ -22,7 +22,8 @@ function prepare(canvas, width, height) {
     canvas.height = h
   }
   const g = canvas.getContext('2d')
-  g.setTransform(scale, 0, 0, scale, 0, 0)
+  // Match the rounded bitmap to the exact CSS box, including fractional DPI.
+  g.setTransform(width ? w / width : scale, 0, 0, height ? h / height : scale, 0, 0)
   g.clearRect(0, 0, width, height)
   g.imageSmoothingEnabled = false
   return g

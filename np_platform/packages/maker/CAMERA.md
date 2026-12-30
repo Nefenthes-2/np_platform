@@ -27,6 +27,8 @@ node --preserve-symlinks packages/maker/checks/map-layers.mjs
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --out=square.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art --language=en --dpr=1.5 --out=hex.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --electron --out=native.json
+node --preserve-symlinks packages/maker/checks/camera-pan.mjs --electron --brush --space --width=1366 --height=768 --dpr=1.25 --out=brush.json
+node --preserve-symlinks packages/maker/checks/camera-pan.mjs --electron --grid=hex --art --dpr=1.5 --out=scaled.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --brush --space --width=1366 --height=768 --dpr=1.25
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --blank --brush --width=1024 --height=680
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art --shape=hex --hide=terrain,labels,grid --dpr=1.5
@@ -37,6 +39,7 @@ node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art -
 - Открывается копия «Северного тракта» 128 × 96 с выбранной Ирой и открытым инспектором. `--blank` открывает пустую сетку тех же размеров. `--grid=hex` меняет геометрию проверяемой копии. `--brush` выбирает стену, `--space` проверяет Пробел с ЛКМ.
 - `--art` добавляет к примеру подложку и текстуру зоны на 4096 клеток. Оставьте инструмент выбора и окно, где сторона клетки не меньше 6 CSS-пикселей. Проверка ждёт загрузки подложки и применения текстуры.
 - `--shape=square|circle|hex` задаёт форму через личные настройки. `--hide` перечисляет слои через запятую из набора `image,terrain,zones,grid,labels,fog`. Проверка снимает соответствующие флажки перед жестом. Для `--art` оставьте включёнными `image` и `zones`.
+- При масштабировании Windows размеры холста в CSS могут оказаться дробными. Для положения фигур, попадания указателем и сдвига используются одни и те же точные границы. Окно проверки подбирает нативные границы до загрузки карты и сверяет итоговый размер с заданным.
 - Окно по умолчанию 1920 × 1080. `--duration` задаёт длительность в миллисекундах от 10 000, по умолчанию 10 200. За четыре цикла указатель проходит обе диагональные крайние точки и возвращается. Движение поступает из Node по времени, независимо от отрисовки страницы.
 - Отдельный жест проверяет отпускание в стороне, совпадение холста с камерой, видимый фокус после отпускания, стрелку, возврат к обзору и отсутствие изменений в черновике.
 
@@ -50,7 +53,7 @@ node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art -
 | `frames`, `p95`, `max`, `over50`, `pauses` | Число кадров, 95-й процентиль и максимум интервала в мс, число пауз строго длиннее 50 мс и время каждой от начала жеста |
 | `driver`, `moves`, `maxInputLag` | Интервалы выдачи движений из Node, число полученных событий и наибольшая задержка при обработке ввода |
 | `passes`, `longTasks`, `longFrames`, `focus` | Время полных перерисовок рельефа, долгие задачи, длинные кадры основного потока и переходы фокуса |
-| `operations` | При запуске с `--profile` — операции главного потока от 20 мс. Дополнительная трассировка влияет на время, такой прогон лучше проводить отдельно |
+| `operations` | При запуске с `--profile` — операции главного потока от 20 мс. Для долгих сообщений браузера выводится имя службы, если оно доступно. Трассировка влияет на время, такой прогон лучше проводить отдельно |
 | `offset`, `checks` | Остаточный сдвиг в CSS-пикселях и результаты отдельного жеста |
 
 Отчёт пишется до строгих проверок. Если первый отклик занимает больше 50 мс или интервал между кадрами, обновлениями страницы или камеры превышает 50 мс, проверка завершается с ненулевым кодом. Проверяйте и интервалы `driver` — перегруженный компьютер может задержать сам ввод. Такие интервалы остаются в отчёте. Сравнивайте прогоны Edge и Electron внутри каждого окружения. События композитора и скрытого окна дают оценку первого отклика. Задержка физического монитора и восприятие человеком требуют отдельной проверки.

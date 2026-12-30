@@ -80,6 +80,21 @@ async function nativePage(electron, config) {
       if (BrowserWindow.getAllWindows().some(w => w.isVisible())) throw Error('Expected a hidden window')
       return process.versions.electron
     })
+    // At fractional Windows scaling the native frame can round the initial
+    // content bounds up. Adjust the still empty window, then measure the real
+    // viewport again on the loaded map. Do not silently relax the assertion.
+    if (!Number.isInteger(config.dpr)) {
+      // Windows rounds both ends of a native rectangle. Try neighboring
+      // origins at quarter steps as well as neighboring sizes before load.
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const [w, h] = await page.evaluate(() => [innerWidth, innerHeight])
+        if (w === config.width && h === config.height) break
+        const x = 16 + attempt % 4, inset = 1 + Math.floor(attempt / 4)
+        const bounds = { x, y: x + 2, width: config.width - inset, height: config.height - inset }
+        await app.evaluate(({ BrowserWindow }, rect) => BrowserWindow.getAllWindows()[0].setContentBounds(rect), bounds)
+        await settle(page)
+      }
+    }
     return { page, version, url: 'np://desktop/desktop/maker.html', close,
       paints: () => app.evaluate(() => globalThis.cameraPaints) }
   } catch (error) {
@@ -133,10 +148,10 @@ async function openMap(page, url, config) {
   }
   await settle(page)
   const screen = await chart.evaluate(node => {
-    const { x, y } = node.getBoundingClientRect()
+    const { x, y, width, height } = node.getBoundingClientRect()
     const { left, top, grid, step } = node.dataset
     const inspector = document.querySelector('[data-pane=inspector]')
-    return { x, y, width: node.clientWidth, height: node.clientHeight, grid,
+    return { x, y, width, height, grid,
       step: +step, left: +left, top: +top, inspector: !!inspector?.getClientRects().length,
       selected: !!document.querySelector('[data-party=ira][aria-pressed=true]'),
       tool: document.querySelector('[data-tool][aria-pressed=true]')?.dataset.tool, art: node.dataset.background,

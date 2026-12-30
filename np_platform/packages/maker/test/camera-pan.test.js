@@ -7,7 +7,7 @@ import { cellCenter } from '../../engine/grid.js'
 for (const grid of ['square', 'hex']) {
   const map = { grid }
   test(grid + ' · весь настил сохраняется при сдвиге, отпускании и открытии со смещением', () => {
-    for (const [w, h] of [[1450, 794], [693, 380], [2150, 1196]]) {
+    for (const [w, h] of [[1450, 794], [693, 380], [2150, 1196], [932.4, 500], [932, 500.6]]) {
       const frame = options => cameraFrame(w, h, 128, 96, options, map)
       const fit = frame()
       const shifted = frame(panCamera(fit, w, -h))
