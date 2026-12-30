@@ -24,7 +24,7 @@ try {
     const edit = [{ ...play[1],id:'e3',name:'Новый проект',key:null,missing:true }]
     window.active = active
     window.npMenu = {
-      async state() {return {version:'0.9.5',play,edit}},
+      async state() {return {version:'0.9.51',play,edit}},
       async open(value) {active.push(value)}, onShow() {}, onQuestion() {},
       async forget(section, id) {const rows=section==='play'?play:edit; rows.splice(rows.findIndex(i=>i.id===id),1)},
       async clear(group) {(group==='play'?play:edit).length=0},
