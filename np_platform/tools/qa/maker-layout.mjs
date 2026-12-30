@@ -11,6 +11,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH 
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
   args: ['--disable-background-networking', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND'] })
 const errors = []
+const desktop = process.argv.includes('--desktop')
 
 async function run(suite) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, offline: true })
@@ -43,6 +44,61 @@ async function run(suite) {
       return defects
     })
     assert.deepEqual(errors, [])
+  }
+  const paneKeys = async () => {
+    const key = value => page.keyboard.press(value)
+    const coordinates = async id => {
+      const { x, y, width, height } = await pane(id).boundingBox()
+      return [x, y, width, height].map(Math.round)
+    }
+    const visible = async id => {
+      assert.ok(await grip(id).evaluate(node => {
+        const r = node.getBoundingClientRect()
+        return document.activeElement === node && node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      }), id + ' focus is behind another pane')
+    }
+    await grip('inspector').focus()
+    await key('Enter')
+    assert.ok(await pane('inspector').evaluate(el => el.classList.contains('is-floating')))
+    await visible('inspector')
+    const [x, y, w, h] = await coordinates('inspector')
+    await key('ArrowLeft')
+    await key('ArrowDown')
+    await key('Shift+ArrowLeft')
+    await key('Shift+ArrowUp')
+    assert.deepEqual(await coordinates('inspector'), [x - 16, y + 16, w - 16, h - 16])
+    assert.match(await grip('inspector').getAttribute('data-np-hint'), suite ? /arrows/i : /стрелк/i)
+    await grip('log').focus()
+    await visible('log')
+    await key('Enter')
+    const log = await coordinates('log')
+    await key('ArrowLeft')
+    await key('ArrowUp')
+    const expected = [log[0] - 16, log[1] - 16, log[2], log[3]]
+    assert.deepEqual(await coordinates('log'), expected)
+    await grip('inspector').focus()
+    await visible('inspector')
+    await grip('log').focus()
+    await visible('log')
+    await capture('keyboard')
+    await page.reload()
+    await $('.np-dock-slot[data-pane=inspector].is-floating').waitFor()
+    assert.deepEqual(await coordinates('log'), expected)
+    await grip('inspector').focus()
+    await key('Enter')
+    await visible('inspector')
+    await grip('log').focus()
+    await key('Enter')
+    await visible('log')
+    const side = await coordinates('inspector')
+    await grip('inspector').focus()
+    await key('Shift+ArrowLeft')
+    assert.equal((await coordinates('inspector'))[2], side[2] + 16)
+    await key('Shift+ArrowRight')
+    assert.deepEqual(await coordinates('inspector'), side)
+    await reset()
+    assert.equal(await $('.np-dock-slot.is-floating').count(), 0)
+    assert.ok(!await page.evaluate(() => window.dirty))
   }
   const drag = async (control, dx, dy, cancel = false) => {
     const b = await control.boundingBox()
@@ -87,6 +143,7 @@ async function run(suite) {
     const original = await mainWidth()
     assert.equal(await $('.np-dock-slot').count(), 4)
     assert.equal(await $('[data-dock=panes]').getAttribute('aria-label'), suite ? 'Editor panels' : 'Панели редактора')
+    await paneKeys()
     await drag(grip('inspector'), -380, 76)
     const floating = await pane('inspector').boundingBox()
     assert.ok(await pane('inspector').evaluate(el => el.classList.contains('is-floating')))
@@ -103,7 +160,7 @@ async function run(suite) {
     await page.reload()
     await $('.np-dock-slot[data-pane=inspector].is-floating').waitFor()
     assert.equal(await $('.np-dock-slot.is-floating').count(), 3)
-    await page.setViewportSize({ width: 1024, height: 640 })
+    await page.setViewportSize({ width: 1024, height: desktop ? 680 : 640 })
     await page.waitForFunction(() => [...document.querySelectorAll('.np-dock-slot.is-floating')].every(item => {
       const r = item.getBoundingClientRect()
       return r.left >= 0 && r.right <= innerWidth && r.top >= 40 && r.bottom <= innerHeight
@@ -142,7 +199,7 @@ async function run(suite) {
     const bigger = await modal.boundingBox()
     assert.ok(bigger.width > moved.width + 90 && bigger.height > moved.height)
     assert.ok(Math.abs(bigger.x - moved.x) <= 1 && Math.abs(bigger.y - moved.y) <= 1)
-    await page.setViewportSize({ width: 800, height: 520 })
+    await page.setViewportSize(desktop ? { width: 1024, height: 680 } : { width: 800, height: 520 })
     await page.waitForFunction(() => {
       const r = document.querySelector('.mk-dialog[open] .mk-modal-foot').getBoundingClientRect()
       return r.right <= innerWidth && r.bottom <= innerHeight

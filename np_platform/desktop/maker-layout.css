@@ -69,6 +69,8 @@
       & :is(.mk-left, .mk-party) { border: 0 }
     }
   }
+  /* Keep the active dock above floating panels while tabbing through it. */
+  & .np-dock-slot:not(.is-floating):has(:focus-visible) { z-index: 10 }
   & .np-dock-bar {
     display: flex;
     align-items: stretch;

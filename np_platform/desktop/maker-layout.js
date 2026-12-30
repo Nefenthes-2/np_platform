@@ -71,6 +71,11 @@ export function layoutMaker({ ctx, panel, left, side, right, toolbar, party }) {
         pin.dataset.floating = String(row.floating)
         hint(pin, label)
         move.setAttribute('aria-pressed', String(row.floating))
+        move.dataset.npHint = row.floating
+          ? 'Тяните за заголовок или нажимайте стрелки. Shift со стрелками меняет размер. Enter или двойной щелчок вернёт панель к краю.'
+          : 'Перетащите заголовок, нажмите Enter или дважды щёлкните, чтобы открепить панель. Shift со стрелками сдвигает разделитель.'
+        move.setAttribute('aria-keyshortcuts', (row.floating ? 'ArrowLeft ArrowRight ArrowUp ArrowDown ' : '') +
+          'Enter Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown')
         pin.querySelector('path').setAttribute('d', paths[row.floating ? 'pin' : 'float'])
       }
       size.hidden = id === 'log' && !row.floating && grid.log === height - top
@@ -86,6 +91,44 @@ export function layoutMaker({ ctx, panel, left, side, right, toolbar, party }) {
     row.floating = !row.floating
     row.hidden = false
     raise(panes.get(id).box)
+    apply()
+  }
+
+  function adjust(event, id) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return
+    if (event.repeat && (event.key === 'Enter' || event.code === 'Space')) {
+      event.preventDefault()
+      return
+    }
+    const offset = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key]
+    if (!offset) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (gesture) return
+    const row = layout[id]
+    const [dx, dy] = offset
+    const { width, height, top } = space()
+    if (row.floating) {
+      // Work from the clamped rectangle, even after a change of monitor.
+      const rect = fitFloating(row, id, isMap, width, height, top)
+      if (event.shiftKey) {
+        rect.w = Math.min(rect.w + dx, width - rect.x - 4)
+        rect.h = Math.min(rect.h + dy, height - rect.y - 4)
+      } else {
+        rect.x += dx
+        rect.y += dy
+      }
+      Object.assign(row, fitFloating(rect, id, isMap, width, height, top))
+    } else {
+      // A dock has one movable edge. Move it in the same direction as a drag.
+      if (!event.shiftKey || panes.get(id).size.hidden) return
+      const diff = id === 'left' ? dx : id === 'inspector' ? -dx : -dy
+      if (!diff) return
+      const axis = { left: 'left', inspector: 'right', party: 'bottom', log: 'log' }[id]
+      const extent = () => measureLayout(layout, isMap, width, height, top)[axis]
+      row.size = extent() + diff
+      row.size = extent()
+    }
     apply()
   }
 
@@ -155,7 +198,7 @@ export function layoutMaker({ ctx, panel, left, side, right, toolbar, party }) {
     const move = node('button', 'np-dock-move', node('i', 'np-dock-dots'), label)
     move.type = 'button'
     move.dataset.dock = 'move'
-    move.dataset.npHint = 'Перетащите за заголовок. Двойной щелчок открепляет или возвращает панель.'
+    move.onkeydown = event => adjust(event, id)
     move.setAttribute('aria-label', titles[id])
     move.onpointerdown = e => start(e, id, 'move')
     move.ondblclick = () => toggle(id)
@@ -174,6 +217,7 @@ export function layoutMaker({ ctx, panel, left, side, right, toolbar, party }) {
     box.dataset.pane = id
     box.setAttribute('aria-label', titles[id])
     box.addEventListener('pointerdown', () => raise(box), true)
+    box.addEventListener('focusin', () => raise(box))
     content.replaceWith(box)
     box.append(bar, content, size)
     panes.set(id, { box, pin, size, move })
