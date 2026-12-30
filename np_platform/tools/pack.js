@@ -80,7 +80,7 @@ async function assemble(component) {
     'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
     'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'music-transfer.js', 'sound.css', 'smoke-audio.js', 'smoke-runner.js',
     'smoke-packs-runner.js',
-    'party-state.js', 'room-services.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
+    'party-state.js', 'room-services.js', 'portal-votes.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',
   ]
   const specific = suite ? [...editor, ...table, 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js',

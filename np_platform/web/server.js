@@ -18,11 +18,11 @@ const files = new Set([
   '/packages/runner/src/picture-ids.js',
   ...['preferences', 'catalog', 'terrain'].map(part => '/packages/runner/ui/palette-' + part + '.js'),
   '/packages/runner/view.js', '/packages/runner/style.css',
-  '/packages/runner/locale.js', '/packages/shared/wording.js',
-  ...['en', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
+  '/packages/runner/locale.js', '/packages/shared/wording.js', '/packages/shared/zone-layers.js',
+  ...['en', 'portal', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js', '/packages/runner/ui/import-fields.js',
   ...['forms','model','catalog','access'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
-  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'workshop', 'imports'].flatMap(name => [
+  ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'portal-vote', 'workshop', 'imports'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',
   ]),

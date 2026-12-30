@@ -1,0 +1,74 @@
+.np-runner dialog.rn-portal-vote {
+  width: min(406px, calc(100vw - 22px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  border-radius: 7px;
+  box-shadow: 0 16px 70px #0009;
+  color: var(--ink);
+  font: inherit;
+  &::backdrop { background: color-mix(in srgb, var(--bg) 62%, transparent) }
+  & header {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 9px 6px 18px;
+    background: linear-gradient(110deg, var(--surface), var(--panel));
+    border-bottom: var(--edge);
+    color: var(--gold);
+    letter-spacing: .04em;
+  }
+  & header span { margin-right: auto; margin-left: 5px }
+  & h2 { font-size: 23px; outline: none; line-height: 1.24 }
+  & .rn-portal-body { padding: 18px; display: grid; gap: 12px }
+  & .rn-portal-options { display: grid; gap: 7px }
+  & .rn-portal-summary { font-size: 14px; color: var(--accent) }
+  & .rn-portal-error { color: var(--danger) }
+  & .rn-portal-error:empty { display: none }
+  & .rn-portal-note { font-size: 13px; line-height: 1.44; color: var(--muted) }
+  & button.rn-portal-option {
+    position: relative; min-height: 44px;
+    justify-content: flex-start;
+    padding: 9px 12px;
+    text-align: left;
+    white-space: normal;
+    gap: 12px;
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: var(--share);
+      height: 2px;
+      background: var(--accent);
+    }
+    &[aria-pressed=true] { border-color: var(--accent) }
+    &[data-portal=stay]::after { background: var(--muted) }
+    & .rn-caption { overflow-wrap: anywhere; min-width: 0 }
+    & .rn-portal-count {
+      margin-left: auto;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+  }
+}
+.np-runner button.rn-portal-tab {
+  position: absolute;
+  z-index: 45;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  min-height: 36px;
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--gold);
+  box-shadow: 0 3px 12px #0007;
+  white-space: normal;
+}

@@ -1,0 +1,145 @@
+// Exercise a real file, three browser tabs, Web polling and TLS ballots.
+import { encodeProject } from '../../packages/project/index.js'
+import { portalTable } from '../../test/portal-table.js'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { serveRunner } from './web-target.mjs'
+import { roomPort } from '../../test/web-client.js'
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const service = await serveRunner({ port: 0 })
+const errors = [], events = []
+let browser, host
+const runner = (p, key) => p.locator('[data-runner="' + key + '"]').first()
+async function command(p, method, perform, op) {
+  const [reply] = await Promise.all([p.waitForResponse(r => r.url() === service.url + 'api/' + method &&
+    (!op || r.request().postDataJSON().op === op)), perform()])
+  const packet = await reply.json()
+  assert.equal(reply.status(), 200, packet.error || method)
+  return packet
+}
+
+async function invite(name, password) {
+  await host.bringToFront()
+  const [other] = await Promise.all([host.context().waitForEvent('page'), runner(host, 'invite').click()])
+  await other.bringToFront()
+  await other.setViewportSize({ width: 1024, height: 680 })
+  await other.locator('.rn-overlay input[name=name]').fill(name)
+  await other.locator('.rn-overlay input[name=password]').fill(password)
+  const { status } = await command(other, 'join', () => runner(other, 'join').click())
+  assert.equal(status.view.role, 'player')
+  assert.equal(await runner(other, 'workshop').count(), 0)
+  return { page: other, id: status.me }
+}
+const poll = (page, action) => page.locator('[data-portal="' + action + '"]')
+const choice = (page, id) => page.locator('[data-portal="go"][data-choice="' + id + '"]')
+const capture = async (page, name) => {
+  if (process.env.NP_SCREENSHOTS) await page.screenshot({ path: process.env.NP_SCREENSHOTS + '/portal-' + name + '.png' })
+}
+async function move(key) {
+  await host.bringToFront()
+  await host.locator('.rn-hero[data-actor=north]').click()
+  const packet = await command(host, 'dispatch', () => host.keyboard.press(key))
+  assert.ok(packet.result.ok)
+  return packet.status
+}
+async function vote(page, id) {
+  await page.bringToFront()
+  await poll(page, 'dialog').waitFor()
+  const answer = await command(page, 'exchange', () =>
+    (id ? choice(page, id) : poll(page, 'stay')).click(), 'portal.vote')
+  assert.ok(answer.result.ok)
+  await poll(page, 'open').waitFor()
+}
+try {
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true,
+    args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' })
+  ctx.setDefaultTimeout(10000)
+  let number = 0
+  ctx.on('page', p => {
+    const index = ++number
+    p.on('pageerror', e => errors.push(e.message))
+    p.on('response', r => {
+      const path = new URL(r.url()).pathname
+      if (r.status() >= 400) errors.push([r.status(), path])
+      if (['/api/blank', '/api/dispatch', '/api/exchange', '/api/join'].includes(path))
+        events.push([index, path, r.status()])
+    })
+  })
+
+  host = await ctx.newPage()
+  await host.goto(service.url)
+  const [dialog] = await Promise.all([host.waitForEvent('filechooser'), host.locator('[data-operation=local]').click()])
+  const project = portalTable()
+  const loaded = await command(host, 'npprj', () => dialog.setFiles({
+    name: 'Переходы.npprj', mimeType: 'application/octet-stream', buffer: encodeProject(project),
+  }))
+  assert.equal(loaded.status.view.map.board.id, 'start')
+  await runner(host, 'workshop').waitFor()
+  await runner(host, 'room').click()
+  const password = randomUUID()
+  await host.locator('.rn-overlay input[name=port]').fill(String(await roomPort()))
+  await host.locator('.rn-overlay input[name=password]').fill(password)
+  await runner(host, 'host').click()
+  const first = await invite('Тая', password)
+  const second = await invite('Антон', password)
+  const a = first.page, b = second.page
+  await b.setViewportSize({ width: 375, height: 666 })
+  await host.bringToFront()
+  if (await host.locator('.rn-room').isVisible()) await host.keyboard.press('Escape')
+  const entered = await move('ArrowRight')
+  assert.equal(entered.view.portal.choices.length, 2)
+  await poll(host, 'dialog').waitFor()
+  await poll(host, 'fold').click()
+  await poll(host, 'open').waitFor()
+  await vote(a, 'arch')
+  await b.bringToFront()
+  await poll(b, 'dialog').waitFor()
+  await capture(b, 'guest')
+  assert.ok(await poll(b, 'dialog').evaluate(el => el.scrollWidth <= el.clientWidth))
+  await vote(b, null)
+  await b.bringToFront()
+  await poll(b, 'open').click()
+  await vote(b, 'arch')
+  await host.bringToFront()
+  await poll(host, 'open').click()
+  await host.waitForFunction(() => document.querySelector('[data-choice=arch] .rn-portal-count')?.textContent === '2')
+  await capture(host, 'gm')
+  const cancelled = await command(host, 'dispatch', () => host.keyboard.press('Escape'))
+  assert.ok(cancelled.result.ok)
+  assert.equal(cancelled.status.view.map.board.id, 'start')
+  assert.equal(cancelled.status.view.portal, undefined)
+  for (const p of [a, b, host]) {
+    await poll(p, 'dialog').waitFor({ state: 'hidden' })
+    await poll(p, 'open').waitFor({ state: 'hidden' })
+  }
+  await move('ArrowLeft')
+  const again = await move('ArrowRight')
+  assert.ok(again.view.portal.revision > entered.view.portal.revision)
+  assert.equal(again.extras.portal.choices[0].votes, 0)
+  await vote(a, 'stairs')
+  await host.bringToFront()
+  const answer = await command(host, 'dispatch', () => choice(host, 'stairs').click())
+  assert.ok(answer.result.ok)
+  assert.equal(answer.status.view.map.board.id, 'stairs')
+  for (const p of [a, b, host]) {
+    await poll(p, 'dialog').waitFor({ state: 'hidden' })
+    await poll(p, 'open').waitFor({ state: 'hidden' })
+  }
+  assert.deepEqual(errors, [])
+  console.log('Travel vote OK. Three tabs, two destinations, vote change, GM veto and second entrance.')
+} catch (error) {
+  console.error(error, errors.slice(0, 5), events.slice(-7))
+  for (const [i, p] of (browser?.contexts()[0]?.pages() ?? []).entries()) {
+    if (p.isClosed()) continue
+    console.error(i, await p.locator('body').innerText().then(s => s.slice(-420)))
+    await capture(p, 'error-' + i)
+  }
+  throw error
+} finally {
+  await browser?.close()
+  await service.close()
+}
