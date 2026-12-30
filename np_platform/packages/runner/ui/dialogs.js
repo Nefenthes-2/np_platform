@@ -267,8 +267,25 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
     detach()
     layer.hidden = true
     body.inert = false
-    if (restore?.isConnected) restore.focus({ preventScroll: true })
+    const origin = restore
     restore = null
+    if (!origin) return
+    // A chat badge, role change or remote edit can replace the launcher
+    // while the player is typing. Recover the same command from the live UI.
+    const focus = node => {
+      if (!node?.isConnected || node === document.body || node.disabled || !node.getClientRects().length) return false
+      node.focus({ preventScroll: true })
+      return document.activeElement === node
+    }
+    if (focus(origin)) return
+    for (const key of ['runner', 'actor', 'cell', 'tab']) {
+      const value = origin.dataset?.[key]
+      if (!value) continue
+      const candidates = body.querySelectorAll('[data-' + key + ']')
+      if (Array.from(candidates).some(node => node.dataset[key] === value && focus(node))) return
+    }
+    if (!focus(body.querySelector('.rn-side [role=tab][aria-selected=true]')))
+      focus(body.querySelector('.rn-menu [data-runner=objects]'))
   }
   function show(key, title, ...parts) {
     // Older, transient notices must not cover the next dialog's controls.
