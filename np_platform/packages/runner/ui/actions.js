@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { actionButton, actionReason, directAction } from './action-access.js'
+import { actionButton, actionReason, directAction, singleTarget } from './action-access.js'
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
 import { actionArea, distance, sight } from './camera.js'
 import { isHex } from '../../engine/grid.js'
@@ -355,7 +355,10 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
         b.classList.toggle('rn-allowed', !!answer?.ok)
         b.classList.toggle('rn-target', id === keyOf(choice))
         b.setAttribute('aria-pressed', String(id === keyOf(choice)))
-        b.dataset.npHint = answer?.text ?? t('Проверка цели')
+        b.disabled = submitted || !answer?.ok
+        b.setAttribute('aria-label', b.textContent)
+        b.dataset.npHint = submitted ? t('Выполняется…') : !args ? t('Укажите параметры действия.')
+          : answer?.text ?? t('Проверка цели')
         b.setAttribute('aria-description', b.dataset.npHint)
       }
       for (const group of groups)
@@ -370,7 +373,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       const any = [...results.values()].some(entry => entry.ok)
       const none = !any && !checking && !tasks.length && results.size
       const fallback = none ? movement ? t('Нет доступных шагов. Проверьте ресурсы.')
-        : t('Нет доступных целей. Выберите вариант для проверки.') : placeholder
+        : reference ? actionReason({ code: 'NO_TARGET' }) : t('Нет доступных целей. Выберите вариант для проверки.') : placeholder
       // Подсказка соседней клетки могла прийти ещё до выбора цели.
       const together = result?.ok && movement && choice && canShare(view, entity.id, action, choice) &&
         (!steps || cellKey(steps.at(-1)) === keyOf(choice))
@@ -382,7 +385,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
       active.summary = {
-        label: caption, ready: !confirm.disabled,
+        label: caption, ready: !confirm.disabled, reason: confirm.disabled ? confirm.dataset.npHint : '',
         text: [action.label, mapGroup && mapGroup.readable(), prefix + text].filter(Boolean).join(' · ')
       }
       inspect()
@@ -401,7 +404,8 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
 
     async function check(cmd) {
       try {
-        return await (access && directAction(action) ? access.check(view, entity, action) : api.check(cmd))
+        if (access && (directAction(action) || singleTarget(action))) return await access.check(view, entity, action, cmd.args)
+        return await api.check(cmd)
       } catch { return { ok: false, code: 'RETRY' } }
     }
 

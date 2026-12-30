@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { actionButton, actionReason, directAction, singleTarget } from './action-access.js'
 import { box, button, el, note, portrait, readable, span } from './widgets.js'
 
 // Each table has its own lifecycle. A modal may outlive one repaint of the
@@ -144,44 +145,60 @@ function open(root, trigger, first, initial) {
           actor: actor.id, action: action.name, args,
         }
         const b = button(action.label, '', run, '', null)
-        if (action.hint) b.setAttribute('aria-description', action.hint)
+        b.setAttribute('aria-label', action.label)
         b.dataset.sheetAction = action.name
         b.dataset.sheetKey = JSON.stringify([pane, row.item || i, name])
-        b.disabled = !!blocked
         commands.append(b)
+        const shared = ctx.access && (directAction(action) || singleTarget(action))
         let verified, refusal
+        function describe() {
+          if (pending) return
+          const message = [refusal, action.hint].filter(Boolean).join(' ')
+          say(message || (args === null ? t('Выберите цель или укажите параметры.') : t('Выполнить действие.')), !!refusal, action.label)
+        }
+        function availability(reason) {
+          if (epoch !== token) return
+          refusal = reason
+          actionButton(b, reason, action.hint)
+          if (reason) b.setAttribute('aria-disabled', 'true')
+          else b.removeAttribute('aria-disabled')
+          if (b.matches(':hover,:focus')) describe()
+        }
+        function retry() {
+          if (epoch !== token) return false
+          verified = null
+          availability('')
+          b.dataset.npHint = t('Не удалось проверить действие. Повторите попытку.')
+          return false
+        }
         function validate() {
           if (verified) return verified
-          verified = Promise.resolve().then(() => api.check(command)).then(result => {
+          verified = Promise.resolve().then(() => shared ? ctx.access.check(view, actor, action, args) : api.check(command)).then(result => {
             if (epoch !== token) return false
-            if (!result.ok) {
-              b.setAttribute('aria-disabled', 'true')
-              refusal = result.message || t('Действие сейчас недоступно.')
-              b.setAttribute('aria-description', [refusal, action.hint].filter(Boolean).join(' '))
-              if (b.matches(':hover,:focus')) explain()
-              return false
-            }
+            if (result.code === 'RETRY') return retry()
+            availability(actionReason(result))
+            if (!result.ok) return false
             const costs = (result.costs ?? []).filter(c => c.amount > 0).map(c =>
               c.amount + ' ' + (view.entities[c.id]?.fieldInfo?.[c.field]?.label ?? c.field))
             if (costs.length) b.append(span('np-sheet-cost', '−' + costs.join(', −')))
             return true
-          }, () => {
-            if (epoch === token) verified = null
-            return false
-          })
+          }, retry)
           return verified
         }
-        if (!blocked && args !== null) tasks.push(validate)
+        if (!blocked && args !== null) {
+          availability(tasks.length < 12 ? t('Проверка…') : '')
+          tasks.push(validate)
+        } else if (!blocked && shared) {
+          availability(ctx.access.reason(actor, action, availability, b.dataset.sheetKey))
+        } else availability(blocked)
         const explain = () => {
-          if (pending) return
           if (args !== null && !blocked) void validate()
-          const message = [blocked || refusal, action.hint].filter(Boolean).join(' ')
-          say(message || (args === null ? t('Выберите цель или укажите параметры.') : t('Выполнить действие.')), !!(blocked || refusal), action.label)
+          describe()
         }
         b.addEventListener('focus', explain)
         b.addEventListener('pointerenter', explain)
         async function run() {
-          if (pending || epoch !== token || blocked) return
+          if (pending || epoch !== token || b.disabled) return
           if (args === null) {
             close()
             ctx.start(action)
@@ -195,7 +212,7 @@ function open(root, trigger, first, initial) {
             if (!ok) return say(refusal || t('Не удалось проверить действие. Повторите попытку.'), true, action.label)
             const result = await ctx.dispatch(command)
             if (opened.get(api) !== controller) return
-            if (!result?.ok) return say(result?.message || t('Стол изменился. Проверьте действие ещё раз.'), true)
+            if (!result?.ok) return say(result ? actionReason(result) : t('Стол изменился. Проверьте действие ещё раз.'), true)
             say(t('Выполнено — {action}', { action: action.label }))
           } catch (error) {
             if (epoch === token) say(error.message, true)

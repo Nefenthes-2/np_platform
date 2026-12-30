@@ -4,7 +4,7 @@ import { setImmediate as tick } from 'node:timers/promises'
 import { example } from '../../../desktop/examples.js'
 import { createSession } from '../../engine/index.js'
 import { buildProject } from '../../project/index.js'
-import { actionAccess, actionButton, actionReason, directAction } from '../ui/action-access.js'
+import { actionAccess, actionButton, actionReason, directAction, singleTarget } from '../ui/action-access.js'
 import { contextOffers, inspectOffer } from '../ui/context.js'
 import { readLanguage, setLanguage, t } from '../locale.js'
 import en from '../locales/action-access.js'
@@ -46,7 +46,7 @@ for (const user of ['gm', 'one']) {
     for (let i = 0; i < 20; i++) {
       update()
       const actor = view().entities.ira
-      for (const value of actor.actions)
+      for (const value of actor.actions.filter(item => !singleTarget(item)))
         assert.equal(access.reason(actor, value), value.name === action.name ? 'Проверка…' : '')
     }
     const answers = await Promise.all([
@@ -68,15 +68,55 @@ for (const user of ['gm', 'one']) {
     assert.equal(refusal.code, user === 'gm' ? 'WHEN' : 'RULE')
     assert.equal(access.reason(actor, offer(actor)), actionReason(refusal))
     assert.doesNotMatch(actionReason(refusal), /types\.|self\.|цель/i)
-    assert.equal(access.reason(actor, offer(actor, 'Выстрел')), '')
-    assert.equal(commands.length, 2)
+    const shot = offer(actor, 'Выстрел')
+    assert.equal(access.reason(actor, shot), 'Проверка…')
+    await tick()
+    assert.equal(access.reason(actor, shot), actionReason({ code: 'NO_TARGET' }))
+    assert.deepEqual(commands.filter(c => c.action === shot.name).map(c => c.args.цель).sort(), ['ira', 'lev'])
+    assert.equal(commands.length, 4)
     assert.deepEqual(snapshot(), after)
     send({ kind: 'endTurn', actor: 'ira' }, user)
     const next = view().entities.ira
     assert.equal(view().turns.current, 'ira')
     assert.ok((await access.check(view(), next, offer(next))).ok)
-    assert.equal(commands.length, 3)
-    assert.equal(new Set(commands.map(c => c.requestId)).size, 3)
+    assert.equal(commands.length, 5)
+    assert.equal(new Set(commands.map(c => c.requestId)).size, commands.length)
+  })
+
+  test('Арена · доступная цель, ПКМ и список используют один ответ — ' + user, async t => {
+    const { api, access, view, send, commands, snapshot } = await arena(t, user)
+    send(set('ira', 'one'))
+    const before = snapshot()
+    const { ira, lev } = view().entities
+    const action = offer(ira, 'Выстрел')
+    const responses = []
+    assert.equal(access.reason(ira, action, text => responses.push(text)), 'Проверка…')
+    const shot = contextOffers(view(), ira, { entity: lev }).find(o => o.action === action)
+    const [context, picker] = await Promise.all([
+      inspectOffer(api, view(), ira, shot, () => true, access),
+      access.check(view(), ira, action, { цель: 'lev' }),
+    ])
+    assert.ok(context.ok)
+    assert.deepEqual(context, picker)
+    assert.deepEqual(responses, [''])
+    assert.deepEqual(commands.map(c => c.args), [{ цель: 'lev' }])
+    const self = await access.check(view(), ira, action, { цель: 'ira' })
+    assert.equal(self.code, user === 'gm' ? 'WHEN' : 'RULE')
+    assert.equal(access.reason(ira, action), '')
+    assert.equal(commands.length, 2)
+    send(stance, user)
+    const locked = view().entities.ira
+    const pressed = []
+    assert.equal(access.reason(locked, offer(locked, action.name), text => pressed.push(text)), 'Проверка…')
+    await tick()
+    assert.deepEqual(pressed, [actionReason({ code: 'NO_TARGET' })])
+    send({ kind: 'endTurn', actor: 'ira' }, user)
+    const next = view().entities.ira
+    assert.equal(access.reason(next, offer(next, action.name)), 'Проверка…')
+    await tick()
+    assert.equal(access.reason(next, offer(next, action.name)), '')
+    assert.equal(commands.length, 5)
+    assert.equal(snapshot().revision, before.revision + 2)
   })
 }
 
@@ -133,10 +173,101 @@ function sample(actions = [direct]) {
     entities: { hero: actor }, turns: { mode: 'free' } } }
 }
 
-test('Не подставлять ни цель, ни null, ни пустой набор, ни координаты за пользователя', async () => {
+const aimed = { name: 'Фокус', params: { цель: 'Боец' }, input: { kind: 'entity', param: 'цель' } }
+
+test('Проверка одной цели не перебирает клетки и прекращается на первом подходящем объекте', async t => {
+  const state = sample([aimed])
+  const actor = state.view.entities.hero
+  const calls = []
+  state.view.map = { get tiles() { throw Error('Клетки не нужны для выбора фигуры') } }
+  state.view.entities.masked = { id: 'masked', anonymous: true }
+  state.view.entities.ally = { id: 'ally', type: 'Лучник', ancestors: ['Боец'] }
+  for (let i = 0; i < 1000; i++) state.view.entities['n' + i] = { id: 'n' + i, type: 'Боец' }
+  const api = { check(cmd) { calls.push(cmd); return cmd.args.цель === 'ally' ? { ok: true } : { ok: false, code: 'RULE' } } }
+  const access = actionAccess({ api, status: () => state })
+  t.after(() => access.destroy())
+  for (let n = 0; n < 20; n++) assert.equal(access.reason(actor, aimed), 'Проверка…')
+  await tick()
+  assert.equal(access.reason(actor, aimed), '')
+  assert.deepEqual(calls.map(c => c.args.цель), ['masked', 'ally'])
+  for (const args of [{}, { цель: 'not-visible' }, { цель: 'ally', лишнее: 1 }])
+    assert.equal((await access.check(state.view, actor, aimed, args)).ok, false)
+  assert.equal(calls.length, 2)
+})
+
+test('Нет видимых целей · запрет без запросов. Задержавшийся ответ после отзыва прав ничего не открывает', async t => {
+  const state = sample([aimed]), actor = state.view.entities.hero, pending = [], answers = []
+  const api = { check: () => new Promise(resolve => pending.push(resolve)) }
+  const access = actionAccess({ api, status: () => state })
+  t.after(() => access.destroy())
+  assert.equal(access.reason(actor, aimed), actionReason({ code: 'NO_TARGET' }))
+  assert.equal(pending.length, 0)
+  state.view.entities.other = { id: 'other', type: 'Боец' }
+  state.view.revision++
+  access.update(state)
+  access.reason(actor, aimed, text => answers.push(text))
+  await tick()
+  assert.equal(pending.length, 1)
+  actor.controlled = false
+  access.update(state)
+  pending[0]({ ok: true })
+  await tick()
+  assert.deepEqual(answers, [])
+  assert.equal(access.reason(actor, aimed), actionReason({ code: 'CONTROL' }))
+})
+
+test('Задержка подсказок · ручная цель проходит вперёд и сохраняет приоритет после отказа по соседней', async t => {
+  const actions = Array.from({ length: 10 }, (_, n) => ({ ...aimed, name: 'Фокус' + n }))
+  const state = sample(actions), actor = state.view.entities.hero
+  state.view.entities.a = { id: 'a', type: 'Боец', label: 'Первая' }
+  state.view.entities.b = { id: 'b', type: 'Боец', label: 'Вторая' }
+  const pending = [], answers = []
+  const api = { check: cmd => new Promise(resolve => pending.push({ cmd, resolve })) }
+  const access = actionAccess({ api, status: () => state })
+  t.after(() => access.destroy())
+  for (const action of actions) access.reason(actor, action, text => answers.push(text))
+  await tick()
+  assert.equal(pending.length, 2)
+  const manual = access.check(state.view, actor, actions[0], { цель: 'b' })
+  await tick()
+  assert.equal(pending.length, 3)
+  assert.equal(pending[2].cmd.args.цель, 'b')
+  pending[2].resolve({ ok: true })
+  assert.ok((await manual).ok)
+  assert.deepEqual(answers, [''])
+  pending[0].resolve({ ok: false, code: 'RULE' })
+  await tick()
+  assert.equal(access.reason(actor, actions[0]), '')
+  assert.deepEqual(answers, [''])
+  access.destroy()
+  const count = pending.length
+  for (const task of pending) task.resolve({ ok: true })
+  await tick()
+  assert.equal(pending.length, count)
+  assert.deepEqual(answers, [''])
+})
+
+test('Сетевой сбой не равен запрету всех целей, ручная перепроверка остаётся доступной', async t => {
+  const state = sample([aimed]), actor = state.view.entities.hero
+  state.view.entities.other = { id: 'other', type: 'Боец' }
+  let calls = 0
+  const api = { check() { if (!calls++) throw Error('offline'); return { ok: false, code: 'RULE' } } }
+  const access = actionAccess({ api, status: () => state })
+  t.after(() => access.destroy())
+  assert.equal(access.reason(actor, aimed), 'Проверка…')
+  await tick()
+  assert.equal(access.reason(actor, aimed), '')
+  assert.equal(calls, 1)
+  await access.check(state.view, actor, aimed, { цель: 'other' })
+  assert.equal(calls, 2)
+  assert.equal(access.reason(actor, aimed), actionReason({ code: 'NO_TARGET' }))
+})
+
+test('Не подставлять ни лишние параметры, ни null, ни пустой набор, ни координаты за пользователя', async () => {
   const actions = [
     { params: { кто: 'Боец?' } }, { params: { цели: 'Set<Боец>?' }, groupParams: ['цели'] },
-    { params: { шаг: 'Number' } }, { params: { кто: 'Боец' }, input: { kind: 'entity', param: 'кто' } },
+    { params: { шаг: 'Number' } }, { params: { кто: 'Боец?' }, input: { kind: 'entity', param: 'кто' } },
+    { params: { кто: 'Боец', сколько: 'Number' }, input: { kind: 'entity', param: 'кто' } },
     { params: { x: 'Number', y: 'Number' }, input: { kind: 'cell', x: 'x', y: 'y' } },
   ].map((row, i) => ({ name: 'Ввод' + i, ...row }))
   const state = sample(actions)

@@ -1,8 +1,9 @@
 import { t } from '../locale.js'
+import { targets } from './widgets.js'
 
-// Null, an empty set and a position are choices. Only a command with no
-// inputs is complete before the player opens its form.
 export const directAction = action => !action.input && !Object.keys(action.params).length
+export const singleTarget = action => action.input?.kind === 'entity' && Object.keys(action.params).length === 1 &&
+  Object.hasOwn(action.params, action.input.param) && !action.params[action.input.param].endsWith('?')
 
 export function actionReason(answer) {
   if (answer.ok) return ''
@@ -14,6 +15,7 @@ export function actionReason(answer) {
     case 'STALE': return t('Состояние изменилось. Выберите действие заново.')
     case 'ACTION':
     case 'FORBIDDEN': return t('Действие больше недоступно для этого персонажа.')
+    case 'NO_TARGET': return t('Нет доступных целей для этого действия.')
     case 'WHEN': return t('Условия действия не выполнены.')
     case 'COST': return t('Недостаточно ресурсов для действия.')
     case 'RETRY': return t('Не удалось проверить действие. Повторите попытку.')
@@ -54,13 +56,16 @@ function restriction(state, id, action) {
 // One instance per Runner. The toolbar, side panel, keyboard, self menu and
 // confirmation form share the same in-flight check. Dispatch stays authoritative.
 export function actionAccess({ api, status }) {
-  const cache = new Map()
-  const queue = []
-  let stamp, disposed = false, running = 0
+  const cache = new Map(), candidates = new Map()
+  const queue = [], background = []
+  let stamp, disposed = false, running = 0, wake, refill = 0, remaining = 0
 
   function clear() {
     cache.clear()
-    for (const task of queue.splice(0)) task.finish()
+    candidates.clear()
+    clearTimeout(wake)
+    wake = undefined
+    for (const task of [...queue.splice(0), ...background.splice(0)]) task.finish()
   }
 
   function update(next) {
@@ -75,65 +80,134 @@ export function actionAccess({ api, status }) {
     }
   }
 
-  // Leave room in the transport for a real turn, target checks and chat.
+  // Explicit choices and direct commands go first. Limit speculative entity
+  // checks across the whole table, even when revisions change rapidly.
+  function nextTask() {
+    if (queue.length) return queue.shift()
+    // Reserve a worker for a click even if two background replies are slow.
+    if (!background.length || running >= 3) return
+    const now = Date.now()
+    if (now >= refill) {
+      refill = now + 125
+      remaining = 12
+    }
+    if (remaining > 0) {
+      remaining--
+      return background.shift()
+    }
+    wake ??= setTimeout(() => { wake = undefined; pump() }, refill - now)
+  }
+
   async function pump() {
     if (running >= 3) return
     running++
     try {
-      while (queue.length) {
-        const { valid, command, finish } = queue.shift()
-        if (!valid()) { finish(); continue }
-        try { finish(await api.check(command)) }
-        catch { finish() }
+      let task
+      while ((task = nextTask())) {
+        if (!task.valid()) { task.finish(); continue }
+        try { task.finish(await api.check(task.command)) }
+        catch { task.finish() }
       }
     } finally { running-- }
   }
 
-  function probe(view, actor, action, retry = false) {
+  function record(view, actor, action) {
     const key = JSON.stringify([actor.id, action])
-    const known = cache.get(key)
-    if (known && (!retry || known.answer?.code !== 'RETRY')) return known
-    const row = { id: actor.id, action: structuredClone(action), notify: known?.notify }
+    if (cache.has(key)) return cache.get(key)
+    const row = { id: actor.id, action: structuredClone(action), checks: new Map(), rejected: 0 }
     cache.set(key, row)
-    const valid = () => {
+    row.valid = () => {
       const state = status()
       return !disposed && cache.get(key) === row && stamp === identity(state) && !restriction(state, row.id, row.action)
     }
-    const command = { sessionId: view.sessionId, revision: view.revision, requestId: crypto.randomUUID(),
-      kind: 'action', actor: actor.id, action: action.name, args: {} }
-    row.promise = new Promise(finish => queue.push({ valid, command, finish })).then(reply => {
-      if (!valid()) return { ok: false, code: 'STALE' }
-      const answer = typeof reply?.ok === 'boolean' ? reply : { ok: false, code: 'RETRY' }
-      row.answer = answer
-      // An interruption is not a rules refusal. Let the user open the form
-      // and request a fresh check, without retrying on every repaint.
-      row.notify?.(answer.code === 'RETRY' ? '' : actionReason(answer))
-      if (answer.code !== 'RETRY') row.notify = null
-      return answer
-    })
-    queueMicrotask(pump)
+    if (singleTarget(action)) {
+      // Exactly the same candidates as the picker, including anonymous pieces.
+      const type = action.params[action.input.param]
+      if (!candidates.has(type)) candidates.set(type, new Set(targets(view, type, true).map(e => e.id)))
+      row.targets = candidates.get(type)
+      if (!row.targets.size) row.answer = { ok: false, code: 'NO_TARGET' }
+    }
     return row
   }
 
-  function reason(actor, action, notify) {
+  function publish(row, answer) {
+    row.answer = answer
+    // A transport failure leaves a manual retry available.
+    const reason = answer.code === 'RETRY' ? '' : actionReason(answer)
+    for (const notify of row.listeners?.values() ?? []) notify(reason)
+    if (answer.code !== 'RETRY') row.listeners?.clear()
+  }
+
+  function probe(view, row, target, automatic = false) {
+    const existing = row.checks.get(target)
+    if (existing) {
+      const index = automatic ? -1 : background.indexOf(existing)
+      if (index >= 0) {
+        queue.push(...background.splice(index, 1))
+        queueMicrotask(pump)
+      }
+      return existing.promise
+    }
+    const args = row.targets ? { [row.action.input.param]: target } : {}
+    const command = { sessionId: view.sessionId, revision: view.revision, requestId: crypto.randomUUID(),
+      kind: 'action', actor: row.id, action: row.action.name, args }
+    const task = { valid: row.valid, command }
+    row.checks.set(target, task)
+    task.promise = new Promise(finish => { task.finish = finish }).then(reply => {
+      if (!row.valid()) return { ok: false, code: 'STALE' }
+      const answer = typeof reply?.ok === 'boolean' ? reply : { ok: false, code: 'RETRY' }
+      if (answer.code === 'RETRY') row.checks.delete(target)
+      if (!row.targets) publish(row, answer)
+      else if (!row.answer?.ok) {
+        if (answer.ok || ['RETRY', 'STALE', 'SESSION', 'CONTROL', 'TURN', 'PAUSED'].includes(answer.code)) publish(row, answer)
+        else if (++row.rejected === row.targets.size) publish(row, { ok: false, code: 'NO_TARGET' })
+      }
+      return answer
+    })
+    if (automatic) background.push(task)
+    else queue.push(task)
+    queueMicrotask(pump)
+    return task.promise
+  }
+
+  // Stop as soon as one legal target is found. Never guess coordinates,
+  // optional values, sets or extra arguments to open a command.
+  async function scan(view, row) {
+    row.started = true
+    if (!row.targets) return probe(view, row)
+    for (const id of row.targets) {
+      if (row.answer || !row.valid()) break
+      if (id !== row.id) await probe(view, row, id, true)
+    }
+    if (!row.answer && row.valid() && row.targets.has(row.id)) await probe(view, row, row.id, true)
+  }
+
+  function reason(actor, action, notify, channel = 'panel') {
     const state = status()
     const code = disposed ? 'SESSION' : restriction(state, actor?.id, action)
     if (code) return actionReason({ code })
     if (state.practiceResult) return state.practiceResult.text
-    if (!directAction(action)) return ''
-    const row = probe(state.view, actor, action)
+    if (!directAction(action) && !singleTarget(action)) return ''
+    const row = record(state.view, actor, action)
+    if (!row.answer && !row.started) scan(state.view, row)
     if (row.answer && row.answer.code !== 'RETRY') return actionReason(row.answer)
-    if (notify) row.notify = notify
+    if (notify) (row.listeners ??= new Map()).set(channel, notify)
     return row.answer ? '' : t('Проверка…')
   }
 
-  async function check(view, actor, action) {
+  async function check(view, actor, action, args = {}) {
     const state = status()
     if (disposed || !state?.view || state.view.sessionId !== view.sessionId || state.view.role !== view.role ||
         state.view.revision !== view.revision) return { ok: false, code: 'STALE' }
     const code = restriction(state, actor?.id, action)
-    if (code || state.practiceResult || !directAction(action)) return { ok: false, code: code || 'ACTION' }
-    return probe(view, actor, action, true).promise
+    if (code || state.practiceResult) return { ok: false, code: code || 'ACTION' }
+    const single = singleTarget(action)
+    if (!single && !directAction(action)) return { ok: false, code: 'ACTION' }
+    const target = single ? args[action.input.param] : undefined
+    if (Object.keys(args).length !== (single ? 1 : 0)) return { ok: false, code: 'ACTION' }
+    const row = record(state.view, actor, action)
+    if (single && !row.targets.has(target)) return { ok: false, code: 'ACTION' }
+    return probe(state.view, row, target)
   }
 
   function destroy() {

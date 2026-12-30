@@ -1,7 +1,7 @@
 import { t } from '../locale.js'
 import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
 import { canShare, costText, freeMovement, refusal } from './actions.js'
-import { actionButton, actionReason, directAction } from './action-access.js'
+import { actionButton, actionReason, directAction, singleTarget } from './action-access.js'
 
 const matches = (entity, type) => {
   const name = type?.replace(/\?$/, '')
@@ -43,7 +43,7 @@ export function contextOffers(view, actor, target) {
 
 export async function inspectOffer(api, view, actor, offer, valid, access) {
   const { action, args } = offer
-  if (access && directAction(action)) return access.check(view, actor, action)
+  if (access && (directAction(action) || singleTarget(action))) return access.check(view, actor, action, args)
   const command = { sessionId: view.sessionId, revision: view.revision, requestId: crypto.randomUUID(),
     kind: 'action', actor: actor.id, action: action.name, args }
   let answer = await api.check(command)
@@ -120,7 +120,7 @@ export function targetMenu(screen, api, access) {
         const b = item(action.label, actionIcon(action, actor.actions.indexOf(action)), () => use(offer, selected))
         b.dataset.contextAction = action.name
         b.setAttribute('aria-label', action.label)
-        const reason = blocked || (!directAction(action) && access?.reason(actor, action))
+        const reason = blocked || (!directAction(action) && !singleTarget(action) && access?.reason(actor, action))
         actionButton(b, reason || t('Проверка…'))
         const cost = span('rn-context-cost', reason ? t('Недоступно') : t('Проверка…'))
         b.append(cost)

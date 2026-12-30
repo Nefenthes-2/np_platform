@@ -1,5 +1,5 @@
 import { entityPreview } from './ui/entity-preview.js'
-import { actionAccess } from './ui/action-access.js'
+import { actionAccess, actionButton } from './ui/action-access.js'
 import { workshopWindow } from './ui/workshop.js'
 import { saveNotice } from './ui/editions.js'
 import { paperWindow } from './ui/paper.js'
@@ -291,6 +291,7 @@ export function mountRunner(root, api) {
     board.settle()
     busy = null
     game.removeAttribute('aria-busy')
+    syncHandover()
   }
 
   // Drawing shares the authenticated table. It must not lock movement,
@@ -314,6 +315,7 @@ export function mountRunner(root, api) {
     const travel = (cmd.kind === 'action' || cmd.kind === 'route') && travelAction(state.view, cmd.actor, cmd.action)
     const pending = busy = { cmd, path, travel }
     game.setAttribute('aria-busy', 'true')
+    syncHandover()
     try {
       if (travel) {
         toast.hidden = true
@@ -544,9 +546,12 @@ export function mountRunner(root, api) {
     inspect(board.inspected())
     const summary = order.hasAttribute('data-aimed') && picker.summary()
     if (summary && (confirmTarget.disabled === summary.ready ||
-        confirmTarget.querySelector('.rn-caption').textContent !== summary.label || orderLabel.textContent !== summary.text)) {
-      confirmTarget.disabled = !summary.ready
+        confirmTarget.querySelector('.rn-caption').textContent !== summary.label || orderLabel.textContent !== summary.text ||
+        (!summary.ready && confirmTarget.dataset.npHint !== (summary.reason || summary.text)))) {
+      actionButton(confirmTarget, summary.ready ? '' : summary.reason || summary.text)
+      if (summary.ready) confirmTarget.dataset.npHint = t('Подтвердить (Enter)')
       confirmTarget.querySelector('.rn-caption').textContent = summary.label
+      confirmTarget.setAttribute('aria-label', summary.label)
       orderLabel.textContent = orderLabel.dataset.npHint = summary.text
     }
     for (const b of party.querySelectorAll('[data-actor]')) {
@@ -611,6 +616,7 @@ export function mountRunner(root, api) {
     delete order.dataset.aimed
     orderLabel.textContent = orderLabel.dataset.npHint = ''
     picker.clear()
+    syncHandover()
     actions.hidden = false
     tabs.finish()
     for (const b of quick.querySelectorAll('[data-action]')) b.setAttribute('aria-pressed', 'false')
@@ -682,6 +688,7 @@ export function mountRunner(root, api) {
     actions.hidden = true
     for (const b of quick.querySelectorAll('[data-action]')) b.setAttribute('aria-pressed', String(b.dataset.action === action.name))
     picker.begin(view, entity, action, { focusInput: !dragging && !aim, prefill: aim?.pick ? undefined : aim?.args })
+    syncHandover()
     if (aim) {
       order.hidden = false
       order.dataset.aimed = action.name
@@ -719,6 +726,7 @@ export function mountRunner(root, api) {
       hidePeek()
     }
     marking = value
+    syncHandover()
     game.classList.toggle('rn-marking', value)
     markTool.setAttribute('aria-pressed', String(value))
     markTool.dataset.npHint = value ? t('Отменить выбор клетки (Esc)') : t('Отметить клетку · также правой кнопкой мыши')
@@ -888,7 +896,7 @@ export function mountRunner(root, api) {
     const bars = resources(e)
     const represented = new Set(bars.flatMap(([k, m]) => [k, m.maxField]))
     for (const [i, stat] of bars.entries()) sheet.append(meter(e, stat, i))
-    const panels = sheetTabs({ actor: e, status: state, api, dispatch, start, report, blocked: block })
+    const panels = sheetTabs({ actor: e, status: state, api, access, dispatch, start, report, blocked: block })
     if (panels) sheet.append(panels)
     const details = box('rn-details')
     for (const [field, value] of Object.entries(e.fields)) {
@@ -970,6 +978,20 @@ export function mountRunner(root, api) {
     quick.scrollLeft = quickLeft
   }
 
+  // Mouse and keyboard share the same turn controls. The current turn belongs
+  // to the active hero even when Escape has cleared the inspected card.
+  function syncHandover() {
+    const wait = busy ? t('Дождитесь ответа на предыдущее действие.')
+      : picker.active() || placing || marking ? t('Завершите действие или отмените его клавишей Esc.') : ''
+    for (const b of handover.querySelectorAll('[data-runner=endTurn],[data-runner=endTeam]')) {
+      const reason = b.dataset.runner === 'endTeam' && !state.view?.turns.team?.canEnd
+        ? t('Вы не можете пропускать ходы других игроков') : wait
+      b.dataset.turnHint ??= b.dataset.npHint
+      actionButton(b, reason)
+      if (!reason) b.dataset.npHint = b.dataset.turnHint
+    }
+  }
+
   function renderParty() {
     const { view } = state
     const strip = party.querySelector('.rn-strip') ?? box('rn-strip')
@@ -1021,17 +1043,18 @@ export function mountRunner(root, api) {
         lastEnd = performance.now()
         dispatch({ kind: last ? 'endTeam' : 'endTurn', actor: current.id })
       }, 'rn-primary rn-end', withKey(team ? label : label + ' · ' + current.label, 'endTurn'))
+      end.setAttribute('aria-label', label)
       end.dataset.turn = last ? 'team' : 'actor'
       handover.append(end)
       if (team && !last) {
         const label = t('Завершить ход команды')
         const all = tool('endTeam', label, 'flag', () => {
           if (!busy && team.canEnd) modal.finishTeam(view)
-        }, 'rn-end rn-end-team', team.canEnd ? withKey(label, 'endTeam') :
-          t('Вы не можете пропускать ходы других игроков'))
-        all.disabled = !team.canEnd
+        }, 'rn-end rn-end-team', withKey(label, 'endTeam'))
+        all.setAttribute('aria-label', label)
         handover.append(all)
       }
+      syncHandover()
     } else if (player && !actor) {
       const label = state.requested ? t('Запрос отправлен') : state.pool?.length ? t('Попросить героя')
         : Object.values(view.entities).some(e => e.assigned) ? t('Вне состава') : t('Ждём назначения')
@@ -1582,27 +1605,28 @@ export function mountRunner(root, api) {
       else if (id === 'zoomOut' && view.map) board.scale(.8)
       else if (busy || (view.paused && !intervention(view))) return
       else if (id === 'place' && view.role === 'gm') setPlacement(!placing)
-      else if (marking || (selected === '' && id !== 'next')) return
+      else if ((id === 'endTurn' || id === 'endTeam') && view.turns.mode === 'turns' &&
+        view.entities[view.turns.current]?.controlled) {
+        const control = id === 'endTeam' ? '[data-runner=endTeam],[data-turn=team]' : '[data-runner=endTurn]'
+        const end = handover.querySelector(control)
+        if (end?.disabled) report(end.dataset.npHint)
+        else end?.click()
+      } else if (marking || (selected === '' && id !== 'next')) return
       else if (id === 'next') {
         const choices = Object.values(view.entities).filter(e => view.role === 'gm' ? e.position || e.controlled : e.controlled)
         if (!choices.length) return
         const index = choices.findIndex(e => e.id === selected)
         cancel()
         choose(choices[(index + 1) % choices.length].id)
-      } else if ((id === 'endTurn' || id === 'endTeam') && view.turns.mode === 'turns' && !picker.active() && !placing &&
-        view.entities[view.turns.current]?.controlled) {
-        const control = id === 'endTeam' ? '[data-runner=endTeam],[data-turn=team]' : '[data-runner=endTurn]'
-        handover.querySelector(control)?.click()
-      }
-      else if (!canAct(view, actor) || waiting(view, actor) || inspecting(view, actor)) return
+      } else if (!canAct(view, actor) || waiting(view, actor) || inspecting(view, actor)) return
       else if (id === 'walk') {
         const steps = quickActions(actor).filter(a => a.input?.movement)
         if (steps.length === 1) start(steps[0], { keyboard: true })
         else report(steps.length ? t('Выберите способ перемещения на панели.') : t('У этой фигуры нет действия ходьбы.'))
       } else if (id.startsWith('action:')) {
         const action = quickActions(actor).find(action => actionKey(view, actor, action) === id)
-        if (!action || actor.id !== selected) return
-        start(action, { keyboard: true })
+        // actionKey already includes the acting hero. The inspected card can belong to a target.
+        if (action) start(action, { keyboard: true })
       } else if (id.startsWith('slot')) {
         const action = quickActions(actor)[Number(id.slice(4)) - 1]
         if (action) start(action, { keyboard: true })
