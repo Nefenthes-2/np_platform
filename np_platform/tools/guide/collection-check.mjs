@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decodeProject, buildProject } from '../../packages/project/index.js'
 import { makerResults, makerResult } from './maker-results.mjs'
-import { portalFile } from './portal-file.mjs'
+import { portalFile, roadFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { readGuide } from './legacy.mjs'
 
@@ -84,8 +84,10 @@ try {
   assert.equal(inventory.checks, 112)
   assert.deepEqual((await readdir(join(root, 'images'))).sort(), inventory.pictures)
   assert.deepEqual((await readdir(root)).sort(), ['images', 'index.html'])
-  const workshop = process.argv[3] && await readGuide(process.argv[3])
-  const samples = inventory.files.includes('lea.npent') ? Object.values(tableSamples()) : []
+  const extra = process.argv[3] && !process.argv[3].startsWith('--')
+  const workshop = extra && await readGuide(process.argv[3])
+  const samples = Object.values(tableSamples()).filter(file => inventory.files.includes(file.name))
+  if (inventory.files.includes('hidden-road.npprj')) samples.push(await roadFile())
   if (inventory.files.includes('two-doors.npprj')) samples.push(await portalFile())
   for (const { id, name } of makerResults) {
     if (inventory.files.includes(name)) samples.push(await makerResult(id))
@@ -212,7 +214,8 @@ try {
   }
   console.log('Navigation, search, archive, downloads, notes and zoom OK')
 
-  const sizes = [[1366, 768], [1024, 680], [390, 844], [320, 640]]
+  const sizes = [[1366, 768], [1024, 680]]
+  if (!process.argv.includes('--desktop')) sizes.push([390, 844], [320, 640])
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
     for (const id of ['home', 'group/observatory', 'files', 'checks', 'notes', '09-room']) {

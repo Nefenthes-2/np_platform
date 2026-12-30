@@ -83,13 +83,14 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
 const exercises = new Map([
   ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
   ['tu60', 'handover'], ['qp60', 'placement'], ['mt60', 'media-table'],
+  ['ir60', 'import-retry'], ['pv60', 'player-view'],
 ])
 const web = join(out, 'web')
 await mkdir(web)
 for (const name of exercises.values()) {
   console.log('Runner Web ·', name)
   const folder = join(out, name)
-  execFileSync(process.execPath, ['--preserve-symlinks', join(root, 'tools/qa/' + name + '.mjs'), '--guide-screens=' + folder], {
+  execFileSync(process.execPath, ['--preserve-symlinks', join(root, 'tools/qa/' + name + '.mjs'), '--guide-screens=' + folder, '--desktop'], {
     cwd: root, timeout: 240_000, windowsHide: true, env, stdio: 'inherit',
   })
 }

@@ -126,7 +126,8 @@ try {
   const first = await invite('Тая', password)
   const second = await invite('Антон', password)
   const a = first.page, b = second.page
-  await b.setViewportSize({ width: 375, height: 666 })
+  const guestSize = process.argv.includes('--desktop') ? { width: 1024, height: 680 } : { width: 375, height: 666 }
+  await b.setViewportSize(guestSize)
   await host.bringToFront()
   if (await host.locator('.rn-room').isVisible()) await host.keyboard.press('Escape')
   // An active tool must not lose focus in the middle of a gesture. A new
@@ -159,7 +160,7 @@ try {
   if (frames) {
     await b.setViewportSize({ width: 1366, height: 768 })
     await frame(b, 'again', '[data-portal=open]')
-    await b.setViewportSize({ width: 375, height: 666 })
+    await b.setViewportSize(guestSize)
   }
   await b.bringToFront()
   await poll(b, 'open').click()

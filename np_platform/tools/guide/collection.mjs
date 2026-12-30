@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { readGuide, addFrame } from './legacy.mjs'
 import { adjustment, catalogue } from './legacy-topics.mjs'
 import { makerResults, makerResult } from './maker-results.mjs'
-import { portalFile } from './portal-file.mjs'
+import { portalFile, roadFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { updateText } from './legacy-updates.mjs'
 
@@ -59,6 +59,16 @@ export async function collectGuides(inputs, { version, frames } = {}) {
       row.files = keys
       for (const key of keys) files.set(key, samples[key])
     }
+  }
+  if (steps.has('ir60-start')) {
+    for (const id of ['ir60-start', 'ir60-file', 'ir60-second']) {
+      if (steps.has(id)) steps.get(id).files = ['traveller']
+    }
+    if (!files.has('traveller')) files.set('traveller', tableSamples().traveller)
+  }
+  if (steps.has('pv60-start')) {
+    steps.get('pv60-start').files = ['road']
+    files.set('road', await roadFile())
   }
   if (steps.has('v51-file')) {
     steps.get('v51-file').files = ['doors']

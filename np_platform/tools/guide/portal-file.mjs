@@ -2,7 +2,7 @@
 // annotated walkthrough, rebuilt locally from the shipped character art.
 import { readFile } from 'node:fs/promises'
 import { portalTable } from '../../test/portal-table.js'
-import { encodeProject } from '../../packages/project/index.js'
+import { decodeProject, encodeProject } from '../../packages/project/index.js'
 
 export async function portalFile() {
   const project = portalTable()
@@ -34,4 +34,20 @@ export async function portalFile() {
     map.terrain = rows.map(row => [...row].map(cell => 'rw'.includes(cell) ? 0 : 1))
   }
   return { name: 'two-doors.npprj', bytes: encodeProject(project) }
+}
+
+// A different exercise, built on the same road. Keep the voting example intact.
+export async function roadFile() {
+  const project = decodeProject((await portalFile()).bytes)
+  project.id = 'hidden-road'
+  project.name = 'Скрытый шип на тропе'
+  project.rules.types.Character.triggers = {
+    Road: { event: 'pressure', do: ['self.hp -= zoneValue("hit", 0)'] },
+  }
+  project.campaign.scene.zones.push({
+    id: 'hiddenNeedle', label: 'Сторожевой шип', hidden: true, cells: [{ x: 0, y: 2 }],
+    logic: { events: { enter: 'pressure' }, properties: { hit: 2, key: 'пружина под камнем' } },
+    visual: { color: '#A00042', opacity: .8 },
+  })
+  return { name: 'hidden-road.npprj', bytes: encodeProject(project) }
 }

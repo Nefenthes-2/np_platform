@@ -7,7 +7,7 @@ export function sections(flag) {
     chapters: [
       'platform.json', 'platform-table.json', 'platform-maker.json', 'platform-gestures.json', 'platform-inspector.json',
       'platform-zones.json', 'platform-graph.json', 'platform-vote.json', 'platform-access.json', 'platform-paper.json',
-      'platform-placement.json', 'platform-handover.json', 'platform-media.json',
+      'platform-placement.json', 'platform-retry.json', 'platform-player-view.json', 'platform-handover.json', 'platform-media.json',
       'platform-loot.json', 'platform-farhex.json', 'platform-watch5.json',
     ].flatMap(file =>
       JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))),
