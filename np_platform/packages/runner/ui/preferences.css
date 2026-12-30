@@ -240,12 +240,12 @@
 
 /* Preserve the authored terrain, maps, portraits, player colours and ink.
    The palette belongs to the Runner, library and shell, never Maker. */
-:root[data-np-theme=night] :where(.np-head,#library,.np-runner,body > dialog,#np-note) {
+:root[data-np-theme=night] :where(body[data-component=platform],.np-head,#library,.np-runner,body > dialog,#np-note) {
   --np-bg: #0a1020; --np-panel: #131f38; --np-surface: #25395b;
   --np-ink: #edf4ff; --np-muted: #b7c8e3; --np-line: #5e769c;
   --np-gold: #b7caff; --np-accent: #75dffa; --np-danger: #ff9a94;
 }
-:root[data-np-theme=garnet] :where(.np-head,#library,.np-runner,body > dialog,#np-note) {
+:root[data-np-theme=garnet] :where(body[data-component=platform],.np-head,#library,.np-runner,body > dialog,#np-note) {
   --np-bg: #1a0e17; --np-panel: #331b29; --np-surface: #512838;
   --np-ink: #ffefee; --np-muted: #e6c6d0; --np-line: #a26d71;
   --np-gold: #ffcb89; --np-accent: #ffa8bd; --np-danger: #ffa18b;

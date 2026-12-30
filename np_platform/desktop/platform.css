@@ -1,4 +1,5 @@
 body[data-component=platform] {
+  color: var(--np-ink);
   --edge: clamp(20px, 2.4vw, 46px);
   --card: clamp(350px, min(30vw, 49vh), 438px);
   --dark: color-mix(in srgb, var(--np-bg) 96%, black);
@@ -14,15 +15,19 @@ body[data-component=platform] {
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  background: radial-gradient(ellipse at 68% 46%, transparent 20%, #07121445 80%, #07121482),
+  background: radial-gradient(ellipse at 68% 46%, transparent 20%, color-mix(in srgb,var(--dark) 27%,transparent) 80%, color-mix(in srgb,var(--dark) 54%,transparent)),
     url(./shore.svg) center 51% / 100% 100% no-repeat;
 }
-:root[data-np-theme=night] .sky { filter: hue-rotate(35deg) saturate(.8) }
-:root[data-np-theme=garnet] .sky { filter: hue-rotate(160deg) saturate(.6) }
+:root[data-np-theme=night] .sky { filter: hue-rotate(37deg) saturate(1.05) }
+:root[data-np-theme=night] .crest img { filter: hue-rotate(187deg) saturate(.85) brightness(1.12) }
+:root[data-np-theme=garnet] .sky { filter: hue-rotate(160deg) saturate(.72) }
+:root[data-np-theme=garnet] .crest img { filter: hue-rotate(-12deg) brightness(1.08) }
+body[data-component=platform] * { scrollbar-color: var(--np-line) var(--np-bg) }
+body[data-component=platform] :focus-visible { outline-color: var(--np-accent) }
 .sky::after {
   content: '';
   position: absolute; inset: 10px;
-  border: 1px solid #e8c37836;
+  border: 1px solid color-mix(in srgb,var(--np-gold) 21%,transparent);
   mask: linear-gradient(90deg, black, transparent 17%, transparent 83%, black);
 }
 #utilities, #bottom {
@@ -32,7 +37,7 @@ body[data-component=platform] {
 #utilities { top: 24px; justify-content: space-between }
 #bottom { bottom: 24px; justify-content: flex-end }
 #bottom > *, #utilities > * { pointer-events: auto }
-#release { color: #b7c8b9; margin-right: auto; font-size: 13px; letter-spacing: .04em }
+#release { color: var(--np-muted); margin-right: auto; font-size: 13px; letter-spacing: .04em }
 .tools { margin-left: auto; display: flex; gap: 9px }
 #utilities button, #bottom button, #recents button, #choices button {
   display: inline-flex; gap: 9px; align-items: center;
@@ -65,7 +70,7 @@ body[data-component=platform] main > .compass {
     linear-gradient(var(--glass),var(--dark));
   border: 1px solid var(--np-gold); border-radius: 6px;
   box-shadow: inset 0 0 0 4px var(--dark), inset 0 0 0 5px var(--line),
-    0 14px 30px #05111168, 0 30px 80px #05111188;
+    0 14px 30px #00000068, 0 30px 80px #00000088;
 }
 .compass::after, .compass::before {
   content: ''; width: 9px; height: 9px; border: 1px solid var(--np-gold);
@@ -75,7 +80,7 @@ body[data-component=platform] main > .compass {
 .compass::before { right: 8px }
 .crest { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%);
   border-radius: 50%; background: var(--dark); width: clamp(70px,9vh,92px); aspect-ratio: 1;
-  box-shadow: 0 0 0 1px var(--np-gold),0 0 0 5px var(--dark),0 0 0 6px var(--line),0 8px 18px #091212a0;
+  box-shadow: 0 0 0 1px var(--np-gold),0 0 0 5px var(--dark),0 0 0 6px var(--line),0 8px 18px #000000a0;
 }
 .crest img { display: block; width: 100%; height: 100% }
 .brand { text-align: center; font: bold clamp(35px, 4.7vh, 48px)/1.18 var(--np-serif);
@@ -111,7 +116,7 @@ body[data-component=platform] main > .compass {
   position: fixed; top: 50%; transform: translateY(-50%); left: var(--edge);
   z-index: 2; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto;
   max-height: calc(100dvh - 154px); background: var(--glass); user-select: none;
-  border-radius: 5px; border: 1px solid var(--line); box-shadow: 0 12px 32px #05111577;
+  border-radius: 5px; border: 1px solid var(--line); box-shadow: 0 12px 32px #00000077;
 }
 #recents[data-moved] { transform: none }
 #recents > header { cursor: move; touch-action: none; display: flex; align-items: center;

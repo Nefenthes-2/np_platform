@@ -53,6 +53,41 @@ try {
     assert.ok(await page.locator('#choices').evaluate(el=>el.clientHeight>=el.scrollHeight))
     await shot('menu-'+width)
   }
+  await page.setViewportSize({width:1366,height:768})
+  // A themed background with the original menu panels is a partial update.
+  const palette = () => page.evaluate(() => {
+    const css = selector => getComputedStyle(document.querySelector(selector))
+    return [
+      css('.compass').borderTopColor, css('.compass').backgroundImage,
+      css('#choices [data-action=maker]').backgroundImage, css('#recent-heading').color,
+      css('#recents').backgroundColor, css('#bottom button').borderTopColor,
+      css('.sky').filter, css('.brand').color,
+    ]
+  })
+  const emerald = await palette()
+  const switchTheme = async id => {
+    await click('settings')
+    await page.click('[data-pref-option="'+id+'"]')
+    await page.waitForSelector('html[data-np-theme="'+id+'"]')
+    return palette()
+  }
+  for(const id of ['night','garnet']){
+    const preview = await switchTheme(id)
+    assert.ok(preview.every((v,i)=>v!==emerald[i]), id+' must change every launcher surface')
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await palette(), emerald)
+    assert.deepEqual(await switchTheme(id), preview)
+    await page.click('[data-pref-action=apply]')
+    await page.waitForSelector('#np-preferences-panel:not([open])',{state:'attached'})
+    assert.deepEqual(await palette(), preview)
+    await page.reload()
+    await page.waitForSelector('body[data-ready]')
+    assert.deepEqual(await palette(), preview)
+    await shot('menu-'+id)
+    await switchTheme('emerald')
+    await page.click('[data-pref-action=apply]')
+    assert.deepEqual(await palette(), emerald)
+  }
   await page.setViewportSize({width:1024,height:680})
   await click('maker')
   await click('runner'); await click('new'); await click('online'); await click('player')

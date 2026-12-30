@@ -5,7 +5,7 @@ body.np-compact { grid-template-rows: 37px minmax(0,1fr) }
 .np-head [data-quick] { font-size: 13px; padding: 0 11px; gap: 7px; cursor:pointer }
 .np-head button.np-brand { flex: none; border: 0; align-self: stretch; font: bold 20px var(--np-serif);
   color: var(--np-gold); padding-inline: 5px 10px; letter-spacing: .3px }
-.np-head button.np-brand:hover { color: #ffe3b3; background: #d3b06713 }
+.np-head button.np-brand:hover { color: var(--np-ink); background: color-mix(in srgb,var(--np-gold) 9%, transparent) }
 .np-compact .np-brand img { width: 27px; height: 27px }
 .np-compact .np-brand { gap: 6px }
 .np-compact .np-head .np-context { gap: 7px; height: 100%; font-size: 13px }
@@ -16,7 +16,7 @@ body.np-compact { grid-template-rows: 37px minmax(0,1fr) }
 .np-head .np-glyph { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65;
   stroke-linejoin: round; stroke-linecap: round }
 .np-head button[hidden] { display: none !important }
-.np-head [data-quick]:focus-visible { outline: 2px solid #e8c378; outline-offset: -3px }
+.np-head [data-quick]:focus-visible { outline: 2px solid var(--np-gold); outline-offset: -3px }
 .np-compact .np-actions { flex: 0 0 auto }
 .np-compact .np-actions [data-quick="workshop"], .np-head [data-quick="blank"] { color: var(--np-gold) }
 .np-compact :is(.rn-menu [data-runner="save"], .rn-menu [data-runner="library"],
