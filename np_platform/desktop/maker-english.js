@@ -172,7 +172,7 @@ export const commands = {
   'Вернуть фигуру с её настройками доступа': 'Reveal the piece with its access settings',
   'Скрыть фигуру целиком': 'Hide the entire piece',
   'Сохранить сущность с полями, связями, портретом и настройками доступа': 'Save the entity with its fields, relations, portrait and access settings',
-  'Проекты': 'Projects', 'Примеры': 'Examples', 'Разделы': 'Sections',
+  'Проекты': 'Projects', 'К проекту': 'Resume project', 'Примеры': 'Examples', 'Разделы': 'Sections',
   'Выбрать кампанию': 'Select a campaign', 'Есть несохранённые правки': 'Unsaved changes',
   'Учебный проект': 'Tutorial project', 'Открыть в NP Maker копию «Знака стража»': 'Open a copy of «Знак стража» in NP Maker',
   'Открыть копию': 'Open a copy', 'Создать проект': 'Create project', 'Открыть проект': 'Open project',

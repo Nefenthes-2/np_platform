@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
+import { readMakerPreferences } from '../desktop/maker-preferences.js'
 import { mountMakerProfile } from '../desktop/maker-profile.js'
 import en, { commands, hints, placeholders, help } from '../desktop/maker-english.js'
 import inspector from '../packages/maker/inspector-en.js'
@@ -8,6 +9,19 @@ import { tools } from '../packages/maker/map.js'
 import { gameIcons } from '../packages/shared/game-symbols.js'
 import runner from '../packages/runner/locales/en.js'
 import { readPreferences } from '../packages/runner/ui/preferences.js'
+
+test('standalone Maker restores only the validated local display settings', () => {
+  const defaults = { theme: 'emerald', shape: 'square', brightness: 100, language: 'ru' }
+  for (const value of [null, undefined, 'null', '[1]', '{', '{"language":"other","theme":"custom","brightness":"90"}'])
+    assert.deepEqual(readMakerPreferences(value), defaults)
+  for (const theme of ['night', 'emerald', 'garnet', 'daylight']) {
+    const raw = JSON.stringify({ theme, language: 'en', shape: 'hex', brightness: 126.9, muted: true, draft: 'secret' })
+    assert.deepEqual(readMakerPreferences(raw), { theme, language: 'en', shape: 'hex', brightness: 127 })
+    assert.equal(readMakerPreferences(raw).brightness, readPreferences(raw).brightness)
+  }
+  assert.equal(readMakerPreferences('{"brightness":1}').brightness, 60)
+  assert.equal(readMakerPreferences('{"brightness":250}').brightness, 140)
+})
 
 const settings = 'np.runner.preferences.v1'
 const language = 'np.runner.language.v1'

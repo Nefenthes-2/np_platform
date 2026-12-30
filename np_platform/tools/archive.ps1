@@ -89,8 +89,10 @@ $platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platfo
     'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
     'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
-    'desktop/smoke-platform-access.js', 'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
-$makerModules = @('desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
+    'desktop/smoke-platform-access.js')
+$makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desktop/maker-preferences.js',
+    'desktop/maker-english.js', 'desktop/maker-english-guide.js',
+    'desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
     'packages/maker/map-catalog.js', 'packages/maker/map-menu.js', 'packages/maker/portal-graph.js', 'packages/maker/portal-graph.css',
     'packages/maker/portal-model.js', 'packages/maker/portal-links.js', 'packages/maker/portal-preview.js',
     'packages/maker/portal-words.js', 'packages/maker/portal-panel.js', 'packages/maker/zone-paint.js',
@@ -119,7 +121,7 @@ $tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js'
 $projectModules = @('desktop/catalog.js', 'desktop/library.js', 'desktop/library.css',
     'examples/loot.json', 'examples/art/loot.svg', 'examples/farhex.json', 'examples/art/farhex.svg',
     'examples/watch5.json', 'examples/art/watch5.svg', 'packages/project/src/portals.js',
-    'packages/shared/blank-en.js', 'packages/shared/library-en.js',
+    'packages/shared/blank-en.js', 'packages/shared/library-en.js', 'packages/shared/appearance.js', 'packages/shared/generator-en.js',
     'packages/shared/portal-network.js', 'packages/shared/zone-layers.js', 'packages/engine/src/layers.js',
     'packages/engine/src/portals.js', 'packages/engine/src/zone-events.js', 'packages/engine/src/zone-state.js',
     'packages/engine/src/zone-view.js', 'packages/project/blank-type.js', 'packages/project/src/blank-project.js',

@@ -13,10 +13,10 @@ const screens = [
   /^\/packages\/project\/(?:generators|blank-type|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
   /^\/desktop\/(?:shell\.js|top-bar\.(?:css|js)|blank-dialog\.(?:css|js)|launch-icons\.js|escape\.js|hints\.js|question\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/shared\/(?:(?:game-symbols|zone-layers|portal-network|blank-en|library-en)\.js|entity-(?:group|access)\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
+  /^\/packages\/shared\/(?:(?:game-symbols|zone-layers|portal-network|blank-en|library-en|generator-en|appearance)\.js|entity-(?:group|access)\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
 ]
 const makerScreens = [
-  /^\/desktop\/(?:maker\.html|maker-app\.js|maker-layout\.(?:css|js)|maker-docks\.js|maker-profile\.css)$/,
+  /^\/desktop\/(?:maker\.html|maker-app\.js|maker-layout\.(?:css|js)|maker-docks\.js|maker-profile\.(?:css|js)|maker-preferences\.js|maker-english(?:-guide)?\.js)$/,
   /^\/packages\/maker\/(?:[\w-]+\.js|(?:style|resources|packs|inspector|entity-library|portal-graph|access|structured-value|trial-details|quick-test|(?:status|formula|effect|function)-dialog)\.css)$/,
 ]
 const runnerScreens = [
@@ -28,7 +28,7 @@ const runnerScreens = [
 
 export const platformHome = 'np://desktop/desktop/platform.html'
 const platformScreens = [
-  /^\/desktop\/(?:platform\.(?:html|css|js)|shore\.svg|platform-maker\.js|maker-profile\.js|maker-english(?:-guide)?\.js)$/,
+  /^\/desktop\/(?:platform\.(?:html|css|js)|shore\.svg|platform-maker\.js)$/,
   ...makerScreens, ...runnerScreens,
 ]
 // The integrated desktop can load the three public renderer trees. Only

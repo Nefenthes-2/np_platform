@@ -1,3 +1,4 @@
+import { appearance, displayAppearance } from '../packages/shared/appearance.js'
 import { library } from './catalog.js'
 import { gameIcons, gamePaths } from '../packages/shared/game-symbols.js'
 import inspectorEN from '../packages/maker/inspector-en.js'
@@ -30,11 +31,8 @@ function settings(readLanguage, readPreferences, previous, storageChange) {
   if (typeof locale !== 'string' || !/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/i.test(locale)) locale = 'ru'
   const value = stored(preferenceKey)
   try { prefs = readPreferences ? readPreferences(value) : JSON.parse(value) } catch { /* damaged preference */ }
-  const theme = ['night', 'garnet', 'daylight'].includes(prefs?.theme) ? prefs.theme : 'emerald'
-  const shape = ['circle', 'hex'].includes(prefs?.shape) ? prefs.shape : 'square'
-  const brightness = Number.isFinite(prefs?.brightness) ? Math.min(140, Math.max(60, Math.round(prefs.brightness))) : 100
   const active = pack?.pack?.language === locale ? pack.pack : null
-  return { theme, shape, brightness, locale, language, fromDisk, raw, base: active?.base ?? locale, custom: active?.strings }
+  return { ...appearance(prefs), locale, language, fromDisk, raw, base: active?.base ?? locale, custom: active?.strings }
 }
 
 // Keep the original label in a weak record on the actual text node (or on the
@@ -633,7 +631,7 @@ function blankSource(element, key, dialog) {
 const scope = '#maker, .np-maker, .np-head, #library, dialog.np-question, dialog.np-blank, #np-note'
 const attributes = ['data-np-hint', 'aria-label', 'placeholder']
 
-export function mountMakerProfile({ t, readLanguage, readPreferences }) {
+export function mountMakerProfile({ t, readLanguage, readPreferences, personal }) {
   const root = document.documentElement
   const { apply, label } = sourceMemory()
   let destroyed = false, profile
@@ -735,14 +733,13 @@ export function mountMakerProfile({ t, readLanguage, readPreferences }) {
   function refresh(storageChange = false) {
     if (destroyed) return
     const previous = profile?.locale
-    profile = settings(readLanguage, readPreferences, profile, storageChange === true)
-    const { locale, theme, shape, brightness } = profile
+    if (personal) {
+      const { language, ...looks } = personal()
+      profile = { ...looks, language, locale: language, base: language }
+    } else profile = settings(readLanguage, readPreferences, profile, storageChange === true)
+    const { locale } = profile
     if (root.lang !== locale) root.lang = locale
-    if (root.dataset.npTheme !== theme) root.dataset.npTheme = theme
-    if (root.dataset.npShape !== shape) root.dataset.npShape = shape
-    if (root.dataset.npBrightness !== String(brightness)) root.dataset.npBrightness = String(brightness)
-    const percent = brightness + '%'
-    if (root.style.getPropertyValue('--np-brightness') !== percent) root.style.setProperty('--np-brightness', percent)
+    displayAppearance(root, profile)
     if (locale === 'ru') {
       observer.disconnect()
       if (previous && previous !== locale) render()
@@ -759,7 +756,7 @@ export function mountMakerProfile({ t, readLanguage, readPreferences }) {
       refresh(event.key == null || event.key === languageKey)
   }
   refresh()
-  window.addEventListener('storage', changed)
+  if (!personal) window.addEventListener('storage', changed)
   return {
     refresh,
     destroy() {

@@ -4,7 +4,7 @@ import { layoutMaker, movableForms } from './maker-layout.js'
 import { mountMaker } from '../packages/maker/view.js'
 import { quickTest } from '../packages/maker/quick-test.js'
 
-export async function desktopMaker({ t = text => text, mountProfile } = {}) {
+export async function desktopMaker({ t = text => text, mountProfile, editSettings } = {}) {
   const bridge = window.np
   const ui = shell(bridge, t)
   let sentName = null
@@ -12,7 +12,15 @@ export async function desktopMaker({ t = text => text, mountProfile } = {}) {
   let profile
   let editorReady = false, editorName = '', dirtySent = false
 
-  const bar = topBar({ bridge, t, ui, maker: true, blank: () => edit(() => beginBlank(), null, true) })
+  const bar = topBar({
+    bridge, t, ui, maker: true, blank: () => edit(() => beginBlank(), null, true),
+    openSettings: editSettings && (async () => {
+      const warning = await editSettings()
+      profile.refresh()
+      context()
+      if (warning) ui.note(warning)
+    }),
+  })
 
   async function beginBlank(current) {
     const options = await blankChoice(t, !!current)
@@ -33,7 +41,7 @@ export async function desktopMaker({ t = text => text, mountProfile } = {}) {
       dirtySent = dirty
       bridge.modified(dirty)
     }
-    document.title = 'NP Maker · ' + (name || 'Проекты')
+    document.title = 'NP Maker · ' + (name || t('Проекты'))
   }
 
   function show(next) {
@@ -93,8 +101,8 @@ export async function desktopMaker({ t = text => text, mountProfile } = {}) {
     const review = await bridge.startupReview?.()
     if (review) await edit(() => review)
   } catch (error) { ui.note(error) }
+  profile = mountProfile?.()
   if (bridge.platform) {
-    profile = mountProfile()
     bridge.onShow(data => {
       profile.refresh()
       bar.style(data.classic)
@@ -106,4 +114,7 @@ export async function desktopMaker({ t = text => text, mountProfile } = {}) {
   ui.ready(commands)
 }
 
-if (!window.np.platform) await desktopMaker()
+if (!window.np.platform) {
+  const { makerPreferences } = await import('./maker-preferences.js')
+  await desktopMaker(makerPreferences())
+}

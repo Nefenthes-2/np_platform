@@ -12,7 +12,7 @@ export function blankChoice(t, current = false, web = false) {
 
 // Buttons proxy the current UI action, so disabling a command in the game or
 // editor also disables its shortcut. No access to files is granted by a menu.
-export function topBar({ bridge, t, ui, maker = false, blank }) {
+export function topBar({ bridge, t, ui, maker = false, blank, openSettings }) {
   installHints()
   const head = document.querySelector('.np-head')
   const brand = head.querySelector('.np-brand')
@@ -82,8 +82,9 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
     tool('paper', 'note', 'Листочек', () => tap('[data-runner="paper"]'),
       { when: s => !inLibrary() && !!s?.paper })
   }
+  if (maker && (suite || openSettings))
+    tool('settings', 'settings', 'Настройки', suite ? () => to('settings') : openSettings, { holder: context, short: true })
   if (suite) {
-    if (maker) tool('settings', 'settings', 'Настройки', () => to('settings'), { holder: context, short: true })
     tool('guide', 'guide', 'Руководства', () => to('guide'), { holder: context, short: true })
   }
   if (bridge.fullscreen) {
@@ -107,6 +108,7 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
   let last
   function update(state = last) {
     last = state
+    modern.setAttribute('aria-label', t('Быстрые действия'))
     for (const [button, when] of controls) button.hidden = !when(state)
     for (const [button, text] of labels) {
       if (button.getAttribute('aria-label') !== t(text)) label(button, text)

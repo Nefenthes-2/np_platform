@@ -71,7 +71,8 @@ async function assemble(component) {
     'theme.css', 'unavailable.html', 'unavailable.js', 'smoke.js', 'smoke-templates.js', 'smoke-frontier.js',
   ]
   const editor = [
-    'maker-profile.css', 'maker-layout.js', 'maker-layout.css', 'maker-docks.js',
+    'maker-profile.css', 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js', 'maker-preferences.js',
+    'maker-layout.js', 'maker-layout.css', 'maker-docks.js',
     'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js', 'smoke-packs-maker.js', 'pack-inspector.js',
   ]
   const table = [
@@ -83,7 +84,7 @@ async function assemble(component) {
     'party-state.js', 'room-services.js', 'portal-votes.js', 'priority-desk.js', 'host-transfer.js', 'material-files.js',
     'session-changes.js', 'parameter-undo.js', 'transfer-files.js', 'material-dialogs.js',
   ]
-  const specific = suite ? [...editor, ...table, 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js',
+  const specific = suite ? [...editor, ...table,
     'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs', 'guide-preload.cjs',
     'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js', 'smoke-platform-access.js',
     'smoke-platform-table.js', 'table-samples.js',

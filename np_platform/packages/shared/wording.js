@@ -1,4 +1,4 @@
-// Maker uses the Russian source directly. Runner supplies its own translator
+// Hosts can use the Russian source directly or supply their translator
 // before opening the editor. Each instance keeps the function it received.
 export function russian(source, vars) {
   if (!vars || typeof source !== 'string') return source

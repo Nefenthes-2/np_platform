@@ -1,9 +1,10 @@
+import { appearance, displayAppearance, shapes, themes } from '../../shared/appearance.js'
 import { t, languagePack } from '../locale.js'
 import { maxLanguageBytes, parseLanguage } from '../locales/files.js'
 import { box, el, icon, select, span } from './widgets.js'
 
 const key = 'np.runner.preferences.v1'
-const defaults = { shape: 'square', theme: 'emerald', brightness: 100, volume: 40, muted: false }
+const defaults = { ...appearance(), volume: 40, muted: false }
 
 // Keep source labels here. Resolve them when mounting, after the shell has
 // selected a locale. Language names stay in their own languages.
@@ -12,9 +13,9 @@ const text = {
   local: 'Только на этом устройстве',
   session: 'Настройки действуют только до закрытия вкладки.',
   shape: 'Форма фигур',
-  shapes: [['square', 'Квадрат'], ['circle', 'Круг'], ['hex', 'Гекс']],
+  shapes,
   theme: 'Тема',
-  themes: [['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат'], ['daylight', 'Дневной свет']],
+  themes,
   turn: 'Ваш ход',
   brightness: 'Яркость',
   volume: 'Громкость',
@@ -30,13 +31,9 @@ const text = {
 export function readPreferences(raw) {
   let data
   try { data = JSON.parse(raw) } catch { /* Missing or damaged local settings. */ }
-  const value = { ...defaults }
-  if (text.shapes.some(([id]) => id === data?.shape)) value.shape = data.shape
-  if (text.themes.some(([id]) => id === data?.theme)) value.theme = data.theme
+  const value = { ...defaults, ...appearance(data) }
   if (typeof data?.muted === 'boolean') value.muted = data.muted
-  for (const [field, min, max] of [['brightness', 60, 140], ['volume', 0, 100]]) {
-    if (Number.isFinite(data?.[field])) value[field] = Math.min(max, Math.max(min, Math.round(data[field])))
-  }
+  if (Number.isFinite(data?.volume)) value.volume = Math.min(100, Math.max(0, Math.round(data.volume)))
   return value
 }
 
@@ -198,12 +195,7 @@ export function mountPreferences(parent, { sound, language = 'ru', onLanguage, h
   const controls = panel.querySelectorAll('[data-pref]')
   const root = document.documentElement
   function display(values) {
-    if (root.dataset.npShape !== values.shape) root.dataset.npShape = values.shape
-    if (root.dataset.npTheme !== values.theme) root.dataset.npTheme = values.theme
-    if (root.dataset.npBrightness !== String(values.brightness)) {
-      root.dataset.npBrightness = values.brightness
-      root.style.setProperty('--np-brightness', values.brightness + '%')
-    }
+    displayAppearance(root, values)
     sound?.setLevels(values, { preview: true })
   }
   function persist() {
