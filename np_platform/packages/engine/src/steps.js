@@ -3,6 +3,7 @@ import { Refusal, counter, record, requireThat } from './protocol.js'
 import { GM, checkControl, fieldAllowed, offers, visible } from './view.js'
 import { argumentIds } from './actions.js'
 import { resolveTargets } from './access.js'
+import { shownCosts } from './costs.js'
 import { freeCell, afterStep, directionsFor } from './map.js'
 import { isHex, hexDistance } from '../grid.js'
 import { visiblyFull } from './stacks.js'
@@ -92,7 +93,7 @@ function selected(build, live, user, cmd) {
 
 // В Travel подготовка может вызвать событие из проекта. Весь её результат
 // остаётся на копии. Для всех клеток одной подсказки достаточно одной копии.
-export function prepare(build, live, user, cmd, { isolated = false } = {}) {
+export function prepare(build, live, user, cmd, { isolated = false, initialTiles = live.index?.tiles } = {}) {
   const offer = selected(build, live, user, cmd)
   const { actor, kind } = cmd
   if (kind === 'cells' || kind === 'route') {
@@ -106,7 +107,10 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   }
   const start = stepPreparation(build, live.state, actor, offer)
   const stepEnd = offer.input?.movement && build.modes.get(live.state.mode).stepEnd
-  if (!start) return { offer, world: live.world, index: live.index, receipts: [], stepEnd, schema: live.schema }
+  const base = { stepEnd, schema: live.schema, fields: live.fields, initialTiles }
+  // Нельзя переносить кэш чтения полей через событие подготовки или границу шага.
+  if (!start) return { ...base, offer, world: live.world, index: live.index, receipts: [],
+    audience: isolated || !live.state.read ? undefined : live.state }
   // Продолжение маршрута уже работает на отдельной ветви. Следующая
   // клетка не требует ещё одной копии мира с теми же правилами.
   const world = isolated ? live.world : live.world.fork()
@@ -117,7 +121,7 @@ export function prepare(build, live, user, cmd, { isolated = false } = {}) {
   const from = live.index.positions.get(actor), to = index.positions.get(actor)
   requireThat(after.input?.movement && from && to && from.x === to.x && from.y === to.y &&
     after.via?.source === offer.via?.source && after.via?.status === offer.via?.status, 'RULE', refusal)
-  return { offer: after, world, index, receipts: receipt ? [receipt] : [], stepEnd, schema: live.schema }
+  return { ...base, offer: after, world, index, receipts: receipt ? [receipt] : [] }
 }
 
 export function accepts(build, state, user, prepared, actor, args, { charges, transit } = {}) {
@@ -149,9 +153,11 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
   // Текущая цена клетки в памяти могла измениться после наблюдения.
   // Возвращая её до движения, мы раскрыли бы изменения за туманом.
   if (state.sight && input?.movement && state.sight.rows[args[input.y]][args[input.x]] === '1') return { args, costs: [] }
-  const costs = user === GM ? result.costs : result.costs.filter(({ id, field }) =>
+  if (user === GM) return { args, costs: result.costs }
+  const prices = result.costs.filter(({ id, field }) =>
     !state.hidden.includes(id) && fieldAllowed(build, state, user, id, build.script.entities[id].type, field))
-  return { args, costs }
+  const costs = shownCosts(build, state, user, prepared, actor, args, prices)
+  return prices.length === costs.length ? { args, costs } : { args, costs, prices }
 }
 
 function target(build, live, user, prepared, actor, args, charges, known) {
@@ -165,7 +171,7 @@ function target(build, live, user, prepared, actor, args, charges, known) {
   const landing = input?.movement &&
     landingAt(build, live, user, prepared, actor, args[input.x], args[input.y], known)
   const checked = accepts(build, live.state, user, prepared, actor, args, { charges, transit: landing })
-  return { ...prepared, ...checked, landing }
+  return { ...prepared, args: checked.args, costs: checked.costs, landing }
 }
 
 export function preview(build, live, user, cmd, charges) {

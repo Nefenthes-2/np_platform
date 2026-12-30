@@ -81,6 +81,17 @@ function containsMap(value, layers) {
   return Object.values(value).some(child => containsMap(child, layers))
 }
 
+// Обычное числовое поле тоже получает зависимости, если его меняет статус.
+const modified = new WeakMap()
+function hasModifier(type, field) {
+  let targets = modified.get(type)
+  if (!targets) {
+    targets = new Set(Object.values(type.statuses).flatMap(status => status.modifiers.map(row => row.field)))
+    modified.set(type, targets)
+  }
+  return targets.has(field)
+}
+
 // Убираем и производные сведения, если формула зависит от скрытой
 // фигуры, закрытого поля или самой карты. Кэш относится к одному запросу.
 export function fieldReader(build, live, state, user) {
@@ -101,7 +112,7 @@ export function fieldReader(build, live, state, user) {
     if (cache.has(tag)) return cache.get(tag)
     cache.set(tag, undefined)
     let value
-    if (def.computed || def.paths.min || def.paths.max) {
+    if (def.computed || def.paths.min || def.paths.max || hasModifier(schema.types[type], field)) {
       const details = world.describe(id, field)
       for (const dependency of details.inputs) {
         const input = fields.get(dependency)

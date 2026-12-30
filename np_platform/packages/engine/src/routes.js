@@ -134,12 +134,16 @@ function knownDiagonals(plan, origin, blocked) {
   return remembered ? undefined : false
 }
 
-function mergeCosts(total, costs) {
-  for (const { id, field, amount } of costs) {
+function mergeCosts(total, costs, shown) {
+  for (const item of costs) {
+    const { id, field, amount } = item
     const key = JSON.stringify([id, field])
-    const sum = (total.get(key)?.amount ?? 0) + amount
-    requireThat(Number.isFinite(sum), 'ROUTE', unavailable)
-    total.set(key, { id, field, amount: sum })
+    const line = total.get(key) ?? { id, field, amount: 0 }
+    line.amount += amount
+    requireThat(Number.isFinite(line.amount), 'ROUTE', unavailable)
+    // Суммируем как обычно, но одна закрытая часть скрывает весь итог ресурса.
+    if (shown && !shown.has(item)) line.hidden = true
+    total.set(key, line)
   }
 }
 
@@ -209,13 +213,13 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     let step = argsFor(offer.input, args, cell.x, cell.y)
     if (path.length) {
       current = prepare(build, { ...live, world, index: current.index }, user,
-        { ...cmd, args: step }, { isolated: true })
+        { ...cmd, args: step }, { isolated: true, initialTiles: first.initialTiles })
       requireThat(current.offer.via?.source === offer.via?.source &&
         current.offer.via?.status === offer.via?.status, 'ROUTE', unavailable)
     }
     const edge = (previous.y * index.width + previous.x) + '>' + (cell.y * index.width + cell.x)
     const final = cell === planned.at(-1)
-    let costs, transit
+    let costs, shown, transit
     try {
       if (final) {
         landing = landingAt(build, live, user, current, actor, cell.x, cell.y, pass)
@@ -224,7 +228,9 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
         transit = passAt(pass, current.index, actor, cell.x, cell.y)
       }
       const checked = accepts(build, live.state, user, current, actor, step, { charges, transit })
-      costs = checked.costs
+      // Доступность числовой подсказки не меняет подбор обхода.
+      costs = checked.prices ?? checked.costs
+      if (checked.prices) shown = new Set(checked.costs)
       if (checked.args !== step) {
         step = checked.args
         resolved ??= argsFor(offer.input, step, args[offer.input.x], args[offer.input.y])
@@ -247,7 +253,7 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
       excess = extra
       expensive = edge
     }
-    mergeCosts(totals, costs)
+    mergeCosts(totals, costs, shown)
     if (world === live.world) world = live.world.fork()
     const executed = runStep(build, world, current, actor, step, transit, true)
     receipts.push(...current.receipts, ...executed.receipts)
@@ -263,6 +269,7 @@ function traverse(build, live, user, cmd, first, planned, budget, { remember, ch
     previous = cell
   }
   // Не показываем частичную сумму как цену всего маршрута.
-  return { world, offer, receipts, path, args: resolved, costs: throughMemory ? [] : [...totals.values()],
+  const costs = throughMemory ? [] : [...totals.values()].filter(item => !item.hidden)
+  return { world, offer, receipts, path, args: resolved, costs,
     zone, trail, index: current.index, landing, stepEnd: first.stepEnd }
 }

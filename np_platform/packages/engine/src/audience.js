@@ -26,15 +26,15 @@ export function configureAudience(build, schema) {
 
 // Производное скрытие относится только к адресату. Его нельзя записывать
 // в общую сессию, иначе игрок изменит и доступ остальных участников.
-export function recipient(build, live, user, { visibilityOnly = false, sessionId } = {}) {
+export function recipient(build, live, user, { visibilityOnly = false, sessionId, sight } = {}) {
   if (user === GM || !live.fields) return live
   const { state: original } = live
   const hidden = new Set(original.hidden)
   if (build.atlas) for (const id of build.excluded) hidden.add(id)
   if (live.index?.missing) for (const id of live.index.missing) hidden.add(id)
-  let sight
-  if (live.fog) {
-    sight = knowledge(live.fog, user, visibilityOnly)
+  // Ветвь прогноза может получить только исходный обзор, без новой разведки.
+  if (live.fog) sight = knowledge(live.fog, user, visibilityOnly)
+  if (sight) {
     for (const [id, { x, y }] of live.index.positions) {
       if (sight.visible[y * sight.width + x] !== 2) hidden.add(id)
     }
