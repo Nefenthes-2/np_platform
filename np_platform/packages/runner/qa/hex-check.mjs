@@ -419,9 +419,17 @@ async function prediction(t, host) {
     for (const zoom of [false, true]) {
       if (zoom) { await click(tool('zoomIn')); await frame(page) }
       const center = await point(4, 1)
-      const face = await page.locator('[data-predicted] .rn-portrait').boundingBox()
-      close(face.x + face.width / 2, center[0], 1)
-      close(face.y + face.height / 2, center[1], 1)
+      // Since 0.9.4 the face is lifted inside its cell to make room for a
+      // name. Check translation of the full footprint with the same 1px tolerance.
+      const face = await page.locator('[data-predicted] .rn-portrait').evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        const lift = (parseFloat(style.marginBottom) - parseFloat(style.marginTop)) / 2
+        return { x: x + width / 2, y: y + height / 2 + lift, lift }
+      })
+      close(face.x, center[0], 1)
+      close(face.y, center[1], 1)
+      assert.ok(Math.abs(face.lift) < (await page.locator(cell(4, 1)).boundingBox()).height * .15)
       assert.deepEqual(host.status().view.entities.p1.position, xy(4, 2))
       const here = await point(4, 2)
       const hit = await page.evaluate(points => points.map(([x, y]) =>

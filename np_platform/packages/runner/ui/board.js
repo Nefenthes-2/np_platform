@@ -127,8 +127,8 @@ export function createBoard(stage, controls) {
     const bounds = scroller.getBoundingClientRect()
     if (event.clientX >= bounds.left + scroller.clientWidth || event.clientY >= bounds.top + scroller.clientHeight) return
     ignoreClick = null
-    const target = locate(event)
     const pan = space || event.button === 1
+    const target = !pan && locate(event)
     if (space) usedSpace = true
     const kind = !pan && target?.entity && controls.dragKind(target.entity, event.shiftKey)
     if (pan) event.preventDefault()
@@ -223,7 +223,7 @@ export function createBoard(stage, controls) {
   board.addEventListener('click', event => {
     if (event.defaultPrevented || !map || event.target !== board || !event.detail) return
     const target = locate(event)
-    if (target) controls.pick(target)
+    if (target) controls.pick(target, event)
   })
   board.addEventListener('pointermove', event => {
     if (deferred && !drag && event.target === board) locate(event)
@@ -245,6 +245,7 @@ export function createBoard(stage, controls) {
   scroller.addEventListener('keydown', event => {
     if (!event.repeat && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) context(event)
   })
+  scroller.addEventListener('auxclick', event => { if (!free && event.button === 1) event.preventDefault() })
   scroller.addEventListener('dragstart', event => { if (!free) event.preventDefault() })
   window.addEventListener('pointermove', pointerMove)
   window.addEventListener('pointerup', pointerUp)
@@ -577,7 +578,7 @@ export function createBoard(stage, controls) {
   function tileAt(x, y, id) {
     const tile = button('', '', event => {
       if (event.target.closest('.rn-pin') && controls.canMark()) controls.mark(cell.target)
-      else controls.pick(cell.target)
+      else controls.pick(cell.target, event)
     }, 'rn-cell')
     const cell = { button: tile, target: { x, y } }
     tile.tabIndex = -1

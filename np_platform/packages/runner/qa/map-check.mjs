@@ -14,7 +14,7 @@ import { atlasBuild } from './atlas.js'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const shots = process.env.NP_SCREENSHOTS
 const atlas = process.argv.includes('--atlas')
-const errors = [], commands = [], checked = []
+const errors = [], commands = [], checked = [], retiredImages = []
 let host, guest, browser
 
 async function project() {
@@ -142,6 +142,9 @@ async function cameraCampaign(ctx, url) {
   await seen(page,'body[data-ready=true]')
   await click(page,'[data-story=expedition]')
   await click(page,'[data-operation=practice]')
+  // Wait for expedition's first binary image batch before advancing the
+  // scene. An obsolete batch is deliberately revoked by the Web host.
+  await seen(page,cell('12,47') + ' .rn-portrait img')
   await click(page,'[data-panel=post]')
   await play('[data-sheet-action=Заговорить]')
   await play('[data-sheet-action=Согласие]')
@@ -212,6 +215,7 @@ async function narrowCamera(ctx, url, reduced) {
   // оставить там мышь, всплывающий лист закроет обе клетки перетаскивания.
   await page.mouse.move(2, 2)
   await absent(page, '.rn-peek')
+  await seen(page,cell('12,47') + ' .rn-portrait img')
   const initial = await atHero(12)
   const count = commands.length
   await drag(page,number(12),number(14))
@@ -510,10 +514,23 @@ async function bindings() {
   assert.equal(await el(guest, '[data-action=Шаг] kbd').innerText(),'Q')
   assert.equal(await el(host, '[data-action=Шаг] kbd').innerText(),'1')
   assert.equal(await el(guest, '[data-action=Передать] kbd').innerText(),'X')
+  // Передать требует соседа по стороне клетки. Проверяем запрет на той же
+  // раскладке, затем подводим адресата без изменения правил действия.
+  await seen(guest, '[data-action=Передать]:disabled[data-np-hint*="Нет доступных целей"]')
+  await keys.press('x')
+  await absent(guest, '.rn-picker')
+  const near = await dispatch(host, () => drag(host, '61,50', '63,48', { modifiers: ['Shift'] }))
+  assert.deepEqual(near.entities.лев.position, { x: 63, y: 48 })
+  await guest.bringToFront()
+  await seen(guest, '[data-action=Передать]:enabled')
   await keys.press('x')
   await seen(guest, '.rn-picker')
   assert.match(await el(guest, '.rn-picker').innerText(),/Передать ключ/)
   await keys.press('Escape')
+  const back = await dispatch(host, () => drag(host, '63,48', '61,50', { modifiers: ['Shift'] }))
+  assert.deepEqual(back.entities.лев.position, { x: 61, y: 50 })
+  await guest.bringToFront()
+  await seen(guest, '[data-action=Передать]:disabled[data-np-hint*="Нет доступных целей"]')
   const east = await dispatch(guest, () => keys.press('e'))
   assert.equal(east.entities.ира.position.x, 65)
   const west = await dispatch(guest, () => keys.press('ArrowLeft'))
@@ -718,7 +735,12 @@ async function privateCheck() {
   await guest.bringToFront()
   await tool(guest,'dice')
   assert.equal(await guest.locator('[data-runner=referee]').count(),0)
+  const selected = () => guest.locator('input[name=notation]').evaluate(f => f.selectionStart !== f.selectionEnd)
+  assert.equal(await selected(), true)
   await guest.keyboard.press('Escape')
+  assert.equal(await selected(), false, 'Первое Escape снимает выделение формулы')
+  await guest.keyboard.press('Escape')
+  await absent(guest, '.rn-dialog')
   await host.bringToFront()
   await tool(host,'dice')
   await tool(host,'referee')
@@ -747,6 +769,8 @@ async function privateCheck() {
   await dialog.locator('[name=note]').fill('Закрытая заметка ведущего')
   await shot(host,'check')
   await host.keyboard.press('Escape')
+  await absent(host, '.rn-dialog')
+  await guest.bringToFront()
   await tool(guest,'chat')
   assert.equal(await guest.locator('.rn-message').count(),0)
   await tool(host,'dice')
@@ -875,10 +899,17 @@ async function placement() {
   assert.equal(offRoster.turns.participants.includes('щит'),false)
   assert.equal(offRoster.entities.щит.fields.готовность,1)
   assert.equal(offRoster.turns.current,'ира')
-  await click(host,'[data-action=Сигнал]')
-  await seen(host,'.rn-preview.rn-negative')
-  assert.ok(await el(host,'[data-runner=confirm]').isDisabled())
-  await host.keyboard.press('Escape')
+  // The host checks a zero-argument action as soon as the revision changes.
+  // Both the disabled button and the shortcut must respect that refusal.
+  const refused = '[data-action=Сигнал]:disabled[data-np-hint*="Условия действия не выполнены"]'
+  await seen(host, refused)
+  const beforeRetry = commands.length
+  const locked = await el(host, refused).boundingBox()
+  await host.mouse.click(locked.x + locked.width / 2, locked.y + locked.height / 2)
+  await host.keyboard.press('1')
+  await frame(host)
+  assert.equal(await host.locator('.rn-picker').count(), 0)
+  assert.equal(commands.length, beforeRetry)
   await host.keyboard.press('p')
   await seen(host,'[data-runner=place][aria-pressed=true]')
   const set = await dispatch(host, () => host.keyboard.press('ArrowUp'))
@@ -942,7 +973,21 @@ try {
   ctx.setDefaultTimeout(16000)
   ctx.on('page', page => {
     page.on('pageerror', e => errors.push(e.message))
-    page.on('response', r => { if (r.status()>=400) errors.push(r.status() + ' ' + r.url()) })
+    let latestArt = -1
+    page.on('response', r => {
+      // TLS can send a newer image manifest while the old one is loading.
+      // Only a superseded request is expected to retire (see web/server.js).
+      if (r.url().endsWith('/api/image')) {
+        const { art } = r.request().postDataJSON()
+        if (r.ok()) latestArt = Math.max(latestArt, art)
+        if (r.status() === 410) {
+          retiredImages.push(() => assert.ok(Number.isSafeInteger(art) && art < latestArt,
+            'No newer image arrived after HTTP 410 · ' + art + ' → ' + latestArt))
+          return
+        }
+      }
+      if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
+    })
     page.on('request', r => {
       if (r.url().endsWith('/api/dispatch')) commands.push(r.postDataJSON().kind)
       if (page === guest && r.url().endsWith('/api/check')) checked.push(r.postDataJSON())
@@ -952,6 +997,10 @@ try {
     await cameraCampaign(ctx,server.url)
     await narrowCamera(ctx,server.url,false)
     await narrowCamera(ctx,server.url,true)
+  } else if (process.argv.includes('--room')) {
+    await setup(ctx, server.url)
+    await privateCheck()
+    await privateReplies()
   } else {
     await setup(ctx, server.url)
     await windows()
@@ -967,10 +1016,14 @@ try {
     await privateReplies()
     await placement()
   }
+  for (const verify of retiredImages) verify()
+  if (retiredImages.length) console.log('Запросы сменившихся портретов ·', retiredImages.length)
   assert.deepEqual(errors, [])
   console.log('NP Runner · большой стол OK')
 } catch(error) {
   console.error('Ошибка проверки', errors, commands)
+  for (const page of [host, guest]) if (page && !page.isClosed())
+    console.error('Окно', await page.locator('.rn-dialog-title,dialog[open] h2').allTextContents())
   if (host && !host.isClosed()) await shot(host,'host-failure').catch(()=>{})
   if (guest && !guest.isClosed()) await shot(guest,'guest-failure').catch(()=>{})
   throw error

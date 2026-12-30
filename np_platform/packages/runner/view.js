@@ -159,8 +159,8 @@ export function mountRunner(root, api) {
   markTool.before(ink.button)
   const picker = actionPicker({ access, panel: pickerPanel, board, api, dispatch, cancel, report, inspect: refreshHints,
     canWalk: id => !busy && !disposed && !modal.active() && !panelOpen() && !!screen.getClientRects().length &&
-      !chat.contains(document.activeElement) && state.view?.turns.mode === 'free' &&
-      acting()?.id === id && canAct(state.view, acting()) })
+      !document.hidden && !chat.contains(document.activeElement) && !state.view?.paused && !gesture &&
+      selected === id && acting()?.id === id && !waiting(state.view, acting()) && canAct(state.view, acting()) })
   const modal = dialogs({ layer, body, status: () => state, api, update, report, dispatch, choose,
     acting, quickActions, bindings: () => keys, saveBindings, chat: () => { if (chat.hidden) toggleChat(); chatWindow.raise(); draft.focus() } })
   const timer = tableClock({ screen, dispatch, report,
@@ -872,11 +872,11 @@ export function mountRunner(root, api) {
     picker.pick(target)
     const field = pickerPanel.querySelector('input,select,textarea')
     if (field) field.focus()
-    else if (state.view.turns.mode === 'turns' && !state.view.paused) board.focus(target)
+    else if (picker.active()) board.focus(target)
   }
 
-  function pick(target) {
-    if (busy || ink.active()) return
+  function pick(target, event) {
+    if (busy || ink.active() || palette.active || (event?.detail > 1 && !picker.active())) return
     if (marking) return openMark(target)
     showControls()
     const pickActor = selectedAction?.input?.kind === 'entity' || picker.choosingGroup()
@@ -885,7 +885,7 @@ export function mountRunner(root, api) {
         !canShare(state.view, selected, selectedAction, target))
       return choose(target.entity.id, false)
     if (picker.active()) {
-      picker.pick(target)
+      picker.pick(target, false, false, event)
       if (!order.hidden) order.focus({ preventScroll: true })
       return
     }
@@ -905,7 +905,7 @@ export function mountRunner(root, api) {
         target.light === 2 && entity.position &&
         distance(state.view.map, entity.position, target) === 1
       start(moves[0])
-      picker.pick(target, false, auto)
+      picker.pick(target, false, auto, event)
     } else if (entity?.actions.some(a => a.input?.kind === 'cell')) report(t('Сначала выберите действие.'))
     else inspect(target)
   }
@@ -1576,12 +1576,12 @@ export function mountRunner(root, api) {
 
   function pressTable(event) {
     if (!event.target.closest?.('.rn-turn-cue')) turns.dismiss()
-    stopSteps()
+    stopSteps(event.button === 0 && board.surface.board.contains(event.target))
   }
 
-  function stopSteps() {
+  function stopSteps(keepPress = false) {
     stopDirection()
-    picker.stopAuto()
+    picker.stopAuto(keepPress)
   }
 
   function suspendInput() {
@@ -1598,7 +1598,7 @@ export function mountRunner(root, api) {
 
   function keyboard(event) {
     if (panelOpen()) return suspendInput()
-    if (!event.repeat) stopDirection()
+    if (!event.repeat) stopSteps()
     if (event.defaultPrevented || !screen.getClientRects().length || event.altKey || event.isComposing) return
     if (event.repeat) {
       if (event.key === 'Enter' && screen.contains(event.target) && event.target.closest?.('button')) event.preventDefault()

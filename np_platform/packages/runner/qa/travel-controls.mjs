@@ -99,13 +99,18 @@ async function room(project, exercise) {
     return { cmd: request.postDataJSON(), drop() {
       release('drop')
       pending.delete(release)
-    }, async resume() {
+    }, async resume({ held = false } = {}) {
       release()
       pending.delete(release)
       const response = await request.response()
       assert.equal(response.status(), 200)
       const reply = (await response.json()).result
-      if (method === 'dispatch') { await synced(); await settle() }
+      if (method === 'dispatch') {
+        await synced()
+        // While held, a second intentional request can already own aria-busy.
+        // Waiting for idle here would deadlock that request's release.
+        if (!held) await settle()
+      }
       return reply
     } }
   }
@@ -132,7 +137,12 @@ async function room(project, exercise) {
     await page.route(u => u.origin !== new URL(server.url).origin, route => route.abort())
     page.on('pageerror', e => errors.push(e.message))
     page.on('request', r => {
-      if (r.url().endsWith('/api/check')) checks.push(r.postDataJSON())
+      // The action panel also asks about Signal on every new revision.
+      // Keep every movement check, including an unexpected probe or route.
+      if (r.url().endsWith('/api/check')) {
+        const cmd = r.postDataJSON()
+        if (cmd.action !== 'Signal' || cmd.kind !== 'action') checks.push(cmd)
+      }
       if (r.url().endsWith('/api/dispatch')) commands.push(r.postDataJSON())
     })
     page.on('response', r => { if (!r.ok()) errors.push(r.status() + ' ' + new URL(r.url()).pathname) })
@@ -278,7 +288,10 @@ async function repeat({ page, status, rival, hold, commands }) {
     await rival(walk(3, 4))
     await wait(420)
     assert.equal(commands.length, 1)
-    const second = await hold('dispatch', () => first.resume())
+    const second = await hold('dispatch', async () => {
+      const result = await first.resume({ held: true })
+      assert.ok(result.ok && !result.duplicate)
+    })
     await page.keyboard.up('ArrowRight')
     assert.notEqual(first.cmd.requestId, second.cmd.requestId)
     assert.equal(second.cmd.revision, first.cmd.revision + 2)

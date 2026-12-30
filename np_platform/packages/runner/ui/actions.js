@@ -299,10 +299,13 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
     panel.append(form)
     let generation = 0, choice, args, checking = false, submitted = false, dragging = false
     let frame, timer, dragTimer, routeTimer, requestId, immediate, intent, path = new Set()
+    let firstPress, confirmed
     const resultFor = key => intent && intent.key === key ? intent.result : results.get(key)
     const active = current = { select, hint, confirm, mapGroup, rebase, stop, chosen: () => !!choice,
       area: () => area && { area, choice },
-      stopAuto: () => {
+      stopAuto: keepPress => {
+        if (!keepPress) firstPress = null
+        confirmed = null
         if (!immediate) return
         immediate = null
         queueMicrotask(pump)
@@ -369,7 +372,8 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       confirm.setAttribute('aria-label', caption)
       const title = choice ? (destination ? '(' + choice.x + ', ' + choice.y + ')' :
         buttons.get(choice.entity.id)?.textContent ?? choice.entity.label) : ''
-      const waiting = args ? t('Проверка…') : t('Укажите параметры действия.')
+      const waiting = !args ? t('Укажите параметры действия.') : confirmed
+        ? t('Проверяем путь перед движением. Esc для отмены.') : t('Проверка…')
       const any = [...results.values()].some(entry => entry.ok)
       const none = !any && !checking && !tasks.length && results.size
       const fallback = none ? movement ? t('Нет доступных шагов. Проверьте ресурсы.')
@@ -380,7 +384,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       const text = chosen ? (together ? t('Вместе') + ' · ' : '') + (result?.text || waiting) : args ? fallback : waiting
       actionButton(confirm, submitted ? t('Выполняется…') : dragging ? t('Дождитесь окончания перетаскивания.')
         : result?.ok ? '' : text, moveHint)
-      if (movement && !confirm.disabled) confirm.dataset.npHint = t('Подтвердить движение (Enter)')
+      if (movement && !confirm.disabled) confirm.dataset.npHint = t('Подтвердить движение (Enter или двойной щелчок по клетке)')
       info.classList.toggle('rn-negative', result?.ok === false || (!chosen && !!none))
       const prefix = title && title + ' · '
       if (info.textContent !== prefix + text) info.replaceChildren(prefix && el('strong', '', prefix), text)
@@ -389,8 +393,14 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
         text: [action.label, mapGroup && mapGroup.readable(), prefix + text].filter(Boolean).join(' · ')
       }
       inspect()
-      // Только непосредственный свободный шаг по явному клику. Маршрут,
-      // цена или открытый диалог требуют нового подтверждения.
+      // Второй щелчок подтверждает уже начатую проверку. Для очереди,
+      // отрицательного ответа и повторного входа в refresh команды нет.
+      if (confirmed && result?.ok != null && confirmed === keyOf(choice)) {
+        confirmed = null
+        if (result.ok && !confirm.disabled && sameArgs() && canWalk(entity.id)) confirm.click()
+        return
+      }
+      // Одиночный щелчок выполняет только бесплатный соседний шаг.
       if (immediate && result && immediate === keyOf(choice)) {
         immediate = null
         if (result.ok && result.free && !confirm.disabled && canWalk(entity.id)) confirm.click()
@@ -553,7 +563,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
         trail: path.has(key), text: result?.directMiss && chosen ? t('Проверка…') : result?.text }
     }
 
-    function select(target, drag = false, auto = false) {
+    function select(target, drag = false, auto = false, event) {
       if (submitted) return
       if (mapGroup) {
         if (!mapGroup.toggle(target.entity?.id))
@@ -564,6 +574,22 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       if (reference && !buttons.has(target.entity?.id)) return report(t('Выберите объект подходящего типа.'), true)
       if (destination && target.x == null) return report(t('Выберите клетку на карте.'), true)
       if (drag && dragging && keyOf(choice) === keyOf(target)) return
+      const mouse = movement && !drag && !dragging && args && event?.detail > 0 && event.button === 0 &&
+        (!event.pointerType || event.pointerType === 'mouse') &&
+        !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+      const key = keyOf(target)
+      // Native click counts respect the user's OS speed. During a redraw
+      // the new button can receive a new count, but its cell must still match.
+      const twice = mouse && firstPress && key === firstPress.key && key === keyOf(choice) &&
+        (event.detail === 2 || (event.detail === 1 && event.timeStamp - firstPress.time <= 430))
+      firstPress = mouse && !twice && event.detail === 1 ? { key, time: event.timeStamp } : null
+      confirmed = null
+      if (twice) {
+        immediate = null
+        confirmed = key
+        refresh()
+        return
+      }
       const release = dragging && !drag && intent?.key === keyOf(target)
       dragging = drag
       immediate = auto && travel && !drag && !fields.length && !groups.length &&
@@ -595,7 +621,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
 
     function stop() {
       resetHints()
-      intent = immediate = null
+      intent = immediate = firstPress = confirmed = null
       cancelAnimationFrame(frame)
       frame = null
       clearTimeout(timer)
@@ -663,7 +689,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
           const text = blocked(choice) || ((lostPath || choice.light !== intent.light) && t('Обзор изменился. Выберите клетку заново.')) ||
             (changed && (currentIds.length ? t('Клетка занята. Выберите её заново.') : t('Клетка освободилась. Выберите её заново.')))
           if (text || intent.result?.blocked) {
-            immediate = null
+            immediate = confirmed = firstPress = null
             intent = { ...intent, result: { ok: false, blocked: true,
               text: text || t('Состояние изменилось. Выберите клетку заново.') } }
           }
@@ -686,6 +712,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
       const result = resultFor(keyOf(choice))
       if (!result?.ok) return
       submitted = true
+      firstPress = confirmed = immediate = null
       refresh()
       try {
         const answer = await dispatch(command(choice, result.kind), result.path)
@@ -706,7 +733,7 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
     active: () => !!current,
     chosen: () => current?.chosen(),
     summary: () => current?.summary,
-    stopAuto: () => current?.stopAuto(),
+    stopAuto: keepPress => current?.stopAuto(keepPress),
     choosingGroup: () => !!current?.mapGroup,
     groupPrompt: () => current?.mapGroup?.available ? t('Выберите цели') : t('Нет видимых целей'),
     rebase: (...args) => current?.rebase(...args),
