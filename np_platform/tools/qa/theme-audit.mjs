@@ -246,6 +246,17 @@ async function sample(page, name) {
   try {
     for (const id of themes) {
       await theme(page, id)
+      if (id !== 'emerald' && ['desktop-library', 'web-library'].includes(name)) {
+        const contrast = await page.locator('#library button.np-primary').evaluate(button => {
+          const luminance = color => color.match(/\d+/g).slice(0, 3).map(v => Number(v) / 255)
+            .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+          const light = luminance(getComputedStyle(button).backgroundColor)
+          const dark = luminance(getComputedStyle(button.querySelector('svg')).color)
+          return (light + 0.05) / (dark + 0.05)
+        })
+        assert.ok(contrast >= 4.5, name + ' · ' + id + ' · play icon contrast ' + contrast)
+      }
       proxies.push(await page.evaluate(() => getComputedStyle(document.querySelector(
         'body[data-component=platform],.np-head')).getPropertyValue('--np-panel').trim()))
       rows.push(await page.evaluate(computedPanels))

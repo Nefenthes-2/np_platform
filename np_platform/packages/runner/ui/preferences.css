@@ -279,7 +279,7 @@
     & :is(.np-cover, .np-shelf-list img, #scene-art) { border-color: var(--np-line) }
     & .np-cover { background: var(--np-panel); outline-color: var(--np-rule) }
     & .np-cover::before { background: linear-gradient(90deg, var(--np-panel) 57%, transparent 76%) }
-    & :is(h1, .np-edition, #np-recover, button svg, .local-note svg) { color: var(--np-gold) }
+    & :is(h1, .np-edition, button svg, .local-note svg), & #np-recover { color: var(--np-gold) }
     & :is(#story-title,#story-description,.np-stats) { color: var(--np-ink) }
     & :is(#story-hint,.local-note) { color: var(--np-muted) }
     & button:not(.np-primary) {
