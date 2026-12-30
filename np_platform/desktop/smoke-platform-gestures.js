@@ -155,7 +155,7 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
   await frame('cell', middle)
   await gesture(middle, { button: 'right' })
   await exists(blank)
-  assert.match(await text(tool('cell-menu')), /Клетка 4, 3/)
+  assert.match(await text(tool('cell-menu')), /Клетка\s+\(4, 3\)/)
   await frame('blank', blank)
   await click(blank)
   await ready()
