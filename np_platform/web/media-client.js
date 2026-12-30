@@ -1,3 +1,4 @@
+import { pictureIds } from '../packages/runner/src/picture-ids.js'
 import { checkRef, mediaLimit, sha256, verifiedData, viewerScope } from './media.js'
 
 // Only exact, uncompressed bodies from the local binary protocol. Fetch must
@@ -19,8 +20,7 @@ export async function mediaBytes(response, mime, ref) {
 }
 
 function visibleRefs({ view, portraits }) {
-  const known = new Set(Object.values(view?.entities ?? {}).map(entity => entity.portrait))
-  if (view?.map?.background && !view.map.fog) known.add(view.map.background)
+  const known = pictureIds(view)
   const refs = new Map(), hashes = new Map()
   let total = 0
   for (const [id, ref] of Object.entries(portraits)) {

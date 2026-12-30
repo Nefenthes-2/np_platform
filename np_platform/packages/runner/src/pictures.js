@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { pictureId, pictureIds } from './picture-ids.js'
+
+export { pictureId, pictureIds }
 
 // Лимиты проекта для изображений в памяти. Сеть не принимает пути,
 // имена файлов или чужие data URL в качестве источника картинки.
@@ -9,17 +12,8 @@ export const pictureLimits = Object.freeze({
   chunk: 96 * 1024, inline: 64 * 1024,
 })
 export const pictureMime = mime => typeof mime === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(mime)
-export const pictureId = id => typeof id === 'string' && id.length > 0 && id.length <= 256
 export const encodedLength = size => 4 * Math.ceil(size / 3)
 export const pictureKey = ({ mime, sha256 }) => mime + '/' + sha256
-
-export function pictureIds(view) {
-  const keys = new Set()
-  for (const entity of Object.values(view.entities ?? {}))
-    if (pictureId(entity.portrait)) keys.add(entity.portrait)
-  if (pictureId(view.map?.background) && !view.map.fog) keys.add(view.map.background)
-  return keys
-}
 
 // Сумма исходных байтов совпадает с индексом проекта. Проверяем каноническую
 // последнюю группу отдельно, без второй полной строки Base64 для фона 4K.

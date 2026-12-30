@@ -15,6 +15,7 @@ const files = new Set([
   '/desktop/mark.svg', '/desktop/theme.css', '/desktop/library.css', '/desktop/library.js', '/desktop/catalog.js',
   '/desktop/panels.css', '/desktop/question.js', '/desktop/sound.js', '/desktop/sound-set.js',
   '/desktop/music-transfer.js', '/desktop/sound.css', '/packages/runner/src/music-format.js',
+  '/packages/runner/src/picture-ids.js',
   ...['preferences', 'catalog', 'terrain'].map(part => '/packages/runner/ui/palette-' + part + '.js'),
   '/packages/runner/view.js', '/packages/runner/style.css',
   '/packages/runner/locale.js', '/packages/shared/wording.js',
