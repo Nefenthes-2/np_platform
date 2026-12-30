@@ -72,11 +72,11 @@ export function partyBytes(home, trip) {
   return encodeSave(home.basis, partySnapshot(home, trip))
 }
 
-export function proposedParty(home, { build, session, source, sample, basis = build, choices, startSeed, stock = build, workshop }) {
+export function proposedParty(home, { build, session, source, sample, basis = build, choices, startSeed, stock = build, workshop }, { accessEdit = false } = {}) {
   const library = transferLibrary(home, build)
   const next = {
     basis, build, stock, workshop, choices, source, session, sample, startSeed, library,
-    changes: home.changes.rebase(build),
+    changes: home.changes.rebase(build, { accessEdit }),
     ...(library && { libraryStamp: randomUUID() }),
   }
   // Transfer compatibility, hidden references and combined size are checked

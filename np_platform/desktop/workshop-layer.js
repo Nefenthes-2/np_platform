@@ -6,6 +6,7 @@ import { digest, checkJson } from '../packages/project/src/json.js'
 import { configurePacks } from '../packages/project/src/packs.js'
 import { resolveLayers, emptyReport } from '../packages/project/src/overlays.js'
 import { describeProject } from '../script.js'
+import { applyAccess } from './workshop-access.js'
 import { applyFormula } from './workshop-formulas.js'
 
 const has = Object.hasOwn
@@ -31,7 +32,7 @@ export function firstMap({ width, height, grid }, policy = 'square') {
 }
 
 function unpack(work) {
-  const shape = ['version','objects','types','labels','formulas','templates','map']
+  const shape = ['version','objects','types','labels','formulas','templates','map','access']
   record(checkJson(work, 'workshop'), 'workshop', shape)
   requireValue(work.version === 1, 'Нужна поддерживаемая версия правок мастерской.')
   for (const kind of ['objects','types','labels','formulas','templates']) {
@@ -147,6 +148,7 @@ export function workshopBuild(stock, source, choices, layer) {
   let script = structuredClone(stock.script)
   addTypes(script, layer)
   putMembers(campaign, script, stock, layer)
+  applyAccess(campaign.ui, layer.access)
   // An empty ruleset can retain click-to-target hints before its first board.
   // Until then use its numeric arguments just like an ordinary unmapped game.
   // Rebuilding from stock restores every hint once the GM adds the board.

@@ -3,6 +3,7 @@ import { digest } from '../packages/project/src/json.js'
 import { record } from '../packages/project/src/checks.js'
 import { proposedParty } from './party-state.js'
 import { workshopCatalog } from './workshop-catalog.js'
+import { workshopAccess } from './workshop-access.js'
 import { editLayer } from './workshop-edits.js'
 import { workshopBuild } from './workshop-layer.js'
 
@@ -18,7 +19,8 @@ function prepare(current, stamp, edit, people) {
   if (reset && edit.kind !== 'convert') throw Error('Правка не меняет партию.')
   const { session } = current.session.workshop(current.build, reset ? current.build : build, { replace: replace ?? [] })
   for (const seat of people()) session.view(seat.gm ? 'gm' : seat.id)
-  const next = proposedParty(current, { build, stock, source, choices, basis, sample, startSeed, session, workshop: work })
+  const next = proposedParty(current, { build, stock, source, choices, basis, sample, startSeed, session, workshop: work },
+    { accessEdit: edit.kind === 'access' })
   return { next, preview: { title, lines, ...(group && { group }), ...(id && { id }) } }
 }
 
@@ -41,6 +43,11 @@ export function gameWorkshop({ home, away, people, install }) {
     if (op === 'workshop.list') {
       record(data, 'Мастерская', [])
       return workshopCatalog(current, tag).catalog
+    }
+    if (op === 'workshop.access') {
+      record(data, 'Доступ', ['stamp','id'])
+      if (data.stamp !== tag) stale()
+      return workshopAccess(current, view, data.id)
     }
     if (op === 'workshop.preview') {
       plan = undefined

@@ -91,7 +91,7 @@ export function workshopCatalog(home, stamp) {
   const family = new Set((stock.templates ?? []).map(row => row.id))
   const entriesById = new Map()
   const sources = []
-  function add(kind, id, label, entity, ui) {
+  function add(kind, id, label, entity, ui, hidden = false) {
     const { type } = entity
     const definition = schema.types[type]
     if (definition.abstract) return
@@ -100,7 +100,7 @@ export function workshopCatalog(home, stamp) {
       return entry?.type === 'Number' && entry.writable && !entry.computed && !entry.constant && !entry.relation
     }
     const fields = fieldSet({ schema, entities, self, build }, entity, kind === 'type' ? undefined : id)
-    const item = { id: kind + ':' + id, label, kind, type, fields,
+    const item = { id: kind + ':' + id, label, kind, type, fields, ...(hidden && { hidden: true }),
       blank: simpleBlank(type, definition), canPlace: !!map && coordinate(map.x) && coordinate(map.y) }
     if (kind === 'template' && Object.values(entity.relations ?? {}).flat()
       .some(link => link !== id && family.has(link))) item.linked = true
@@ -113,10 +113,10 @@ export function workshopCatalog(home, stamp) {
   for (const [id, entity] of entries(build.script.entities)) {
     const origin = build.origins[id], ui = build.ui.entities[id]
     add(origin === 'rules' ? 'rules' : origin?.startsWith('packs[') ? 'pack' : 'campaign',
-      id, ui?.label ?? id, entity, ui)
+      id, ui?.label ?? id, entity, ui, view.entities[id]?.hidden)
   }
-  for (const template of stock.templates ?? []) add('template', template.id, template.label, template.entity, template.ui)
-  for (const template of personal) add('personal', template.id, template.label, template.entity, template.ui)
+  for (const template of stock.templates ?? []) add('template', template.id, template.label, template.entity, template.ui, template.hidden)
+  for (const template of personal) add('personal', template.id, template.label, template.entity, template.ui, template.hidden)
   const group = !entities.length && stock.templates?.length ? groupFor(stock.templates, schema) : null
   const catalog = {
     stamp, nextId: next(), name: build.name, map, grids: build.grid === 'both' ? ['square','hex'] : [build.grid ?? 'square'],

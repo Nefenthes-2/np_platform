@@ -195,12 +195,16 @@ function authoredInputs(ctx, id, view) {
   return { origin, inputs }
 }
 
-function publicSource(ctx, id) {
+function commonSource(ctx, id) {
   return own(ctx.script.entities, id) && !ctx.scene.hidden.includes(id) && !ctx.ui?.entities?.[id]?.ownerField
 }
 
+function publicSource(ctx, id) {
+  return commonSource(ctx, id) && (ctx.ui?.entities?.[id]?.visibility ?? 'public') === 'public'
+}
+
 function shareable(ctx, id) {
-  return publicSource(ctx, id) && !ctx.terrains.has(id) && ctx.scene.atlas?.id !== id
+  return commonSource(ctx, id) && !ctx.terrains.has(id) && ctx.scene.atlas?.id !== id
 }
 
 function safeField(ctx, type, field, def) {
@@ -217,11 +221,11 @@ function coordinate(ctx, type, field) {
 
 function privateId(ctx, value, view) {
   return typeof value === 'string' && (view?.entities?.[value]?.hidden ||
-    (own(ctx.script.entities, value) && !shareable(ctx, value)))
+    (own(ctx.script.entities, value) && (!shareable(ctx, value) || (view && !publicSource(ctx, value)))))
 }
 
 function templateOf(ctx, origin, id, inputs, view) {
-  requireThat(shareable(ctx, origin),
+  requireThat(shareable(ctx, origin) && (!view || publicSource(ctx, origin)),
     'Скрытый объект, личную вещь или основу карты нельзя сохранить как образец.')
   const base = ctx.initial()
   const row = base.rows[origin], { type } = row
@@ -234,7 +238,7 @@ function templateOf(ctx, origin, id, inputs, view) {
       const target = row.relations?.[field]
       const common = typeof target === 'string' && shareable(ctx, target) &&
         !ctx.pieces.has(target) && !ctx.scene.participants.includes(target) &&
-        (!view || (own(view.entities, target) && !view.entities[target].hidden))
+        (!view || (publicSource(ctx, target) && own(view.entities, target) && !view.entities[target].hidden))
       requireThat(publicField(ctx.build, type, field) && (target === origin || common),
         'Для обязательной связи «' + field + '» выберите безопасную привязку в Maker.')
       relations[field] = target === origin ? id : target
@@ -310,10 +314,13 @@ function details(ctx, address, item) {
     const source = ctx.parameterSources.get(parameterKey(id, field)) ?? ctx.winners.get(JSON.stringify(path)) ?? fallback
     const layer = ctx.build.packReport?.layers.find(row => row.id === source)
     if (layer) info.sourceKind = layer.kind
-    if (!publicSource(ctx, id) || !publicField(ctx.build, type, field) || privateId(ctx, item.value))
+    if (!publicSource(ctx, id) || !publicField(ctx.build, type, field) || privateId(ctx, item.value) ||
+        (typeof item.value === 'string' && own(ctx.script.entities, item.value) && !publicSource(ctx, item.value)))
       info.warnings.push('Параметр «' + label + '» закрыт от части игроков. Проверьте значение перед выдачей.')
     return { ...info, label, id, field, source, before, after: item.value }
   }
+  if (!publicTemplate(ctx, item))
+    info.warnings.push('Доступ к образцу «' + item.label + '» изменился. Для экспорта выберите другие правки.')
   const { portrait } = appearance(ctx, item)
   if (portrait) info.assetIds.push(portrait)
   if (Object.keys(item.template.fields).some(field => coordinate(ctx, item.template.type, field)))
@@ -322,6 +329,14 @@ function details(ctx, address, item) {
     info.warnings.push('Проверьте обязательные связи образца «' + item.label + '» в целевой кампании.')
   const source = ctx.winners.get(JSON.stringify(['entities', origin, 'type'])) ?? fallback
   return { ...info, id, label: item.label, source, before: null, after: item.template }
+}
+
+// A template captured before a visibility change can stay in a private save.
+// Recheck the original and the referenced objects before handing out a copy.
+function publicTemplate(ctx, item) {
+  const links = [...Object.values(item.template.relations ?? {}), ...Object.values(item.template.fields)]
+  return publicSource(ctx, item.origin) && links.every(value =>
+    typeof value !== 'string' || !own(ctx.script.entities, value) || publicSource(ctx, value))
 }
 
 function exportParts(ctx, changes, keys) {
@@ -345,6 +360,7 @@ function exportParts(ctx, changes, keys) {
       if (!own(entities, id)) entities[id] = { fields: {} }
       entities[id].fields[row.field] = row.value
     } else {
+      requireThat(publicTemplate(ctx, row), 'Доступ к образцу «' + row.label + '» изменился. Исключите его из экспорта.')
       entities[id] = row.template
       ui.entities[id] = appearance(ctx, row)
     }
@@ -383,7 +399,7 @@ function checkEntry(ctx, row) {
   return { address: entityKey(row.id), original: false }
 }
 
-function compatible(previous, ctx, row) {
+function compatible(previous, ctx, row, accessEdit) {
   if (row.kind === 'library') return
   const id = row.kind === 'parameter' ? row.id : row.origin
   requireThat(own(ctx.script.entities, id) && previous.script.entities[id].type === ctx.script.entities[id].type &&
@@ -395,12 +411,13 @@ function compatible(previous, ctx, row) {
     requireThat(old.def.type === next.def.type, 'Изменился тип параметра «' + row.field + '».')
     const visibility = source => source.scene.hidden.includes(id) ? 'gm'
       : fieldMeta(source.build, old.type, row.field)?.visibility ?? 'public'
-    requireThat(visibility(previous) === visibility(ctx) || visibility(previous) === 'public' || visibility(ctx) === 'gm',
+    requireThat(accessEdit || visibility(previous) === visibility(ctx) || visibility(previous) === 'public' ||
+      ['gm','private'].includes(visibility(ctx)),
       'Расширен доступ к параметру «' + row.field + '».')
   }
 }
 
-function model(ctx, saved, { previous, revision = 0, events = [] } = {}) {
+function model(ctx, saved, { previous, revision = 0, events = [], accessEdit = false } = {}) {
   const { build } = ctx
   let changes = new Map()
   if (saved !== undefined) {
@@ -415,7 +432,7 @@ function model(ctx, saved, { previous, revision = 0, events = [] } = {}) {
     revision = saved.revision
     const seen = new Set()
     for (const row of structuredClone(saved.changes)) {
-      if (previous) compatible(previous, ctx, row)
+      if (previous) compatible(previous, ctx, row, accessEdit)
       const { address, original } = checkEntry(ctx, row)
       requireThat(!seen.has(address), 'Повтор адреса изменения ведущего.')
       seen.add(address)
@@ -521,6 +538,18 @@ function model(ctx, saved, { previous, revision = 0, events = [] } = {}) {
       return put({ kind: 'library', templates: structuredClone(templates) }, author)
     },
     capture,
+    templates(view) {
+      const origins = new Map()
+      for (const entry of view.journal) {
+        if (entry.kind !== 'stamp') continue
+        const base = origins.get(entry.command.source) ?? entry.command.source
+        for (const item of entry.created) origins.set(item, base)
+      }
+      return Object.values(view.entities).filter(item => {
+        const id = origins.get(item.id) ?? item.id
+        return !item.hidden && publicSource(ctx, id) && shareable(ctx, id)
+      }).map(({ id, label }) => ({ id, label: label ?? id }))
+    },
     list: () => structuredClone([...changes].map(([address, row]) => details(ctx, address, row))),
     preview: keys => exportParts(ctx, changes, keys),
     exclude(address, excluded, author = 'Ведущий') {
@@ -534,9 +563,9 @@ function model(ctx, saved, { previous, revision = 0, events = [] } = {}) {
       return commit(address, undefined, 'remove', author)
     },
     save,
-    rebase(next) {
+    rebase(next, { accessEdit = false } = {}) {
       requireThat(next.projectId && next.projectId === build.projectId, 'Нужна редакция той же кампании.')
-      return model(context(next), save(), { previous: ctx, revision, events })
+      return model(context(next), save(), { previous: ctx, revision, events, accessEdit })
     },
   }
 }

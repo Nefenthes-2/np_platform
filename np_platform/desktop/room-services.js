@@ -146,8 +146,7 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
       return { pending: !seat.host }
     }
     if (op === 'changes.list') {
-      const templates = away() ? [] : Object.entries(session.view('gm').entities)
-        .filter(([, e]) => !e.hidden).map(([id, e]) => ({ id, label: e.label ?? id }))
+      const templates = away() ? [] : model.templates(session.view('gm'))
       return { revision: model.revision, items: model.list(), templates, history: model.history()?.events ?? [] }
     }
     if (model.revision !== data.revision) stale()

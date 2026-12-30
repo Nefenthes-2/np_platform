@@ -2,6 +2,8 @@ import { groupInstances, planEntityGroup } from '../packages/shared/entity-group
 import { blankTypeName } from '../packages/project/blank-type.js'
 import { record, text, scriptName } from '../packages/project/src/checks.js'
 import { emptyLayer, firstMap } from './workshop-layer.js'
+import { brushSource, changeAccess } from './workshop-access.js'
+import { fillCard } from '../packages/shared/entity-access.js'
 import { uniqueId } from './workshop-catalog.js'
 
 const has = Object.hasOwn
@@ -98,9 +100,9 @@ function member(work, home, edit, env) {
     'Для пустого объекта задайте свои поля. Для образца выберите его значения.')
   const entity = specimen ? typed(specimen, edit, env, id) : newBlank(work, home.build, id, edit.custom)
   const label = checkedName(edit.label ?? (old && old.label !== id ? old.label : specimen?.item.label ?? id))
-  const ui = { ...specimen?.ui, label }
+  const ui = { ...fillCard(replacing && home.build.ui.entities[id], specimen?.ui), label }
   const stock = home.stock ?? home.build
-  const hidden = edit.hidden ?? old?.hidden ?? false
+  const hidden = edit.hidden ?? !!(old?.hidden || specimen?.item.hidden)
   // Сцена хранит исходное скрытие. Показ и скрытие за столом уже есть в журнале.
   const initiallyHidden = replacing && home.build.scene.hidden.includes(id)
   const row = { id, entity, ui, participant: edit.participant ?? old?.participant ?? false,
@@ -115,6 +117,7 @@ function member(work, home, edit, env) {
     requireValue(!old.position || edit.position, 'При замене фигуры сохраните размещение на карте.')
     if (prior?.board !== undefined) requireValue(prior.board === row.board, 'Выберите прежнюю доску заготовки.')
     work.labels = work.labels.filter(r => r.id !== id)
+    if (work.access) delete work.access.entities[id]
   }
   replace(work.objects, row)
   const lines = [id + ' · ' + label + ' · ' + entity.type,
@@ -125,7 +128,7 @@ function member(work, home, edit, env) {
   return { title: replacing ? 'Преобразовать объект' : 'Создать объект', id, lines, replace: replacing ? [id] : [] }
 }
 
-function capture(work, home, id, label) {
+function capture(work, home, id, label, view) {
   const saved = home.session.save().world.entities
   requireValue(has(saved, id), 'На столе нет этого объекта.')
   const { type, fields, relations, constants } = saved[id]
@@ -135,8 +138,8 @@ function capture(work, home, id, label) {
   const resolve = value => value === id ? template : value
   if (relations) entity.relations = Object.fromEntries(entries(relations)
     .map(([name,value]) => [name, Array.isArray(value) ? value.map(resolve) : resolve(value)]))
-  const ui = { ...home.build.ui.entities[id], label }
-  work.templates.push({ id: template, label, entity, ui })
+  const ui = { ...home.build.ui.entities[brushSource(view, id)], label }
+  work.templates.push({ id: template, label, entity, ui, ...(view.entities[id].hidden && { hidden: true }) })
   return { title: 'Добавить в шаблоны', id, lines: [label + ' · ' + type,
     'Сохранятся исходные значения полей без временных статусов и прав управления.',
     'Шаблон будет доступен ведущему в этой партии и её сохранении.'] }
@@ -152,13 +155,16 @@ export function editLayer(home, edit, env) {
     case 'convert':
       result = member(work, home, edit, env)
       break
+    case 'access':
+      result = changeAccess(work, home, edit, env)
+      break
     case 'capture':
     case 'rename': {
       record(edit, 'Правка', ['kind','id','label'])
       const label = checkedName(edit.label)
       const live = catalog.entities.find(item => item.id === id)
       requireValue(live, 'Объект больше не доступен.')
-      if (kind === 'capture') result = capture(work, home, id, label)
+      if (kind === 'capture') result = capture(work, home, id, label, env.view)
       else {
         requireValue(live.authored, 'Сохраните копию кисти как шаблон, чтобы дать ей новое имя.')
         requireValue(live.label !== label, 'Введите новое название.')
@@ -207,8 +213,10 @@ export function editLayer(home, edit, env) {
       for (const row of rows) {
         const target = old && row.id === id
         const base = target && home.stock.script.entities[id]
-        replace(work.objects, { id: row.id, entity: row.entity, ui: { ...row.ui, label: row.label },
-          concealed: target ? home.build.scene.hidden.includes(id) : false, participant: target ? old.participant : false,
+        const ui = { ...fillCard(target && home.build.ui.entities[id], row.ui), label: row.label }
+        if (target && work.access) delete work.access.entities[id]
+        replace(work.objects, { id: row.id, entity: row.entity, ui,
+          concealed: !!row.hidden || !!(target && home.build.scene.hidden.includes(id)), participant: target ? old.participant : false,
           ...(base && { replaces: base.type }) })
       }
       if (old) work.labels = work.labels.filter(row => row.id !== id)
@@ -216,7 +224,7 @@ export function editLayer(home, edit, env) {
         group: { labels: rows.map(row => row.label) },
         lines: [old ? 'Поля и название заготовки заменятся. Её ID, участие и видимость сохранятся.'
           : 'Вне карты, без управления и очереди. Видимость определяется правилами стола.',
-          ...rows.map(row => row.id + ' · ' + row.label),
+          ...rows.map(row => row.id + ' · ' + row.label + (row.hidden ? ' · Скрыт от игроков' : '')),
           ...(group.omitted.length ? ['Без необязательных ссылок на ' + group.omitted.join(', ')] : [])] }
       break
     }
