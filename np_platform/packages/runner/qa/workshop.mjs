@@ -471,8 +471,11 @@ async function selectedGroup() {
   await click('convert')
   await click('add-field')
   await by('custom-name').fill('Метка')
-  await by('hidden').uncheck()
-  await by('participant').uncheck()
+  for (const id of ['hidden', 'participant']) {
+    assert.ok(await by(id).isChecked())
+    assert.ok(await by(id).isDisabled())
+    assert.ok(await by(id).getAttribute('aria-description'))
+  }
   await click('source', 'opaque.ira')
   await by('place').check()
   await fit(360, 640)

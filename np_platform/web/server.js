@@ -18,7 +18,7 @@ const files = new Set([
   '/packages/runner/locale.js', '/packages/shared/wording.js',
   ...['en', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js',
-  ...['forms','model','catalog'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
+  ...['forms','model','catalog','access'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
   ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'workshop'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',

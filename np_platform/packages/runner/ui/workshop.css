@@ -130,6 +130,10 @@
       flex: none; accent-color: var(--accent); cursor: pointer;
     }
   }
+  & .rn-ws-permissions {
+    border-top: 1px solid var(--line); padding-top: 12px;
+    & select { min-width: 0; width: 100%; text-overflow: ellipsis }
+  }
   & .rn-ws-section {
     display: flex; align-items: center; gap: 8px; color: var(--gold); font: 18px/1.25 var(--serif);
     & button { margin-left: auto }

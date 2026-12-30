@@ -136,7 +136,7 @@ function groupOffer(data, preview) {
     note(t('Вся группа появится вне карты. Управление останется у ведущего.')))
 }
 
-function split(tab, data, options, { change, preview, inspect, clear }, target) {
+function split(tab, data, options, { change, preview, inspect, access, clear }, target) {
   const rows = catalogue(tab, data)
   // An object selected on the board may be beyond the first page.
   const selected = tab === 'objects' ? rows.findIndex(row => row.item.id === options.id) : -1
@@ -172,7 +172,7 @@ function split(tab, data, options, { change, preview, inspect, clear }, target) 
       current = item
       shelf.selectRow(item)
       if (creating) editor = objectForm({ data, options, target, source: item, draft, change, preview })
-      else if (tab === 'objects') editor = entityForm({ entity: item,
+      else if (tab === 'objects') editor = entityForm({ entity: item, access, refresh: () => { if (main.isConnected && current === item) clear(true) },
         convert: () => change('convert', item), inspect: inspect && (() => inspect(item.id)) })
       else editor = formulaForm(item, formulas)
       main.replaceChildren(editor.node)
@@ -188,7 +188,7 @@ function split(tab, data, options, { change, preview, inspect, clear }, target) 
   choose(initial)
   toggle.setAttribute('aria-expanded', 'false')
   return {
-    node, get read() { return editor.read },
+    node, get read() { return editor.read }, get reason() { return editor.reason?.() },
     back() {
       if (!expanded) return false
       expand(false)
@@ -200,7 +200,7 @@ function split(tab, data, options, { change, preview, inspect, clear }, target) 
 
 let panelNumber = 0
 
-export function workshopCatalog(data, options, { preview, inspect, clear }) {
+export function workshopCatalog(data, options, { preview, inspect, access, clear }) {
   const tabs = el('div', 'rn-ws-tabs'), panel = box('rn-ws-panel')
   tabs.setAttribute('role', 'tablist')
   tabs.setAttribute('aria-label', t('Разделы мастерской'))
@@ -217,7 +217,7 @@ export function workshopCatalog(data, options, { preview, inspect, clear }) {
     }
     if (!pages.has(tab) || target) {
       const page = tab === 'map' ? mapForm(data.grids) :
-        split(tab, data, options, { change, preview, inspect, clear }, target)
+        split(tab, data, options, { change, preview, inspect, access, clear }, target)
       pages.set(tab, page)
     }
     current = pages.get(tab)
@@ -254,6 +254,7 @@ export function workshopCatalog(data, options, { preview, inspect, clear }) {
   return {
     node,
     read: () => current.read?.(),
+    get reason() { return current.reason },
     back() {
       if (current.back?.()) return true
       if (active !== 'convert') return false

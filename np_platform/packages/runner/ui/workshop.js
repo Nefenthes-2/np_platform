@@ -205,6 +205,11 @@ export function workshopWindow({ screen, api, status, report, select }) {
       applyButton.hidden = back.hidden = !checking
       retry.hidden = !!busy || (!stale && !!catalog)
       for (const b of [back, applyButton, previewButton]) b.disabled = !!busy
+      const why = busy ? t('Дождитесь окончания операции.') : catalog?.reason
+      previewButton.disabled = !!why
+      previewButton.dataset.npHint = why || t('Предпросмотр') + ' · Ctrl+Enter'
+      if (why) previewButton.setAttribute('aria-description', why)
+      else previewButton.removeAttribute('aria-description')
       step.textContent = busy === 'apply' ? t('Применяем…') : busy === 'preview' ? t('Проверяем…') :
         checking ? t('2 из 2 · Проверка') : ready && !stale ? t('1 из 2 · Правка') : ''
     }
@@ -241,6 +246,12 @@ export function workshopWindow({ screen, api, status, report, select }) {
         board = nextBoard
         const replacement = retain ? catalog : workshopCatalog(next, options, {
           preview, inspect: select && inspect, clear,
+          access: async id => {
+            if (!observe(status()) || stale) return
+            const tag = data.stamp
+            const answer = await api.exchange('workshop.access', { stamp: tag, id }, sessionId)
+            if (observe(status()) && !stale && tag === data.stamp) return answer
+          },
         })
         data = next
         version = requested
@@ -278,7 +289,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
     }
 
     async function preview(edit) {
-      if (!catalog || token || busy || !observe(status()) || stale) return
+      if (!catalog || token || busy || !observe(status()) || stale || (!edit && catalog.reason)) return
       error('')
       try {
         const command = edit ?? catalog.read()
@@ -357,7 +368,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
       if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') event.preventDefault()
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
         event.preventDefault()
-        if (!event.repeat && previewButton.getClientRects().length) preview()
+        if (!event.repeat && !previewButton.disabled && previewButton.getClientRects().length) preview()
       }
       if (event.key !== 'Tab') return
       const nodes = [...dialog.querySelectorAll('button, input, select, textarea, summary, [tabindex]')]

@@ -44,6 +44,82 @@ async function workshop() {
   return result
 }
 
+async function cardAccess(hero, player, observer) {
+  const title = 'Городская стража · <img src=x>'
+  const select = async () => {
+    await workshop()
+    await pane('objects').click()
+    await gm.locator('[data-workshop=entity][data-id="' + hero.id + '"]').click()
+    const { result } = await command(gm, 'exchange', () => pane('access').click(), 'workshop.access')
+    await pane('visibility').waitFor()
+    return result
+  }
+  async function commit() {
+    const { result: review } = await command(gm, 'exchange', () => pane('preview').click(), 'workshop.preview')
+    assert.ok(review.token && review.id === hero.id)
+    await pane('apply').waitFor()
+    const { status } = await command(gm, 'exchange', () => pane('apply').click(), 'workshop.apply')
+    await gm.locator('dialog.rn-workshop').waitFor({ state: 'detached' })
+    assert.deepEqual(status.view.assignments, hero.status.view.assignments)
+    return status
+  }
+  const old = await select()
+  assert.equal(await pane('preview').isDisabled(), true)
+  assert.ok(await pane('preview').getAttribute('aria-description'))
+  await pane('visibility').selectOption('protected')
+  await pane('team').fill('Лазурь')
+  await pane('inventory').selectOption('private')
+  await pane('description').fill(title)
+  const field = old.fields.find(row => row.visibility === 'public' && row.name !== 'x' && row.name !== 'y')
+  await pane('field').selectOption(field.name)
+  await pane('field-visibility').selectOption('private')
+  await pane('action').selectOption('move')
+  await pane('action-visibility').selectOption('private')
+  await pane('rename').click()
+  await pane('access').click()
+  assert.equal(await pane('description').inputValue(), title)
+  if (process.env.NP_SCREENSHOTS) await gm.screenshot({path: process.env.NP_SCREENSHOTS + '/workshop-access.png'})
+  // A spectator may not have a map at all. Wait for the new session
+  // on the observer's actual Web connection rather than a particular tile.
+  const [result, published] = await Promise.all([commit(), observer.waitForResponse(async response => {
+    if (response.url() !== service.url + 'api/sync') return false
+    const { status } = await response.json()
+    return status?.view?.sessionId && status.view.sessionId !== hero.status.view.sessionId
+  })])
+  const delivered = (await published.json()).status
+  assert.equal(delivered.view.sessionId, result.view.sessionId)
+  assert.ok(!delivered.view.entities[hero.id])
+  assert.doesNotMatch(JSON.stringify(delivered), /Городская стража/)
+  assert.equal(result.view.entities[hero.id].description, title)
+  await player.bringToFront()
+  await player.locator('.rn-sheet .rn-bio').filter({ hasText: title }).first().waitFor()
+  assert.equal(await player.locator('.rn-bio img').count(), 0)
+  assert.equal(await player.locator('[data-action=move]').count(), 0)
+  await observer.bringToFront()
+  await observer.locator('.rn-hero[data-actor="' + hero.id + '"]').waitFor({ state: 'detached' })
+  assert.doesNotMatch(await observer.locator('body').innerHTML(), /Городская стража/)
+  await gm.evaluate(async () => (await import('/packages/runner/locale.js')).setLanguage('en'))
+  const next = await select()
+  assert.equal(await pane('access').innerText(), 'Card and access')
+  assert.equal(await pane('visibility').locator('option:checked').innerText(), 'Team and owner')
+  assert.equal(next.card.description, title)
+  assert.equal(next.card.visibility, 'protected')
+  assert.equal(next.fields.find(row => row.name === field.name).visibility, 'private')
+  assert.equal(next.actions.find(row => row.name === 'move').visibility, 'private')
+  await pane('reset-card').click()
+  await pane('field').selectOption(field.name)
+  await pane('field-reset').click()
+  await pane('action').selectOption('move')
+  await pane('action-reset').click()
+  if (process.env.NP_SCREENSHOTS) await gm.screenshot({path: process.env.NP_SCREENSHOTS + '/workshop-en.png'})
+  const restored = await commit()
+  assert.equal(restored.view.entities[hero.id].description, hero.status.view.entities[hero.id].description)
+  await player.bringToFront()
+  await player.locator('[data-action=move]').first().waitFor()
+  assert.doesNotMatch(await player.locator('body').innerHTML(), /Городская стража/)
+  console.log('Access OK · delegated GM, two languages, card, action, field and reset')
+}
+
 async function create(label) {
   await pane('label').fill(label)
   const { result: review } = await command(gm, 'exchange', () => pane('preview').click(), 'workshop.preview')
@@ -156,6 +232,7 @@ try {
   assert.equal(moved.status.view.entities[note.id].label, 'Номер пристани')
   assert.equal(moved.status.view.sessionId, note.status.view.sessionId)
   assert.doesNotMatch(message.join(' '), /Дождитесь подтверждения управления/)
+  if (process.argv.includes('--access')) await cardAccess({ ...hero, status: note.status }, player, observer)
   assert.deepEqual(errors, [])
   console.log('Workshop Web OK: three tabs, delegated GM, two verified receipts, private sheet, player movement')
 } catch (error) {

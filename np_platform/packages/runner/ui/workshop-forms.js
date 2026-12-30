@@ -1,3 +1,4 @@
+import { accessForm } from './workshop-access.js'
 import { t } from '../locale.js'
 import { cellBox, gridSize } from '../../engine/grid.js'
 import { box, button, el, head, icon, input, label, note, select, span } from './widgets.js'
@@ -202,8 +203,21 @@ export function objectForm({ data, options, target, source, draft, change, previ
   const fields = source && fieldSet(source, map)
   const id = target?.id ?? nextId
   const name = marked(input(draft.label ?? target?.label ?? '', 'text', source?.label || id), 'label')
-  const hidden = check('hidden', t('Скрыть от игроков'), draft.hidden ?? target?.hidden, 'blind')
+  const conceal = draft.conceal ??= new Map()
+  const origin = source?.id ?? null
+  const hidden = check('hidden', t('Скрыть от игроков'),
+    conceal.get(origin) ?? !!(target?.hidden || source?.hidden), 'blind')
+  if (target?.hidden) {
+    hidden.field.disabled = true
+    hidden.node.dataset.npHint = t('Сначала покажите заготовку на столе.')
+    hidden.field.setAttribute('aria-description', hidden.node.dataset.npHint)
+  }
   const participant = check('participant', t('Добавить в состав'), draft.participant ?? target?.participant, 'group')
+  if (target?.participant) {
+    participant.field.disabled = true
+    participant.node.dataset.npHint = t('При замене участник остаётся в составе.')
+    participant.field.setAttribute('aria-description', participant.node.dataset.npHint)
+  }
   const assign = note(t('Управление выдаётся отдельно в меню «Ведущий» → «Назначить персонажей».'))
   participant.field.onchange = () => { assign.hidden = !participant.field.checked }
   participant.field.onchange()
@@ -257,7 +271,8 @@ export function objectForm({ data, options, target, source, draft, change, previ
   return {
     node: body,
     keep() {
-      Object.assign(draft, { label: name.value, hidden: hidden.field.checked, participant: participant.field.checked })
+      conceal.set(origin, hidden.field.checked)
+      Object.assign(draft, { label: name.value, participant: participant.field.checked })
       if (place) Object.assign(draft, { x: x.value, y: y.value, place: place.field.checked })
     },
     read: () => objectEdit({ source, target, map }, {
@@ -268,25 +283,53 @@ export function objectForm({ data, options, target, source, draft, change, previ
   }
 }
 
-export function entityForm({ entity, convert, inspect }) {
+export function entityForm({ entity, convert, inspect, access, refresh }) {
   const panel = box('rn-ws-stack')
   const modes = new Map()
   const draft = { rename: entity.label, capture: entity.label }
-  let kind, name
+  let kind, name, permissions, fetching = false, failure
+  function showAccess() {
+    panel.replaceChildren(permissions?.node ?? note(failure ?? t('Загружаем доступ…')))
+    if (panel.isConnected) refresh()
+  }
+  async function loadAccess() {
+    if (permissions || fetching) return
+    fetching = true
+    failure = null
+    try {
+      const row = await access(entity.id)
+      if (!row || row.id !== entity.id || row.type !== entity.type)
+        throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+      permissions = accessForm(row, refresh)
+    } catch (reason) { failure = reason.message }
+    finally {
+      fetching = false
+      if (kind === 'access') showAccess()
+    }
+  }
   function switchTo(next) {
     if (name) draft[kind] = name.value
     kind = next
-    name = marked(input(draft[kind]), 'label')
     for (const [mode, button] of modes) button.setAttribute('aria-pressed', String(mode === kind))
+    if (kind === 'access') {
+      name = null
+      loadAccess()
+      showAccess()
+      return
+    }
+    name = marked(input(draft[kind]), 'label')
     panel.replaceChildren(label(kind === 'rename' ? t('Новое название') : t('Название шаблона'), name),
       note(kind === 'rename' ? t('ID объекта и его связи сохранятся.')
         : t('Шаблон появится в разделе «Создать» среди ваших образцов.')))
+    if (panel.isConnected) refresh?.()
   }
+  if (entity.authored !== false && access)
+    modes.set('access', action('access', t('Карточка и доступ'), 'eye', () => switchTo('access')))
   if (entity.authored !== false)
     modes.set('rename', action('rename', t('Переименовать'), 'edit', () => switchTo('rename')))
   if (entity.capturable)
     modes.set('capture', action('capture', t('Сохранить как шаблон'), 'save', () => switchTo('capture')))
-  if (modes.size) switchTo(modes.keys().next().value)
+  if (modes.size) switchTo(modes.has('rename') ? 'rename' : modes.keys().next().value)
   const position = entity.position ? entity.position.x + ', ' + entity.position.y : t('Вне карты')
   const node = box('rn-ws-stack', line(head(entity.label), span('rn-ws-id', entity.id)),
     line(span('rn-good', entity.blank ? t('Пустой объект') : entity.type),
@@ -296,11 +339,14 @@ export function entityForm({ entity, convert, inspect }) {
       action('convert', entity.custom?.length ? t('Изменить поля или тип') : t('Задать тип или добавить поля'), 'hammer', convert),
       note(t('Можно взять образец или добавить свои поля. ID останется прежним.'))),
     entity.authored === false && entity.capturable &&
-      note(t('Чтобы дать копии новое имя, сохраните её как шаблон.')),
+      note(t('Копия кисти наследует доступ образца. Чтобы дать ей новое имя, сохраните её как шаблон.')),
     line(...modes.values()), panel, inspect && box('rn-ws-leaf',
       action('inspect', t('Открыть лист объекта'), 'list', inspect, 'rn-flat'),
       note(t('Значения полей меняются в листе объекта.'))))
-  return { node, read: kind && (() => nameEdit(entity, kind, name.value)) }
+  return { node,
+    reason: () => kind === 'access' ? permissions?.reason() ?? failure ?? t('Загружаем доступ…') : '',
+    read: kind && (() => kind === 'access' ? permissions?.read() : nameEdit(entity, kind, name.value)),
+  }
 }
 
 const expressionBox = (title, text) => box('rn-ws-stack', span('rn-muted', title), el('pre', 'rn-ws-code', text))
