@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { example } from '../../../desktop/examples.js'
 import { silentWave } from '../../../desktop/smoke-audio.js'
+import { roomMusic } from '../src/music.js'
 import { packSound } from '../../../desktop/sound-set.js'
 import { buildProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
@@ -81,7 +82,12 @@ async function setup(page, language = 'ru') {
       media.push(audio)
       return audio
     } })
-    window.sound = mountSound($('.np-context'))
+    window.sound = mountSound($('.np-context'), { async exchange(op, payload, sessionId) {
+      const body = op === 'upload.chunk' ? { ...payload, data: Array.from(payload.data) } : payload
+      const { result, mix } = await window.mixBridge(op, body, sessionId, window.speaker?.view)
+      if (mix) sound.update({ ...window.speaker, extras: { music: mix } }, true)
+      return op === 'music.chunk' ? { ...result, data: Uint8Array.from(result.data) } : result
+    } })
     window.changes = []
     window.prefs = mountPreferences($('.np-context'), {
       sound, language, onLanguage(code) { changes.push(code); setLanguage(code) },
@@ -144,13 +150,13 @@ async function state(page, expected, stored) {
     return {
       shown: { shape, theme, brightness: Number(npBrightness), ...sound.getLevels() },
       audio: media.map(m => [m.volume, m.muted]), storage: JSON.parse(localStorage.getItem(key)),
-      sound: [Number(document.querySelector('[data-sound-level=volume]').value),
+      sound: document.querySelector('[data-sound-level=volume]') && [Number(document.querySelector('[data-sound-level=volume]').value),
         document.querySelector('[data-sound-level=muted]').getAttribute('aria-pressed')],
     }
   }, key)
   assert.deepEqual(actual.shown, expected)
   assert.deepEqual(actual.storage, stored)
-  assert.deepEqual(actual.sound, [expected.volume, String(expected.muted)])
+  if (actual.sound) assert.deepEqual(actual.sound, [expected.volume, String(expected.muted)])
   assert.deepEqual(actual.audio, Array(2).fill([expected.volume / 100, expected.muted]))
 }
 
@@ -253,7 +259,7 @@ async function checkSoundLabels(page, code, muted) {
   const en = code === 'en'
   const button = page.locator('#np-sound')
   const soundPanel = page.locator('.np-sound-dialog')
-  await page.evaluate(() => sound.update({ connection: 'local', view: {
+  await page.evaluate(() => sound.update(window.speaker = { connection: 'local', view: {
     sessionId: 'lines', role: 'gm', revision: 1, name: 'Журнал', mode: { id: 'walk', label: 'Круг' },
     entities: {
       listener: { controlled: true, position: { x: 1, y: 1 } },
@@ -261,22 +267,24 @@ async function checkSoundLabels(page, code, muted) {
         position: { x: 2, y: 1 }, fields: { line: 'Закрыть' } },
     },
   } }, true))
-  assert.equal(await button.getAttribute('aria-label'), en ? 'Sound and dialogue' : 'Звук и реплики')
+  assert.equal(await button.getAttribute('aria-label'), muted
+    ? (en ? 'Sound off' : 'Звук выключен') : (en ? 'Volume · 40%' : 'Громкость · 40%'))
   assert.equal(await page.textContent('.np-caption strong'), 'Сбросить')
   assert.equal(await page.textContent('.np-caption span'), 'Закрыть')
   assert.equal(await page.getAttribute('.np-caption', 'data-np-hint'), en ? 'Read the full line' : 'Прочесть реплику целиком')
   await button.click()
-  assert.equal(await soundPanel.locator('h2').textContent(), en ? 'Sound and dialogue' : 'Звук и реплики')
-  assert.equal(await soundPanel.getAttribute('aria-label'), await button.getAttribute('aria-label'))
-  assert.equal(await soundPanel.locator('[data-sound-save]').textContent(), en ? 'Save sound set' : 'Сохранить набор')
+  assert.equal(await soundPanel.getAttribute('aria-label'), en ? 'My audio' : 'Мой звук')
   assert.equal(await soundPanel.getByLabel(en ? 'Volume' : 'Громкость', { exact: true }).count(), 1)
-  assert.equal(await soundPanel.locator('blockquote').textContent(), 'Сбросить · Закрыть')
-  assert.deepEqual(await soundPanel.locator('.np-audio-files strong').allTextContents(), en
-    ? ['Background audio · Круг', 'Background audio for other modes', 'Voice · Сбросить']
-    : ['Фон · Круг', 'Общий фон для остальных режимов', 'Голос · Сбросить'])
   const toggle = soundPanel.locator('[data-sound-level=muted]')
   assert.equal(await toggle.getAttribute('aria-pressed'), String(muted))
-  assert.equal(await toggle.textContent(), muted ? (en ? 'Unmute' : 'Включить') : (en ? 'Mute' : 'Выключить'))
+  assert.equal(await toggle.getAttribute('aria-label'), muted ? (en ? 'Unmute' : 'Включить') : (en ? 'Mute' : 'Выключить'))
+  await page.locator('#np-music').click()
+  assert.equal(await soundPanel.getAttribute('aria-label'), en ? 'Audio system' : 'Аудиосистема')
+  assert.equal(await soundPanel.locator('[data-sound-save]').textContent(), en ? 'Save sound set' : 'Сохранить набор')
+  assert.equal(await soundPanel.locator('blockquote').textContent(), 'Сбросить · Закрыть')
+  const labels = await soundPanel.locator('.np-audio-files strong').evaluateAll(nodes => nodes.map(n => n.firstChild.textContent))
+  assert.deepEqual(labels, en ? ['Shared music', 'Music · Круг', 'Voice · Сбросить']
+    : ['Общая музыка', 'Музыка · Круг', 'Голос · Сбросить'])
   const upload = buffer => soundPanel.locator('[data-sound=set]').setInputFiles({
     name: 'Журнал.npaudio', mimeType: 'application/octet-stream', buffer,
   })
@@ -292,7 +300,7 @@ async function checkSoundLabels(page, code, muted) {
   assert.equal(await soundPanel.locator('.np-sound-confirm p').textContent(),
     en ? 'This set contains one recording.' : 'Записей в наборе — 1.')
   await apply.click()
-  assert.equal(await soundPanel.locator('section .np-level span').textContent(), 'Открыть')
+  await soundPanel.locator('.np-music-info span').filter({ hasText: 'Открыть' }).waitFor()
   await pack([voice, { ...voice, key: 'track', id: '' }])
   await apply.waitFor()
   assert.equal(await soundPanel.locator('.np-sound-confirm p').textContent(), en
@@ -300,6 +308,7 @@ async function checkSoundLabels(page, code, muted) {
     : 'Записей в наборе — 2. Текущие записи будут заменены.')
   await page.keyboard.press('Escape')
   await page.evaluate(() => setTable(true))
+  await page.evaluate(() => window.clearMixer())
 }
 
 async function exercise(shell) {
@@ -307,6 +316,17 @@ async function exercise(shell) {
   page.on('pageerror', e => errors.push(e.stack))
   page.setDefaultTimeout(5000)
   await page.route('**/*', intercept)
+  await page.exposeFunction('clearMixer', () => room.clear())
+  let current
+  const room = roomMusic({ viewFor: () => current, frozen: () => false, refresh() {} })
+  await page.exposeFunction('mixBridge', async (op, payload, sessionId, view) => {
+    current = view
+    const seat = { id: 'editor', gm: true, host: true, sessionId }
+    if (op === 'upload.chunk') payload.data = Buffer.from(payload.data)
+    const result = await room.exchange(seat, op, payload)
+    if (op === 'music.chunk') return { result: { ...result, data: Array.from(result.data) } }
+    return { result, mix: op === 'music.set' ? room.summary(seat, current) : null }
+  })
   const click = selector => page.locator(selector).click()
   const choose = id => click('[data-pref-option="' + id + '"]')
   const storedLanguage = () => page.evaluate(() => changes)
@@ -398,12 +418,15 @@ async function exercise(shell) {
   await drag(page, 'hex')
   await checkSoundLabels(page, 'en', hex.muted)
   await click('#np-sound')
-  assert.equal(await page.textContent('[data-sound-level=muted]'), 'Unmute')
+  assert.equal(await page.getAttribute('[data-sound-level=muted]', 'aria-label'), 'Unmute')
   await setRange('[data-sound-level=volume]', 73)
   await click('[data-sound-level=muted]')
-  assert.equal(await page.textContent('[data-sound-level=muted]'), 'Mute')
+  assert.equal(await page.getAttribute('[data-sound-level=muted]', 'aria-label'), 'Mute')
   const adjusted = { ...hex, volume: 73, muted: false }
   await state(page, adjusted, adjusted)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => sound.update(window.speaker, true))
+  await click('#np-music')
   await page.locator('[data-sound=common]').setInputFiles({
     name: 'silence.wav', mimeType: 'audio/wav', buffer: silentWave(),
   })
