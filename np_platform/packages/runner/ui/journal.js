@@ -32,19 +32,40 @@ export function floatingJournal(windows, { status, tabs, menu, turns }) {
   }
   function render(reset = false) {
     dirty = true
-    if (panel.hidden) return
+    if (panel.hidden) {
+      // A closed log must not retain an old role's private DOM.
+      if (entries.childElementCount) entries.replaceChildren()
+      return
+    }
     const { view, members } = status()
     const rows = travelLog(view.journal)
     const top = entries.scrollTop
     const delta = entries.scrollHeight - top
-    const focus = entries.contains(document.activeElement) && document.activeElement.dataset.travelStart
+    const active = entries.contains(document.activeElement) ? document.activeElement.dataset : {}
+    const focus = active.travelStart, revision = active.revision
     const items = (full ? rows.reverse() : rows.slice(-35)).map(entry => journalRow(entry, view, full, members, opened, turns))
     entries.replaceChildren(...(items.length ? items : [note(t('Здесь появятся события партии.'))]))
     if (full) entries.scrollTop = reset || top < 2 ? 0 : entries.scrollHeight - delta
     else entries.scrollTop = !reset && delta - entries.clientHeight > 24 ? top : entries.scrollHeight
     if (focus) entries.querySelector('[data-travel-start="' + focus + '"]')?.focus({ preventScroll: true })
+    if (revision) {
+      const row = entries.querySelector('[data-revision="' + revision + '"]')
+      if (row) {
+        row.tabIndex = -1
+        row.focus({ preventScroll: true })
+      }
+    }
     dirty = false
   }
+  // Only an explicit request from the turn cue moves the reader to a row.
+  // Ordinary updates preserve the reader's scroll position.
+  turns?.onReview?.(revision => {
+    if (panel.hidden || !Number.isSafeInteger(revision)) return
+    const row = entries.querySelector('.rn-turn-highlight[data-revision="' + revision + '"]')
+    if (!row) return
+    row.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    row.focus({ preventScroll: true })
+  })
   function sync() {
     trigger()?.setAttribute('aria-expanded', String(!panel.hidden))
   }

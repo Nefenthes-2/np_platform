@@ -153,9 +153,10 @@
         border-radius: 3px; border-width: 1px;
       }
       & .rn-hero-title {
-        display: flex; align-items: center; padding-left: 49px; height: 43px; margin-bottom: 5px;
+        display: flex; align-items: center; padding-left: 49px; min-height: 43px; max-height: 3.6em; margin-bottom: 5px;
         font: 16px/1.2 var(--serif); overflow: hidden; text-overflow: ellipsis;
         white-space: normal; overflow-wrap: anywhere;
+        & > * { min-width: 0 }
       }
       & .rn-hero-body:has(> .rn-type) .rn-hero-title { display: flex; padding-left: 49px; margin: 0 }
       & .rn-hero-body > .rn-type { display: block; font-size: 12px; line-height: 1.15; margin-top: 3px }

@@ -1,0 +1,60 @@
+/* Turn cues must not cover the map with an input-blocking overlay. */
+.np-runner {
+  & .rn-center .rn-turn-cue {
+    max-width: min(460px, 94%);
+    text-align: left;
+    & .rn-cue-heading { flex-wrap: wrap; row-gap: 3px }
+    & .rn-cue-heading .rn-entity-name { flex: 1 1 35px }
+    & .rn-cue-lines { display: grid; gap: 2px }
+    & .rn-cue-actions button.rn-flat { min-height: 28px; min-width: 28px }
+    & .rn-cue-actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }
+    & .rn-wait-count { font-variant-numeric: tabular-nums }
+    & .rn-wait-progress {
+      overflow: hidden;
+      height: 3px;
+      margin-top: 9px;
+      background: color-mix(in srgb, var(--gold) 20%, transparent);
+    }
+    & .rn-wait-progress::before {
+      content: '';
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: var(--gold);
+      transform-origin: left center;
+      transform: scaleX(var(--remaining, 1));
+      transition: transform 200ms linear;
+    }
+  }
+  & .rn-turn-line .rn-entity-name, & .rn-turn-event .rn-entity-name { font-weight: 600 }
+  & .rn-log-row.rn-turn-highlight {
+    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    & .rn-turn-next { color: var(--ink) }
+  }
+  & .rn-log-row.rn-turn-highlight:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  & .rn-log-row .rn-turn-tag {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 38%;
+    color: var(--gold);
+    font-weight: 600;
+  }
+  & .rn-log-row .rn-log-title > :nth-child(2) { min-width: 0; overflow-wrap: anywhere }
+  & .rn-handover .rn-waiting .rn-entity-name {
+    font-size: 16px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  & .rn-handover .rn-end[data-turn=team] { border-style: double; border-width: 3px }
+  & .rn-handover .rn-end:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px }
+  @media (prefers-reduced-motion: reduce) {
+    & .rn-center .rn-turn-cue .rn-wait-progress { display: none }
+    & .rn-center .rn-turn-cue .rn-wait-progress::before { transition: none }
+  }
+}

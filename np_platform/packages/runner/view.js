@@ -22,6 +22,7 @@ import { floatingWindows } from './ui/floating.js'
 import { floatingJournal } from './ui/journal.js'
 import { actionDescriptions } from './ui/descriptions.js'
 import { sideTabs } from './ui/sidebar.js'
+import { turnControls } from './ui/turn-feedback.js'
 import { turnDisplay } from './ui/turns.js'
 import { targetMenu } from './ui/context.js'
 import { createInk } from './ui/ink.js'
@@ -380,6 +381,7 @@ export function mountRunner(root, api) {
   async function dispatch(cmd, path) {
     if (!state.view) return
     if (busy) return report(t('Дождитесь ответа на предыдущее действие.'))
+    if (cmd.kind === 'endTurn' || cmd.kind === 'endTeam') lastEnd = performance.now()
     const { sessionId, revision } = state.view
     turns.dismiss()
     const travel = (cmd.kind === 'action' || cmd.kind === 'route') && travelAction(state.view, cmd.actor, cmd.action)
@@ -421,7 +423,7 @@ export function mountRunner(root, api) {
   function turnText(view) {
     const { mode, current, round } = view.turns
     if (mode === 'free') return view.mode ? t('Без очереди') : t('Свободный режим')
-    if (!current) return view.role === 'gm' ? t('Очередь пуста') : t('Ожидание ведущего')
+    if (!current) return view.role === 'gm' ? t('Очередь пуста') : t('Ждём окончания хода')
     return t('Раунд ') + round + ' · ' + (view.entities[current]?.label ?? t('Ожидание хода'))
   }
 
@@ -501,7 +503,7 @@ export function mountRunner(root, api) {
     if (view.role === 'player' && !actor) return t('Ждём назначения персонажа')
     if (view.turns.mode === 'free' || view.turns.current === actor?.id) return ''
     const current = view.entities[view.turns.current]
-    return current ? t('Сейчас ходит ') + current.label : t('Ожидайте ведущего')
+    return current ? t('Сейчас ходит ') + current.label : t('Ждём окончания хода')
   }
 
   function explainWait(view, actor) {
@@ -1125,6 +1127,7 @@ export function mountRunner(root, api) {
     if (!strip.isConnected) party.append(strip)
     handover.replaceChildren()
     const team = view.turns.team
+    const controls = turnControls(view)
     if (team && !state.practiceResult) handover.append(span('rn-team-label', team.label))
     if (state.practiceResult) {
       const done = tool('result', state.practiceResult.text, 'flag', () => tabs.select('journal'), 'rn-result',
@@ -1132,23 +1135,20 @@ export function mountRunner(root, api) {
       handover.append(done)
     } else if (view.paused && player) handover.append(span('rn-muted', t('Пауза у ведущего')))
     else if (view.turns.mode === 'turns' && current?.controlled) {
-      const last = !!team?.canEnd && !team.nextActor
-      const target = view.entities[team?.nextActor]?.label
-      const label = !team ? t('Завершить ход') : last ? t('Завершить ход команды')
-        : target ? t('Передать ход · ') + target : t('Передать ход')
+      const { last, label } = controls
       const end = tool('endTurn', label, last ? 'flag' : 'next', event => {
         if (event.detail > 1 || busy || performance.now() - lastEnd < 350) return
-        lastEnd = performance.now()
         dispatch({ kind: last ? 'endTeam' : 'endTurn', actor: current.id })
-      }, 'rn-primary rn-end', withKey(team ? label : label + ' · ' + current.label, 'endTurn'))
+      }, 'rn-primary rn-end', withKey(controls.title, 'endTurn'))
       end.setAttribute('aria-label', label)
       end.dataset.turn = last ? 'team' : 'actor'
       handover.append(end)
       if (team && !last) {
-        const label = t('Завершить ход команды')
-        const all = tool('endTeam', label, 'flag', () => {
-          if (!busy && team.canEnd) modal.finishTeam(view)
-        }, 'rn-end rn-end-team', withKey(label, 'endTeam'))
+        const label = controls.allLabel
+        const all = tool('endTeam', label, 'flag', event => {
+          if (busy || !team.canEnd || event.detail > 1 || performance.now() - lastEnd < 350) return
+          modal.finishTeam(view)
+        }, 'rn-end rn-end-team', withKey(controls.allTitle, 'endTeam'))
         all.setAttribute('aria-label', label)
         handover.append(all)
       }
@@ -1163,7 +1163,7 @@ export function mountRunner(root, api) {
       handover.append(tool('objectsEmpty', t('Объекты'), 'chest', modal.objects))
     } else if (view.turns.mode === 'turns') {
       const notice = box('rn-waiting', icon('time', 20),
-        box('', span('', t('Ждём окончания хода')), turns.name(view, current?.id, t('Ведущий'))))
+        box('', span('', controls.waiting), turns.name(view, current?.id, controls.unknown)))
       notice.setAttribute('role', 'status')
       handover.append(notice)
     }
