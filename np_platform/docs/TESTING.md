@@ -1,6 +1,26 @@
-# Проверка NP Platform 0.9.5
+# Проверка NP Platform 0.9.51
 
 В готовой поставке выберите «Руководства» или откройте `guides/index.html#np9-start` без подключения к сети. В [общем сборнике](GUIDES.md) есть первые шаги в новом меню, примеры создания кампании и главы «От черновика к игре». Сохраните отметку к шагу, закройте окно справки и снова откройте его. Восстановится запись текущего профиля.
+
+## Карта, инструменты и порталы
+
+Для сценариев с интерфейсом укажите Playwright и Edge, как описано в [руководстве по сборке](GUIDES.md). Из каталога `np_platform` можно запустить каждую проверку отдельно.
+
+```powershell
+node --preserve-symlinks tools/qa/maker-layout.mjs
+node --preserve-symlinks packages/maker/checks/browser.mjs --catalog --layers --large
+node --preserve-symlinks packages/maker/checks/portal-graph.mjs
+node --preserve-symlinks packages/runner/qa/map-creation.mjs
+node --preserve-symlinks packages/runner/qa/map-gestures.mjs
+node --preserve-symlinks packages/runner/qa/map-zones.mjs
+node --preserve-symlinks packages/runner/qa/map-pan.mjs
+node --preserve-symlinks tools/qa/portal-vote.mjs
+node --preserve-symlinks tools/qa/theme-audit.mjs --strict=true
+```
+
+В Maker проверьте перенос окна, изменение размера, обе шкалы на карточках и возврат исходной раскладки. На карте добавьте пустую фигуру из контекстного меню, перетащите вторую из каталога, найдите поле и отмените правку. Проверьте два перекрывающихся слоя, затем связь с ошибкой направления и её исправление.
+
+В Runner сравните один щелчок и Enter с двойным щелчком по допустимой клетке. При задержке сети подтверждается один маршрут. При смене хода он отменяется. Для перехода откройте три места. Сверните вопрос, измените голос и отклоните переход за ведущего. Повторите вход с открытым регулятором у игрока. Вопрос появится при закрытии регулятора только у тех, для кого он ещё актуален.
 
 ## Карточки, подсказки и клавиатура
 
@@ -43,7 +63,7 @@ node tools/guide/platform-capture.mjs qa/platform
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
 ```powershell
-$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.5').Path
+$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.51').Path
 node --preserve-symlinks tools/qa/platform-web.mjs --replace
 node --preserve-symlinks tools/qa/quick-placement.mjs
 node --preserve-symlinks tools/qa/imports.mjs
@@ -72,7 +92,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.5 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.51 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.
@@ -99,9 +119,9 @@ node tools/guide/build.mjs pack-shots NP-Packs-guide.html --packs
 node tools/guide/check.mjs NP-Packs-guide.html --packs
 ```
 
-Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.5 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
+Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.51 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
 
-В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.5 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.51 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
 
 ---
 
