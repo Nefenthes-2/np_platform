@@ -240,7 +240,7 @@
     & .mk-tool svg { width: 24px; height: 24px }
   }
   & .mk-map .mk-main { padding: 0; overflow: hidden }
-  & .mk-map-panel { height: 100%; display: grid; grid-template-rows: 46px minmax(0, 1fr) 35px }
+  & .mk-map-panel { height: 100%; display: grid; grid-template-rows: 46px minmax(0, 1fr) 35px; container-type: inline-size }
   & .mk-map-head, & .mk-map-foot {
     display: flex; gap: 8px; align-items: center; padding: 0 14px;
     background: linear-gradient(#1b302f, #152728); border-bottom: var(--faint);
@@ -256,6 +256,29 @@
   & .mk-background-status:empty, & .mk-background-status:not(:empty) + .mk-map-tip { display: none }
   & .mk-scale { width: 53px; text-align: center; white-space: nowrap; flex: none }
   & .mk-map-head > :is(button,.mk-badge) { flex-shrink: 0 }
+  & .mk-layer-toggle { position: relative; overflow: visible }
+  & .mk-layer-toggle[data-hidden-count]::after {
+    content: attr(data-hidden-count); position: absolute; top: -5px; right: -5px;
+    min-width: 16px; height: 16px; line-height: 16px;
+    background: var(--gold); color: var(--bg); font-size: 12px; font-weight: 700;
+    border-radius: 50%; text-align: center;
+  }
+  & .mk-dialog.mk-map-layers {
+    position: fixed; inset: auto; margin: 0; width: min(292px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    background: var(--panel); border-color: var(--line); box-shadow: 0 7px 28px #0009;
+    &::backdrop { background: transparent }
+    & .mk-layer-options { display: grid; gap: 2px }
+    & .mk-toggle {
+      min-height: 35px; padding: 6px 9px; gap: 10px; border-radius: 3px;
+      background: var(--surface); color: var(--ink);
+      &:hover, &:focus-within { outline: 1px solid var(--accent) }
+    }
+    & input[type=checkbox] { margin: 0; width: 17px; height: 17px; accent-color: var(--accent) }
+    & [role=status] { color: var(--gold) }
+    &:not([open]) { display: none }
+  }
   & .mk-field-search {
     display: grid; align-items: center; gap: 4px; grid-column: 1 / -1;
     & input { min-width: 0 }
@@ -574,6 +597,26 @@
   .np-maker .mk-toolbar .mk-tab svg { display: none }
   .np-maker .mk-inspector { padding: 12px }
   .np-maker .mk-main .mk-section { padding: 9px }
+}
+/* Decorate figures only. Map hit testing, covers and resource previews
+   retain their own geometry. Selection and focus belong to the tile. */
+:root:not([data-np-shape=circle]) .np-maker
+  .mk-portrait:not(.mk-cover *, .mk-backdrop *, .mk-resource-sample *, .mk-resource-full *) {
+  border: 0; border-radius: 0; box-shadow: none;
+}
+:root[data-np-shape=hex] .np-maker
+  .mk-portrait:not(.mk-cover *, .mk-backdrop *, .mk-resource-sample *, .mk-resource-full *) {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+@container (max-width: 710px) {
+  .np-maker .mk-map-head { padding-inline: 7px; gap: 5px }
+  .np-maker .mk-map-head > svg, .np-maker .mk-map-head:has(select) > .mk-badge { display: none }
+}
+@container (max-width: 585px) {
+  .np-maker .mk-map-head { overflow-x: auto }
+  .np-maker .mk-map-head > .mk-badge { display: none }
+  .np-maker .mk-map-head > .mk-button:not(.mk-mini) { padding-inline: 6px }
+  .np-maker .mk-map-head > .mk-button:not(.mk-mini) svg { display: none }
 }
 @media (max-height: 800px) {
   .np-maker .mk-campaign .mk-left > .mk-stack { height: 100%; gap: 5px }

@@ -8,6 +8,7 @@ import { resolvedMap } from './grid-settings.js'
 import { gridKind } from '../engine/grid.js'
 import { cellDescription, jumpDialog } from './map-forms.js'
 import { mapRenderer } from './map-render.js'
+import { outOfSight } from './map-layers.js'
 import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
 import { box } from './ui.js'
@@ -24,14 +25,26 @@ const sameCell = (a, b) => a?.x === b?.x && a?.y === b?.y
 // rebuild the editor or mutate the draft merely because a pointer moved.
 export function chart(ctx, tiles, placement, caption, status, removePiece, layer) {
   const { state, source, inspection } = ctx
-  const { markers: cells, reserve, areas } = placement
+  const { reserve, areas } = placement
   const map = resolvedMap(source)
   const cols = tiles[0].length, rows = tiles.length
   const wrap = box('mk-chart')
   wrap.setAttribute('role', 'group')
   wrap.setAttribute('aria-label', 'Карта · ' + cols + ' × ' + rows)
   const renderer = mapRenderer(ctx, tiles, placement, wrap, layer, map, () => schedule(true))
+  // Target lists, keyboard, context menu and atlas share the display index.
+  // The actual occupancy index is still used for placement validation.
+  const cells = renderer.markers
+  placement.markers = cells
   placement.modeZones = renderer.zones
+  const unseen = p => p && !renderer.canSee(p.x, p.y)
+  function hiddenTarget(point) {
+    if (!point || !state.visionId) return false
+    const key = point.x + ',' + point.y
+    // A public floor may have an invisible occupant. Do not send that
+    // occupant's name to a tooltip or placement error in sight preview.
+    return unseen(point) || (placement.cells.get(key)?.length || 0) > (cells.get(key)?.length || 0)
+  }
   const selectedBrush = () => layer && !layer.ready ? null : brushFor(map, state)
   wrap.dataset.maker = 'map-viewport'
   wrap.dataset.grid = gridKind(source.rules.grid, map)
@@ -111,14 +124,15 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (sameCell(point, hover)) return
     hover = point
     if (!point) status.textContent = 'X, Y'
+    else if (unseen(point)) status.textContent = point.x + ', ' + point.y + ' · ' + outOfSight()
     else {
       const { x, y } = point
       const key = x + ',' + y
-      const zone = renderer.zones.get(key)
+      const zone = state.visionId ? null : renderer.zones.get(key)
       const names = cells.get(key)?.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
       status.textContent = layer?.ready ? x + ', ' + y + ' · ' + layer.field + ' = ' + layer.values[y][x] +
         ' · цена ' + tiles[y][x] : [cellDescription(map, areas.tiles, x, y), names,
-          areas.tiles[y][x] !== tiles[y][x] && 'Основа · ' + tiles[y][x], renderer.canSee(x, y) && layerDescription(areas, key, state.visionId),
+          areas.tiles[y][x] !== tiles[y][x] && 'Основа · ' + tiles[y][x], layerDescription(areas, key, state.visionId),
           zone == null ? '' : 'Зона № ' + (zone + 1)].filter(Boolean).join(' · ')
     }
     status.dataset.npHint = status.textContent
@@ -182,6 +196,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   function activate(point, event) {
     const { x, y } = point
+    if (unseen(point)) {
+      delete state.mapTap
+      if (state.tool === 'select' && !state.selectedIds?.size && !addingToSelection(state, event))
+        ctx.go(pointSelection(point, null))
+      return
+    }
     const stack = cells.get(x + ',' + y) || []
     const current = state.cursor?.x === x && state.cursor?.y === y ? stack.indexOf(state.id) : -1
     const cycle = state.stackCell === x + ',' + y ? current : -1
@@ -190,6 +210,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (layer && !layer.ready) return ctx.message(layer.reason)
     const brush = selectedBrush()
     if (brush) return commit(startStroke(point, brush, false))
+    if ((state.tool === 'spawn' || state.tool === 'place') && hiddenTarget(point)) return
     if (state.tool === 'spawn') return putSample(ctx, state.stamp, point)
     if (state.tool === 'select' && id && addingToSelection(state, event)) {
       if (stack.length > 1)
@@ -212,6 +233,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   // A click can replace the whole board and its DOM targets. Track a real
   // second tap by cell and screen position across that selection render.
   function tap(point, event) {
+    if (unseen(point)) return activate(point, event)
     const ids = cells.get(point.x + ',' + point.y) || []
     const before = state.mapTap
     delete state.mapTap
@@ -220,7 +242,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         before.id === ids[0] && event.timeStamp - before.time < 450 &&
         Math.hypot(event.clientX - before.left, event.clientY - before.top) < motionThreshold) {
         if (ids.length) return editMapFigure(ctx, ids[0])
-        if (state.readyToPlace && !placement.pieces.has(state.readyToPlace))
+        if (state.readyToPlace && !placement.pieces.has(state.readyToPlace) && !hiddenTarget(point))
           return putSample(ctx, { kind: 'move', id: state.readyToPlace }, point)
         return cellMenu(ctx, placement, point, event, removePiece)
       }
@@ -264,7 +286,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     event.preventDefault()
     const pos = local(event)
     const point = pointAt(frame, pos.x, pos.y)
-    if (!point) return endDrop()
+    if (!point || hiddenTarget(point)) return endDrop()
     if (!sameCell(point, drop?.point)) {
       drop = { point }
       showPoint(point)
@@ -311,7 +333,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const point = pointAt(frame, pos.x, pos.y)
     const menu = !!point && !space && event.button === 2
     const pan = !menu && (space || event.button !== 0 || !point)
-    const brush = pan || menu ? null : selectedBrush()
+    const brush = pan || menu || unseen(point) ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
     const piece = !pan && !menu && state.tool === 'select' && !addingToSelection(state, event) && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
@@ -329,8 +351,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const point = pos.x >= 0 && pos.x < frame.width && pos.y >= 0 && pos.y < frame.height
       ? pointAt(frame, pos.x, pos.y) : null
     if (!motion.drag || !sameCell(point, motion.drag.point)) {
-      const drag = motion.drag = { id, start, point, blocked: !point }
-      if (point && !sameCell(point, start)) {
+      const drag = motion.drag = { id, start, point, blocked: !point || hiddenTarget(point) }
+      if (!drag.blocked && !sameCell(point, start)) {
         try {
           checkPlacement(source, areas.tiles, placement, id, point.x, point.y)
           checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, id, point.x, point.y)
@@ -374,9 +396,10 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     finish()
     if (stroke || pan || drag || menu) delete state.mapTap
     try {
-      if (menu && !pan) cellMenu(ctx, placement, point, event, removePiece)
-      else if (drag) {
-        if (drag.point && !sameCell(drag.point, point)) putPiece(drag.id, drag.point)
+      if (menu && !pan) {
+        if (!unseen(point)) cellMenu(ctx, placement, point, event, removePiece)
+      } else if (drag) {
+        if (drag.point && !hiddenTarget(drag.point) && !sameCell(drag.point, point)) putPiece(drag.id, drag.point)
       } else if (stroke) commit(stroke)
       else if (!pan && point) tap(point, event)
     } catch (e) { ctx.message(e.message, true) }
@@ -405,6 +428,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     }
     if ((event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) && !motion && !pendingPlacement(ctx)) {
       event.preventDefault()
+      if (unseen(focus)) return
       const rect = active.getBoundingClientRect()
       cellMenu(ctx, placement, focus, { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, removePiece)
       return

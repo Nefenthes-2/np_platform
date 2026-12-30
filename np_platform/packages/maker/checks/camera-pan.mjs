@@ -33,13 +33,14 @@ export async function fixture({ root, grid, art, blank }, portrait) {
   return { inspect, open: () => source, example: () => source, startupReview: () => null, draftName: () => null }
 }
 
-async function edgePage(chromium, config) {
+export async function edgePage(chromium, config, api) {
   const { width, height, dpr, root } = config
   const { platformPage } = await moduleAt(root, 'desktop/protocol.js')
-  const api = await fixture(config, (name, data) => ({ name, data: data.toString('base64'), mime: 'image/png' }))
+  api ??= await fixture(config, (name, data) => ({ name, data: data.toString('base64'), mime: 'image/png' }))
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH || undefined })
   try {
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr })
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr })
+    const page = await context.newPage()
     await page.route('**/*', async route => {
       const url = new URL(route.request().url())
       if (url.origin !== 'https://np.test') return route.abort()
@@ -90,9 +91,9 @@ async function nativePage(electron, config) {
 const settle = page => page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))
 
 async function openMap(page, url, config) {
-  await page.addInitScript(({ language, theme }) => {
+  await page.addInitScript(({ language, theme, shape }) => {
     localStorage.setItem('np.runner.language.v1', language)
-    localStorage.setItem('np.runner.preferences.v1', JSON.stringify({ theme }))
+    localStorage.setItem('np.runner.preferences.v1', JSON.stringify({ theme, shape }))
     const pattern = CanvasRenderingContext2D.prototype.createPattern
     window.textures = 0
     CanvasRenderingContext2D.prototype.createPattern = function (...args) {
@@ -113,6 +114,16 @@ async function openMap(page, url, config) {
   await page.waitForFunction(() => !document.querySelector('[data-maker=inspect]').textContent.includes('…'))
   if (!config.blank) await page.click('[data-party=ira]')
   if (config.brush) await page.click('[data-tool=wall]')
+  if (config.shape) await page.waitForFunction(shape => document.documentElement.dataset.npShape === shape, config.shape)
+  if (config.hide.length) {
+    const opener = page.locator('[data-maker=map-layers]')
+    await opener.click()
+    for (const key of config.hide) await page.locator('[data-map-layer="' + key + '"]').uncheck()
+    await page.keyboard.press('Escape')
+    await page.locator('.mk-map-layers').waitFor({ state: 'detached' })
+    assert.equal(+await opener.getAttribute('data-hidden-count'), config.hide.length)
+    await chart.locator('[data-cell][tabindex="0"]').focus()
+  }
   await page.keyboard.press('0')
   await settle(page)
   if (config.art) {
@@ -185,11 +196,16 @@ async function run() {
   const { values } = parseArgs({ options: {
     root: string, grid: string, width: string, height: string, dpr: string, language: string, theme: string,
     duration: string, electron: flag, brush: flag, blank: flag, art: flag, space: flag, out: string, shots: string,
-    profile: flag,
+    profile: flag, shape: string, hide: string,
   } })
   const { root = checkout, width = 1920, height = 1080, grid = 'square', dpr = 1, duration = 10200,
     language = 'ru', theme = 'emerald', brush = false, art = false, blank = false, space = false } = values
-  const config = { root: resolve(root), width: +width, height: +height, dpr: +dpr, grid, language, theme, brush, art, blank }
+  const shape = values.shape, hide = values.hide?.split(',') ?? []
+  assert.ok(!shape || ['square', 'circle', 'hex'].includes(shape))
+  assert.ok(hide.every(name => ['image', 'terrain', 'zones', 'grid', 'labels', 'fog'].includes(name)))
+  assert.ok(!art || !hide.some(name => name === 'image' || name === 'zones'), 'The texture test needs both image layers')
+  const config = { root: resolve(root), width: +width, height: +height, dpr: +dpr, grid, language, theme, brush, art, blank,
+    shape, hide }
   assert.ok(+duration >= 10000 && +duration <= 120000 && ['square', 'hex'].includes(grid))
   assert.ok(+width >= 1024 && +height >= 680 && +dpr >= 1 && +dpr <= 3)
   assert.ok(!art || (!blank && !brush), 'Background and texture require the normal selection tool')
@@ -222,7 +238,7 @@ async function run() {
     const runtime = values.electron ? 'Electron' :
       await page.evaluate(() => navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chromium')
     const report = { runtime, version: ui.version, example: blank ? 'blank' : 'expedition',
-      board: [128, 96], grid, art, brush, space, theme, screen, gesture, ...result, checks, errors }
+      board: [128, 96], grid, art, brush, space, theme, shape, hide, screen, gesture, ...result, checks, errors }
     const json = JSON.stringify(report)
     if (values.out) await writeFile(values.out, json + '\n')
     console.log(json)
@@ -240,4 +256,4 @@ async function run() {
   } finally { await ui.close() }
 }
 
-if (!process.versions.electron) await run()
+if (!process.versions.electron && process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run()

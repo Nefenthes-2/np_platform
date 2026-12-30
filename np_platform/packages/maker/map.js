@@ -17,6 +17,7 @@ import { literal, multipleButton } from './selection-ui.js'
 import { groupPanel } from './inspector-group.js'
 import { addingToSelection, clearSelection, selected, toggleId } from './selection.js'
 import { chart } from './chart.js'
+import { mapLayersButton, outOfSight, readMapLayers } from './map-layers.js'
 import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
@@ -141,6 +142,14 @@ function inspector(ctx, tiles, placement, errors) {
   const all = catalogue(source)
   const settings = mini('Параметры карты', 'settings', () => mapDialog(ctx))
   const multiple = all.size > 1 && multipleButton(ctx)
+  if (state.visionId) {
+    const ids = state.selectedIds || (id ? [id] : [])
+    for (const key of ids) {
+      const point = pieces.get(key)
+      if (!point || !placement.markers.get(point.x + ',' + point.y)?.includes(key))
+        return stack(heading(outOfSight(), clearButton(ctx)))
+    }
+  }
   if (state.selectedIds?.size > 1 && !['place', 'spawn'].includes(tool))
     return stack(groupPanel(ctx, multiple, settings), figureCatalog(ctx))
   const entity = all.get(id)?.entity
@@ -174,6 +183,8 @@ function inspector(ctx, tiles, placement, errors) {
   const point = id ? location : cursor
   const { title: target, menu, location: cell, others } = cellPanel(ctx, tiles, placement, point,
     key => removePiece(ctx, key))
+  if (state.visionId && point && !ctx.board.canSee(point.x, point.y))
+    return inspectedPanel(state, heading(target, clearButton(ctx)), cell)
   if (tool === 'spawn') return stack(heading('Инспектор', settings), armedFigure(ctx), figureCatalog(ctx))
   const head = heading(target || (entity ? 'Фигура' : 'Сводка карты'), menu,
     tool === 'select' && multiple, settings, (point || entity) && clearButton(ctx))
@@ -262,6 +273,7 @@ export function mapPage(ctx) {
         button('К кампании', 'flag', () => ctx.go({ page: 'campaign' }))),
     }
   }
+  state.hiddenMapLayers ??= readMapLayers()
   const placement = positions(source, inspection)
   const { pieces, reserve } = placement
   placement.areas = layerPreview(source.campaign.scene, tiles)
@@ -292,21 +304,24 @@ export function mapPage(ctx) {
   const navigation = source.campaign.scene.atlas ?
     [mini('Карты мира', 'map', () => atlasDialog(ctx)), boardPicker(ctx)] :
     [icon('compass', 22), title(source.campaign.scene.id)]
+  const unitCost = unitCostButton(ctx)
   const head = box('mk-map-head', navigation,
     badge(tiles[0].length + ' × ' + tiles.length), spacer(),
     mini('Перейти к клетке · G', 'center', board.jump), mini('Уменьшить', 'minus', () => board.zoom(0.8)),
     caption, mini('Увеличить', 'plus', () => board.zoom(1.25)), mini('Вписать карту', 'fit', () => board.zoom(0)),
+    mapLayersButton(ctx, unitCost),
     active(button('Туман', 'fog', () => fogDialog(ctx), '', 'Зрение и туман'), !!map.fog),
     button('Сетка', 'grid', () => mapDialog(ctx)))
+  const backdrop = map.background && !state.visionId && !state.hiddenMapLayers.has('image')
   const tip = layer ? layer.ready ? 'Числа · Alt берёт образец' : layer.reason :
     state.tool === 'spawn' ? 'Укажите клетку для «' + state.stamp.label + '». Esc отменяет выбор' :
-    map.background && !state.visionId && state.tool === 'select' ? 'ЛКМ · перенос. ПКМ · меню. 8 · рельеф' :
-    map.background && !state.visionId && state.tool === 'land' ? '1 · обзор подложки. Esc отменяет мазок' :
+    backdrop && state.tool === 'select' ? 'ЛКМ · перенос. ПКМ · меню. 8 · рельеф' :
+    backdrop && state.tool === 'land' ? '1 · обзор подложки. Esc отменяет мазок' :
     brushFor(map, state) ? 'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок' :
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
   help.dataset.npHint = tip
-  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool === 'spawn' ? 'place' : state.tool), board.notice, help, spacer(), status, unitCostButton(ctx)))
+  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool === 'spawn' ? 'place' : state.tool), board.notice, help, spacer(), status, unitCost))
   let nav
   if (tiles.length * tiles[0].length > 480) {
     board.toggleMini = () => {
@@ -319,7 +334,7 @@ export function mapPage(ctx) {
   }
   const props = state.tool === 'zone' ? zoneInspector(ctx) :
     brushFor(map, state) ? brushPanel(ctx, tiles, layer, () => mapDialog(ctx)) : inspector(ctx, tiles, placement, errors)
-  const preview = !layer && (map.fog || placement.areas.concealed || state.visionId) && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
+  const preview = (!layer || state.visionId) && (map.fog || placement.areas.concealed || state.visionId) && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
     sightPicker(ctx, reserve.size ? new Map([...pieces].filter(([key]) => !reserve.has(key))) : pieces)
   return { left, main, side: stack(bound, nav, preview, props) }
 }

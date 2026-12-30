@@ -78,10 +78,11 @@ export function layerDescription(areas, key, vision) {
 // Only visible layers request bitmaps. Keep a single decoded texture per
 // asset in the current renderer. Opacity, clipping and hidden zones apply to
 // the miniature, the main view and the sight preview.
-export function zoneRenderer(ctx, areas, mask, selected, redraw) {
+export function zoneRenderer(ctx, areas, mask, selected, redraw, appearance = true, protectedImage) {
   const images = new Map()
   const editing = ctx.state.tool === 'zone'
   function imageFor(id) {
+    if (protectedImage?.(id)) return
     const asset = assetOf(ctx.source, id)
     if (!asset || asset.missing) return
     const key = asset.path || id
@@ -109,7 +110,8 @@ export function zoneRenderer(ctx, areas, mask, selected, redraw) {
       const { x, y } = cell
       if (x < x0 || y < y0 || x >= x1 || y >= y1 || mask && !mask[y * cols + x]) return
       for (const zone of cell.layers) {
-        if (mask && zone.hidden || !zone.visual && !editing) continue
+        if (mask && (zone.hidden || !zone.visual) || !zone.visual && !editing) continue
+        if (!appearance && zone !== selected) continue
         if (!result.has(zone)) result.set(zone, new Path2D())
         const path = result.get(zone)
         if (hex) hexCell(path, frame, x, y)
@@ -128,13 +130,13 @@ export function zoneRenderer(ctx, areas, mask, selected, redraw) {
   }
 
   function draw(g, frame) {
-    if (!areas.layers.length) return
+    if (!areas.layers.length || !appearance && !selected) return
     const byLayer = paths(frame)
     const { left, top, step } = frame
     g.save()
     for (const zone of areas.layers) {
       const path = byLayer.get(zone), style = zone.visual
-      if (!path || !style || !(style.opacity > 0)) continue
+      if (!appearance || !path || !style || !(style.opacity > 0)) continue
       g.globalAlpha = Math.min(1, style.opacity) * (zone.hidden ? 0.42 : 1)
       g.fillStyle = validColor(style.color) ? style.color : '#769772'
       const image = style.texture && step >= 6 && imageFor(style.texture)
@@ -165,12 +167,13 @@ export function zoneRenderer(ctx, areas, mask, selected, redraw) {
   }
 
   function mini(g, map, cols, sx, sy) {
+    if (!appearance) return
     g.save()
     for (const { x, y, layers } of areas.cells.values()) {
       if (mask && !mask[y * cols + x]) continue
       const p = cellCenter(map, { x, y })
       for (const zone of layers) {
-        if (mask && zone.hidden) continue
+        if (mask && (zone.hidden || !zone.visual)) continue
         if (!zone.visual && !(editing && zone === selected)) continue
         g.globalAlpha = zone === selected ? 1 : Math.min(1, zone.visual?.opacity || 0) * (zone.hidden ? 0.42 : 1)
         g.fillStyle = zone === selected ? '#ffcf70' :

@@ -6,6 +6,7 @@ import { materialAt, opaqueAt } from './landscape.js'
 import { graphButton } from './atlas-forms.js'
 import { hideZone, zoneDialog } from './zones.js'
 import { cellMenu } from './map-menu.js'
+import { outOfSight } from './map-layers.js'
 import { editCellButton } from './inspector-fields.js'
 import { active, badge, box, button, el, hint, mini, row, span, stack } from './ui.js'
 import { clearSelection, pointSelection, selectionKind } from './selection.js'
@@ -125,6 +126,8 @@ export function cellPanel(ctx, tiles, placement, point, removePiece) {
   const { state } = ctx
   if (!point || tiles[point.y]?.[point.x] == null) return {}
   const targets = targetsAt(ctx, placement, point)
+  if (targets.preview && !targets.visible)
+    return { title: ['Клетка', ' ', literal(xy(point))], location: literal(outOfSight()) }
   const row = targets.rows.find(r => state.inspectedZone === r.index)
   const menu = mini('Действия клетки', 'grid', e => {
     const rect = e.currentTarget.getBoundingClientRect()
