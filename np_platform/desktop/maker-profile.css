@@ -25,7 +25,13 @@
     background: linear-gradient(160deg, var(--np-surface), var(--np-panel));
     border-color: var(--np-line); color: var(--np-ink);
   }
-  & .np-head :is(button,#context), & .np-question p { color: var(--np-muted) }
+  & .np-question p { color: var(--np-muted) }
+  & .np-head :is(button,#context) { color: var(--np-muted); border-color: var(--np-line) }
+  & .np-head button[aria-current] {
+    box-shadow: inset 0 -3px var(--np-gold);
+    &::after { border-color: var(--np-gold); background: var(--np-surface) }
+  }
+  & :is(.np-head,#library,.np-question) * { scrollbar-color: var(--np-line) var(--np-bg) }
   & .np-head button:is([aria-current],:hover), & .np-question h2 {
     background: var(--np-panel); color: var(--np-gold); border-color: var(--np-line);
   }
@@ -73,6 +79,32 @@
         .mk-quick-result, .mk-tree, .mk-pack-column, .mk-fx-grid, .mk-quick-queue) {
     background: var(--bg);
   }
+  /* Style the frame and editor chrome only. The canvas, map textures,
+     material buttons, zone colours and images belong to the author. */
+  & .mk-chart {
+    --grid-tint: color-mix(in srgb, var(--accent) 6%, transparent);
+    background:
+      repeating-linear-gradient(45deg, transparent 0 57px, var(--grid-tint) 57px 58px),
+      repeating-linear-gradient(-45deg, transparent 0 57px, var(--grid-tint) 57px 58px),
+      radial-gradient(ellipse at 50% 48%, var(--surface), var(--panel) 64%, var(--bg));
+    &::before { border-color: var(--mk-rule); outline-color: var(--mk-rule) }
+  }
+  & .mk-portrait { background: radial-gradient(var(--surface), var(--bg)) }
+  & :is(.mk-tile-name,.mk-piece-value) {
+    background: color-mix(in srgb, var(--bg) 90%, transparent); color: var(--ink);
+  }
+  & .mk-bar progress::-webkit-progress-bar { background: var(--bg) }
+  & .mk-bar progress::-webkit-progress-value { background: var(--accent) }
+  & .mk-bar + .mk-bar progress::-webkit-progress-value { background: var(--gold) }
+  & :is(input[type=range],input[type=color]) { background-color: var(--bg); accent-color: var(--accent) }
+  & :is(.mk-fx-structure,.mk-fx-preview,.mk-action-area,.mk-obstacle-preview,.mk-resource-sample,
+        .mk-resource-full,.mk-quick-targets,.mk-pack-choices,.mk-pack-value,.mk-pack-source,
+        .mk-team details[open]) { background: var(--bg); border-color: var(--mk-rule) }
+  & .mk-fx-node[aria-pressed=true] small { color: var(--ink) }
+  & .mk-pack-winner {
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: var(--accent);
+  }
+  & [data-quick-stack]::after { background: var(--panel) }
   & .mk-heading h2, & .mk-coordinate { color: var(--gold) }
   & :is(.mk-field, .mk-map-foot, .mk-quick-name) { color: var(--ink) }
   & .mk-badge { background: var(--mk-chosen); border-color: var(--line); color: var(--gold) }

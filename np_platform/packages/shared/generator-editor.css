@@ -1,4 +1,22 @@
 /* This component also mounts in the GM's table, without Maker's theme. */
+/* Keep the author's swatches, heat map, preview and legend unchanged. */
+:root:is([data-np-theme=night],[data-np-theme=garnet]) section.np-generator {
+  --gen-edge: 1px solid var(--np-line);
+  --gen-line: 1px solid color-mix(in srgb, var(--np-line) 50%, transparent);
+  --gen-dark: var(--np-bg);
+  color: var(--np-ink); background: var(--np-panel);
+  & :is(.gen-top,.gen-preview) { background: linear-gradient(155deg,var(--np-panel),var(--np-bg)) }
+  & .gen-rows button.gen-card[aria-pressed=true] :is(.gen-hint,.gen-row-name) { color: var(--np-ink) }
+  & button:not(.gen-card[aria-pressed=false],.gen-heat-grid button) {
+    background: linear-gradient(var(--np-surface), var(--np-panel));
+    &:enabled:hover { background: var(--np-surface); color: var(--np-ink) }
+    &:is([aria-selected=true],[aria-pressed=true],.gen-highlight) {
+      color: var(--np-gold); border-color: var(--np-gold);
+      background: color-mix(in srgb, var(--np-gold) 19%, var(--np-panel));
+    }
+  }
+}
+
 section.np-generator {
   --gen-fg: var(--np-ink, #f2e7ca);
   --gen-sub: var(--np-muted, #afc1b5);

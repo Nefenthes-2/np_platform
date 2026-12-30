@@ -272,6 +272,7 @@
     & #context { color: var(--np-muted) }
     & #session-state:not([data-offline]) { color: var(--np-accent) }
   }
+  & #np-note[data-info] { background: var(--np-panel); color: var(--np-ink); border-color: var(--np-accent) }
   & #library {
     background: radial-gradient(ellipse at 68% 32%, var(--np-surface), var(--np-bg) 86%);
     & .np-shelf { background: var(--np-bg); border-color: var(--np-line); box-shadow: 4px 0 16px #0003 }
@@ -294,7 +295,12 @@
     background: var(--np-shadow); border-color: var(--np-line);
     & :is(h2,h3,.np-question-section,.server-stats strong) { color: var(--np-gold) }
     & :is(p,#server-mode,#server-impact,#server-notice) { color: var(--np-muted) }
-    & :is(.np-question-section,.rec-tabs,.server-stats,.rec-item) { background: var(--np-bg) }
+    & :is(.rec-tabs,.server-stats,.rec-item,.rec-actions) { background: var(--np-bg) }
+    & :is(.rec-actions,.rec-tabs) { border-color: var(--np-line) }
+    & button[value=close]:not(.np-question button), & #recovery-close, & #server-close {
+      color: var(--np-ink); background: var(--np-raise); border-color: var(--np-line);
+      &:hover:enabled { color: var(--np-gold); border-color: var(--np-gold); background: var(--np-chosen) }
+    }
     & button:not(#server-stop,[value=close],#recovery-close,#server-close) {
       color: var(--np-ink); border-color: var(--np-line); background: var(--np-raise);
       &:hover, &[aria-selected=true], &[value=agree] { border-color: var(--np-gold); background: var(--np-chosen) }
@@ -307,6 +313,17 @@
     & :is(.rn-menu,.rn-party,.rn-quick,.rn-right,.rn-toolbar,.rn-window-bar,.rn-floats .rn-window-bar) {
       background: var(--np-shadow);
     }
+    & :is(.rn-center,.rn-overview,.rn-icon-only .rn-caption,.rn-ink-custom svg) { background: var(--bg) }
+    & .rn-cell :is(.rn-price,.rn-stack-size,.rn-veil) { background-color: var(--bg); color: var(--ink) }
+    & .rn-game:is(.rn-marking,.rn-placing) .rn-captionbar { background: var(--np-chosen) }
+    & .rn-mini-grip { border-color: var(--line) }
+    & :is(.rn-paper-header,.rn-end-team) { background: var(--np-raise); border-color: var(--line); color: var(--ink) }
+    & dialog.rn-paper {
+      border-color: var(--line); box-shadow: inset 0 0 0 3px var(--bg), 0 16px 70px #000b;
+      & .rn-paper-stage { background: var(--bg) }
+      & canvas { box-shadow: 0 0 0 1px var(--line), 0 3px 18px #0008 }
+    }
+    & :is(input[type=range],input[type=color]) { background-color: var(--bg); accent-color: var(--accent) }
     & :is(.rn-footer,.rn-captionbar,.rn-side-tabs,.rn-grab,.rn-preview,.rn-check-outcome,.rn-chat-list,
           .rn-status-ask,.rn-invitation,.rn-wish,.rn-mini-grip) { background: var(--bg) }
     & :is(.rn-window,.rn-dialog,.rn-welcome-card,.rn-layout-menu,.rn-target-menu,.rn-peek,
@@ -331,7 +348,7 @@
     & :is(select,textarea,input:not([type=color],[type=range],[type=checkbox],[type=radio])) {
       background: var(--bg); color: var(--ink); border-color: var(--line); accent-color: var(--accent);
     }
-    & button:not(.rn-cell,.rn-flat,.rn-grab,.rn-ink-color,.rn-split,.rn-side-tab) {
+    & button:not(.rn-cell,.rn-flat,.rn-grab,.rn-ink-color,.rn-split,.rn-side-tab,.np-generator button) {
       background: var(--np-raise);
       &:not(.rn-network,.rn-allowed,.rn-mark,.rn-turn,.rn-target) { border-color: var(--line) }
       &:hover:enabled { color: var(--ink); background: var(--surface); border-color: var(--gold) }
@@ -342,7 +359,10 @@
     }
     & button.rn-side-tab[aria-selected=true] { background: var(--np-raise); color: var(--gold) }
     & button:is(.rn-flat,.rn-side-tab):hover:enabled { background: var(--surface); color: var(--ink) }
-    & .rn-target-menu .rn-context-item:disabled { background: var(--bg); color: var(--muted) }
+    & .rn-target-menu .rn-context-item:disabled {
+      background: var(--bg); color: var(--muted);
+      & :is(svg,.rn-context-cost) { color: var(--muted) }
+    }
     & meter::-webkit-meter-bar { background: var(--bg); border-color: var(--line) }
     & meter::-webkit-meter-optimum-value { background: var(--accent) }
     & meter.rn-alt::-webkit-meter-optimum-value { background: var(--gold) }

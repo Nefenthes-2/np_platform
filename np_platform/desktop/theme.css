@@ -111,6 +111,27 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .np-question button:hover { color: #ffedc9; filter: brightness(1.19); border-color: var(--np-gold) }
 .np-question button:active { box-shadow: inset 0 1px 5px #0a1111aa }
+/* Shared by the standalone editor, the platform and the web shell.
+   The dismiss icon is always transparent, including the close button in the header. */
+:root:is([data-np-theme=night],[data-np-theme=garnet]) .np-question {
+  border-color: var(--np-line);
+  box-shadow: inset 0 1px #fff1, 0 12px 64px #0009, 0 0 0 3px var(--np-bg);
+  & .np-question-section { background: linear-gradient(var(--np-surface), var(--np-panel)) }
+  & .dialog-actions {
+    background: color-mix(in srgb, var(--np-bg) 68%, transparent);
+    border-color: var(--np-line);
+    & button {
+      background: linear-gradient(var(--np-surface), var(--np-panel));
+      border-color: var(--np-line); color: var(--np-ink);
+    }
+    & button:is([value=agree],:hover:enabled) {
+      color: var(--np-gold); border-color: var(--np-gold);
+      background: color-mix(in srgb, var(--np-gold) 19%, var(--np-panel));
+    }
+  }
+  & [value=close]:hover { color: var(--np-ink) }
+}
+
 .np-question.np-unavailable {
   display: grid; grid-template-rows: auto auto minmax(0,1fr) auto;
   width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0;
