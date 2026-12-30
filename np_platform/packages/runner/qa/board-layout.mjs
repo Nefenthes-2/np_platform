@@ -30,6 +30,7 @@ async function render(browser, width, height, dpr, language, web) {
   })
   const game = gameController()
   page.on('close', () => game.close())
+  await page.exposeFunction('checkAction', cmd => game.table.check(cmd))
   await page.exposeFunction('issue', async cmd => {
     const result = await game.table.dispatch(cmd)
     return { result, status: game.table.status() }
@@ -37,7 +38,10 @@ async function render(browser, width, height, dpr, language, web) {
   await page.goto(origin)
   await page.evaluate(async ({ language, web }) => {
     const { setLanguage } = await import('/packages/runner/locale.js')
+    const { installHints } = await import('/desktop/hints.js')
+    installHints()
     setLanguage(language)
+    window.sent = 0
     document.documentElement.dataset.npTheme = language === 'en' ? 'night' : 'classic'
     const { mountRunner } = await import('/packages/runner/view.js')
     window.show = data => {
@@ -47,11 +51,12 @@ async function render(browser, width, height, dpr, language, web) {
     window.runner = mountRunner(document.querySelector('#runner'), {
       web, status: async () => window.state,
       dispatch: async cmd => {
+        window.sent++
         const { result, status } = await window.issue(cmd)
         window.show(status)
         return result
       },
-      check: async () => ({ ok: false }),
+      check: cmd => window.checkAction(cmd),
     })
   }, { language, web })
   async function load(source) {
@@ -60,7 +65,7 @@ async function render(browser, width, height, dpr, language, web) {
     await settle(page)
     return status
   }
-  return { page, game, load }
+  return { page, game, load, language }
 }
 
 async function shot(page, selector) {
@@ -82,7 +87,10 @@ async function panel(page, controls, scroll = false) {
       if (part.scrollWidth > part.clientWidth + 1) errors.push('overflow ' + part.className)
     }
     for (const b of el.closest('aside').querySelectorAll('button[data-world]')) {
-      if (!b.dataset.npHint || b.dataset.npHint !== b.getAttribute('aria-label')) errors.push(b.dataset.world)
+      const label = b.getAttribute('aria-label')
+      const reason = b.getAttribute('aria-description')
+      if (!label || !b.dataset.npHint || b.dataset.npHint !== (b.disabled ? reason : label) ||
+          (b.disabled ? reason === label : reason !== null)) errors.push(b.dataset.world)
     }
     return errors
   })
@@ -102,8 +110,33 @@ async function panel(page, controls, scroll = false) {
   }
 }
 
-async function palette({ page, load }, grid, sizes) {
+async function palette({ page, load, language }, grid, sizes) {
+  const en = language === 'en'
+  // Hover a native disabled control, then try a real pointer click. Waiting
+  // for a Playwright click on a disabled button would mask the wrong target.
+  async function blocked(name, reason) {
+    const b = at(page, name)
+    const before = await page.evaluate(() => [window.sent, window.state.view.revision])
+    assert.equal(await b.isDisabled(), true, name)
+    assert.equal(await b.getAttribute('data-np-hint'), reason)
+    assert.equal(await b.getAttribute('aria-description'), reason)
+    assert.notEqual(await b.getAttribute('aria-label'), reason)
+    await b.hover()
+    await page.waitForFunction(text => document.querySelector('#np-hint')?.textContent === text, reason)
+    const r = await b.boundingBox()
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
+    await settle(page)
+    assert.deepEqual(await page.evaluate(() => [window.sent, window.state.view.revision]), before)
+    assert.equal(await page.locator('[data-runner=world-palette]').getAttribute('data-mode'), '')
+    assert.equal(await page.locator('.rn-world-feedback').innerText(), '')
+  }
+
   await load(await makeBlank({ source: 'open', map: true, grid }))
+  await at(page, 'pieces').click()
+  const noPieces = en ? 'No pieces on the map.' : 'На карте нет фигур.'
+  await blocked('arm', noPieces)
+  await at(page, 'operation').selectOption('set')
+  await blocked('arm', noPieces)
   await at(page, 'paint').click()
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
@@ -127,10 +160,96 @@ async function palette({ page, load }, grid, sizes) {
   await at(page, 'stamp').click()
   await shot(page, '.rn-world-panel')
   await panel(page, ['collapse', 'source', 'visibility', 'count', 'create'], true)
+  const noSample = en ? 'There are no objects to copy in this game.' : 'В партии нет объектов для копирования.'
+  await blocked('create', noSample)
+  assert.equal(await at(page, 'source').getAttribute('aria-description'), noSample)
   await page.keyboard.press('Escape')
   await at(page, 'list').click()
   await panel(page, ['search', 'filter', 'all', 'operation', 'batch'], true)
+  await blocked('all', en ? 'No matches.' : 'Ничего не найдено.')
+  await blocked('clear', en ? 'No objects selected.' : 'Нет выбранных объектов.')
+  await blocked('batch', en ? 'Select objects.' : 'Выберите объекты.')
   await page.keyboard.press('Escape')
+}
+
+// Run against the actual disabled shortcut and a captured pointer. The two
+// endpoints of the fast drag are unobstructed, with the window in between.
+async function coveredBrush({ page, game, load, language }, grid) {
+  const source = await example('arena')
+  source.rules.grid = grid
+  const { view } = await load(source)
+  assert.equal(view.map.grid ?? 'square', grid)
+  const result = await game.table.dispatch({ kind: 'action', actor: 'ira', action: 'Стойка', args: {},
+    sessionId: view.sessionId, revision: view.revision, requestId: 'layout-stance' })
+  assert.ok(result.ok)
+  await project(page, game.table.status())
+  const quick = page.locator('[data-action="Стойка"]')
+  const reason = language === 'en' ? 'The action requirements are not met.' : 'Условия действия не выполнены.'
+  await page.waitForFunction(text =>
+    document.querySelector('[data-action="Стойка"]:disabled')?.dataset.npHint === text, reason)
+  await page.locator('[data-runner=layout]').click()
+  await page.locator('[data-layout-panel=quick]').click()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-runner=zoomIn]').click({ clickCount: 3 })
+  const overview = page.locator('[data-runner=overview][aria-pressed=true]')
+  if (await overview.isVisible()) await overview.click()
+  const win = page.locator('[data-window=quick]')
+  const handle = await win.locator('.rn-window-handle').boundingBox()
+  const box = await win.boundingBox()
+  const left = handle.x + 16, top = handle.y + 12
+  await page.mouse.move(left, top)
+  await page.mouse.down()
+  await page.mouse.move(left + 535 - box.x, top + 280 - box.y, { steps: 7 })
+  await page.mouse.up()
+  await quick.scrollIntoViewIfNeeded()
+  await settle(page)
+  await quick.hover()
+  await page.locator('#np-hint').waitFor()
+  assert.equal(await page.locator('#np-hint').innerText(), await quick.getAttribute('data-np-hint'))
+  const target = await quick.boundingBox()
+  const x = Math.round(target.x + target.width / 2), y = Math.round(target.y + target.height / 2)
+  const rect = await win.boundingBox()
+  const start = Math.round(rect.y) - 65, end = Math.round(rect.y + rect.height) + 60
+  const hits = await page.evaluate(({ x, y, start, end }) => {
+    const at = py => document.elementFromPoint(x, py)
+    return [!!at(start).closest('.rn-grid'), !!at(y).closest('[data-action="Стойка"]:disabled'), !!at(end).closest('.rn-grid')]
+  }, { x, y, start, end })
+  assert.deepEqual(hits, [true, true, true], JSON.stringify({ x, y, start, end, rect }))
+  await at(page, 'paint').click()
+  await at(page, 'keep-material').click()
+  await at(page, 'change-cost').check()
+  await at(page, 'cost').fill('7')
+  await at(page, 'arm').click()
+  const before = game.table.status().view
+  const path = page.locator('.rn-world-stroke')
+  const sent = () => page.evaluate(() => window.sent)
+  const initial = await sent()
+  for (const [where, steps] of [[y, 6], [end, 1]]) {
+    await page.mouse.move(x, start)
+    await page.mouse.down()
+    await path.waitFor()
+    await page.mouse.move(x, where, { steps })
+    await page.mouse.up()
+    await settle(page)
+    assert.equal(await sent(), initial, 'A window over the board must block the whole stroke')
+    assert.equal(await path.count(), 0)
+    assert.equal(game.table.status().view.revision, before.revision)
+    assert.deepEqual(game.table.status().view.map.tiles, before.map.tiles)
+    assert.equal(await at(page, 'paint').getAttribute('aria-pressed'), 'true')
+  }
+  await page.mouse.move(x, start)
+  await page.mouse.down()
+  await page.mouse.move(x - 100, start, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForFunction(rev => window.state.view.revision === rev + 1, before.revision)
+  assert.equal(await sent(), initial + 1)
+  assert.ok(game.table.status().view.map.tiles.flat().filter(n => n === 7).length >= 2)
+  await page.keyboard.press('Escape')
+  await at(page, 'undo').click()
+  await page.waitForFunction(rev => window.state.view.revision === rev + 2, before.revision)
+  assert.deepEqual(game.table.status().view.map.tiles, before.map.tiles)
+  await win.locator('[data-window-dock=quick]').click()
+  console.log('Brush under a floating window · ' + grid + ' · ' + language + ' · two refusals, one stroke, one undo')
 }
 
 const long = 'Следопыт из Северного дозора'
@@ -312,6 +431,10 @@ const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH
 try {
   const desktop = await render(browser, 1366, 768, 1.75, 'en', false)
   const narrow = await render(browser, 360, 760, 2, 'ru', true)
+  await coveredBrush(desktop, 'square')
+  const overlay = await render(browser, 1366, 768, 1, 'ru', true)
+  await coveredBrush(overlay, 'hex')
+  await overlay.page.close()
   await palette(desktop, 'square', [[820,545], [571,380], [546,320], [1024,680], [1366,768]])
   await palette(narrow, 'hex', [[412,796], [360,640], [320,500], [375,812]])
   for (const grid of ['square', 'hex']) {

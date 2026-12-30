@@ -17,6 +17,19 @@ function describe(node, text) {
   node.setAttribute('aria-label', text)
 }
 
+// Keep the control's accessible name stable when the reason changes.
+function availability(node, reason) {
+  node.disabled = !!reason
+  if (reason) {
+    node.dataset.npHint = reason
+    node.setAttribute('aria-description', reason)
+  } else {
+    node.removeAttribute('aria-description')
+    if (node.tagName === 'BUTTON') node.dataset.npHint = node.getAttribute('aria-label')
+    else delete node.dataset.npHint
+  }
+}
+
 function tool(name, title, action, glyph, caption = '', cls = '') {
   const b = button(caption, glyph, action, 'rn-world-button ' + cls, '')
   describe(b, title)
@@ -79,7 +92,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
   panel.hidden = node.hidden = true
   node.append(rail, panel)
   let context, view, draft, pending, armed, confirmation, tab, language
-  let buttons, labels, sizeObserver, revision
+  let buttons, labels, sizeObserver, revision, footerReason
   const getView = () => status()?.view
   const available = now => !!toolsOf(now) && context === sectionKey(now)
 
@@ -104,13 +117,19 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     rail.replaceChildren(pointer, box('rn-world-rule'), ...tabs, box('rn-world-rule'), undo)
   }
 
+  function refreshFooter() {
+    const reason = pending ? t('Дождитесь завершения правки.') : footerReason
+    for (const b of footer.children) availability(b, reason)
+  }
+
   function refreshRail() {
     const tools = toolsOf(view)
     buttons.paint.hidden = !view.map || (!tools.canPaintCost && !Object.keys(materialsOf(view)).length)
     buttons.pieces.hidden = !view.map
-    buttons.undo.disabled = !tools.canUndo || !!pending || !!confirmation
-    describe(buttons.undo, tools.canUndo ? t('Отменить последнюю правку') :
-      t('Отмена доступна сразу после правки ведущего.'))
+    availability(buttons.undo, pending ? t('Дождитесь завершения правки.') :
+      confirmation ? t('Сначала подтвердите или отмените удаление.') :
+      !tools.canUndo && t('Отмена доступна сразу после правки ведущего.'))
+    refreshFooter()
     buttons.pointer.setAttribute('aria-pressed', String(!armed && !tab))
     for (const [key, label] of Object.entries(labels)) {
       const b = buttons[key], on = armed?.tab === key
@@ -211,7 +230,6 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     if (reset) {
       closePanel()
       armed = pending = null
-      footer.inert = false
       draft = next && initial(now)
       context = next
     }
@@ -260,7 +278,6 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     if (pending || !available(getView())) return false
     const marker = pending = {}
     refreshRail()
-    footer.inert = true
     try {
       const result = await dispatch(command)
       if (pending !== marker || !available(getView())) return false
@@ -282,7 +299,6 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     } finally {
       if (pending === marker) {
         pending = null
-        footer.inert = false
         refreshRail()
       }
     }
@@ -320,11 +336,13 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     if (fresh) panel.scrollTop = 0
     body.replaceChildren()
     footer.replaceChildren()
+    footerReason = ''
     if (confirmation) confirmRemoval()
     else if (tab === 'paint') paintPanel()
     else if (tab === 'stamp') stampPanel()
     else if (tab === 'list') objectPanel()
     else operationPanel(true)
+    refreshFooter()
     body.scrollTop = scroll
     const rows = body.querySelector('.rn-world-rows')
     if (rows && listTop) rows.scrollTop = listTop
@@ -402,7 +420,7 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     if (toolsOf(view).canPaintCost) {
       const enabled = control('change-cost', t('Цена шага'), input('', 'checkbox'), () => {
         draft.changeCost = enabled.checked
-        cost.disabled = !draft.changeCost
+        updateCost()
         message('')
         if (draft.changeCost) cost.focus()
       })
@@ -413,7 +431,10 @@ export function worldPalette({ status, dispatch, report, change, select }) {
       }, 'input')
       cost.min = '0'
       cost.step = 'any'
-      cost.disabled = !draft.changeCost
+      function updateCost() {
+        availability(cost, !draft.changeCost && t('Включите «Цена шага», чтобы изменить стоимость.'))
+      }
+      updateCost()
       body.append(box('rn-world-cost', el('label', '', enabled, t('Цена шага')), cost),
         hint(t('Ноль закрывает проход. Покрытие само по себе цену не меняет.')))
     } else body.append(hint(t('Эта карта не поддерживает изменение цены.')))
@@ -446,14 +467,21 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     }
     const ids = outside ? Object.keys(view.entities) : stampable
     const options = ids.map(id => [id, titleOf(view.entities[id])])
-    if (!ids.includes(draft.source)) options.unshift(['', t('Выберите образец.')])
+    const sample = ids.includes(draft.source) ? view.entities[draft.source] : undefined
+    if (!sample) {
+      footerReason = ids.length ? t('Выберите образец.') : t('В партии нет объектов для копирования.')
+      options.unshift(['', t('Выберите образец.')])
+    }
     const source = control('source', t('Образец'), dropdown(options, draft.source ?? ''), value => {
       draft.source = value
       message('')
       redraw()
     })
     body.append(labeled(t('Образец'), source))
-    const sample = view.entities[draft.source]
+    if (!ids.length) {
+      availability(source, footerReason)
+      body.append(hint(footerReason))
+    }
     if (sample) {
       const meta = [sample.type, sample.hidden ? t('Скрыт') : t('Открыт')]
       if (sample.position) meta.push(sample.position.x + ', ' + sample.position.y)
@@ -532,10 +560,10 @@ export function worldPalette({ status, dispatch, report, change, select }) {
         for (const e of matches) all ? ids.delete(e.id) : ids.add(e.id)
         setChecked(ids)
       }, all ? 'minus' : 'check', t('Все · {n}', { n: matches.length }), 'rn-flat')
-      toggle.disabled = !matches.length
+      availability(toggle, !matches.length && t('Ничего не найдено.'))
       toggle.setAttribute('aria-pressed', String(all))
       const clear = tool('clear', t('Снять выбор'), () => setChecked(new Set()), null, t('Снять выбор'), 'rn-flat')
-      clear.disabled = !checked.size
+      availability(clear, !checked.size && t('Нет выбранных объектов.'))
       summary.replaceChildren(toggle, clear)
       const outside = checked.size - found
       count.textContent = t('Выбрано · {n}', { n: checked.size }) +
@@ -589,7 +617,20 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     body.append(labeled(t('Действие'), op))
     const entities = onMap ? Object.values(view.entities).filter(e => e.position) :
       [...draft.checked].map(id => view.entities[id])
-    const current = data.op === 'set' && fieldPanel(entities, data, onMap)
+    let current
+    if (!entities.length) {
+      footerReason = onMap ? t('На карте нет фигур.') : t('Выберите объекты.')
+      if (onMap || data.op === 'set') body.append(hint(footerReason))
+    } else if (data.op === 'set') {
+      const fields = fieldsFor(entities, !onMap, toolsOf(view).coordinates)
+      if (fields.length) {
+        current = fieldPanel(entities, data, fields)
+        if (!current) footerReason = t('Выберите поле.')
+      } else {
+        footerReason = t('Нет общих изменяемых полей.')
+        body.append(hint(footerReason))
+      }
+    }
     if (data.op === 'erase') body.append(hint(onMap ?
       t('Кисть выберет только копии. Перед удалением проверьте список.') :
       t('Удалять можно только копии, созданные в партии.')))
@@ -613,16 +654,9 @@ export function worldPalette({ status, dispatch, report, change, select }) {
       footer.append(tool('batch', caption, () => attempt(submitOperation), 'check', caption,
         data.op === 'erase' ? 'rn-world-danger' : 'rn-primary'))
     }
-    footer.firstElementChild.disabled = !entities.length || (data.op === 'set' && !current)
-    if (onMap && !entities.length) body.append(hint(t('На карте нет фигур.')))
   }
 
-  function fieldPanel(entities, data, onMap) {
-    const fields = fieldsFor(entities, !onMap, toolsOf(view).coordinates)
-    if (!fields.length) {
-      body.append(hint(!onMap && !entities.length ? t('Выберите объекты.') : t('Нет общих изменяемых полей.')))
-      return
-    }
+  function fieldPanel(entities, data, fields) {
     const choices = fields.map(f => [f.key, [...new Set([f.label, f.name, f.type])].join(' · ')])
     const field = fields.find(f => f.key === data.key)
     choices.unshift(['', t('Выберите поле.')])
@@ -660,10 +694,15 @@ export function worldPalette({ status, dispatch, report, change, select }) {
     }, 'input')))
     if (field.type !== type) {
       const clear = control('unset', t('Сбросить значение'), input('', 'checkbox'), () => {
-        edit.disabled = data.clear = clear.checked
+        data.clear = clear.checked
+        updateValue()
         message('')
       })
-      clear.checked = edit.disabled = data.clear
+      function updateValue() {
+        availability(edit, data.clear && t('Снимите отметку «Сбросить значение», чтобы ввести новое.'))
+      }
+      clear.checked = data.clear
+      updateValue()
       body.append(el('label', 'rn-world-line', clear, t('Сбросить значение')))
     }
     return field

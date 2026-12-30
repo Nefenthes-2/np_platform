@@ -1,4 +1,5 @@
 import { cellAt, cellBox, gridSize, hexDistance, isHex } from '../../engine/grid.js'
+import { overBoard } from './camera.js'
 import { limits } from './world-tools.js'
 
 function inside(map, { x, y }) {
@@ -65,6 +66,18 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
     if (x < clip.left || y < clip.top || x >= clip.left + scroller.clientWidth || y >= clip.top + scroller.clientHeight) return
     const box = board.getBoundingClientRect()
     if (x < box.left || y < box.top || x >= box.right || y >= box.bottom) return
+    // Pointer capture hides the real event target. A fast drag can also
+    // jump across a whole floating panel between two pointer events.
+    if (!overBoard(board, event)) return
+    if (stroke) {
+      const dx = stroke.x - x, dy = stroke.y - y
+      const steps = Math.ceil(Math.hypot(dx, dy) / 12)
+      for (let i = 1; i < steps; i++) {
+        if (!overBoard(board, { clientX: x + dx * i / steps, clientY: y + dy * i / steps })) return
+      }
+      stroke.x = x
+      stroke.y = y
+    }
     const size = gridSize(map, map.tiles[0].length, map.tiles.length)
     const p = { x: (x - box.left) * size.width / box.width, y: (y - box.top) * size.height / box.height }
     if (inside(map, cellAt(map, p))) return p
@@ -114,18 +127,18 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
     if (!p) return
     clear()
     try { scroller.setPointerCapture(event.pointerId) } catch { return }
-    stroke = { id: event.pointerId, cells: new Map() }
+    stroke = { id: event.pointerId, x: event.clientX, y: event.clientY, cells: new Map() }
     add(map, p)
   })
   on('pointermove', event => {
     const map = enabled()
-    if (!map || panning() || blocked()) return clear()
+    if (!map || panning() || blocked()) return cancel()
     if (stroke && stroke.id !== event.pointerId) return
     eat(event)
     const p = point(map, event)
     if (stroke) {
-      if (p) add(map, p)
-      else stroke.last = undefined
+      if (!p) return cancel()
+      add(map, p)
     } else if (p && !event.buttons) {
       const cell = cellAt(map, p)
       if (lastHover?.x === cell.x && lastHover.y === cell.y && svg.parentNode) return
