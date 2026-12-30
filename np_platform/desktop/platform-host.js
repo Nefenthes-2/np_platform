@@ -160,7 +160,7 @@ export async function runPlatform({ win, config, protect, askFrame, frameOptions
     ['forget', (section, id) => recent.forget(section, id)],
     ['clear', section => recent.clear(section)],
     ['guide', guides],
-    ['fullscreen', () => toggleFull(win)],
+    ['fullscreen', requested => toggleFull(win, requested)],
     ['quit', () => { win.close() }],
   ])
   menu.web.ipc.handle('np:menu', async (event, name, args) => {

@@ -1,3 +1,4 @@
+import { freeEscape } from './escape.js'
 import { lineIcon } from './launch-icons.js'
 import { library } from './catalog.js'
 
@@ -95,6 +96,10 @@ export function topBar({ bridge, t, ui, maker = false, blank }) {
     }
     mark(false)
     bridge.onFullscreen?.(mark)
+    freeEscape(() => {
+      if (full.getAttribute('aria-pressed') === 'true') bridge.fullscreen(false).then(mark).catch(ui.note)
+      else if (suite || !inLibrary()) home.click()
+    })
   }
   if (suite) tool('new-menu', 'classic', 'Главное меню', () => to('home'), { holder: context, short: true })
   let last

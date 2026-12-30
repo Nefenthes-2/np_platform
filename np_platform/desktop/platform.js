@@ -1,6 +1,7 @@
 import { readLanguage, languagePack, setLanguage, t } from '../packages/runner/locale.js'
 import { mountPreferences } from '../packages/runner/ui/preferences.js'
 import { mountQuestion } from './question.js'
+import { freeEscape } from './escape.js'
 import { lineIcon } from './launch-icons.js'
 import { library } from './catalog.js'
 
@@ -313,12 +314,10 @@ button('guides','library','Руководства',() => api.guide(),true)
 button('classic','classic','Прежний вид',() => navigate(state.last || 'runner','resume',{classic:true}),true)
 recentsWindow()
 api.onShow(data => show(data).catch(message))
-window.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
-  if (event.key === 'Escape') {
-    if (!get('languages').hidden) return exitLanguages(true)
-    choices.querySelector('[data-action=back]')?.click()
-  }
+freeEscape(() => {
+  if (!get('languages').hidden) return exitLanguages(true)
+  if (get('full').getAttribute('aria-pressed') === 'true') api.fullscreen(false).then(fullscreen).catch(message)
+  else choices.querySelector('[data-action=back]')?.click()
 })
 window.addEventListener('unhandledrejection', event => message(event.reason))
 await refresh()

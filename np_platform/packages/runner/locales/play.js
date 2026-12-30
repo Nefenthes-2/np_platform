@@ -94,6 +94,7 @@ export default {
   'Открыть лист': 'Open sheet',
   'Метка': 'Marker',
   'Выберите фигуру': 'Choose a token',
+  'Выберите фигуру на карте или в списке.': 'Select a token on the map or in the list.',
 
   // descriptions.js
   'Выберите цель': 'Choose a target',

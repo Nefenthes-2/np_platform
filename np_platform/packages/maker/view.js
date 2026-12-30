@@ -331,7 +331,7 @@ export function mountMaker(root, bridge) {
     if (state.boardKey != null && !record(source.campaign.scene?.atlas?.boards?.[state.boardKey]))
       Object.assign(state, boardPatch(state, null))
     const all = catalogue(source)
-    if (!all.has(state.id)) state.id = all.keys().next().value
+    if (state.id !== null && !all.has(state.id)) state.id = all.keys().next().value
     if (!own(source.rules.types, state.type)) state.type = names(source.rules.types)[0]
     const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type :
       state.page === 'map' ? (state.boardKey ?? '') + '/' + state.tool : state.tab
@@ -650,6 +650,12 @@ export function mountMaker(root, bridge) {
       if (editing && !editing.matches('select') && ['KeyZ', 'KeyY'].includes(event.code)) return
       run = { KeyS: () => save(event.shiftKey), KeyN: create, KeyO: open, KeyE: ctx.exportProject,
         KeyZ: () => travel(event.shiftKey), KeyY: () => travel(true) }[event.code]
+    } else if (event.key === 'Escape') {
+      const { state } = ctx
+      if (state.page === 'map' && (state.tool !== 'select' || state.visionId))
+        run = () => go({ tool: 'select', visionId: null })
+      else if ((state.page === 'map' && state.cursor || ['map', 'entities'].includes(state.page) && state.id))
+        run = () => go({ id: null, cursor: null, layer: null, mapFocus: null })
     } else if (event.altKey && pages[index]) run = () => go({ page: pages[index][0] })
     else if (['F1', 'F5', 'F7'].includes(event.code)) run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
     else if (!editing) {
@@ -662,8 +668,8 @@ export function mountMaker(root, bridge) {
         if (event.code === 'Home') run = ctx.board.home
         if (event.code === 'KeyM') run = ctx.board.toggleMini
       }
-      if (ctx.state.page === 'map' && (tools[index] || event.key === 'Escape')) run = () => {
-        go({ tool: tools[index]?.[0] ?? 'select' })
+      if (ctx.state.page === 'map' && tools[index]) run = () => {
+        go({ tool: tools[index][0] })
         ctx.board?.restoreFocus()
       }
     }

@@ -408,7 +408,7 @@ export function mountRunner(root, api) {
   }
 
   function inspecting(view, actor) {
-    return view.role === 'player' && view.turns.mode === 'free' && actor && selected !== actor.id
+    return !!selected && view.role === 'player' && view.turns.mode === 'free' && actor && selected !== actor.id
   }
 
   function waiting(view, actor) {
@@ -860,6 +860,11 @@ export function mountRunner(root, api) {
     actions.replaceChildren()
     if (!e) {
       description.hide()
+      if (selected === '' && Object.keys(view.entities).length) {
+        sheet.append(note(t('Выберите фигуру на карте или в списке.')))
+        quick.append(tool('catalog', t('Все объекты'), 'chest', modal.objects))
+        return
+      }
       sheet.append(note(view.role === 'player' && view.map?.fog
         ? t('Карта откроется после назначения персонажа ведущим.') : t('Нет доступных объектов.')))
       if (view.role === 'player') actions.append(tool('openRoom', t('Открыть комнату'), 'group', modal.room))
@@ -1298,7 +1303,7 @@ export function mountRunner(root, api) {
       const switched = current !== previous?.turns.current
       const player = view.role === 'player'
       const lost = previous?.entities[selected]?.controlled && !view.entities[selected]?.controlled
-      if (replacement || !view.entities[selected] || modeChanged || lost ||
+      if (replacement || (selected !== '' && !view.entities[selected]) || modeChanged || lost ||
           (switched && (!player || ownTurn)) ||
           (player && gained && (!acting(previous) || (ownTurn && !previous?.entities[current]?.controlled)))) {
         // Keep the acting hero when a party returns to free movement. A newly
@@ -1563,7 +1568,13 @@ export function mountRunner(root, api) {
       else if (!chat.hidden) toggleChat()
       else if (placing) setPlacement(false)
       else if (peekId) hidePeek()
-      else return
+      else if (selected && state.view?.entities[selected]) {
+        // Keep an explicit deselection across chat, timer and movement updates.
+        selected = ''
+        cancel()
+        renderScene()
+        renderToolbar()
+      } else return
     } else if (!state.view || modal.active() || arrange.active()) return
     else if (event.ctrlKey && event.key === 'Enter' && (!editing || event.target.closest?.('.rn-window'))) toggleChat()
     else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === keys.journal && event.target.closest?.('.rn-log')) journal.toggle()
@@ -1608,7 +1619,7 @@ export function mountRunner(root, api) {
       else if (id === 'zoomOut' && view.map) board.scale(.8)
       else if (busy || (view.paused && !intervention(view))) return
       else if (id === 'place' && view.role === 'gm') setPlacement(!placing)
-      else if (marking) return
+      else if (marking || (selected === '' && id !== 'next')) return
       else if (id === 'next') {
         const choices = Object.values(view.entities).filter(e => view.role === 'gm' ? e.position || e.controlled : e.controlled)
         if (!choices.length) return

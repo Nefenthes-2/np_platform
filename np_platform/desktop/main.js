@@ -62,8 +62,8 @@ async function startupError(message) {
   }
 }
 
-function toggleFull(win) {
-  const full = !win.isFullScreen()
+function toggleFull(win, requested) {
+  const full = typeof requested === 'boolean' ? requested : !win.isFullScreen()
   win.setFullScreen(full)
   return full
 }
@@ -200,7 +200,7 @@ async function setup(win, web, component, qa, suite) {
     } else commands.set('recentGame', operations.recentGame)
     commands.set('platform', action => suite.navigate(component, action))
   }
-  commands.set('fullscreen', () => toggleFull(win))
+  commands.set('fullscreen', requested => toggleFull(win, requested))
   const authorized = e => e.sender === web && e.senderFrame === web.mainFrame && e.senderFrame.url === home
   web.ipc.handle('np:call', async (event, name, args) => {
     try {

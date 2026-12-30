@@ -1,5 +1,6 @@
 import { chooseBlank } from '/desktop/blank-dialog.js'
 import { library as examples } from '/desktop/catalog.js'
+import { freeEscape } from '/desktop/escape.js'
 import { lineIcon } from '/desktop/launch-icons.js'
 import { mountSound } from '/desktop/sound.js'
 import { mountQuestion } from '/desktop/question.js'
@@ -397,6 +398,7 @@ async function init() {
   const full = $('#np-full')
   function fullIcon() {
     const active = !!document.fullscreenElement
+    full.setAttribute('aria-pressed', String(active))
     full.title = t(active ? 'Выйти из полного экрана' : 'Полный экран')
     full.setAttribute('aria-label', full.title)
     full.replaceChildren(lineIcon(active ? 'restore' : 'full'))
@@ -404,6 +406,10 @@ async function init() {
   full.hidden = !document.fullscreenEnabled
   fullIcon()
   document.addEventListener('fullscreenchange', fullIcon)
+  freeEscape(() => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(notify)
+    else if (panel === 'runner') $('.np-brand').click()
+  })
   const commands = {
     library, guide, blank: startBlank,
     full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),

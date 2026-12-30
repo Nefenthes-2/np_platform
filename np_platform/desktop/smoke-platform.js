@@ -57,6 +57,27 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     screen.point = guidePoints(screen, testPath)
     return screen
   }
+  async function pressEscape() {
+    const { web } = current()
+    web.focus()
+    web.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+    web.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    await pause(120)
+  }
+  async function selectedEscape(screen, selector) {
+    await screen.until(selector, 'Выбор на карте')
+    await screen.click('[data-quick=full]')
+    await screen.until('document.querySelector("[data-quick=full]").getAttribute("aria-pressed") === "true"')
+    await pause(200)
+    await pressEscape()
+    await screen.until('!(' + selector + ')', 'Первое нажатие снимает выделение')
+    assert.ok(win.isFullScreen())
+    await pressEscape()
+    await screen.until('document.querySelector("[data-quick=full]").getAttribute("aria-pressed") === "false"',
+      'Второе нажатие закрывает полный экран', 4500)
+    assert.equal(win.isFullScreen(), false)
+    win.setContentSize(1366, 768)
+  }
   win.setContentSize(1366, 768)
   const home = await at('home')
   assert.equal(await home.js('typeof window.np'), 'undefined')
@@ -79,6 +100,15 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     await home.until('!(await npMenu.state()).full && document.getElementById("full").getAttribute("aria-pressed") === "false"',
       'Возврат через F11', 4500)
     assert.equal(win.isFullScreen(), false)
+    await home.click('#full')
+    await home.until('(await npMenu.state()).full')
+    await pause(200)
+    await home.click('#language')
+    await pressEscape()
+    await home.until('document.getElementById("languages").hidden')
+    assert.ok(win.isFullScreen())
+    await pressEscape()
+    await home.until('!(await npMenu.state()).full', 'Выход из полного экрана на главной', 4500)
     win.setContentSize(1366, 768)
     console.log('NP Platform · fullscreen passed')
   }
@@ -103,6 +133,10 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     console.log('NP Platform · Maker tutorial passed')
     return
   }
+  if (process.argv.includes('--smoke-fullscreen')) {
+    await maker.click('[data-maker=map]')
+    await selectedEscape(maker, 'document.querySelector(".mk-inspector .mk-hero")')
+  }
   const project = await maker.js('document.title')
   await maker.click('[data-quick=np]')
   await at('home')
@@ -124,6 +158,8 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     console.log('NP Platform · Paper tutorial passed')
     return
   }
+  if (process.argv.includes('--smoke-fullscreen'))
+    await selectedEscape(table, 'document.querySelector(".rn-sheet").dataset.actorId')
   await table.click('[data-quick=paper]')
   await table.until('document.querySelector("dialog[data-paper=window][open]")')
   await table.shot('paper-in-platform')
