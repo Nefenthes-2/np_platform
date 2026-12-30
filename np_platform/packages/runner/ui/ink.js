@@ -157,7 +157,11 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
       const map = stage.getBoundingClientRect()
       const left = map.left - area.left, right = area.right - map.right
       const w = Math.max(256, Math.min(284, Math.max(left, right) - 16))
-      return { w, h: 310, x: left > right ? 8 : area.width - w - 8, y: 10 }
+      const rail = stage.closest('.np-runner')?.querySelector('.rn-world-rail')?.getBoundingClientRect()
+      const leftRoom = rail?.width ? rail.left - area.left : left
+      // The palette itself is never usable space for a floating window.
+      const x = leftRoom >= w + 12 && leftRoom > right ? 8 : area.width - w - 8
+      return { w, h: 310, x, y: 10 }
     },
     onLayout: rect => { if (!rect) reset() },
   })
