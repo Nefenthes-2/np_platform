@@ -31,7 +31,7 @@ try {
           '<link rel="stylesheet" href="/desktop/blank-dialog.css"><button id="launch">NP</button>' })
       }
       const css = /^\/(web|desktop|packages)\/[\w/-]+\.css$/.test(path)
-      assert.ok(css || ['/desktop/blank-dialog.js', '/packages/runner/locales/blank.js'].includes(path), path)
+      assert.ok(css || ['/desktop/blank-dialog.js', '/packages/shared/blank-en.js'].includes(path), path)
       await route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: await local(path) })
     } catch (error) {
       errors.push(error.message)
@@ -43,7 +43,7 @@ try {
     await page.goto(origin + path)
     await page.evaluate(async () => {
       const { chooseBlank } = await import('/desktop/blank-dialog.js')
-      const { default: en } = await import('/packages/runner/locales/blank.js')
+      const { default: en } = await import('/packages/shared/blank-en.js')
       window.leakedKeys = []
       document.addEventListener('keydown', event => window.leakedKeys.push(event.key))
       window.choose = chooseBlank
@@ -213,7 +213,8 @@ try {
       file: { same: true, name, bytes } })
   }
 
-  const sizes = [[1366, 768], [1024, 680], [720, 500], [568, 320], [390, 844], [320, 568], [280, 500]]
+  const sizes = process.argv.includes('--desktop') ? [[1366, 768], [1024, 680]]
+    : [[1366, 768], [1024, 680], [720, 500], [568, 320], [390, 844], [320, 568], [280, 500]]
   for (const language of ['ru', 'en']) {
     await start({ ...web, language, current: true })
     for (const [width, height] of sizes) {

@@ -1,8 +1,8 @@
 import { library } from './catalog.js'
 import { gameIcons, gamePaths } from '../packages/shared/game-symbols.js'
 import inspectorEN from '../packages/maker/inspector-en.js'
-import blank from '../packages/runner/locales/blank.js'
-import shelf from '../packages/runner/locales/library.js'
+import blank from '../packages/shared/blank-en.js'
+import shelf from '../packages/shared/library-en.js'
 import english, { commands, hints, placeholders, help } from './maker-english.js'
 
 const preferenceKey = 'np.runner.preferences.v1'

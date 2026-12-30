@@ -119,6 +119,7 @@ $tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js'
 $projectModules = @('desktop/catalog.js', 'desktop/library.js', 'desktop/library.css',
     'examples/loot.json', 'examples/art/loot.svg', 'examples/farhex.json', 'examples/art/farhex.svg',
     'examples/watch5.json', 'examples/art/watch5.svg', 'packages/project/src/portals.js',
+    'packages/shared/blank-en.js', 'packages/shared/library-en.js',
     'packages/shared/portal-network.js', 'packages/shared/zone-layers.js', 'packages/engine/src/layers.js',
     'packages/engine/src/portals.js', 'packages/engine/src/zone-events.js', 'packages/engine/src/zone-state.js',
     'packages/engine/src/zone-view.js', 'packages/project/blank-type.js', 'packages/project/src/blank-project.js',
