@@ -47,7 +47,7 @@
     & button { flex: none }
   }
   & .pg-status {
-    max-height: 4.2em; overflow-y: auto; color: var(--muted);
+    max-height: 4.2em; overflow-y: auto; color: var(--muted); overflow-wrap: anywhere;
     font-size: 13px; line-height: 1.4; margin-left: 5px;
   }
   & .pg-status.pg-warning { color: var(--gold) }
@@ -62,6 +62,7 @@
     background-size: 18px 18px, 100% 100%;
     background-attachment: local;
     &:active { cursor: grabbing }
+    &:focus-visible { outline-offset: -3px }
   }
   & .pg-bounds { position: relative; overflow: clip; min-width: 100%; min-height: 100% }
   & .pg-plane { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0 }
@@ -74,7 +75,8 @@
     &.pg-closed .pg-line { stroke-dasharray: 2 6 }
     &.pg-selected:not(.pg-closed), &:hover { color: var(--gold) }
     &.pg-selected .pg-line, &:hover .pg-line { stroke-width: 3.4 }
-    & .pg-hit { pointer-events: stroke; stroke-width: 19; fill: none; stroke: transparent; cursor: pointer }
+    & .pg-hit { pointer-events: stroke; stroke-width: 24; fill: none; stroke: transparent; cursor: pointer }
+    &.pg-selected .pg-line { filter: drop-shadow(0 1px 2px var(--pg-deep)) }
   }
   & .pg-arrow { fill: context-stroke; stroke: none }
   & .pg-drawing { fill: none; stroke: var(--gold); stroke-width: 2.5; stroke-dasharray: 5 5 }
@@ -87,10 +89,12 @@
   & .pg-card {
     display: grid; grid-template-rows: 40px 106px 40px;
     padding: 0 9px;
-    &.pg-current, &.pg-linked { border-color: var(--gold); box-shadow: 0 0 0 2px #dbab482b, 0 8px 18px #0004 }
+    &.pg-current, &.pg-linked, &.pg-source { border-color: var(--gold); box-shadow: 0 0 0 2px #dbab482b, 0 8px 18px #0004 }
+    &.pg-destination-card { border-color: var(--accent) }
     &.pg-unreachable .pg-card-heading svg:last-child { color: var(--danger) }
     &.pg-moving { z-index: 4; opacity: .94; cursor: grabbing; box-shadow: 0 14px 30px #0007 }
     &:hover { z-index: 2; border-color: var(--accent) }
+    &:focus-within { z-index: 3 }
   }
   & .pg-new {
     display: flex; flex-direction: column; gap: 7px;
@@ -109,6 +113,11 @@
     &:active { cursor: grabbing }
   }
   & .pg-card-heading span, & .pg-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  & .pg-card-heading .pg-badge {
+    font: 600 12px/1.3 var(--sans); color: var(--gold); margin-left: auto;
+    background: var(--pg-deep); flex: none; border-radius: 3px; padding: 3px 6px;
+  }
+  & .pg-destination-card .pg-badge { color: var(--accent) }
   & .pg-card-foot { gap: 6px; color: var(--muted); font-size: 12px }
   & .pg-tag { flex: 1 }
   & .pg-size { flex: none; color: var(--muted) }
@@ -133,7 +142,7 @@
   & .pg-door, & .pg-spawn { position: absolute; transform: translate(-50%, -50%); border-radius: 50% }
   & .pg-door {
     cursor: crosshair; touch-action: none; display: grid; place-items: center;
-    width: 20px; height: 20px; padding: 0;
+    width: 24px; height: 24px; padding: 0;
     background: #182929; border: 1px solid #fff3bd; box-shadow: 0 2px 3px #000a;
     & svg { color: #ffe6a5 }
     &.pg-hidden { background: #693b30; border-color: var(--danger) }
@@ -164,20 +173,31 @@
     background: color-mix(in srgb, var(--bg) 42%, transparent);
     display: grid; gap: 8px;
     & .pg-subhead { font: 600 13px var(--sans); margin: 0 }
-    & .pg-end-head .mk-button { min-height: 23px; font-size: 12px; padding: 1px 5px }
+    & .pg-end-head .mk-button { min-height: 26px; font-size: 12px; padding: 1px 5px }
+    & .pg-end-head .mk-mini { width: 26px; height: 26px }
     & .pg-end-head .mk-button svg { width: 14px; height: 14px }
     & :is(input:not([type=checkbox]), select) { font-size: 13px; padding: 4px 5px; min-height: 30px }
   }
-  & .pg-spawn-fields {
+  & .pg-destination {
+    display: grid; gap: 8px; padding: 10px; border-left: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+    & .mk-row > button { flex: 1 1 auto; padding-inline: 5px }
+  }
+  & .pg-rule { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px }
+  & .pg-spawn-fields, & .pg-move-fields {
     display: grid; grid-template-columns: minmax(45px, 1fr) 68px 68px 32px;
     gap: 5px; align-items: center;
     & > span { color: var(--muted); font-size: 12px }
     & .mk-field { display: flex; flex-direction: row; align-items: center; font-size: 12px }
     & input { min-width: 0; flex: 1 }
   }
+  & .pg-move-fields {
+    grid-template-columns: 1fr 1fr auto; border-top: 1px solid var(--pg-dim); padding-top: 6px;
+    & > span { grid-column: 1/-1 }
+  }
   & .pg-link-item {
     justify-content: flex-start; padding: 7px 9px; gap: 7px; text-align: left;
-    & .pg-direction { margin-left: auto; flex: none; color: var(--gold) }
+    & small { display: block; margin-top: 3px }
   }
   & .pg-caution, & .pg-delete {
     padding: 10px; border: 1px solid var(--pg-frame); border-radius: 4px;

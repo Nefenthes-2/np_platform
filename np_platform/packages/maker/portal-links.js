@@ -1,5 +1,6 @@
 import { box, button, el, icon, mini, span } from './ui.js'
 import { preview } from './portal-preview.js'
+import { passageText } from './portal-panel.js'
 
 const W = 228, H = 188, dx = W + 72, dy = H + 58, pad = 32
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
@@ -9,15 +10,31 @@ const svg = (tag, props = {}) => {
   return shape
 }
 
+const gestures = new WeakMap()
+export function cancelTrack(modal) {
+  return gestures.get(modal)?.() ?? false
+}
+
 // Click, drag and keyboard activation share the same controls. Suppress only
 // the synthetic click following a real drag, never the next keyboard click.
 export function track(event, { move, finish, abort }) {
   const { currentTarget: handle, pointerId, clientX, clientY } = event
   const stop = new AbortController(), options = { signal: stop.signal }
-  let moving = false
+  let moving = false, cancelled = false
+  const modal = handle.closest('dialog')
+  if (modal) {
+    const cancel = () => {
+      if (cancelled) return false
+      cancelled = true
+      if (moving) abort?.()
+      return true
+    }
+    gestures.set(modal, cancel)
+    stop.signal.onabort = () => { if (gestures.get(modal) === cancel) gestures.delete(modal) }
+  }
   handle.setPointerCapture(pointerId)
   handle.addEventListener('pointermove', e => {
-    if (e.pointerId !== pointerId) return
+    if (e.pointerId !== pointerId || cancelled) return
     const x = e.clientX - clientX, y = e.clientY - clientY
     if (!moving && x * x + y * y < 16) return
     moving = true
@@ -26,12 +43,12 @@ export function track(event, { move, finish, abort }) {
   handle.addEventListener('lostpointercapture', e => {
     if (e.pointerId !== pointerId) return
     stop.abort()
-    if (moving) abort?.()
+    if (moving && !cancelled) abort?.()
   }, options)
   handle.addEventListener('pointerup', e => {
     if (e.pointerId !== pointerId) return
     stop.abort()
-    if (!moving) return
+    if (!moving && !cancelled) return
     const cancel = click => {
       if (click.detail) {
         click.preventDefault()
@@ -40,7 +57,7 @@ export function track(event, { move, finish, abort }) {
     }
     handle.addEventListener('click', cancel, true)
     setTimeout(() => handle.removeEventListener('click', cancel, true), 0)
-    finish?.(e)
+    if (!cancelled) finish?.(e)
   }, options)
 }
 
@@ -93,6 +110,7 @@ function wires(canvas, graph, points, selected, pick, t) {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(edge)
   }
+  let picked
   for (const edges of groups.values()) edges.forEach((edge, i) => {
     const { from, to, index } = edge
     const a = points.get(from), b = points.get(to)
@@ -102,15 +120,18 @@ function wires(canvas, graph, points, selected, pick, t) {
     const line = svg('g', { class: 'pg-route', 'data-link': index })
     if (!edge.valid || closed) line.classList.add('pg-closed')
     if (entry?.when) line.classList.add('pg-conditional')
-    if (selected === index) line.classList.add('pg-selected')
+    if (selected === index) {
+      line.classList.add('pg-selected')
+      picked = line
+    }
     const hit = svg('path', { class: 'pg-hit', d: path })
-    const label = svg('title')
-    label.textContent = t('inspectLink', entry?.label || edge.id)
-    line.append(label, hit, svg('path', { class: 'pg-line', d: path, 'marker-end': 'url(#' + id + ')',
+    line.dataset.npHint = t('inspectLink', entry?.label || edge.id) + ' · ' + passageText(graph, index, t)
+    line.append(hit, svg('path', { class: 'pg-line', d: path, 'marker-end': 'url(#' + id + ')',
       'marker-start': edge.twoWay ? 'url(#' + id + ')' : 'none' }))
     line.onclick = () => pick(index)
     canvas.append(line)
   })
+  if (picked) canvas.append(picked)
 }
 
 export function graphSurface(source, t, actions) {
@@ -120,6 +141,7 @@ export function graphSurface(source, t, actions) {
   const area = box('pg-stage', bounds)
   area.dataset.portal = 'stage'
   area.setAttribute('aria-label', t('stage'))
+  area.setAttribute('role', 'group')
   area.tabIndex = 0
   let scale = 1, width = 0, height = 0, shift, points, graph, state
   const cards = new Map()
@@ -153,10 +175,33 @@ export function graphSurface(source, t, actions) {
     area.scrollLeft = (p.x + W / 2) * scale - area.clientWidth / 2
     area.scrollTop = (p.y + H / 2) * scale - area.clientHeight / 2
   }
+  // Keep the author's zoom when both ends already fit. Otherwise bring
+  // the selected passage into view, including after Undo and Redo.
+  function showLink(edge) {
+    const a = points?.get(edge?.from), b = points?.get(edge?.to)
+    if (!a || !b) return focus(a ? edge.from : edge?.to)
+    const x = Math.min(a.x, b.x) - 8, y = Math.min(a.y, b.y) - 8
+    const w = Math.abs(b.x - a.x) + W + 16, h = Math.abs(b.y - a.y) + H + 16
+    const next = clamp(Math.min((area.clientWidth - 10) / w, (area.clientHeight - 10) / h), .2, scale)
+    if (next < scale) { scale = next; extent() }
+    if (x * scale < area.scrollLeft || (x + w) * scale > area.scrollLeft + area.clientWidth)
+      area.scrollLeft = (x + w / 2) * scale - area.clientWidth / 2
+    if (y * scale < area.scrollTop || (y + h) * scale > area.scrollTop + area.clientHeight)
+      area.scrollTop = (y + h / 2) * scale - area.clientHeight / 2
+  }
   area.onwheel = e => {
-    if (!e.ctrlKey || !e.deltaY) return
-    e.preventDefault()
-    zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e)
+    if (e.ctrlKey && e.deltaY) {
+      e.preventDefault()
+      zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e)
+    } else if (e.deltaY && !e.deltaX && (e.shiftKey || area.scrollHeight <= area.clientHeight)) {
+      e.preventDefault()
+      area.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area.clientWidth : 1)
+    }
+  }
+  area.onauxclick = e => { if (e.button === 1) e.preventDefault() }
+  area.onclick = e => {
+    if (![area, bounds, plane].includes(e.target)) return
+    if (state.index != null || state.armed || state.tab) actions.clear()
   }
   area.onpointerdown = e => {
     if (e.button !== 1 && (e.button !== 0 || ![area, bounds, plane].includes(e.target))) return
@@ -165,7 +210,7 @@ export function graphSurface(source, t, actions) {
     track(e, { move: (_, x, y) => {
       area.scrollLeft = scrollLeft - x
       area.scrollTop = scrollTop - y
-    } })
+    }, abort: () => { area.scrollLeft = scrollLeft; area.scrollTop = scrollTop } })
   }
 
   const drawLinks = () => wires(routes, graph, points, state.index, actions.pick, t)
@@ -259,15 +304,27 @@ export function graphSurface(source, t, actions) {
       'pg-card-heading', t('dragCard', label))
     const tag = [layout?.region, layout?.location, layout?.floor].filter(Boolean).join(' · ')
     const detail = span('pg-tag', tag || (id === graph.scene.id ? t('home') : id))
-    detail.title = tag || id
+    detail.dataset.npHint = tag || id
     const miniature = preview(board, source, t)
-    const port = mini(t('handle', label), 'link', () => actions.arm(origin()), 'pg-handle')
+    const destination = state.armed && !here
+    const port = mini(t(destination ? 'targetHandle' : 'handle', label), 'link', () => {
+      if (!destination) return actions.arm(origin())
+      actions.hit(state.destination?.board === id ? state.destination : { board: id })
+    }, 'pg-handle')
+    port.disabled = graph.readOnly || (board.locked && !doors.length)
     const footer = box('pg-card-foot', detail, span('pg-size', board.width + '×' + board.height), port)
     const card = box('pg-card', heading, miniature.node, footer)
     card.dataset.board = id
     heading.dataset.portal = 'select-map'
     port.dataset.portal = 'connect'
     heading.onpointerdown = e => reposition(e, id, card)
+    heading.onkeydown = e => {
+      if (!e.shiftKey || !['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return
+      e.preventDefault()
+      const { x, y } = position(id)
+      actions.move(id, { x: x + (e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0),
+        y: y + (e.key === 'ArrowDown' ? 16 : e.key === 'ArrowUp' ? -16 : 0) })
+    }
     if (here) card.classList.add('pg-current')
     if (!reachable) {
       card.classList.add('pg-unreachable')
@@ -277,10 +334,16 @@ export function graphSurface(source, t, actions) {
     const selected = graph.scene.portals?.[state.index]
     const end = selected && [selected.from, selected.to].find(p => p?.board === id)
     if (end) card.classList.add('pg-linked')
+    if (state.armed && (here || state.destination?.board === id)) {
+      const mark = here ? t('startHere') : t('endHere')
+      card.classList.add(here ? 'pg-source' : 'pg-destination-card')
+      heading.append(span('pg-badge', mark))
+    }
     const origin = () => here && state.origin ? state.origin : { board: id, zone: doors[0]?.id }
     port.onpointerdown = e => link(e, origin())
     function at(event) {
       const zone = event.target.closest('[data-door]')?.dataset.door
+      if (zone) return { board: id, zone, cell: state.target ? doors.find(d => d.id === zone)?.cells?.[0] : undefined }
       const cell = miniature.at(event)
       return zone || cell ? { board: id, zone, cell } : undefined
     }
@@ -297,7 +360,7 @@ export function graphSurface(source, t, actions) {
       const marker = el('button', 'pg-door', icon(door.hidden ? 'lock' : 'stairs', 13))
       marker.type = 'button'
       marker.dataset.door = door.id
-      marker.dataset.npHint = door.label + (door.hidden ? ' · ' + t('hidden') : '')
+      marker.dataset.npHint = label + ' · ' + door.label + (door.hidden ? ' · ' + t('hidden') : '')
       marker.setAttribute('aria-label', marker.dataset.npHint)
       marker.onpointerdown = e => {
         if (e.button !== 0) return
@@ -305,7 +368,10 @@ export function graphSurface(source, t, actions) {
         if (!state.target) link(e, { board: id, zone: door.id }, true)
       }
       if (door.hidden) marker.classList.add('pg-hidden')
-      if (end?.zone === door.id || here && state.origin?.zone === door.id) marker.classList.add('pg-on')
+      const selectedDoor = end?.zone === door.id || here && state.origin?.zone === door.id ||
+        state.destination?.board === id && state.destination.zone === door.id
+      if (selectedDoor) marker.classList.add('pg-on')
+      marker.setAttribute('aria-pressed', String(!!selectedDoor))
       miniature.mark(marker, door.cells?.[0])
     }
     if (end) miniature.mark(span('pg-spawn'), end.spawn)
@@ -346,5 +412,5 @@ export function graphSurface(source, t, actions) {
     extent()
     drawLinks()
   }
-  return { area, render, position, zoom, fit, focus }
+  return { area, render, position, zoom, fit, focus, showLink }
 }

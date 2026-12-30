@@ -9,6 +9,8 @@ import { inspect } from '../../../desktop/inspect.js'
 import { inspectPacks } from '../../../desktop/pack-inspector.js'
 import { blankProject, buildProject, decodeProject, encodeProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
+import { checkPortalAccess } from './portal-access.mjs'
+import { checkPortalTrip } from './portal-trip.mjs'
 
 function rooms(grid = 'square') {
   const rules = { name: 'Переходы', version: '1', types: {
@@ -208,7 +210,9 @@ export async function checkPortalGraph({ page, load, source, tick }) {
 
 async function main() {
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH || undefined })
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH || undefined,
+    args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
   try {
     const page = await browser.newPage()
     page.setDefaultTimeout(5000)
@@ -222,9 +226,10 @@ async function main() {
       if (pathname === '/') return route.fulfill({ contentType: 'text/html',
         headers: { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self' blob:" },
         body: '<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="stylesheet" href="/desktop/theme.css">' +
-          '<link rel="stylesheet" href="/packages/maker/style.css"><body><header class="np-head">NP Maker</header>' +
+          '<link rel="stylesheet" href="/packages/maker/style.css"><link rel="stylesheet" href="/desktop/maker-profile.css">' +
+          '<body data-component="maker"><header class="np-head">NP Maker</header>' +
           '<main><section id="maker"></section></main></body></html>' })
-      if (!/^\/(?:packages\/(?:maker|shared|engine|project)\/(?:src\/)?[\w-]+\.(?:js|css)|desktop\/theme\.css)$/.test(pathname))
+      if (!/^\/(?:packages\/(?:maker|shared|engine|project)\/(?:src\/)?[\w-]+\.(?:js|css)|desktop\/(?:theme|maker-profile)\.css)$/.test(pathname))
         return route.abort()
       const body = await readFile(new URL(pathname.slice(1), root))
       return route.fulfill({ contentType: pathname.endsWith('.js') ? 'text/javascript' : 'text/css', body })
@@ -244,6 +249,8 @@ async function main() {
       !document.querySelector('[data-maker=inspect]').textContent.includes('…'))
     try {
       await checkPortalGraph({ page, source, load, tick })
+      const journey = await checkPortalAccess({ page, source, load, tick, shot, blank: rooms('hex') })
+      await checkPortalTrip(browser, journey, shot)
       assert.deepEqual(errors, [])
     } catch (error) {
       await shot(page, 'error')
