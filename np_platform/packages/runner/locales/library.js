@@ -1,5 +1,7 @@
 // Bundled library descriptions and desktop prompts. Story titles match the original projects.
 export default {
+  "Поиск кампаний": "Search campaigns",
+  "Совпадений нет. Текущий выбор сохранён.": "No matches. Your current selection is unchanged.",
   "Разделы": "Sections",
   "Библиотека": "Library",
   "Кампании": "Campaigns",

@@ -669,6 +669,10 @@ export function mountMakerProfile({ t, readLanguage, readPreferences }) {
     const dialog = element.closest('dialog.np-blank')
     if (dialog) return apply(node, key, value => own(blank, value) ? tr(value, undefined, blank) : value,
       blankSource(element, key, dialog))
+    if (element.matches('#library .np-shelf-search input, #library .np-shelf-none')) {
+      const text = element.tagName === 'INPUT' ? 'Поиск кампаний' : 'Совпадений нет. Текущий выбор сохранён.'
+      return apply(node, key, tr, text)
+    }
     const story = key === 'text' && storySource(element)
     if (story && (node.data === story || node.data === tr(story) || label(node) === story))
       return apply(node, key, tr, story)
