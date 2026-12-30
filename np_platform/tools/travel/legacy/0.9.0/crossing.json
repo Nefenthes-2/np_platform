@@ -1,0 +1,513 @@
+{
+  "format": 1,
+  "id": "crossing",
+  "name": "Мост в тумане",
+  "version": "1.0.2",
+  "description": "Зажгите фонарь за мостом. В пути можно устроить привал и зарядить пращу. Проведите Иру на (4, 2). На мосту начнётся бой. Бросайте камни в щит гоблина с расстояния до четырёх клеток. В конце хода передайте очередь Льву. Когда щит упадёт, вернитесь в путешествие и зажгите фонарь с соседней клетки.",
+  "rules": {
+    "name": "Переправа",
+    "version": "1.0.2",
+    "functions": {
+      "расстояние": {
+        "params": {
+          "кто": "Фигура",
+          "x": "Number",
+          "y": "Number"
+        },
+        "calc": "abs(кто.x - x) + abs(кто.y - y)"
+      },
+      "цена": {
+        "params": {
+          "где": "Берег",
+          "x": "Number",
+          "y": "Number"
+        },
+        "calc": "x == floor(x) && y == floor(y) && y >= 0 && y < count(где.настил) ? get(где.настил[y], x, 0) : 0"
+      },
+      "шаг": {
+        "params": {
+          "кто": "Путник",
+          "x": "Number",
+          "y": "Number"
+        },
+        "when": "расстояние(кто, x, y) == 1 && цена(кто.берег, x, y) > 0 && !any(кто.берег.фигуры, ф => ф.x == x && ф.y == y)"
+      }
+    },
+    "types": {
+      "Берег": {
+        "fields": {
+          "настил": {
+            "type": "List<List<Number>>"
+          }
+        },
+        "relations": {
+          "фигуры": "Set<Фигура>",
+          "страж": "Страж",
+          "фонарь": "Фонарь"
+        }
+      },
+      "Фигура": {
+        "abstract": true,
+        "fields": {
+          "x": {
+            "type": "Number"
+          },
+          "y": {
+            "type": "Number"
+          }
+        }
+      },
+      "Путник": {
+        "extends": "Фигура",
+        "relations": {
+          "берег": "Берег"
+        },
+        "fields": {
+          "цель": {
+            "type": "String",
+            "calc": "self.берег.фонарь.горит ? 'Сигнал зажжён. Вы победили!' : self.берег.страж.щит > 0 ? 'Сбейте щит гоблина' : 'Зажгите фонарь за мостом'"
+          },
+          "запас": 4,
+          "силы": {
+            "default": 4,
+            "min": 0,
+            "max": "self.запас"
+          },
+          "урон": {
+            "default": 2,
+            "min": 2,
+            "max": 4
+          }
+        },
+        "triggers": {
+          "Восстановить": {
+            "event": "turn_start",
+            "do": [
+              "self.силы = self.запас"
+            ]
+          },
+          "Передышка": {
+            "event": "дорога",
+            "do": [
+              "self.силы = self.запас"
+            ]
+          }
+        },
+        "actions": {
+          "Идти": {
+            "params": {
+              "x": "Number",
+              "y": "Number"
+            },
+            "when": "расстояние(self, x, y) == 1 && цена(self.берег, x, y) > 0 && расстояние(self.берег.страж, x, y) > 0 && расстояние(self.берег.фонарь, x, y) > 0",
+            "do": [
+              "self.x = x",
+              "self.y = y"
+            ]
+          },
+          "Манёвр": {
+            "params": {
+              "x": "Number",
+              "y": "Number"
+            },
+            "when": "шаг(self, x, y)",
+            "cost": {
+              "силы": "цена(self.берег, x, y)"
+            },
+            "do": [
+              "self.x = x",
+              "self.y = y"
+            ]
+          },
+          "Зарядить": {
+            "when": "self.урон == 2 && self.берег.страж.щит > 0",
+            "do": [
+              "self.урон = 4"
+            ]
+          },
+          "Бросок": {
+            "params": {
+              "цель": "Страж"
+            },
+            "when": "цель.щит > 0 && расстояние(self, цель.x, цель.y) <= 4",
+            "cost": {
+              "силы": 2
+            },
+            "do": [
+              "цель.щит -= self.урон",
+              "self.урон = 2"
+            ]
+          },
+          "Зажечь": {
+            "params": {
+              "цель": "Фонарь"
+            },
+            "when": "!цель.горит && self.берег.страж.щит == 0 && расстояние(self, цель.x, цель.y) == 1",
+            "do": [
+              "цель.горит = true",
+              "log('Сигнал зажжён. Путь свободен!')"
+            ]
+          }
+        }
+      },
+      "Страж": {
+        "extends": "Фигура",
+        "fields": {
+          "прочность": 6,
+          "щит": {
+            "default": 6,
+            "min": 0,
+            "max": "self.прочность"
+          },
+          "отступил": {
+            "type": "Boolean",
+            "calc": "self.щит == 0"
+          },
+          "секрет": {
+            "type": "String",
+            "default": "Тайный брод у старой мельницы"
+          }
+        }
+      },
+      "Фонарь": {
+        "extends": "Фигура",
+        "fields": {
+          "горит": {
+            "type": "Boolean",
+            "default": false
+          }
+        }
+      }
+    }
+  },
+  "packs": [],
+  "assets": {
+    "ira": {
+      "name": "ira.png",
+      "mime": "image/png"
+    },
+    "lev": {
+      "name": "lev.png",
+      "mime": "image/png"
+    },
+    "goblin": {
+      "name": "goblin.png",
+      "mime": "image/png"
+    },
+    "panel": {
+      "name": "panel.png",
+      "mime": "image/png"
+    }
+  },
+  "campaign": {
+    "entities": {
+      "ira": {
+        "type": "Путник",
+        "fields": {
+          "x": 1,
+          "y": 2
+        },
+        "relations": {
+          "берег": "shore"
+        }
+      },
+      "lev": {
+        "type": "Путник",
+        "fields": {
+          "x": 1,
+          "y": 3
+        },
+        "relations": {
+          "берег": "shore"
+        }
+      },
+      "goblin": {
+        "type": "Страж",
+        "fields": {
+          "x": 6,
+          "y": 2
+        }
+      },
+      "panel": {
+        "type": "Фонарь",
+        "fields": {
+          "x": 9,
+          "y": 2
+        }
+      },
+      "shore": {
+        "type": "Берег",
+        "relations": {
+          "фигуры": [
+            "ira",
+            "lev",
+            "goblin",
+            "panel"
+          ],
+          "страж": "goblin",
+          "фонарь": "panel"
+        },
+        "fields": {
+          "настил": [
+            [1,1,1,0,0,0,0,1,1,1,1],
+            [1,1,2,1,0,0,1,1,0,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,1,1,0,0,1,2,1,0,1],
+            [1,1,1,0,0,0,0,1,1,1,1]
+          ]
+        }
+      }
+    },
+    "scene": {
+      "id": "bridge",
+      "mode": "Travel",
+      "participants": [
+        "ira",
+        "lev"
+      ],
+      "hidden": [],
+      "turnStart": "turn_start",
+      "map": {
+        "x": "x",
+        "y": "y",
+        "terrain": {
+          "id": "shore",
+          "field": "настил"
+        },
+        "pieces": [
+          "ira",
+          "lev",
+          "goblin",
+          "panel"
+        ],
+        "landscape": {
+          "legend": {
+            "g": {
+              "label": "Берег",
+              "kind": "grass"
+            },
+            "w": {
+              "label": "Вода",
+              "kind": "water",
+              "opaque": false
+            },
+            "m": {
+              "label": "Топь",
+              "kind": "marsh"
+            },
+            "d": {
+              "label": "Дорога",
+              "kind": "road"
+            },
+            "z": {
+              "label": "Вход на мост",
+              "kind": "bridge",
+              "badge": "Мост"
+            },
+            "b": {
+              "label": "Настил моста",
+              "kind": "bridge"
+            }
+          },
+          "rows": [
+            "gggwwwwgggg",
+            "ggmgwwggwgg",
+            "ddddzbbbddd",
+            "ddddzbbbddd",
+            "gwggwwgmgwg",
+            "gggwwwwgggg"
+          ]
+        }
+      },
+      "modes": {
+        "Travel": {
+          "flow": "free",
+          "label": "Путешествие",
+          "actions": [
+            "Идти",
+            "Зажечь"
+          ],
+          "movement": [
+            "Идти"
+          ],
+          "stepStart": null,
+          "stepEnd": "дорога",
+          "to": [
+            "Camp",
+            "Fight"
+          ]
+        },
+        "Fight": {
+          "flow": "turns",
+          "label": "Бой",
+          "actions": [
+            "Манёвр",
+            "Бросок"
+          ],
+          "movement": [
+            "Манёвр"
+          ],
+          "to": [
+            "Travel"
+          ],
+          "enterWhen": {
+            "id": "goblin",
+            "field": "отступил",
+            "equals": false
+          },
+          "exitWhen": {
+            "id": "goblin",
+            "field": "отступил"
+          }
+        },
+        "Camp": {
+          "flow": "free",
+          "label": "Привал",
+          "actions": [
+            "Зарядить"
+          ],
+          "movement": [],
+          "to": [
+            "Travel"
+          ]
+        }
+      },
+      "zones": [
+        {
+          "mode": "Fight",
+          "cells": [
+            {
+              "x": 4,
+              "y": 2
+            },
+            {
+              "x": 4,
+              "y": 3
+            }
+          ],
+          "participants": [
+            "ira",
+            "lev"
+          ]
+        }
+      ]
+    },
+    "ui": {
+      "entities": {
+        "ira": {
+          "label": "Ира",
+          "portrait": "ira"
+        },
+        "lev": {
+          "label": "Лев",
+          "portrait": "lev"
+        },
+        "goblin": {
+          "label": "Гоблин",
+          "portrait": "goblin"
+        },
+        "panel": {
+          "label": "Фонарь",
+          "portrait": "panel"
+        },
+        "shore": {
+          "label": "Переправа"
+        }
+      },
+      "fields": {
+        "Путник": {
+          "цель": {
+            "label": "Цель"
+          },
+          "запас": {
+            "label": "Запас сил"
+          },
+          "силы": {
+            "label": "Силы в бою",
+            "maxField": "запас"
+          },
+          "урон": {
+            "label": "Сила броска"
+          },
+          "берег": {
+            "visibility": "gm"
+          }
+        },
+        "Страж": {
+          "щит": {
+            "label": "Щит",
+            "maxField": "прочность"
+          },
+          "прочность": {
+            "label": "Прочность"
+          },
+          "отступил": {
+            "visibility": "gm"
+          },
+          "секрет": {
+            "visibility": "gm"
+          }
+        },
+        "Фонарь": {
+          "горит": {
+            "label": "Сигнал зажжён"
+          }
+        },
+        "Берег": {
+          "настил": {
+            "visibility": "gm"
+          },
+          "фигуры": {
+            "visibility": "gm"
+          },
+          "страж": {
+            "visibility": "gm"
+          },
+          "фонарь": {
+            "visibility": "gm"
+          }
+        }
+      },
+      "actions": {
+        "Идти": {
+          "label": "Идти",
+          "icon": "route",
+          "hint": "Можно идти даже с нулём сил. Шаг восстанавливает весь запас. Пока у гоблина есть щит, у метки «Мост» начнётся бой.",
+          "input": {
+            "kind": "cell",
+            "x": "x",
+            "y": "y"
+          }
+        },
+        "Манёвр": {
+          "label": "Манёвр",
+          "icon": "route",
+          "hint": "В бою шаг стоит 1 силу, в топи — 2. Силы вернутся в начале вашего хода.",
+          "input": {
+            "kind": "cell",
+            "x": "x",
+            "y": "y"
+          }
+        },
+        "Зарядить": {
+          "label": "Зарядить пращу"
+        },
+        "Бросок": {
+          "label": "Бросок камня",
+          "input": {
+            "kind": "entity",
+            "param": "цель"
+          }
+        },
+        "Зажечь": {
+          "label": "Зажечь фонарь",
+          "input": {
+            "kind": "entity",
+            "param": "цель"
+          }
+        }
+      }
+    }
+  }
+}

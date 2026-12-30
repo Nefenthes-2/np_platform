@@ -29,6 +29,7 @@ const archives060 = {
 }
 
 const archives090 = {
+  crossing: '2043f42cf85c3c3619bbca3163296d03a404dcbd600500e7e6ecff2ac2231e7d',
   arena: '47f080b3be220ffffee504ba8a8ef57d3ab358c046000438ba1cb2317e26f47c',
   outpost: '2cdbd55d9af7d81b5df2f17544164e597db5536c3ed2345cb80fb878648c916f',
 }

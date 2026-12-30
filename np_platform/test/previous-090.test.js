@@ -21,7 +21,7 @@ function send(game, user, command) {
   return result.view
 }
 
-test('В каталог 0.9.0 попадают только «Арена» и «Заслон», с прежними именами и порядком портретов', async t => {
+test('В каталог 0.9.0 попадают «Арена», «Мост» и «Заслон» с исходными именами и порядком портретов', async t => {
   const out = await folder(t)
   for (const { key } of library) {
     const source = await illustrated(key)
@@ -34,7 +34,7 @@ test('В каталог 0.9.0 попадают только «Арена» и «
     assert.deepEqual(source, before)
   }
   const dir = join(out, 'legacy', '0.9.0')
-  assert.deepEqual((await readdir(dir)).sort(), ['arena.npprj', 'outpost.npprj'])
+  assert.deepEqual((await readdir(dir)).sort(), ['arena.npprj', 'crossing.npprj', 'outpost.npprj'])
   const file = join(dir, 'arena.npprj')
   const original = await readFile(file)
   const arena = await importProject(file)
@@ -102,10 +102,237 @@ for (const key of ['arena', 'outpost']) {
   })
 }
 
+test('Мост · точный снимок 0.9.0 продолжает путь, в новом проекте видна цель, секреты закрыты', async t => {
+  const out = await folder(t)
+  const source = await illustrated('crossing')
+  await exportLegacy090(out, 'crossing', source)
+  const old = buildProject(await importProject(join(out, 'legacy', '0.9.0', 'crossing.npprj')))
+  assert.equal(old.version, '1.0.2')
+  const slot = join(out, 'дорога.npsave')
+  await writeFile(slot, JSON.stringify(saves.crossing) + '\n', { flag: 'wx' })
+  const fresh = buildProject(source)
+  await assert.rejects(readSave(slot, fresh), { code: 'BUILD_MISMATCH' })
+  const game = createSession(old, { state: await readSave(slot, old) })
+  assert.deepEqual(game.save(), saves.crossing.value)
+  send(game, 'gm', { kind: 'assign', player: 'one', actor: 'ira' })
+  const step = send(game, 'one', { kind: 'action', action: 'Идти', actor: 'ira', args: { x: 3, y: 2 } })
+  assert.deepEqual(step.entities.ira.position, { x: 3, y: 2 })
+  assert.ok(!Object.hasOwn(step.entities.ira.fields, 'цель'))
+  const next = join(out, 'ещё шаг.npsave')
+  await writeSave(next, old, game.save())
+  assert.deepEqual(createSession(old, { state: await readSave(next, old) }).save().world, game.save().world)
+
+  const current = createSession(fresh, { seed: 1 })
+  send(current, 'gm', { kind: 'assign', player: 'one', actor: 'ira' })
+  const player = current.view('one')
+  assert.equal(player.entities.ira.fields.цель, 'Сбейте щит гоблина')
+  assert.equal(player.entities.ira.fields.берег, 'shore')
+  for (const other of [current.view('two').entities.ira, player.entities.lev]) {
+    assert.ok(!Object.hasOwn(other.fields, 'берег'))
+    assert.ok(!Object.hasOwn(other.fields, 'цель'))
+  }
+  assert.doesNotMatch(JSON.stringify(player), /Тайный брод|секрет|отступил/)
+  for (const name of ['настил', 'фигуры']) assert.ok(!Object.hasOwn(player.entities.shore.fields, name))
+})
+
 // Captured with Engine and Project from a7c872f (0.9.0), seed 1. Each GM
 // played one action. These include the original session IDs and receipts,
 // before journal entries gained disclosure metadata.
 const saves = {
+  crossing: {
+    "kind": "np-save",
+    "format": 1,
+    "checksum": "846a00ab8abf87b1082dca95c7c72ea1360a397436ab669dab850590188e9b54",
+    "value": {
+      "version": 1,
+      "buildId": "cdb9b5e8cc9fe29da794a6d5bc15dc8cab9db07a01f81d85c12bd63fdf8ad742",
+      "revision": 1,
+      "time": 0,
+      "scene": "bridge",
+      "mode": "Travel",
+      "roster": [
+        "ira",
+        "lev"
+      ],
+      "paused": false,
+      "modeAccess": true,
+      "turns": {
+        "mode": "free",
+        "participants": [
+          "ira",
+          "lev"
+        ],
+        "order": [],
+        "current": null,
+        "round": 0
+      },
+      "assignments": {},
+      "pending": [],
+      "hidden": [],
+      "journal": [
+        {
+          "revision": 1,
+          "kind": "action",
+          "text": "Ира — Идти",
+          "user": "gm",
+          "command": {
+            "sessionId": "6fe15a36-b12f-4ec0-a402-80801dacf592",
+            "revision": 0,
+            "requestId": 1,
+            "kind": "action",
+            "action": "Идти",
+            "actor": "ira",
+            "args": {
+              "x": 2,
+              "y": 2
+            }
+          },
+          "receipts": [
+            {
+              "changes": [
+                {
+                  "id": "ira",
+                  "field": "x",
+                  "before": 1,
+                  "after": 2
+                }
+              ],
+              "recomputed": [
+                "ira.x"
+              ],
+              "warnings": [],
+              "rolls": [],
+              "log": [],
+              "events": [
+                {
+                  "id": "ira",
+                  "field": "x",
+                  "before": 1,
+                  "after": 2,
+                  "value": null,
+                  "name": "change"
+                }
+              ],
+              "suppressed": []
+            },
+            {
+              "changes": [],
+              "recomputed": [],
+              "warnings": [],
+              "rolls": [],
+              "log": [],
+              "events": [
+                {
+                  "id": "ira",
+                  "field": "",
+                  "before": null,
+                  "after": null,
+                  "value": null,
+                  "name": "дорога"
+                }
+              ],
+              "suppressed": []
+            }
+          ],
+          "refs": [
+            "ira",
+            "shore"
+          ],
+          "motion": {
+            "from": {
+              "x": 1,
+              "y": 2
+            },
+            "path": [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          },
+          "public": {
+            "revision": 1,
+            "text": "Ира — Идти",
+            "kind": "action",
+            "actor": "ira",
+            "action": "Идти"
+          }
+        }
+      ],
+      "world": {
+        "entities": {
+          "ira": {
+            "type": "Путник",
+            "fields": {
+              "x": 2,
+              "y": 2,
+              "запас": 4,
+              "силы": 4,
+              "урон": 2
+            },
+            "relations": {
+              "берег": "shore"
+            }
+          },
+          "lev": {
+            "type": "Путник",
+            "fields": {
+              "x": 1,
+              "y": 3,
+              "запас": 4,
+              "силы": 4,
+              "урон": 2
+            },
+            "relations": {
+              "берег": "shore"
+            }
+          },
+          "goblin": {
+            "type": "Страж",
+            "fields": {
+              "x": 6,
+              "y": 2,
+              "прочность": 6,
+              "щит": 6,
+              "секрет": "Тайный брод у старой мельницы"
+            }
+          },
+          "panel": {
+            "type": "Фонарь",
+            "fields": {
+              "x": 9,
+              "y": 2,
+              "горит": false
+            }
+          },
+          "shore": {
+            "type": "Берег",
+            "fields": {
+              "настил": [
+                [1,1,1,0,0,0,0,1,1,1,1],
+                [1,1,2,1,0,0,1,1,0,1,1],
+                [1,1,1,1,1,1,1,1,1,1,1],
+                [1,1,1,1,1,1,1,1,1,1,1],
+                [1,0,1,1,0,0,1,2,1,0,1],
+                [1,1,1,0,0,0,0,1,1,1,1]
+              ]
+            },
+            "relations": {
+              "фигуры": [
+                "ira",
+                "lev",
+                "goblin",
+                "panel"
+              ],
+              "страж": "goblin",
+              "фонарь": "panel"
+            }
+          }
+        },
+        "seed": 1
+      }
+    }
+  },
   arena: {
     kind: 'np-save', format: 1, checksum: 'd9e0cd7d861f183c5fd02db9a4cb27379dde30e4ba59881a846744fd10bf5326',
     value: {

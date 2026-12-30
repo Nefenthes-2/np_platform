@@ -44,7 +44,7 @@ NP Script рассчитывает урон по полному состояни
 
 Правки ведущего хранятся в сохранении текущей партии. Для переноса нужны исходная сборка `.npprj` и её `.npsave`. Получение полного проекта или сохранения даёт доступ к содержимому файла. Передавайте такие копии только доверенным людям. См. [мастерскую](WORKSHOP.md) и [переносимые правки](SESSION-CHANGES.md).
 
-В комплекте 0.9.4 у «Арены» и «Заслона» обновлены права на данные, от которых зависят боевые показатели. Для сохранений этих двух примеров из 0.9.0 откройте исходную сборку из `legacy/0.9.0`. В старых сборках часть вычисляемых показателей игрока может быть скрыта из-за закрытых полей в формуле.
+В комплекте 0.9.4 для «Моста в тумане», «Арены» и «Заслона» обновлены права на данные, от которых зависят цель и боевые показатели. Для сохранений этих трёх примеров из 0.9.0 откройте исходную сборку из [каталога прежних кампаний](OLD-ARCHIVES.md). В старых сборках часть вычисляемых показателей игрока может быть скрыта из-за закрытых полей в формуле.
 
 ## English quick reference
 
@@ -52,4 +52,4 @@ Hover over a piece to read its card. A question mark stands for a visible piece 
 
 Set access in Maker or use the GM's workshop for the current game. `public` allows everyone in sight, `protected` includes the controller and teammates, `owner` requires confirmed control and `private` is GM only. Legacy `gm` still works. Inventory defaults to owner access. A visible action still requires control and a valid turn. Hover over a disabled button for its reason.
 
-Card changes also affect brush copies. Field settings apply to a type, action settings to a name. Save the game and keep its matching project. For 0.9.0 Arena and Outpost saves, use the matching originals under `legacy/0.9.0`.
+Card changes also affect brush copies. Field settings apply to a type, action settings to a name. Save the game and keep its matching project. For 0.9.0 Crossing, Arena and Outpost saves, use the matching originals under `legacy/0.9.0`.
