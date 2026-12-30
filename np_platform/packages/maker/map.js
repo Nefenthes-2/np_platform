@@ -23,7 +23,7 @@ import {
 } from './ui.js'
 
 export const tools = [
-  ['select', 'Обзор', 'ЛКМ · перенос фигуры или сдвиг карты. Колесо · масштаб'],
+  ['select', 'Обзор', 'ЛКМ · перенос фигуры. Зажатое колесо · сдвиг. Прокрутка · масштаб'],
   ['floor', 'Пол', 'Нарисовать проход, цена 1'],
   ['wall', 'Стена', 'Закрыть клетку, цена 0'],
   ['waves', 'Цена', 'Нарисовать клетки с заданной ценой'],
@@ -191,6 +191,23 @@ function inspector(ctx, tiles, { pieces, markers, reserve }, errors) {
       () => ctx.go({ page: 'entities', id: map.terrain.id, layer: null }), 'mk-subtle'))
 }
 
+const unitCostKey = 'np.maker.showUnitCost'
+
+export function unitCostShown() {
+  try { return globalThis.localStorage?.getItem(unitCostKey) === '1' } catch { return false }
+}
+
+function unitCostButton(ctx) {
+  const b = active(button('Цена 1', null, () => {
+    const next = !ctx.state.showUnitCost
+    try { globalThis.localStorage?.setItem(unitCostKey, next ? '1' : '0') } catch { /* Session only. */ }
+    ctx.go({ showUnitCost: next })
+  }, 'mk-unit-cost', 'Показывать цену 1 при приближении. Остальные цены и стены остаются видны.'),
+  ctx.state.showUnitCost)
+  b.dataset.maker = 'show-unit-cost'
+  return b
+}
+
 export function mapPage(ctx) {
   const { source, inspection, state } = ctx
   const map = source.campaign.scene?.map
@@ -249,7 +266,7 @@ export function mapPage(ctx) {
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
   help.dataset.npHint = tip
-  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), board.notice, help, spacer(), status))
+  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), board.notice, help, spacer(), status, unitCostButton(ctx)))
   let nav
   if (tiles.length * tiles[0].length > 480) {
     board.toggleMini = () => {

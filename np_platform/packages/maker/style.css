@@ -248,6 +248,7 @@
   & .mk-map-foot { font-size: 13px; color: #c4cfbd; border-top: var(--faint) }
   & .mk-map-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   & .mk-coordinate { color: #efdfb9; text-align: right }
+  & .mk-map-foot .mk-unit-cost { flex: none; min-height: 26px; height: 26px; padding: 1px 8px; font-size: 13px }
   & .mk-map-tip { flex-shrink: 2 }
   & .mk-background-status { flex: none }
   & .mk-background-status:empty, & .mk-background-status:not(:empty) + .mk-map-tip { display: none }

@@ -46,13 +46,15 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         focus = { x: Math.floor((x0 + x1) / 2), y: Math.floor((y0 + y1) / 2) }
       }
       const hadFocus = wrap.contains(document.activeElement)
-      active = renderer.draw(frame, focus)
+      active = renderer.draw(frame, focus, motion?.pan)
       if (hadFocus && document.activeElement !== active) active?.focus({ preventScroll: true })
-      wrap.dataset.step = step
+      if (+wrap.dataset.step !== step) {
+        wrap.dataset.step = step
+        caption.textContent = (step < 10 ? step.toFixed(1) : Math.round(step)) + ' px'
+        caption.dataset.npHint = 'Размер клетки. Колесо меняет масштаб у указателя, 0 вписывает всю карту.'
+      }
       wrap.dataset.left = left
       wrap.dataset.top = top
-      caption.textContent = (step < 10 ? step.toFixed(1) : Math.round(step)) + ' px'
-      caption.dataset.npHint = 'Размер клетки. Колесо меняет масштаб у указателя, 0 вписывает всю карту.'
     }
     renderer.preview(frame, motion?.stroke, hover, selectedBrush(), motion?.drag)
   }
@@ -72,7 +74,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   function changeCamera(next) {
     state.camera = next
-    updateFrame()
+    frame = cameraFrame(frame.width, frame.height, cols, rows, next, map)
     schedule(true)
   }
   function zoom(factor, x, y) {
@@ -94,7 +96,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     showPoint(focus)
   }
   function local(event) {
-    const rect = wrap.getBoundingClientRect()
+    const rect = motion?.rect || wrap.getBoundingClientRect()
     return { x: (event.clientX - rect.left) * frame.width / rect.width,
       y: (event.clientY - rect.top) * frame.height / rect.height }
   }
@@ -190,13 +192,13 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     }
   }
   function finish() {
-    const pointer = motion?.pointer
+    const { pointer, pan } = motion
     motion = null
     if (pointer != null && wrap.hasPointerCapture(pointer)) wrap.releasePointerCapture(pointer)
     wrap.classList.remove('mk-dragging')
     wrap.style.removeProperty('cursor')
     renderer.endDrag()
-    schedule()
+    schedule(pan)
   }
   function refreshIfNeeded() {
     if (refresh && !disposed) ctx.render()
@@ -232,7 +234,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const piece = !pan && state.tool === 'select' && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
-    motion = { pointer: event.pointerId, pos, point, frame, pan, piece,
+    motion = { pointer: event.pointerId, rect: wrap.getBoundingClientRect(), pos, point, frame, pan, piece,
       stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
     wrap.classList.toggle('mk-dragging', pan)
     showPoint(point)
@@ -357,7 +359,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   const resize = new ResizeObserver(() => {
     if (ctx.root.closest('[hidden]')) return blur()
     if (wrap.clientWidth !== frame?.width || wrap.clientHeight !== frame?.height) {
-      if (motion?.piece) cancel()
+      if (motion) cancel()
       if (!disposed) fit()
     }
     else schedule(true)

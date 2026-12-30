@@ -21,6 +21,16 @@ export function cameraFrame(width, height, cols, rows, camera = {}, map) {
   return { width, height, cols, rows, extent, cellHeight, pitch, hex, map, overview, step, left, top, cx, cy, x0, y0, x1, y1 }
 }
 
+// Extra pixels on all four sides keep short pans within the painted area.
+// Retain the current zoom even when it is below the larger canvas's fit zoom.
+export function paddedFrame(frame, pad) {
+  const { step, pitch, width, height, x0, x1, y0, y1, left, top } = frame
+  const dx = Math.ceil(pad / step), dy = Math.ceil(pad / (step * pitch))
+  return { ...frame, width: width + 2 * pad, height: height + 2 * pad, left: left + pad, top: top + pad,
+    x0: Math.max(0, x0 - dx), x1: Math.min(frame.cols, x1 + dx),
+    y0: Math.max(0, y0 - dy), y1: Math.min(frame.rows, y1 + dy) }
+}
+
 export function zoomCamera(frame, factor, px = frame.width / 2, py = frame.height / 2) {
   const { step, cx, cy, width, height, overview } = frame
   if (!factor) return {}

@@ -118,9 +118,24 @@ export async function checkCartography({ page, $, press, button, field, source, 
   const close = await frame()
   const [afterX, afterY] = at(close, 80, 36)
   assert.ok(Math.hypot(afterX - px, afterY - py) < 2, 'zoom at pointer')
+  // Check real drag work instead of timing a particular graphics driver.
+  await view.evaluate(n => {
+    window.terrainPasses = 0
+    const g = n.querySelector('.mk-ground').getContext('2d')
+    const clear = g.clearRect
+    g.clearRect = function (...args) { window.terrainPasses++; return clear.apply(this, args) }
+  })
   // Start on empty terrain. The fox at (64,48) now moves with the pointer.
   await drag([63, 48], [71, 50], { steps: 10 })
   assert.ok((await frame()).left > close.left + 20)
+  const passes = await view.evaluate(n => {
+    const canvas = n.querySelector('.mk-ground')
+    delete canvas.getContext('2d').clearRect
+    return { count: window.terrainPasses, transform: canvas.style.transform, size: canvas.clientWidth }
+  })
+  assert.ok(passes.count > 0 && passes.count <= 3, 'short pan reuses terrain, got ' + passes.count)
+  assert.equal(passes.transform, '')
+  assert.equal(passes.size, close.width)
   assert.ok(await old.evaluate(n => n.isConnected), 'pan and zoom reuse the same viewport')
   await key('0')
   assert.deepEqual(await frame(), f)

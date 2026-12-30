@@ -7,7 +7,7 @@ import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
-import { mapDialog, mapPage, partyStrip, tools } from './map.js'
+import { mapDialog, mapPage, partyStrip, tools, unitCostShown } from './map.js'
 import { fogDialog, presenceDialog, repairDialog } from './map-forms.js'
 import { commonRules, rulesPage } from './rules.js'
 import { checkPolicy } from './grid-settings.js'
@@ -44,7 +44,7 @@ function initialState(source) {
   const type = catalogue(source).get(id)?.entity?.type
   const emptyCampaign = !id && Array.isArray(source.campaign?.templates)
   return { page: scene?.map ? 'map' : emptyCampaign ? 'entities' : 'rules', tab: 'overview', type, id, layer: null, field: null,
-    tool: 'select', price: 2, camera: {}, mapFocus: null, cursor: null, log: 'history',
+    tool: 'select', price: 2, showUnitCost: unitCostShown(), camera: {}, mapFocus: null, cursor: null, log: 'history',
     brushSize: 1, method: 'brush', landCost: false, landPrice: 1, material: null,
     numberField: null, numberValue: 1, numberErase: false,
     opacity: 'block', visionId: null, boardKey: null, boardViews: new Map() }
@@ -370,7 +370,10 @@ export function mountMaker(root, bridge) {
     side.dataset.scroll = 'inspector'
     const right = el('aside', 'mk-right', side, logPanel(ctx))
     panel.className = 'mk-panel mk-' + state.page
-    panel.replaceChildren(toolbar(ctx), left, main, right, party)
+    const bar = toolbar(ctx)
+    panel.replaceChildren(bar, left, main, right, party)
+    const detach = api.layoutMaker?.({ ctx, panel, left, main, right, side, party, toolbar: bar })
+    if (typeof detach === 'function') ctx.dispose.push(detach)
     ctx.board?.fit()
     for (const node of panel.querySelectorAll('[data-scroll]')) {
       const previous = scroll.get(node.dataset.scroll)

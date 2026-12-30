@@ -1,6 +1,7 @@
 import { assetOf, catalogue, entityLabel, get, list, valuesOf } from './model.js'
 import { backgroundImage } from './asset-registry.js'
 import { markerPiece } from './board.js'
+import { paddedFrame } from './camera.js'
 import { visibilityMask } from '../engine/vision.js'
 import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
 import { hexCell, hexContour, hexCursor, hexGround, hexOverview } from './hex-paint.js'
@@ -165,7 +166,7 @@ function wallGuide(g, frame, tiles, editing) {
   g.restore()
 }
 
-function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, layer, art, tool) {
+function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, layer, art, tool, showUnitCost) {
   const { x0, x1, y0, y1, left, top, step, hex } = frame
   if (step < 9) return
   const plain = art && tool !== 'land' && !layer?.ready
@@ -209,7 +210,7 @@ function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, 
         g.lineWidth = 1.8
         g.stroke()
       }
-      if (cost === 0 ? !plain : step >= 21 && (cost !== 1 || step >= 50 && (!plain || tool === 'waves'))) {
+      if (cost === 0 ? !plain : step >= 21 && (cost !== 1 || showUnitCost && step >= 32)) {
         const text = cost === 0 ? '×' : String(cost)
         const boxWidth = Math.min(hex ? step * 0.65 : step, Math.ceil(g.measureText(text).width) + 6)
         const tx = hex ? cx : px + step - boxWidth / 2 - 1
@@ -345,7 +346,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
   const notice = !visible && map.background && span('mk-background-status')
   if (notice) notice.setAttribute('role', 'status')
   const image = notice && loadBackdrop(ctx, viewport, assetOf(source, map.background), redraw, notice)
-  let paint, wallsOnly
+  let paint, wallsOnly, backdrop, miniPaint, lastScale
   const ground = el('canvas', 'mk-ground')
   const actors = box('mk-board')
   const marks = el('canvas', 'mk-stroke')
@@ -413,7 +414,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       const cost = tiles[y][x]
       tile.classList.toggle('mk-wall', cost === 0)
       tile.classList.toggle('mk-shallow', cost !== 0 && cost !== 1)
-      tile.append(span('mk-cost', cost === 0 ? '×' : cost))
+      if (cost !== 1 || state.showUnitCost) tile.append(span('mk-cost', cost === 0 ? '×' : cost))
     }
     if (id) {
       const face = portrait(source, id), label = span('mk-tile-name', entityLabel(source, id))
@@ -460,11 +461,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     return tile
   }
 
-  function overview(frame) {
-    if (!mini.clientWidth || !mini.clientHeight) return
-    const width = mini.clientWidth, height = mini.clientHeight
-    const g = prepare(mini, width, height)
-    const sx = width / extent.width, sy = height / extent.height
+  function miniTerrain(g, sx, sy) {
     terrain(g, 0, 0, sx, sy)
     if (zones.size && !layer?.ready) {
       g.fillStyle = '#ffcb797d'
@@ -483,6 +480,19 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       g.fillRect(p.x * sx - 1.5, p.y * sy - 1.5, 3, 3)
     }
     g.globalAlpha = 1
+  }
+
+  function overview(frame) {
+    const width = mini.clientWidth, height = mini.clientHeight
+    if (!width || !height) return
+    const sx = width / extent.width, sy = height / extent.height
+    const g = prepare(mini, width, height)
+    if (miniPaint?.atlas !== paint || miniPaint?.width !== width || miniPaint?.height !== height) {
+      const canvas = document.createElement('canvas')
+      miniTerrain(prepare(canvas, width, height), sx, sy)
+      miniPaint = { atlas: paint, width, height, canvas }
+    }
+    g.drawImage(miniPaint.canvas, 0, 0, width, height)
     const l = Math.max(0, -frame.left / frame.step * sx), t = Math.max(0, -frame.top / frame.step * sy)
     const r = Math.min(width, (frame.width - frame.left) / frame.step * sx)
     const b = Math.min(height, (frame.height - frame.top) / frame.step * sy)
@@ -496,11 +506,12 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     g.strokeRect(l + 1, t + 1, Math.max(2, r - l - 2), Math.max(2, b - t - 2))
   }
 
-  function draw(frame, focus) {
+  function groundPass(frame) {
     const { width, height, x0, x1, y0, y1, left, top, step } = frame
     const g = prepare(ground, width, height)
     const { outline, art } = terrain(g, left, top, step, step, frame)
-    if (!classic || step < 24) tileDetails(g, frame, tiles, map, sight, zones, zone?.index, visible, layer, art, state.tool)
+    if (!classic || step < 24)
+      tileDetails(g, frame, tiles, map, sight, zones, zone?.index, visible, layer, art, state.tool, state.showUnitCost)
     if (!layer?.ready && step < 9 && zones.size) {
       g.fillStyle = '#ffce67'
       for (const key of zones.keys()) {
@@ -524,11 +535,48 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       g.restore()
     } else g.strokeRect(left - 1, top - 1, cols * step + 2, rows * step + 2)
 
-    // Small maps keep cell buttons. On a continent only pieces and the active
-    // keyboard cell need DOM nodes. Canvas handles the rest of the terrain.
+    if (step < 24) {
+      for (const { x, y, ids } of pieces) {
+        if (x < x0 || y < y0 || x >= x1 || y >= y1) continue
+        g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
+        g.beginPath()
+        const p = cellCenter(map, { x, y }, step)
+        g.arc(left + p.x, top + p.y, Math.max(3.2, step * 0.37), 0, Math.PI * 2)
+        const waiting = reserve.has(ids[0])
+        const color = ids.includes(state.id) ? '#ffd063' : waiting ? '#94e9ff' : '#caf8e8'
+        g.fillStyle = waiting ? '#132829a0' : color
+        g.fill()
+        g.strokeStyle = waiting ? color : '#172423'
+        g.lineWidth = 1.6
+        g.stroke()
+        g.globalAlpha = 1
+      }
+    }
+  }
+
+  // During a drag translate the last terrain pass. Repaint only when the
+  // viewport leaves the painted margin. At release, snap the grid to pixels again.
+  function drawTerrain(frame, pan) {
+    const pad = pan ? 144 : 0
+    const art = !!(image?.complete && image.naturalWidth)
+    const { width, height, step, left, top } = frame
+    if (!pan || !backdrop || backdrop.width !== width || backdrop.height !== height ||
+        backdrop.step !== step || backdrop.art !== art ||
+        Math.abs(left - backdrop.left) > pad || Math.abs(top - backdrop.top) > pad) {
+      const area = pan ? paddedFrame(frame, pad) : frame
+      ground.style.width = pan ? area.width + 'px' : ''
+      ground.style.height = pan ? area.height + 'px' : ''
+      groundPass(area)
+      backdrop = pan ? { width, height, step, left, top, art } : null
+    }
+    ground.style.transform = pan ?
+      'translate(' + (left - backdrop.left - pad) + 'px,' + (top - backdrop.top - pad) + 'px)' : ''
+  }
+
+  function scaleActors(frame, names) {
+    const { step } = frame
     actors.style.setProperty('--step', step + 'px')
     if (hex) actors.style.setProperty('--hex-height', frame.cellHeight * step + 'px')
-    const names = step >= 24 || step > frame.overview
     const font = step < 24 ? Math.min(10, step * 0.82, Math.max(8, step * 0.49)) :
       Math.min(13, Math.max(10, step * 0.28))
     const gap = Math.min(hex ? 2 : 5, Math.max(0, (step - 25) * 0.08))
@@ -545,41 +593,48 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     actors.style.setProperty('--piece-badge-bottom', bottom + 'px')
     actors.classList.toggle('mk-small-tiles', step < 78)
     actors.classList.toggle('mk-distant', step < 24)
+  }
+
+  function draw(frame, focus, pan) {
+    const { x0, x1, y0, y1, left, top, step } = frame
+    drawTerrain(frame, pan)
+    overview(frame)
+    const names = step >= 24 || step > frame.overview
+    const resized = lastScale?.step !== step || lastScale?.names !== names
+    if (resized) {
+      scaleActors(frame, names)
+      lastScale = { step, names }
+    }
+
+    // Only the container moves when panning. A piece keeps its local position
+    // and portrait until the zoom changes or it leaves the viewport.
+    actors.style.transform = 'translate(' + left + 'px,' + top + 'px)'
     const seen = new Set()
     function add(x, y) {
       const key = x + ',' + y
       if (seen.has(key)) return
       seen.add(key)
       let n = nodes.get(key)
-      if (!n) {
+      const fresh = !n
+      if (fresh) {
         n = cell(x, y)
         nodes.set(key, n)
         actors.append(n)
       }
-      n.tabIndex = x === focus.x && y === focus.y ? 0 : -1
-      n.style.borderWidth = step < 24 ? '0' : ''
-      const p = cellBox(map, { x, y }, step)
-      n.style.transform = 'translate(' + (left + p.x) + 'px,' + (top + p.y) + 'px)'
+      const index = x === focus.x && y === focus.y ? 0 : -1
+      if (n.tabIndex !== index) n.tabIndex = index
+      if (resized || fresh) {
+        n.style.borderWidth = step < 24 ? '0' : ''
+        const p = cellBox(map, { x, y }, step)
+        n.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
+      }
     }
     if (compact && step >= 24) {
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) add(x, y)
     } else {
-      for (const { x, y, ids } of pieces) {
-        if (x < x0 || y < y0 || x >= x1 || y >= y1) continue
-        if (names) add(x, y)
-        if (step < 24) {
-          g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
-          g.beginPath()
-          const p = cellCenter(map, { x, y }, step)
-          g.arc(left + p.x, top + p.y, Math.max(3.2, step * 0.37), 0, Math.PI * 2)
-          const waiting = reserve.has(ids[0])
-          const color = ids.includes(state.id) ? '#ffd063' : waiting ? '#94e9ff' : '#caf8e8'
-          g.fillStyle = waiting ? '#132829a0' : color
-          g.fill()
-          g.strokeStyle = waiting ? color : '#172423'
-          g.lineWidth = 1.6
-          g.stroke()
-          g.globalAlpha = 1
+      if (names) {
+        for (const { x, y } of pieces) {
+          if (x >= x0 && y >= y0 && x < x1 && y < y1) add(x, y)
         }
       }
       add(focus.x, focus.y)
@@ -589,7 +644,6 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     for (const [key, node] of nodes) {
       if (!seen.has(key)) { node.remove(); nodes.delete(key) }
     }
-    overview(frame)
     return nodes.get(focus.x + ',' + focus.y)
   }
 

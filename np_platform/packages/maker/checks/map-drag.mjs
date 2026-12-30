@@ -17,6 +17,7 @@ function fixture(kind) {
   campaign.scene.participants = ['first', 'second']
   const terrain = grid(12, 9)
   terrain[4][3] = 0
+  terrain[1][1] = 2
   campaign.scene.map = { grid: kind, x: 'col', y: 'row', terrain, pieces: ['spare', 'first', 'second'],
     presence: { spare: 'ready' } }
   assert.deepEqual(inspect(project).errors, [])
@@ -97,12 +98,31 @@ export async function checkMapDrag({ page, $, source, dirty, load, tick, viewpor
     await $('[data-cell="4,3"] img').waitFor()
     assert.match(await $('.mk-map-tip').innerText(), /ЛКМ · перенос фигуры/)
     assert.match(await $('[data-tool=select]').getAttribute('data-np-hint'), /перенос фигуры/)
-    const before = await changes()
+    let before = await changes()
     assert.equal(await selected(), 'first')
     const camera = await frame()
     await nameAt([4, 3], 'Лев')
     await nameAt([2, 2], 'Ира')
     await viewportCheck('cursor-' + kind)
+    const costs = $('[data-maker=show-unit-cost]')
+    assert.equal(await costs.getAttribute('aria-pressed'), 'false')
+    if (kind === 'square') {
+      assert.equal(await $('.mk-cost').count(), 2)
+      assert.equal(await $('[data-cell="1,1"] .mk-cost').innerText(), '2')
+      assert.equal(await $('[data-cell="3,4"] .mk-cost').innerText(), '×')
+      assert.match(await $('[data-cell="0,0"]').getAttribute('aria-label'), /Цена 1/)
+      await costs.click()
+      assert.equal(await $('[data-cell="0,0"] .mk-cost').innerText(), '1')
+      assert.equal(await dirty(), false)
+      assert.deepEqual(await source(), initial)
+      assert.equal(await changes(), before)
+      await load(initial)
+      await tick()
+      before = await changes()
+      assert.equal(await costs.getAttribute('aria-pressed'), 'true')
+      await costs.click()
+      assert.equal(await $('.mk-cost').count(), 2)
+    }
     await drag([4, 3], [6, 4], { during: async () => {
       await ghost.locator('img').waitFor()
       assert.equal(await viewport.evaluate(el => getComputedStyle(el).cursor), 'grabbing')
