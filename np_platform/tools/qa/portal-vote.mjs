@@ -129,12 +129,23 @@ try {
   await b.setViewportSize({ width: 375, height: 666 })
   await host.bringToFront()
   if (await host.locator('.rn-room').isVisible()) await host.keyboard.press('Escape')
+  // An active tool must not lose focus in the middle of a gesture. A new
+  // question should still appear as soon as the player is done with it.
+  await a.bringToFront()
+  await a.locator('#np-sound').click()
+  await a.locator('.np-volume-bar').waitFor()
   const entered = await move('double')
   assert.equal(entered.view.portal.choices.length, 2)
   await poll(host, 'dialog').waitFor()
   await frame(host, 'fold', '[data-portal=fold]', '[data-portal=close]')
   await poll(host, 'fold').click()
   await poll(host, 'open').waitFor()
+  await a.bringToFront()
+  await poll(a, 'open').waitFor()
+  assert.equal(await poll(a, 'dialog').isVisible(), false)
+  await a.keyboard.press('Escape')
+  await a.locator('.np-volume-bar').waitFor({ state: 'hidden' })
+  await poll(a, 'dialog').waitFor()
   if (frames) {
     await a.setViewportSize({ width: 1366, height: 768 })
     await frame(a, 'vote', option('arch'), '[data-portal=stay]')
@@ -167,6 +178,9 @@ try {
     await poll(p, 'open').waitFor({ state: 'hidden' })
   }
   await move('ArrowLeft')
+  await b.bringToFront()
+  await b.locator('#np-sound').click()
+  await b.locator('.np-volume-bar').waitFor()
   const again = await move('ArrowRight')
   assert.ok(again.view.portal.revision > entered.view.portal.revision)
   assert.equal(again.extras.portal.choices[0].votes, 0)
@@ -181,6 +195,11 @@ try {
     await poll(p, 'dialog').waitFor({ state: 'hidden' })
     await poll(p, 'open').waitFor({ state: 'hidden' })
   }
+  await b.bringToFront()
+  await b.keyboard.press('Escape')
+  await b.locator('.np-volume-bar').waitFor({ state: 'hidden' })
+  await b.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(await poll(b, 'dialog').isVisible(), false)
   const { north, south } = answer.status.view.entities
   assert.deepEqual(north.position, { x: 5, y: 3 })
   assert.notDeepEqual(north.position, south.position)

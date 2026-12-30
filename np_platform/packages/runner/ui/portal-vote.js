@@ -29,17 +29,35 @@ export function portalVote({ screen, status, api, report, dispatch }) {
   const dialog = el('dialog', 'rn-portal-vote', bar, box('rn-portal-body', title, subtitle, list, hint, error))
   dialog.dataset.portal = 'dialog'
   screen.append(tab, dialog)
-  let current, pending, drawn, disposed = false
+  let current, pending, drawn, waiting, disposed = false
   let buttons = []
 
+  function stopWaiting() {
+    waiting?.disconnect()
+    waiting = undefined
+  }
+
   function open() {
+    stopWaiting()
     if (!current || disposed || current !== identity(status()) || dialog.open || !screen.isConnected) return
-    if (!screen.getClientRects().length || document.querySelector('dialog[open]')) return
+    const other = document.querySelector('dialog[open]')
+    if (other || !screen.getClientRects().length) {
+      // Wait for this particular tool to close, or the inactive board to
+      // become visible. An explicit fold is never an invitation to reopen.
+      const watch = waiting = new ResizeObserver(() => {
+        if (waiting !== watch || other?.isConnected && other.open || !screen.getClientRects().length) return
+        open()
+      })
+      watch.observe(screen)
+      if (other) watch.observe(other)
+      return
+    }
     tab.hidden = true
     dialog.showModal()
   }
 
   function fold() {
+    stopWaiting()
     if (!current) return
     tab.hidden = false
     dialog.close()
@@ -121,6 +139,7 @@ export function portalVote({ screen, status, api, report, dispatch }) {
     const stats = extras?.portal?.revision === view?.portal?.revision ? extras?.portal : undefined
     if (!key || (!gm && (!stats || !api.exchange))) {
       if (!current) return
+      stopWaiting()
       current = pending = drawn = undefined
       tab.hidden = true
       if (dialog.open) dialog.close()
@@ -132,6 +151,7 @@ export function portalVote({ screen, status, api, report, dispatch }) {
     }
     const first = key !== current
     if (first) {
+      stopWaiting()
       current = key
       pending = drawn = undefined
     }
@@ -164,13 +184,14 @@ export function portalVote({ screen, status, api, report, dispatch }) {
     lock()
     if (first && !dialog.open) {
       tab.hidden = false
-      if (!voted) queueMicrotask(open)
+      if (!voted) queueMicrotask(() => { if (key === current) open() })
     }
   }
 
   dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss() })
   dialog.addEventListener('keydown', event => event.stopPropagation())
   function destroy() {
+    stopWaiting()
     disposed = true
     current = pending = undefined
     dialog.close()
