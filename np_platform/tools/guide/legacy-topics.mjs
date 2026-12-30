@@ -19,8 +19,8 @@ export const topics = [
     'tpl-open-sample tpl-shelf tpl-objects tpl-on-map tpl-active tpl-delete tpl-author trip-shelf detour-shelf'],
   ['maker', 'Правила в NP Maker', 'Типы, формулы, эффекты и действия в визуальном редакторе.',
     'pm9-blank pm9-capture badge ability formula types function priority initiative volley inside'],
-  ['world', 'Карты в NP Maker', 'Соберите поле, настройте движение и очередь героев.',
-    'maker-north maker-gate maker-travel maker-shelf editor-tract editor-bridge editor-beacon travel/modes'],
+  ['world', 'Карты в NP Maker', 'Расставьте героев, нарисуйте зоны и соедините карты порталами.',
+    'mk51-open mk51-cell zl51-start pg51-library maker-north maker-gate maker-travel maker-shelf editor-tract editor-bridge editor-beacon travel/modes'],
   ['packs', 'Пакеты и обмен', 'Сравните цены маяка, передайте правки и смените владельца комнаты.',
     'pm-open pm-history pm-north pr-file pr-paid pr-tools pw-room pw-give pw-owner'],
   ['sound', 'Звук и события', 'Настройте музыку, реплики и сигнал по условию.',
@@ -90,6 +90,7 @@ export function adjustment(chapter, step, version) {
 }
 
 const seeAlso = {
+  'mk51-open': 'mk51-cell', 'mk51-cell': 'zl51-start', 'zl51-start': 'pg51-library', 'pg51-library': 'v51-file',
   'v51-file': 'np9-online', 't95-open': 't95-wall', 't95-wall': 't95-import', 't95-import': 't95-players', 't95-players': 't95-music',
   't95-music': 'np9-online', 'audio': 't95-music', 'np9-start': 't95-open', 'np9-profile': 'np9-start', 'np9-online': '08a-host',
   'np9-new': 'np9-damage', 'np9-damage': 'pa94-open', 'pa94-open': 'pm9-blank', 'ps9-open': 'np9-online',

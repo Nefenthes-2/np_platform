@@ -27,12 +27,15 @@ function route(id) {
   if (id.startsWith('ps9-')) return 'paper'
   if (id.startsWith('pa94-')) return 'access'
   if (id.startsWith('t95-')) return 'table'
+  if (id.startsWith('mk51-')) return 'gestures'
+  if (id.startsWith('zl51-')) return 'zones'
+  if (id.startsWith('pg51-')) return 'graph'
   if (id.startsWith('v51-')) return 'web'
   if (/^np9-(online|host|invitation|player)$/.test(id)) return 'network'
   return 'full'
 }
 
-for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table']) {
+for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'gestures', 'zones', 'graph']) {
   console.log('NP Platform ·', name)
   const output = execFileSync(electron, [root, '--smoke', '--smoke-platform', '--smoke-platform-' + name], {
     cwd: root, timeout: 240_000, windowsHide: true, env, encoding: 'utf8',
@@ -45,7 +48,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table']) {
   for (const { steps } of sections('--platform').chapters) {
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue
-      assert.match(id, /^(np9|pm9|ps9|pa94|t95)-[a-z0-9-]+$/)
+      assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51)-[a-z0-9-]+$/)
       assert.ok(!seen.has(id), id)
       seen.add(id)
       const png = await readFile(join(profile, id + '.png'))

@@ -133,6 +133,19 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
   await maker.click('[data-operation=edit]')
   await maker.until('document.body.dataset.section === "maker"')
   await maker.point('np9-maker', '[data-quick=entity]', '[data-quick=save]', '[data-quick=np]')
+  const makerExercises = {
+    gestures: () => import('./smoke-platform-gestures.js'),
+    zones: () => import('./smoke-platform-zones.js'),
+    graph: () => import('./smoke-platform-graph.js'),
+  }
+  for (const [name, load] of Object.entries(makerExercises)) {
+    if (!process.argv.includes('--smoke-platform-' + name)) continue
+    const exercise = (await load())[name + 'Tutorial']
+    await exercise({ maker, home, at, frames, testPath, win })
+    assert.deepEqual(issues, [])
+    console.log('NP Platform · Maker ' + name + ' tutorial passed')
+    return
+  }
   if (process.argv.includes('--smoke-platform-maker')) {
     const { makerTutorial } = await import('./smoke-platform-maker.js')
     await makerTutorial(maker, testPath)

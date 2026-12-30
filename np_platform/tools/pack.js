@@ -87,6 +87,7 @@ async function assemble(component) {
     'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs', 'guide-preload.cjs',
     'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js', 'smoke-platform-access.js',
     'smoke-platform-table.js', 'table-samples.js',
+    'smoke-platform-gestures.js', 'smoke-platform-zones.js', 'smoke-platform-graph.js',
   ] : component === 'maker' ? editor : table
   await mkdir(join(app, 'desktop'))
   for (const file of [...common, ...specific]) {
