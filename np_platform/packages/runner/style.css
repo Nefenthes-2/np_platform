@@ -471,7 +471,8 @@
   & .rn-peek .rn-stat { margin-top: 6px }
   & .rn-peek { max-width: calc(100% - 12px); overflow-wrap: anywhere }
   & .rn-peek > .rn-line { align-items: center }
-  & .rn-peek .rn-detail > span { min-width: 0; overflow-wrap: anywhere }
+  & .rn-peek .rn-detail > :first-child { flex-shrink: 0; max-width: 48% }
+  & .rn-peek .rn-detail > :last-child { min-width: 0 }
   & .rn-peek > .rn-flat { margin-top: 6px; color: var(--muted) }
   & .rn-bio { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45 }
   & :is(.rn-sheet, .rn-peek) > .rn-bio {
