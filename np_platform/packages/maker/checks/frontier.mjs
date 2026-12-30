@@ -471,8 +471,12 @@ async function imageDelta(page, open, wall) {
     reference.width = actual.width
     reference.height = actual.height
     const g = reference.getContext('2d')
-    const scale = Math.min(2, window.devicePixelRatio || 1)
-    g.scale(scale, scale)
+    // Compare the image at its displayed size. Integer bitmap dimensions
+    // need not be the same multiple of the CSS width and the CSS height.
+    const box = actual.getBoundingClientRect()
+    const zoom = actual.currentCSSZoom || 1
+    const sx = actual.width * zoom / box.width, sy = actual.height * zoom / box.height
+    g.scale(sx, sy)
     g.translate(+left, +top)
     g.scale(+step, +step)
     const extent = gridSize(map, map.terrain[0].length, map.terrain.length)
@@ -481,8 +485,8 @@ async function imageDelta(page, open, wall) {
     // are mistaken for an overlay on the background image.
     function sample([x, y]) {
       const c = cellCenter(map, { x, y }, +step)
-      const r = Math.floor(+step * 0.26 * scale)
-      const patch = [Math.round((+left + c.x) * scale) - r, Math.round((+top + c.y) * scale) - r, 2 * r, 2 * r]
+      const r = Math.floor(+step * 0.26 * Math.min(sx, sy))
+      const patch = [Math.round((+left + c.x) * sx) - r, Math.round((+top + c.y) * sy) - r, 2 * r, 2 * r]
       const a = actual.getContext('2d').getImageData(...patch).data
       const b = g.getImageData(...patch).data
       let total = 0
