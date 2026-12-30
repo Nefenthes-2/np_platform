@@ -2,14 +2,16 @@ import {
   assetOf, check, compatible, copy, entityLabel, entries, fieldUI, get, list, names, own, set,
 } from './model.js'
 import {
-  applyGroup, applySample, createBlank, entityChoices, initialLabel, initialLink, linkedSamples, linkTargets, nextEntityId,
+  applyGroup, applySample, createBlank, entityChoices, initialLabel, initialLink, linkedSamples, linkTargets, markerCoordinates, nextEntityId,
   removeTemplate, renameBlank, renameTemplate, saveTemplate, selfLink,
 } from './entity-library.js'
+import { boardSource } from './atlas.js'
+import { placedSelection, placeInstance } from './map-catalog.js'
 import { valueControl } from './script-controls.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
 import {
-  active, badge, box, button, confirmEdit, dialog, display, el, empty, hint, input, item,
+  active, badge, box, button, confirmEdit, dialog, display, el, empty, fieldSearch, hint, input, item, revealField,
   labeled, mini, pair, picture, row, section, select, spacer, span, stack, title, toggle,
 } from './ui.js'
 
@@ -26,9 +28,10 @@ export function libraryControls(ctx) {
     command('empty-entity', 'Пустая сущность', 'plus', () => blankEntityDialog(ctx)), open)
 }
 
-export function blankSection(ctx, id) {
+export function blankSection(ctx, id, compact = false) {
   const fill = command('fill-entity', 'Выбрать тип или образец', 'book', () => openEntityLibrary(ctx, id), 'mk-primary')
   fill.disabled = ctx.checking
+  if (compact) return fill
   return section('Пустая сущность',
     hint('Выберите тип или возьмите значения и оформление готовой сущности. ID «' + id + '» сохранится.'),
     row(fill, command('rename-empty', 'Изменить имя', 'edit', () => blankEntityDialog(ctx, id))))
@@ -225,7 +228,9 @@ function preview(ctx, inspection, sample, refresh) {
   const type = get(inspection?.schema?.types, entity?.type)
   const rows = entries(type?.fields).map(([name, def]) => {
     const caption = fieldUI(source, entity.type, name).label || name
-    return box('mk-library-value', span('', caption), span('mk-muted', describeField(source, sample, name, def)))
+    const line = box('mk-library-value', span('', caption), span('mk-muted', describeField(source, sample, name, def)))
+    line.dataset.fieldText = [name, caption, def.type].join(' ')
+    return line
   })
   const info = sample.ui
   const statuses = names(entity?.statuses)
@@ -236,7 +241,7 @@ function preview(ctx, inspection, sample, refresh) {
     info?.greeting && hint('Реплика · ' + info.greeting.field),
     statuses.length > 0 && hint('Начальные статусы · ' + statuses.join(', ')),
     !type ? hint('Тип недоступен. Проверьте правила и подключённые пакеты.') :
-      rows.length ? box('mk-library-values', rows) : hint('У типа нет полей.'))
+      rows.length ? stack(fieldSearch(rows), box('mk-library-values', rows)) : hint('У типа нет полей.'))
 }
 
 function hiddenHelp() {
@@ -259,7 +264,17 @@ function instancePolicy(source, sample, target) {
 
 // Some campaigns have cycles of mandatory relations. Inspect all planned
 // IDs and omissions before the user commits any part of the group.
-function groupDialog(ctx, inspection, selected, full, parent) {
+function instanceSelection(ctx, id, type, destination) {
+  if (destination) return placedSelection(id, destination)
+  const fixed = markerCoordinates(ctx.source, id)
+  if (fixed && ctx.state.page === 'map') {
+    const map = boardSource(ctx.source, ctx.state.boardKey).campaign.scene.map
+    if (list(map?.pieces).includes(id)) return placedSelection(id, { x: fixed[map.x], y: fixed[map.y] })
+  }
+  return { page: 'entities', id, type, layer: 'campaign' }
+}
+
+function groupDialog(ctx, inspection, selected, full, parent, destination) {
   const { source } = ctx
   const minimal = linkedSamples(source, inspection, selected, full.target, true)
   const keepArt = artworkChoice(source, selected, full.target)
@@ -301,7 +316,8 @@ function groupDialog(ctx, inspection, selected, full, parent) {
   const note = full.target ? 'Сущность «' + full.target + '» получит выбранный образец. Остальные будут созданы отдельно.' :
     'Все экземпляры появятся в кампании одновременно, со связями друг с другом.'
   const modal = dialog(ctx, 'Связанные образцы',
-    stack(hint(note + ' Карта и состав участников останутся прежними. Ctrl+Z отменит всю операцию.'),
+    stack(hint(note + (destination ? ' На карте появится только основная фигура.' :
+      ' Карта и состав участников останутся прежними.') + ' Ctrl+Z отменит всю операцию.'),
       compact.node, keepArt?.node, contents, hint('Доступ задаётся для основного образца. Связанные сущности сохранят настройки своих шаблонов.'),
       access.node), async () => {
       check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
@@ -309,7 +325,10 @@ function groupDialog(ctx, inspection, selected, full, parent) {
       const id = current.ids.get(selected.id)
       const patch = access.read()
       const applied = await verifiedEdit(ctx, modal, 'Связанные образцы · ' + current.members.length,
-        s => applyGroup(s, current, keepArt?.value, patch), { page: 'entities', id, type: selected.entity.type, layer: 'campaign' },
+        s => {
+          applyGroup(s, current, keepArt?.value, patch)
+          if (destination) placeInstance(s, inspection, id, destination)
+        }, instanceSelection(ctx, id, selected.entity.type, destination),
         compact.value ? ' Если правила используют дополнительные связи, снимите отметку «Только обязательные образцы».' : '')
       if (applied) parent.close()
       return applied
@@ -322,7 +341,19 @@ const groups = [['types', 'Типы'], ['entities', 'Сущности'], ['templ
 export function openEntityLibrary(ctx, target, templateId) {
   const { inspection } = ctx
   let source = ctx.source
-  let data = entityChoices(source, inspection)
+  const position = markerCoordinates(source, target)
+  function choices() {
+    const data = entityChoices(source, inspection)
+    if (position) for (const [key] of groups) data[key] = data[key].filter(sample => {
+      const fields = get(inspection?.schema?.types, sample.entity?.type)?.fields
+      return !sample.ui?.ownerField && names(position).every(axis => {
+        const field = get(fields, axis)
+        return field?.writable && field.type === 'Number'
+      })
+    })
+    return data
+  }
+  let data = choices()
   let tab = templateId || data.templates.length || !data.ready ? 'templates' : 'types'
   let selected, plan
   const tabs = row()
@@ -338,7 +369,7 @@ export function openEntityLibrary(ctx, target, templateId) {
   })
   function refresh(id) {
     source = ctx.source
-    data = entityChoices(source, inspection)
+    data = choices()
     find.value = ''
     show(id)
   }
@@ -394,20 +425,21 @@ export function openEntityLibrary(ctx, target, templateId) {
     'Сохранится ID «' + target + '». На следующем шаге можно настроить значения и связи.' :
     'Выберите тип, готовую сущность или свой шаблон. На следующем шаге можно изменить значения и связи.' :
     'Список образцов станет доступен после успешной проверки проекта. Шаблоны можно переименовать и удалить.'
-  const body = stack(hint(description), tabs, box('mk-library-columns', stack(find, rows), detail))
+  const body = stack(hint(description), position && hint('Фигура останется на клетке. Здесь доступны образцы с координатами ' +
+    names(position).join(', ') + '. Для другого типа сначала снимите фигуру с карты.'), tabs, box('mk-library-columns', stack(find, rows), detail))
   const modal = dialog(ctx, target ? 'Заполнить · ' + entityLabel(source, target) : 'Типы и шаблоны',
     body, null, { cls: 'mk-wide mk-entity-library', extra: [action, linked], focus: find })
   show(templateId)
   return modal
 }
 
-function initialEditors(source, inspection, sample, target) {
+function initialEditors(source, inspection, sample, target, fixed) {
   const { schema } = inspection
   // A package can supply the enum or structure used by a required field.
   const effective = { rules: schema }
   const main = [], optional = [], readers = []
   for (const [name, def] of entries(get(schema.types, sample.entity.type)?.fields)) {
-    if (def.computed) continue
+    if (def.computed || own(fixed, name)) continue
     const initial = def.relation ? initialLink(sample, name) : get(sample.entity.fields, name)
     const explicit = initial !== undefined
     const owner = sample.ui?.ownerField === name
@@ -453,6 +485,7 @@ function initialEditors(source, inspection, sample, target) {
       row(el('strong', '', caption), caption.toLowerCase() !== name.toLowerCase() && span('mk-muted', name),
         badge(def.type), spacer(), use ? use.node : span('mk-gold', 'Обязательно')), help, content)
     control.dataset.initial = name
+    control.dataset.fieldText = [name, caption, def.type, def.required ? 'обязательно' : ''].join(' ')
     if (explicit || def.required || owner) main.push(control)
     else optional.push(control)
     readers.push(result => {
@@ -469,14 +502,16 @@ function initialEditors(source, inspection, sample, target) {
         if (def.required) check(value != null, 'Заполните обязательное значение.')
         if (value !== undefined) set(values, name, value)
       } catch (error) {
+        revealField(control)
         editor.control?.focus()
         throw new Error('«' + caption + '» · ' + error.message)
       }
     })
   }
+  const more = optional.length ? el('details', 'mk-library-more',
+    el('summary', '', 'Значения из типа · ' + optional.length), stack(optional)) : null
   return {
-    node: stack(main, optional.length > 0 && el('details', 'mk-library-more',
-      el('summary', '', 'Значения из типа · ' + optional.length), stack(optional))),
+    node: stack(fieldSearch([...main, ...optional], more), main, more),
     read() {
       const result = { fields: Object.create(null), relations: Object.create(null) }
       for (const read of readers) read(result)
@@ -485,16 +520,22 @@ function initialEditors(source, inspection, sample, target) {
   }
 }
 
-function instanceDialog(ctx, inspection, sample, target, parent) {
+export function instanceDialog(ctx, inspection, sample, target, parent, destination) {
   const source = ctx.source
   const key = input(target ?? nextEntityId(source, 'entity_'))
   key.readOnly = target !== undefined
   const label = input(initialLabel(source, sample, target))
   const keepArt = artworkChoice(source, sample, target)
   const access = instancePolicy(source, sample, target)
-  const fields = initialEditors(source, inspection, sample, target)
-  const caption = target ? 'Заполнить сущность' : 'Новый экземпляр'
-  const note = target ? 'ID и участие в сцене сохранятся. Изменения можно отменить.' :
+  const fixed = destination?.fields || markerCoordinates(source, target)
+  const fields = initialEditors(source, inspection, sample, target, fixed)
+  const plan = destination && sample.kind === 'templates' ? linkedSamples(source, inspection, sample) : null
+  const linked = plan?.members.length > 1 && command('map-group', 'Создать со связями', 'link',
+    () => groupDialog(ctx, inspection, sample, plan, modal, destination))
+  const caption = destination ? 'Фигура на клетке · ' + destination.x + ', ' + destination.y :
+    target ? 'Заполнить сущность' : 'Новый экземпляр'
+  const note = destination ? 'Выберите недостающие значения и связи. Координаты уже заданы. Фигура появится вне состава участников.' :
+    target ? 'ID и участие в сцене сохранятся. Изменения можно отменить.' :
     'Новая сущность появится в кампании вне карты и состава. Доступ настраивается в карточке.'
   const hidden = sample.hidden === true || list(source.campaign.scene?.hidden).includes(target)
   const modal = dialog(ctx, caption, stack(summary(source, sample),
@@ -503,11 +544,14 @@ function instanceDialog(ctx, inspection, sample, target, parent) {
     check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
     const id = target ?? key.value.trim()
     const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value, access: access.read() }
+    if (destination) Object.assign(options.fields, fixed)
     const accepted = await verifiedEdit(ctx, modal, (target ? 'Заполнена сущность · ' : 'Создана сущность · ') + id,
-      s => applySample(s, inspection, sample, options),
-      { page: 'entities', id, type: sample.entity.type, layer: 'campaign' })
-    if (accepted) parent.close()
+      s => {
+        applySample(s, inspection, sample, options)
+        if (destination) placeInstance(s, inspection, id, destination)
+      }, instanceSelection(ctx, id, sample.entity.type, destination))
+    if (accepted) parent?.close()
     return accepted
-  }, { cls: 'mk-wide mk-instance', ok: target ? 'Применить' : 'Создать', focus: label })
+  }, { cls: 'mk-wide mk-instance', extra: linked, ok: target ? 'Применить' : 'Создать', focus: label })
   label.select()
 }

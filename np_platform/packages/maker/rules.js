@@ -13,7 +13,7 @@ import {
   actionDialog, advancedType, fieldDialog, presentationDialog, removeRule, stepDialog, typeDialog,
 } from './rule-forms.js'
 import {
-  badge, box, button, dialog, display, el, empty, heading, hint, item, library, mini, portrait,
+  badge, box, button, dialog, display, el, empty, fieldSearch, heading, hint, item, library, mini, portrait,
   recordRow, row, section, span, spacer, stack, title,
 } from './ui.js'
 
@@ -154,6 +154,7 @@ export function rulesPage(ctx) {
 
   const def = types[type]
   const fields = fieldsOf(source, ctx.inspection, type)
+  const rows = entries(fields).map(([key, f]) => fieldInfo(ctx, type, key, f))
   const tools = row(button('Поле', 'plus', () => fieldDialog(ctx, type)),
     button('Формула', 'formula', () => fieldDialog(ctx, type, null, 'formula')),
     button('Связь', 'link', () => fieldDialog(ctx, type, null, 'relation')),
@@ -166,7 +167,7 @@ export function rulesPage(ctx) {
       mini('NP Script · ' + type, 'code', () => advancedType(ctx, type)),
       mini('Удалить тип', 'trash', () => removeRule(ctx, type))),
     tools,
-    section('Поля и связи', names(fields).length ? entries(fields).map(([key, f]) => fieldInfo(ctx, type, key, f)) :
+    section('Поля и связи', fieldSearch(rows, null, ctx.state, 'type/' + type), rows.length ? rows :
       hint('Добавьте начальное значение, формулу или связь.')),
     actionList(ctx, type, 'actions', 'Действия', 'Действие'),
     actionList(ctx, type, 'grants', 'Действия владельца', 'Выдать'),

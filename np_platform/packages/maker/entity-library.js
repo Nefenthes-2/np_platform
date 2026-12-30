@@ -5,7 +5,7 @@ import { groupInstances, planEntityGroup } from '../shared/entity-group.js'
 import { instanceAccess, patchAccess } from './access.js'
 import {
   bindPackManifest, catalogue, check, copy, entityInfo, entityLabel, entries, get, group, layers, list,
-  names, own, projectKey, record, referenceType, set, setHidden,
+  names, own, projectKey, record, referenceType, sceneBoards, set, setHidden,
 } from './model.js'
 
 // Not a valid project ID. The picker can distinguish "this new instance"
@@ -59,7 +59,42 @@ function neutralType(source) {
   return blankTypeName({ ...rules, functions: other })
 }
 
+// A blank on the map has exactly its two authored coordinates. Reserve
+// names even from disabled packs. No changes to the existing empty NPBlank.
+function markerType(source, name) {
+  if (!/^NPBlank_field_\d+$/.test(name)) return false
+  const type = get(source.rules?.types, name)
+  const fields = entries(type?.fields)
+  return names(type).length === 1 && fields.length === 2 &&
+    fields.every(([, field]) => names(field).length === 1 && field.type === 'Number') &&
+    ![...list(source.packs), source.campaign].some(layer => own(layer?.rules?.types, name))
+}
+
+function markerName(source, coordinates) {
+  const others = [...list(source.packs), source.campaign].map(layer => layer?.rules)
+  const reserved = new Set(others.flatMap(rules => ['types', 'enums', 'structs', 'functions'].flatMap(k => names(rules?.[k]))))
+  for (const section of ['enums', 'structs', 'functions']) for (const key of names(source.rules[section])) reserved.add(key)
+  for (let i = 0; ; i++) {
+    const name = 'NPBlank_field_' + i
+    if (reserved.has(name)) continue
+    const type = get(source.rules.types, name)
+    if (!type || markerType(source, name) && names(coordinates).every(k => own(type.fields, k))) return name
+  }
+}
+
+export function markerCoordinates(source, id) {
+  if (id == null) return
+  const entity = get(source.campaign.entities, id)
+  if (!markerType(source, entity?.type)) return
+  const fields = entity?.fields
+  if (names(fields).length !== 2 || !names(fields).every(k =>
+    own(source.rules.types[entity.type].fields, k) && Number.isSafeInteger(fields[k]))) return
+  if (sceneBoards(source.campaign.scene).some(([, board]) => list(board?.map?.pieces).includes(id)))
+    return { ...fields }
+}
+
 export function isBlankType(source, type) {
+  if (markerType(source, type)) return true
   if (!/^NPBlank(?:_[1-9]\d*)?$/.test(type)) return false
   const base = get(source.rules?.types, type)
   return record(base) && names(base).every(k => k === 'fields') &&
@@ -71,16 +106,28 @@ export function isBlankEntity(source, id) {
   const entity = get(source.campaign.entities, id)
   return isBlankType(source, entity?.type) &&
     !layers(source).some(layer => layer.key !== 'campaign' && own(layer.data?.entities, id)) &&
-    entries(entity).every(([key, value]) => key === 'type' || record(value) && !names(value).length)
+    entries(entity).every(([key, value]) => key === 'type' || record(value) && (!names(value).length ||
+      key === 'fields' && markerType(source, entity.type) && names(value).every(k => own(source.rules.types[entity.type].fields, k))))
 }
 
-export function createBlank(source, label) {
+function blankInstance(source, coordinates) {
+  if (coordinates) check(names(coordinates).length === 2 && names(coordinates).every(k => Number.isSafeInteger(coordinates[k])),
+    'Для фигуры нужны две целые координаты.')
+  const type = coordinates ? markerName(source, coordinates) : neutralType(source)
+  const types = group(source.rules, 'types')
+  if (!own(types, type)) set(types, type, { fields: Object.fromEntries(names(coordinates).map(k => [k, { type: 'Number' }])) })
+  return coordinates ? { type, fields: { ...coordinates } } : { type }
+}
+
+export function positionBlank(source, id, coordinates) {
+  check(isBlankEntity(source, id) && !markerCoordinates(source, id), 'Выберите пустую сущность вне карты.')
+  set(source.campaign.entities, id, blankInstance(source, coordinates))
+}
+
+export function createBlank(source, label, coordinates) {
   const id = nextEntityId(source)
   const name = title(label ?? id)
-  const type = neutralType(source)
-  const types = group(source.rules, 'types')
-  if (!own(types, type)) set(types, type, { fields: {} })
-  set(group(source.campaign, 'entities'), id, { type })
+  set(group(source.campaign, 'entities'), id, blankInstance(source, coordinates))
   set(group(source.campaign, 'ui', 'entities'), id, { label: name })
   return id
 }
@@ -267,6 +314,11 @@ export function applyGroup(source, plan, keepArt = false, access) {
 
 function writeInstance(source, id, entity, sample, label, target, keepArt, access) {
   const { ui } = sample
+  const coordinates = markerCoordinates(source, target)
+  if (coordinates) {
+    check(!ui?.ownerField, 'Личные предметы нельзя размещать на карте.')
+    Object.assign(group(entity, 'fields'), coordinates)
+  }
   const previous = target === undefined ? undefined : get(source.campaign.ui?.entities, target) ?? {}
   // Never unhide a target as a side effect of filling it. Do this before
   // writing the entity so the last practice hero can safely reject hiding.
@@ -299,7 +351,12 @@ export function applySample(source, inspection, selection, options) {
   const type = get(inspection.schema.types, sample.entity.type)
   check(type && !type.abstract, 'Укажите доступный неабстрактный тип.')
   const entity = copyEntity(sample.entity, sample.id, selfLink)
-  for (const [key, values] of [['fields', fields], ['relations', relations]]) {
+  const coordinates = markerCoordinates(source, target)
+  for (const axis of names(coordinates)) {
+    const field = get(type.fields, axis)
+    check(field?.type === 'Number' && field.writable, 'Для фигуры нужно изменяемое числовое поле «' + axis + '».')
+  }
+  for (const [key, values] of [['fields', coordinates ? { ...fields, ...coordinates } : fields], ['relations', relations]]) {
     for (const [field, value] of entries(values)) {
       const def = get(type.fields, field)
       check(def && !def.computed && def.relation === (key === 'relations'), 'Проверьте поле «' + field + '».')

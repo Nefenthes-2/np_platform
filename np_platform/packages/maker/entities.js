@@ -12,8 +12,8 @@ import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
 import { assignmentFields } from './team-forms.js'
 import {
-  badge, box, button, chooseImage, confirmEdit, dialog, display, el, empty, heading, hint, input,
-  iconPicker, item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, row, section, select, spacer, span,
+  badge, box, button, chooseImage, confirmEdit, dialog, display, el, empty, fieldSearch, heading, hint, input,
+  iconPicker, item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, revealField, row, section, select, spacer, span,
   stack, title, toggle,
 } from './ui.js'
 import { valueControl } from './script-controls.js'
@@ -65,12 +65,15 @@ export function entityDialog(ctx, preferred, duplicate) {
     const required = entries(fieldsOf(source, inspection, type.value)).filter(([, def]) => def.required)
     if (!required.length || duplicate) return
     fields.append(heading('Обязательные поля'), hint('Пропущенные значения можно заполнить в черновике.'))
-    for (const [name, def] of required) {
+    const rows = required.map(([name, def]) => {
       const editor = valueEditor(ctx, def, def.type === 'Number' ? 0 : undefined)
       editor.control?.setAttribute('aria-label', name)
       editors.push({ name, def, editor })
-      fields.append(stack(el('strong', '', name + ' · ' + def.type), editor.node))
-    }
+      const field = stack(el('strong', '', name + ' · ' + def.type), editor.node)
+      field.dataset.fieldText = [name, fieldUI(source, type.value, name).label, def.type].join(' ')
+      return field
+    })
+    fields.append(stack(fieldSearch(rows), rows))
   }
   type.onchange()
   dialog(ctx, duplicate ? 'Копия сущности' : 'Новая сущность',
@@ -189,7 +192,69 @@ function greetingControls(ctx, id, previous) {
   } }
 }
 
-export function appearanceDialog(ctx, id) {
+// Coordinates belong to the placement gesture. Only create a field editor
+// after it is requested, especially for matrices and long relationship lists.
+function mapValueEditors(ctx, id) {
+  const { source, inspection } = ctx
+  const entity = catalogue(source).get(id)?.entity
+  if (!entity || isBlankEntity(source, id)) return
+  const fields = fieldsOf(source, inspection, entity.type)
+  const values = valuesOf(source, inspection, id, entity)
+  const coordinates = new Set(sceneBoards(source.campaign.scene)
+    .filter(([, board]) => list(board?.map?.pieces).includes(id)).flatMap(([, board]) => [board.map.x, board.map.y]))
+  const edits = new Map()
+  const rows = []
+  for (const [name, def] of entries(fields)) {
+    if (def.computed || coordinates.has(name)) continue
+    const caption = fieldUI(source, entity.type, name).label || name
+    const value = get(values, name)
+    const field = box('mk-card-field')
+    field.dataset.cardField = name
+    field.dataset.fieldText = [name, caption, def.type].join(' ')
+    const summary = button('', 'edit', () => {
+      const editor = def.relation ? relationControl(source, def.type, value, id) :
+        valueControl(inspection?.schema ? { rules: inspection.schema } : source, def.type, value)
+      editor.control?.setAttribute('aria-label', name)
+      const reset = mini('Отменить правку · ' + caption, 'undo', () => {
+        edits.delete(name)
+        field.replaceChildren(summary)
+        summary.focus()
+      })
+      const content = stack(editor.node)
+      const touched = () => edits.set(name, { field, def, value, caption, editor })
+      content.oninput = touched
+      content.onchange = touched
+      content.onclick = event => { if (event.target.closest('button')) touched() }
+      field.replaceChildren(row(el('strong', '', caption), badge(def.type), spacer(), reset), content)
+      const focus = editor.control || content.querySelector('input,select,textarea,button')
+      focus?.focus()
+    }, 'mk-subtle')
+    summary.append(span('', caption), spacer(), span('mk-muted', display(value)))
+    field.append(summary)
+    rows.push(field)
+  }
+  if (!rows.length) return
+  const listNode = box('mk-card-fields', rows)
+  const node = el('details', 'mk-library-more', el('summary', '', 'Поля и связи · ' + rows.length),
+    stack(fieldSearch(rows), listNode))
+  node.open = true
+  return { node, write(project) {
+    for (const [name, { field, def, value, caption, editor }] of edits) {
+      try {
+        const next = editor.read()
+        if (def.required) check(next != null, 'Заполните обязательное значение.')
+        if (!same(value, next)) writeValue(editableEntity(project, id, 'campaign'), name, def, next)
+      } catch (error) {
+        revealField(field)
+        editor.control?.focus()
+        throw new Error('«' + caption + '» · ' + error.message)
+      }
+    }
+  } }
+}
+
+export function appearanceDialog(ctx, id, fromMap = false) {
+  const values = fromMap ? mapValueEditors(ctx, id) : undefined
   const local = get(ctx.source.campaign.ui?.entities, id) || {}
   const meta = entityInfo(ctx.source, id) || local
   const name = input(meta.label || id)
@@ -211,11 +276,12 @@ export function appearanceDialog(ctx, id) {
     notice.hidden = !inScene || participant.value || !hasSpecificMembership(ctx.source.campaign.scene, id)
   }
   dialog(ctx, 'Карточка · ' + id,
-    stack(pair(labeled('Подпись', name), symbol.node), image.node, hint('Портрет имеет приоритет над значком.'),
+    stack(pair(labeled('Подпись', name), symbol.node), values?.node, image.node, hint('Портрет имеет приоритет над значком.'),
       !same(meta, local) && hint('Показана итоговая карточка. Кампания сохранит только ваши правки. Снятие местной правки вернёт значение пакета.'),
       participant.node, teams.node, notice, hidden.node, access.node, owner.node, greeting?.node), () => {
     const patch = access.read()
     ctx.edit('Карточка · ' + id, s => {
+      values?.write(s)
       const info = copy(meta)
       if (name.value !== (meta.label || id)) info.label = name.value.trim() || id
       set(info, 'icon', symbol.value || undefined)
@@ -275,9 +341,11 @@ export function stats(ctx, id, entity) {
   const rows = entries(values).filter(([, v]) => typeof v !== 'object')
     .map(([field, value]) => {
       const meta = fieldUI(source, entity.type, field)
-      return row(span('mk-muted', meta.label || field), spacer(), el('strong', '', display(value, meta.signed)))
+      const line = row(span('mk-muted', meta.label || field), spacer(), el('strong', '', display(value, meta.signed)))
+      line.dataset.fieldText = [meta.label, field, typeof value].join(' ')
+      return line
     })
-  return box('mk-stack mk-stats', rows)
+  return box('mk-stack mk-stats', ctx.state?.page === 'map' && fieldSearch(rows), rows)
 }
 
 export function entitiesPage(ctx) {
@@ -368,18 +436,20 @@ export function entitiesPage(ctx) {
     fresh ? hint('Исходник в слое «' + origin.title + '». Первая правка создаст полную копию в кампании.') :
       entity !== effective ? hint('Этот слой перекрыт слоем «' + origin.title + '». Расчёт справа относится к итоговой сущности.') :
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
-    blank ? blankSection(ctx, id) : section('Начальные значения', rows.length ? rows : hint('В типе пока нет полей.')),
+    blank ? blankSection(ctx, id) : section('Начальные значения', fieldSearch(rows, null, state, 'entity/' + id), rows.length ? rows : hint('В типе пока нет полей.')),
     row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
-    side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(effective?.type))),
+    side: stack(box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)), hint(blank ? 'Пустая сущность' : effective?.type))),
       row(hidden ? badge('Скрыто целиком') : ownerField ? badge('Личный предмет') : !preview && badge('Всем'),
         participant && badge('Участник'), placed && badge('На карте')),
       preview,
       ownerField && button(owner ? 'Владелец · ' + entityLabel(source, owner) : 'Без владельца', 'lock',
         () => appearanceDialog(ctx, id)),
       placed && scene?.atlas && hint('Карты · ' + boards.map(([key, b]) => b.label || key || scene.id).join(', ')),
-      !ownerField && placeable(source, inspection, effective?.type) && button(placed ? 'Переместить' : 'Разместить', 'place',
+      !ownerField && (blank && scene?.map || placeable(source, inspection, effective?.type)) &&
+        button(placed ? 'Переместить' : 'Разместить', 'place',
         () => ctx.go({ ...boardPatch(ctx.state, placeOn ? placeOn[0] : ctx.state.boardKey),
-          page: 'map', tool: 'place', id, layer: null })),
+          page: 'map', id, layer: null, tool: blank && !placed ? 'spawn' : 'place',
+          stamp: blank && !placed ? { kind: 'move', id, label: entityLabel(source, id) } : null })),
       !modern && !fresh && origin.key !== 'campaign' && button('Скопировать в кампанию из «' + layer.title + '»', 'copy', () =>
         ctx.edit('Замена · ' + id, s => set(group(s.campaign, 'entities'), id, copy(entity)), { layer: 'campaign' })),
       !blank && saveTemplateButton(ctx, id), exportButton(ctx, id),

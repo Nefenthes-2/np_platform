@@ -130,7 +130,9 @@ export function layerPreview(scene, base) {
         if (own(zone.logic, prop)) cell[prop] = zone.logic[prop]
     }
   }
-  for (const { x, y, passable, cost } of cells.values()) {
+  let concealed = false
+  for (const { x, y, passable, cost, visibility } of cells.values()) {
+    if (visibility === 'hide') concealed = true
     const before = base[y][x]
     const open = typeof passable === 'boolean' ? passable : before > 0
     const price = open ? Number.isSafeInteger(cost) && cost > 0 ? cost : before || 1 : 0
@@ -139,5 +141,5 @@ export function layerPreview(scene, base) {
     if (tiles[y] === base[y]) tiles[y] = base[y].slice()
     tiles[y][x] = price
   }
-  return { layers, tiles, cells }
+  return { layers, tiles, cells, concealed }
 }

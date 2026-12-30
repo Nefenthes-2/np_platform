@@ -255,13 +255,17 @@ function axes(g, frame) {
     tick(y, Math.max(13, left - 14), top + cellCenter(frame.map, { x: 0, y }, step).y)
 }
 
-function previewMask(ctx, tiles, map) {
+function previewMask(ctx, { tiles, cells, concealed }, map) {
   const { source, state, inspection } = ctx
   const id = state.visionId
-  if (!map.fog || !id || !list(map.pieces).includes(id)) return
+  if ((!map.fog && !concealed) || !id || !list(map.pieces).includes(id)) return
   const values = valuesOf(source, inspection, id, catalogue(source).get(id)?.entity)
   const x = get(values, map.x), y = get(values, map.y)
   if (!Number.isInteger(x) || !Number.isInteger(y) || tiles[y]?.[x] == null) return
+  // A hidden layer can cover cells even without a campaign fog. With
+  // fog, a figure standing in a concealed cell contributes no sight at all.
+  if (!map.fog) return new Uint8Array(tiles.length * tiles[0].length).fill(1)
+  if (cells.get(x + ',' + y)?.visibility === 'hide') return new Uint8Array(tiles.length * tiles[0].length)
   const value = map.fog.field && get(values, map.fog.field)
   const radius = Number.isFinite(value) ? value : map.fog.radius
   const landscape = map.landscape?.rows && map.landscape?.legend ? map.landscape : undefined
@@ -310,7 +314,8 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   const zones = zoneCells(scene), zone = state.tool === 'zone' && brushSettings(ctx)
   const sight = state.tool === 'sight'
   const visible = !layer && !reserve.has(state.visionId) &&
-    previewVisibility(previewMask(ctx, areas.tiles, map), areas, cols)
+    previewVisibility(previewMask(ctx, areas, map), areas, cols)
+  const canSee = (x, y) => !visible || !!visible[y * cols + x]
   const notice = !visible && map.background && span('mk-background-status')
   if (notice) notice.setAttribute('role', 'status')
   const image = notice && loadBackdrop(ctx, viewport, assetOf(source, map.background), redraw, notice)
@@ -370,7 +375,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     const waiting = occupants.filter(key => reserve.has(key)).length
     const name = occupants.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
     const tip = [cellDescription(map, tiles, x, y, layer), name,
-      (!visible || visible[y * cols + x]) && layerDescription(areas, key, visible), index == null ? '' :
+      canSee(x, y) && layerDescription(areas, key, visible), index == null ? '' :
       'Зона № ' + (index + 1) + ' · ' + modeName(scene, scene.zones[index].mode)].filter(Boolean).join(' · ')
     const tile = el('button', 'mk-tile')
     tile.type = 'button'
@@ -646,7 +651,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     ghost.style.transform = 'translate(' + drag.pos.x + 'px,' + drag.pos.y + 'px) translate(-50%,-50%)'
     ghost.style.borderColor = drag.blocked ? 'var(--danger)' : 'var(--accent)'
   }
-  function preview(frame, stroke, hover, brush, drag) {
+  function preview(frame, stroke, hover, brush, drag, drop) {
     const { width, height, left, top, step } = frame
     const g = prepare(marks, width, height)
     axes(g, frame)
@@ -712,10 +717,11 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
       state.method === 'brush' ? Math.floor(state.brushSize / 2) : 0
     const a = Math.max(0, hover.x - r), b = Math.max(0, hover.y - r)
     const c = Math.min(cols, hover.x + r + 1), d = Math.min(rows, hover.y + r + 1)
-    g.strokeStyle = drag ? drag.blocked ? '#ff8b76' : '#99ead1' : '#faffc6'
+    const placement = drop || drag
+    g.strokeStyle = placement ? placement.blocked ? '#ff8b76' : '#99ead1' : '#faffc6'
     g.lineWidth = drag ? 3 : 1.8
     if (hex) return hexCursor(g, frame, hover, r)
     g.strokeRect(left + a * step, top + b * step, (c - a) * step, (d - b) * step)
   }
-  return { draw, preview, endDrag, mini, zones, notice }
+  return { draw, preview, endDrag, mini, zones, notice, canSee }
 }

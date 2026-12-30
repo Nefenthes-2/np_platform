@@ -16,6 +16,7 @@ import { createSession } from '../../engine/index.js'
 import { checkModes, checkPassage } from './modes.mjs'
 import { checkCartography } from './cartography.mjs'
 import { checkZoneLayers } from './zone-layers.mjs'
+import { checkMapCatalog } from './map-catalog.mjs'
 import { checkFrontier } from './frontier.mjs'
 import { checkGenerators } from './generators.mjs'
 import { checkSheets } from './sheets.mjs'
@@ -170,6 +171,13 @@ try {
     exported = join(scratch, 'pass.npprj')
     await checkCartography({ page, $, press, button, field, source, dirty, load, tick,
       submit, viewportCheck, previews, exports, library })
+  }
+  if (run('catalog')) {
+    opened = null
+    folder = join(scratch, 'catalog')
+    exported = join(scratch, 'catalog.npprj')
+    await checkMapCatalog({ page, $, press, field, modal, source, tick,
+      submit, load, viewportCheck, exports, library })
   }
   if (run('layers')) {
     opened = null

@@ -17,7 +17,7 @@ import {
 
 function zoneBrief(zone) {
   const { logic, visual } = zone
-  return [visual && (visual.texture ? 'Текстура' : 'Цвет') + ' ' + Math.round(100 * visual.opacity) + ' %',
+  return [visual ? (visual.texture ? 'Текстура' : 'Цвет') + ' ' + Math.round(100 * visual.opacity) + ' %' : 'Без оформления · 0 %',
     isPortalZone(zone) && 'Портал', logic?.passable === false && 'Проход закрыт',
     logic?.passable === true && 'Проход открыт', logic?.cost && 'Цена ' + logic.cost,
     logic?.visibility === 'show' && 'Открытый обзор', logic?.visibility === 'hide' && 'Скрытый обзор',

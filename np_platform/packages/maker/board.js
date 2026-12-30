@@ -1,5 +1,5 @@
 import {
-  ancestry, catalogue, check, clearPresence, copy, entityLabel, entries, fieldsOf, get, group, identifier,
+  ancestry, catalogue, check, clearPresence, copy, entityInfo, entityLabel, entries, fieldsOf, get, group, identifier,
   inCampaign, list, names, own, record, same, sceneBoards, set, updateList, valuesOf, writeAction,
 } from './model.js'
 import { layerErrors, resizeLandscape } from './landscape.js'
@@ -166,7 +166,7 @@ export function placeable(source, inspection, type) {
 // Use the existing placement index for pointer previews. The actual edit
 // below always validates against its own copy of the current draft.
 export function checkPlacement(source, tiles, { cells, reserve }, id, x, y) {
-  check(!get(source.campaign.ui?.entities, id)?.ownerField, 'Личные предметы нельзя размещать на карте.')
+  check(id == null || !entityInfo(source, id)?.ownerField, 'Личные предметы нельзя размещать на карте.')
   check(Number.isSafeInteger(x) && Number.isSafeInteger(y) && tiles[y]?.[x] != null,
     'За пределами карты.')
   if (!reserve.has(id)) {

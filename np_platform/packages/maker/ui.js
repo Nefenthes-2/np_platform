@@ -84,6 +84,62 @@ export function library(label, add, items, footer, extra) {
   return stack(heading(label, add), search, extra, region, none, footer)
 }
 
+// Filter in place. Rebuilding editors on each keystroke discards pending
+// values, the relationship order and the caret in a long field name.
+export function fieldSearch(rows, more, state, scope) {
+  if (rows.length < 7) return
+  const filter = input(state?.fieldFilter?.scope === scope ? state?.fieldFilter?.query : '',
+    'Найти поле или связь…', 'search')
+  filter.setAttribute('aria-label', 'Поиск полей')
+  filter.dataset.fieldSearch = ''
+  const index = rows.map(node => {
+    const key = node.dataset.field || node.dataset.initial || ''
+    const label = node.dataset.fieldText ?? node.querySelector('.mk-item-text')?.textContent ?? ''
+    return { node, text: (key + ' ' + label).toLowerCase(), extra: !!more?.contains(node) }
+  })
+  const note = hint('')
+  note.setAttribute('role', 'status')
+  let previousOpen
+  filter.oninput = () => {
+    const query = filter.value.trim().toLowerCase()
+    const terms = query.split(/\s+/)
+    let count = 0, optional = 0
+    for (const { node, text, extra } of index) {
+      node.hidden = !terms.every(term => text.includes(term))
+      if (node.hidden) continue
+      count++
+      if (extra) optional++
+    }
+    note.textContent = !query ? '' : count ? 'Найдено · ' + count + ' из ' + rows.length : 'Нет совпадений'
+    if (more) {
+      if (query && previousOpen === undefined) previousOpen = more.open
+      more.hidden = !!query && !optional
+      if (query && optional) more.open = true
+      if (!query && previousOpen !== undefined) { more.open = previousOpen; previousOpen = undefined }
+    }
+    if (state) state.fieldFilter = { scope, query: filter.value }
+  }
+  filter.onkeydown = event => {
+    if (event.key === 'Enter') event.preventDefault()
+    if (event.key !== 'Escape' || !filter.value) return
+    event.preventDefault()
+    filter.value = ''
+    filter.oninput()
+  }
+  filter.oninput()
+  return box('mk-field-search', filter, note)
+}
+
+export function revealField(node) {
+  if (node.hidden) {
+    const filter = node.closest('form')?.querySelector('[data-field-search]')
+    if (filter) { filter.value = ''; filter.oninput() }
+  }
+  const group = node.closest('details')
+  if (group) group.open = true
+  node.scrollIntoView({ block: 'nearest' })
+}
+
 export function item(name, detail, glyph, click, selected = false) {
   const b = button('', '', click, 'mk-item')
   b.append(typeof glyph === 'string' ? icon(glyph, 21) : glyph,

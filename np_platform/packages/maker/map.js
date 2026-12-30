@@ -1,5 +1,5 @@
 import {
-  catalogue, detachPiece, entityLabel, entries, fieldUI, fieldsOf, get, list, own, record, sceneBoards, valuesOf,
+  catalogue, detachPiece, entityInfo, entityLabel, entries, fieldUI, fieldsOf, get, list, own, record, sceneBoards, valuesOf,
 } from './model.js'
 import {
   configureMap, mapErrors, placeable, positions, presenceFields, rectangular, terrainOf,
@@ -13,6 +13,7 @@ import { zoneInspector } from './zones.js'
 import { layerPreview } from './zone-paint.js'
 import { layerDescription } from './zone-render.js'
 import { chart } from './chart.js'
+import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
 import { numberLayer } from './numbers.js'
@@ -25,11 +26,11 @@ import {
 } from './ui.js'
 
 export const tools = [
-  ['select', 'Обзор', 'ЛКМ · перенос фигуры. Зажатое колесо · сдвиг. Прокрутка · масштаб'],
+  ['select', 'Обзор', 'ПКМ · меню. ЛКМ · перенос фигуры. Двойной щелчок · правка. Зажатое колесо · сдвиг'],
   ['floor', 'Пол', 'Нарисовать проход, цена 1'],
   ['wall', 'Стена', 'Закрыть клетку, цена 0'],
   ['waves', 'Цена', 'Нарисовать клетки с заданной ценой'],
-  ['place', 'Фигура', 'Поставить или переместить выбранную сущность'],
+  ['place', 'Фигура', 'Перетащите фигуру или шаблон из списка справа. ПКМ · меню клетки'],
   ['erase', 'Снять', 'Убрать фигуру с карты, оставив в проекте'],
   ['zone', 'Зоны', 'Переходы, логические зоны и текстуры'],
   ['land', 'Рельеф', 'Рисовать покрытия ландшафта'],
@@ -140,9 +141,10 @@ function inspector(ctx, tiles, { pieces, markers, reserve, areas }, errors) {
   const scene = world.source.campaign.scene
   const shared = otherBoards(scene, state.boardKey, id)
   const choices = [...all].filter(([key, { entity }]) =>
-    pieces.has(key) || !get(source.campaign.ui?.entities, key)?.ownerField && placeable(source, inspection, entity?.type))
-  const canPlace = entity && !get(source.campaign.ui?.entities, id)?.ownerField &&
-    placeable(source, inspection, entity.type)
+    pieces.has(key) || !entityInfo(source, key)?.ownerField && placeable(source, inspection, entity?.type))
+  const blank = entity && isBlankEntity(world.source, id)
+  const canPlace = entity && !entityInfo(source, id)?.ownerField &&
+    (blank || placeable(source, inspection, entity.type))
   const hasPresence = own(map.presence, id)
   const canPrepare = hasPresence || entity && (location || canPlace) && !list(scene.participants).includes(id) &&
     presenceFields(source, inspection, entity.type).length > 0
@@ -160,27 +162,33 @@ function inspector(ctx, tiles, { pieces, markers, reserve, areas }, errors) {
   }
   const detail = cursor && tiles[cursor.y]?.[cursor.x] != null &&
     box('mk-preview', [cellDescription(map, areas.tiles, cursor.x, cursor.y),
-      layerDescription(areas, cursor.x + ',' + cursor.y, state.visionId)].filter(Boolean).join(' · '))
+      ctx.board.canSee(cursor.x, cursor.y) && layerDescription(areas, cursor.x + ',' + cursor.y, state.visionId)].filter(Boolean).join(' · '))
   const stacked = cursor && markers.get(cursor.x + ',' + cursor.y)
-  return stack(heading('Инспектор', mini('Параметры карты', 'settings', () => mapDialog(ctx))),
-    detail,
+  const head = heading('Инспектор', mini('Параметры карты', 'settings', () => mapDialog(ctx)))
+  if (tool === 'spawn') return stack(head, armedFigure(ctx), figureCatalog(ctx), detail)
+  const hero = entity && box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)),
+    hint((blank ? 'Пустая фигура' : entity.type) + ' · ' + (location ? '(' + location.x + ', ' + location.y + ')' : 'Вне карты'))))
+  if (canPlace) dragSample(ctx, hero, { kind: 'move', id, label: entityLabel(source, id) })
+  return stack(head, figureCatalog(ctx), detail,
     stacked?.length > 1 && hint('В клетке · ' + stacked.map(key => entityLabel(source, key) +
       (reserve.has(key) ? ' (резерв)' : '')).join(', ') + '. Щёлкайте повторно для выбора.'),
     errors.length && errors.length > 0 ? button(errors[0].message, 'alert', () => ctx.jump(errors[0]), 'mk-error') : null,
     choices.length ? row(labeled('Фигура', picker), location &&
       mini('Найти фигуру на карте', 'center', () => ctx.board?.focusCell(location.x, location.y, true))) :
       !all.size ? stack(hint(list(world.source.campaign.templates).length ?
-        'На карте пока никого нет. Возьмите образец из «Моих шаблонов» или начните с пустой сущности.' :
-        'Сначала добавьте сущность. Для размещения на карте её типу нужны поля ' + map.x + ' и ' + map.y + '.'),
-      libraryControls(world)) : isBlankEntity(world.source, id) ? blankSection(world, id) :
+        'Перетащите шаблон на карту или нажмите ПКМ по клетке.' :
+        'Нажмите ПКМ по клетке и выберите «Пустая фигура». Заполнить её можно позже.'),
+      libraryControls(world)) : blank ? null :
       stack(hint('Для размещения типу нужны числовые поля ' + map.x + ' и ' + map.y + '.'),
         button('Настроить тип', 'cube', () => typeDialog(world, entity?.type))),
-    entity && box('mk-hero', portrait(source, id), stack(title(entityLabel(source, id)),
-      hint(entity.type + ' · ' + (location ? '(' + location.x + ', ' + location.y + ')' : 'Вне карты')))),
+    hero,
+    blank && blankSection(world, id, true),
     entity && shared.length > 0 && hint('Общие координаты с картами «' +
       shared.map(([key, board]) => board.label || key || scene.id).join('», «') + '».'),
     entity && row(canPlace &&
-      active(button(location ? 'Переместить' : 'Разместить', 'place', () => ctx.go({ tool: 'place' })), tool === 'place'),
+      active(button(location ? 'Переместить' : 'Разместить', 'place', () =>
+        ctx.go(blank && !location ? { tool: 'spawn', stamp: { kind: 'move', id, label: entityLabel(source, id) } } :
+          { tool: 'place' })), tool === 'place'),
     location && mini('Снять с карты', 'erase', () => removePiece(ctx, id)),
     mini('Открыть сущность', 'edit', () => ctx.go({ page: 'entities', layer: null })),
     mini('Подпись и портрет', 'image', () => appearanceDialog(world, id))),
@@ -241,7 +249,7 @@ export function mapPage(ctx) {
     const b = active(button(text, key, () => {
       ctx.go({ tool: key })
       ctx.board?.restoreFocus()
-    }, 'mk-tool', (key === 'numbers' ? 'N' : i + 1) + ' · ' + tip), state.tool === key)
+    }, 'mk-tool', (key === 'numbers' ? 'N' : i + 1) + ' · ' + tip), state.tool === key || key === 'place' && state.tool === 'spawn')
     b.dataset.tool = key
     return b
   }), mini('Параметры карты', 'settings', () => mapDialog(ctx)))
@@ -265,13 +273,14 @@ export function mapPage(ctx) {
     active(button('Туман', 'fog', () => fogDialog(ctx), '', 'Зрение и туман'), !!map.fog),
     button('Сетка', 'grid', () => mapDialog(ctx)))
   const tip = layer ? layer.ready ? 'Числа · Alt берёт образец' : layer.reason :
-    map.background && !state.visionId && state.tool === 'select' ? 'ЛКМ · перенос фигуры или сдвиг карты. 8 · рельеф' :
+    state.tool === 'spawn' ? 'Укажите клетку для «' + state.stamp.label + '». Esc отменяет выбор' :
+    map.background && !state.visionId && state.tool === 'select' ? 'ЛКМ · перенос. ПКМ · меню. 8 · рельеф' :
     map.background && !state.visionId && state.tool === 'land' ? '1 · обзор подложки. Esc отменяет мазок' :
     brushFor(map, state) ? 'Левая рисует · Пробел + мышь сдвигает · Esc отменяет мазок' :
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
   help.dataset.npHint = tip
-  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool), board.notice, help, spacer(), status, unitCostButton(ctx)))
+  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool === 'spawn' ? 'place' : state.tool), board.notice, help, spacer(), status, unitCostButton(ctx)))
   let nav
   if (tiles.length * tiles[0].length > 480) {
     board.toggleMini = () => {
@@ -284,7 +293,7 @@ export function mapPage(ctx) {
   }
   const props = state.tool === 'zone' ? zoneInspector(ctx) :
     brushFor(map, state) ? brushPanel(ctx, tiles, layer, () => mapDialog(ctx)) : inspector(ctx, tiles, placement, errors)
-  const preview = !layer && map.fog && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
+  const preview = !layer && (map.fog || placement.areas.concealed || state.visionId) && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
     sightPicker(ctx, reserve.size ? new Map([...pieces].filter(([key]) => !reserve.has(key))) : pieces)
   return { left, main, side: stack(bound, nav, preview, props) }
 }
@@ -314,14 +323,18 @@ export function partyStrip(ctx) {
       const map = state.page === 'map'
       const cursor = map && positions(source, inspection, all).pieces.get(id)
       ctx.go({ page: map ? 'map' : 'entities', id, layer: null, cursor: cursor || null,
-        tool: map && state.tool === 'place' ? 'place' : 'select' })
+        readyToPlace: map && !cursor && placeable(source, inspection, entity?.type) ? id : null,
+        tool: map && ['place', 'spawn'].includes(state.tool) ? 'place' : 'select' })
       if (cursor) ctx.board?.focusCell(cursor.x, cursor.y, true)
     }, 'mk-card'), state.id === id && ['entities', 'map'].includes(state.page))
     card.dataset.party = id
     const waiting = state.page === 'map' && own(scene?.map?.presence, id) &&
       get(values, scene.map.presence[id]) === false
     card.append(portrait(source, id), box('mk-card-info', el('strong', '', (waiting ? 'Резерв · ' : '') + entityLabel(source, id)),
-      bars.length ? bars : hint(entity?.type)))
+      bars.length ? bars : hint(isBlankEntity(source, id) ? 'Пустая фигура' : entity?.type)))
+    if (state.page === 'map' && scene.map && !entityInfo(source, id)?.ownerField &&
+      (placeable(source, inspection, entity?.type) || isBlankEntity(source, id)))
+      dragSample(ctx, card, { kind: 'move', id, label: entityLabel(source, id) })
     return card
   })
   const strip = box('mk-party', box('mk-party-caption', icon('people', 23), span('', 'Состав')), cards,

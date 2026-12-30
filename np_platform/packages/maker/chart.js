@@ -11,6 +11,9 @@ import { mapRenderer } from './map-render.js'
 import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
 import { box } from './ui.js'
+import {
+  cancelPlacement, cellMenu, disposePlacement, draggedSample, editMapFigure, pendingPlacement, putSample,
+} from './map-menu.js'
 
 const motionThreshold = 6
 const sameCell = (a, b) => a?.x === b?.x && a?.y === b?.y
@@ -29,8 +32,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   const selectedBrush = () => layer && !layer.ready ? null : brushFor(map, state)
   wrap.dataset.maker = 'map-viewport'
   wrap.dataset.grid = gridKind(source.rules.grid, map)
-  wrap.classList.toggle('mk-paint', !!selectedBrush())
-  let frame, hover, motion, active, animation = 0, redraw = false, disposed = false
+  wrap.classList.toggle('mk-paint', !!selectedBrush() || state.tool === 'spawn')
+  let frame, hover, motion, drop, active, animation = 0, redraw = false, disposed = false
   let space = false, refresh = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
@@ -57,7 +60,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       wrap.dataset.left = left
       wrap.dataset.top = top
     }
-    renderer.preview(frame, motion?.stroke, hover, selectedBrush(), motion?.drag)
+    renderer.preview(frame, motion?.stroke, hover, drop ? null : selectedBrush(), motion?.drag, drop)
   }
   function schedule(full = false) {
     redraw ||= full
@@ -112,7 +115,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       const names = cells.get(key)?.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
       status.textContent = layer?.ready ? x + ', ' + y + ' · ' + layer.field + ' = ' + layer.values[y][x] +
         ' · цена ' + tiles[y][x] : [cellDescription(map, areas.tiles, x, y), names,
-          areas.tiles[y][x] !== tiles[y][x] && 'Основа · ' + tiles[y][x], layerDescription(areas, key, state.visionId),
+          areas.tiles[y][x] !== tiles[y][x] && 'Основа · ' + tiles[y][x], renderer.canSee(x, y) && layerDescription(areas, key, state.visionId),
           zone == null ? '' : 'Зона № ' + (zone + 1)].filter(Boolean).join(' · ')
     }
     status.dataset.npHint = status.textContent
@@ -183,6 +186,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (layer && !layer.ready) return ctx.message(layer.reason)
     const brush = selectedBrush()
     if (brush) return commit(startStroke(point, brush, false))
+    if (state.tool === 'spawn') return putSample(ctx, state.stamp, point)
     if (state.tool === 'place') {
       check(state.id, 'Сначала выберите фигуру справа.')
       putPiece(state.id, point)
@@ -193,6 +197,26 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       if (frame.step < 15) state.camera = revealCamera(frame, x, y, true)
       ctx.go({ cursor: point, id: id || state.id, layer: null })
     }
+  }
+  // A click can replace the whole board and its DOM targets. Track a real
+  // second tap by cell and screen position across that selection render.
+  function tap(point, event) {
+    const ids = cells.get(point.x + ',' + point.y) || []
+    const before = state.mapTap
+    delete state.mapTap
+    if (state.tool === 'select' && ids.length <= 1) {
+      if (before && sameCell(before, point) && before.board === state.boardKey &&
+        before.id === ids[0] && event.timeStamp - before.time < 450 &&
+        Math.hypot(event.clientX - before.left, event.clientY - before.top) < motionThreshold) {
+        if (ids.length) return editMapFigure(ctx, ids[0])
+        if (state.id && !placement.pieces.has(state.id) && state.readyToPlace === state.id)
+          return putSample(ctx, { kind: 'move', id: state.id }, point)
+        return cellMenu(ctx, placement, point, event, removePiece)
+      }
+      state.mapTap = { ...point, board: state.boardKey, id: ids[0],
+        time: event.timeStamp, left: event.clientX, top: event.clientY }
+    }
+    activate(point)
   }
   function finish() {
     const { pointer, pan } = motion
@@ -207,6 +231,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (refresh && !disposed) ctx.render()
   }
   function cancel() {
+    delete state.mapTap
+    if (cancelPlacement(ctx)) { refreshIfNeeded(); return true }
     if (!motion) return false
     const stroke = motion.stroke
     finish()
@@ -214,6 +240,47 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     refreshIfNeeded()
     return true
   }
+  function endDrop() {
+    if (!drop) return
+    drop = undefined
+    delete wrap.dataset.drop
+    showPoint(null)
+    schedule()
+  }
+  function target(event, final) {
+    const selected = draggedSample(ctx, event, final)
+    if (!selected || !frame || motion || disposed || pendingPlacement(ctx)) return
+    event.preventDefault()
+    const pos = local(event)
+    const point = pointAt(frame, pos.x, pos.y)
+    if (!point) return endDrop()
+    if (!sameCell(point, drop?.point)) {
+      drop = { point }
+      showPoint(point)
+      try {
+        const id = selected.kind === 'move' ? selected.id : undefined
+        checkPlacement(source, areas.tiles, placement, id, point.x, point.y)
+        if (id) checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, id, point.x, point.y)
+      } catch (error) {
+        drop.blocked = error.message
+        status.textContent = error.message
+        status.dataset.npHint = error.message
+      }
+      wrap.dataset.drop = drop.blocked ? 'blocked' : 'free'
+      schedule()
+    }
+    if (!final) {
+      event.dataTransfer.dropEffect = drop.blocked ? 'none' : selected.kind === 'move' ? 'move' : 'copy'
+      return
+    }
+    const blocked = drop.blocked
+    endDrop()
+    if (blocked) return ctx.message(blocked, true)
+    putSample(ctx, selected, point)
+  }
+  wrap.ondragover = event => target(event, false)
+  wrap.ondragleave = event => { if (!wrap.contains(event.relatedTarget)) endDrop() }
+  wrap.ondrop = event => target(event, true)
   wrap.oncontextmenu = event => event.preventDefault()
   wrap.onwheel = event => {
     event.preventDefault()
@@ -223,7 +290,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     zoom(Math.exp(-clamp(delta, -260, 260) * 0.0026), p.x, p.y)
   }
   wrap.onpointerdown = event => {
-    if (!frame || motion || event.button > 2 || !event.isPrimary) return
+    if (!frame || motion || pendingPlacement(ctx) || event.button > 2 || !event.isPrimary) return
     event.preventDefault()
     // Let an edited price commit on blur before sampling the brush. Keep
     // arrow keys on the board through a subsequent asynchronous inspection.
@@ -231,13 +298,14 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (disposed) return
     const pos = local(event)
     const point = pointAt(frame, pos.x, pos.y)
-    const pan = space || event.button !== 0 || !point
-    const brush = pan ? null : selectedBrush()
+    const menu = !!point && !space && event.button === 2
+    const pan = !menu && (space || event.button !== 0 || !point)
+    const brush = pan || menu ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
-    const piece = !pan && state.tool === 'select' && event.pointerType !== 'touch'
+    const piece = !pan && !menu && state.tool === 'select' && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
-    motion = { pointer: event.pointerId, rect: wrap.getBoundingClientRect(), pos, point, frame, pan, piece,
+    motion = { pointer: event.pointerId, rect: wrap.getBoundingClientRect(), pos, point, frame, pan, menu, piece,
       stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
     wrap.classList.toggle('mk-dragging', pan)
     showPoint(point)
@@ -291,13 +359,15 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (motion?.pointer !== event.pointerId) return
     if (disposed || ctx.root.closest('[hidden]') || document.querySelector('dialog[open]')) return cancel()
     move(event)
-    const { stroke, pan, point, drag } = motion
+    const { stroke, pan, point, drag, menu } = motion
     finish()
+    if (stroke || pan || drag || menu) delete state.mapTap
     try {
-      if (drag) {
+      if (menu && !pan) cellMenu(ctx, placement, point, event, removePiece)
+      else if (drag) {
         if (drag.point && !sameCell(drag.point, point)) putPiece(drag.id, drag.point)
       } else if (stroke) commit(stroke)
-      else if (!pan && point) activate(point)
+      else if (!pan && point) tap(point, event)
     } catch (e) { ctx.message(e.message, true) }
     refreshIfNeeded()
   }
@@ -316,6 +386,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     showPoint(focus)
   })
   wrap.onkeydown = event => {
+    if ((event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) && !motion && !pendingPlacement(ctx)) {
+      event.preventDefault()
+      const rect = active.getBoundingClientRect()
+      cellMenu(ctx, placement, focus, { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, removePiece)
+      return
+    }
     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key]
     if (!direction || motion) return
     event.preventDefault()
@@ -371,17 +447,18 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   if (cols * rows > 480) resize.observe(mini)
   ctx.dispose.push(() => {
     disposed = true
+    disposePlacement(ctx, wrap)
     resize.disconnect()
     if (animation) cancelAnimationFrame(animation)
     document.removeEventListener('keydown', spaceDown)
     document.removeEventListener('keyup', spaceUp)
     window.removeEventListener('blur', blur)
   })
-  return { wrap, mini, fit, focusCell, zoom, cancel, notice: renderer.notice,
+  return { wrap, mini, fit, focusCell, zoom, cancel, endDrop, notice: renderer.notice, canSee: renderer.canSee,
     restoreFocus: () => active?.focus({ preventScroll: true }),
     focusPoint: () => hover ?? focus,
     jump: () => jumpDialog(ctx),
-    get busy() { return !!motion },
+    get busy() { return !!motion || pendingPlacement(ctx) },
     deferRefresh() { refresh = true },
   }
 }

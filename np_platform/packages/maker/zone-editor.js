@@ -65,7 +65,18 @@ function textureEditor(ctx, original = {}) {
       } else problem.textContent = 'Выберите доступную текстуру.'
     }
   }
+  let savedOpacity
   function preview(enabled = true) {
+    // Disabled controls also read zero. Keep the author's previous setting
+    // only inside this form, including an explicit visual opacity of zero.
+    if (!enabled && savedOpacity === undefined) {
+      savedOpacity = opacity.value
+      opacity.value = range.value = '0'
+    } else if (enabled && savedOpacity !== undefined) {
+      opacity.value = savedOpacity
+      range.value = savedOpacity
+      savedOpacity = undefined
+    }
     layer.style.backgroundColor = color.value
     const alpha = enabled ? Math.max(0, Math.min(1, Number(opacity.value))) : 0
     layer.style.opacity = String(alpha)

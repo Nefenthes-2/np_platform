@@ -52,9 +52,12 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
   assert.ok(await field('Цена шага').isDisabled())
   await field('Визуальная зона').uncheck()
   assert.ok(await field('Текстура').isDisabled())
+  assert.equal(await field('Непрозрачность').inputValue(), '0')
+  assert.equal(await field('Регулятор непрозрачности').inputValue(), '0')
   await modal().locator('button[type=submit]').click()
   await modal().getByRole('alert').filter({ hasText: 'Включите' }).waitFor()
   await field('Визуальная зона').check()
+  assert.equal(await field('Непрозрачность').inputValue(), '0.65')
   await press('zone-image')
   await modal().locator('.mk-zone-sample img').waitFor()
   await cancel()
@@ -77,7 +80,7 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
     if (type === 'boolean') await control.selectOption(value)
     else await control.fill(value)
   }
-  await property('сила', 'number', '42')
+  await property('сила', 'number', '4')
   await property('туман', 'boolean', 'false')
   await property('подпись', 'string', 'Берег <img> и "камень"')
   await viewportCheck('layer-values')
@@ -86,7 +89,7 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
   const selected = after.campaign.scene.zones[1]
   assert.equal(selected.id, 'swamp')
   assert.deepEqual(selected.logic.events, { enter: 'вход', leave: 'выход', stay: 'шаг', turn: 'ход' })
-  assert.deepEqual(selected.logic.properties, { сила: 42, туман: false, подпись: 'Берег <img> и "камень"' })
+  assert.deepEqual(selected.logic.properties, { сила: 4, туман: false, подпись: 'Берег <img> и "камень"' })
   assert.equal(selected.visual.opacity, .78)
   assert.equal(after.assets[selected.visual.texture].mime, 'image/png')
   await around('undo')
@@ -136,6 +139,20 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
   await tick()
   const trap = (await zones())[3]
   assert.equal(trap.visual, undefined)
+  await press('edit-zone')
+  assert.equal(await field('Непрозрачность').inputValue(), '0')
+  assert.equal(await modal().locator('.mk-zone-sample').evaluate(node => node.style.opacity), '0')
+  await field('Визуальная зона').check()
+  assert.equal(await field('Непрозрачность').inputValue(), '0.5')
+  assert.equal(await field('Регулятор непрозрачности').inputValue(), '0.5')
+  await field('Непрозрачность').fill('0.37')
+  await field('Визуальная зона').uncheck()
+  await field('Скрыть от игроков').uncheck()
+  assert.equal(await field('Непрозрачность').inputValue(), '0')
+  await field('Визуальная зона').check()
+  assert.equal(await field('Непрозрачность').inputValue(), '0.37')
+  await cancel()
+  assert.deepEqual((await zones())[3], trap)
   assert.equal(trap.hidden, true)
   assert.equal(trap.logic.events.enter, 'trap')
   assert.deepEqual(JSON.parse(await cell('1,0').getAttribute('data-layers')), ['swamp', floor.id, trap.id])
@@ -160,10 +177,17 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
   await press('export')
   await $('.mk-toast').filter({ hasText: 'layers.npprj' }).waitFor()
   assert.deepEqual(exports.at(-1), saved)
-  const view = createSession(buildProject(saved)).view('gm')
+  const rehearsal = createSession(buildProject(exports.at(-1)))
+  const view = rehearsal.view('gm')
   assert.equal(view.map.tiles[0][1], 3)
   assert.equal(view.map.tiles[0][2], 0)
   assert.equal(view.map.tiles[1][1], 3)
+  const move = rehearsal.dispatch('gm', {
+    kind: 'action', actor: 'ira', action: 'Шаг', args: { x: 1, y: 1 },
+    sessionId: view.sessionId, revision: view.revision, requestId: 1,
+  })
+  assert.equal(move.ok, true, move.message)
+  assert.equal(rehearsal.view('gm').entities.ira.fields.подготовка, view.entities.ira.fields.подготовка + 4)
   console.log('Layer brush, typed event properties, image import, material, ordering, cancellation, draft and .npprj passed')
 
   // A portal is a real layer, even when the author cancels the link.
@@ -199,4 +223,38 @@ export async function checkZoneLayers({ page, $, press, field, modal, button, so
   await around('undo')
   assert.deepEqual(await source(), multiple)
   console.log('Portal opens on the painted hex and selected board, separate atlas entry and undo passed')
+
+  for (const fog of [false, true]) {
+    const hidden = structuredClone(library)
+    const scene = hidden.campaign.scene
+    if (fog) scene.map.fog = { radius: 3, memory: false }
+    else delete scene.map.fog
+    scene.zones = [
+      { id: 'hidden', label: 'Туман у берега', visual: { color: '#887766', opacity: .8 },
+        cells: [{ x: 0, y: 1 }, { x: 0, y: 0 }], logic: { visibility: 'hide' } },
+      { id: 'clear', label: 'Сигнал', cells: [{ x: 4, y: 2 }], logic: { visibility: 'show' } },
+    ]
+    const table = createSession(buildProject(hidden))
+    const { sessionId, revision } = table.view('gm')
+    const result = table.dispatch('gm', { kind: 'assign', player: 'guest', actor: 'ira', sessionId, revision, requestId: 1 })
+    assert.equal(result.ok, true, result.message)
+    const rows = table.view('guest').map.fog.rows
+    await load(hidden)
+    await tick()
+    await prop('Обзор от фигуры').selectOption('ira')
+    const mask = await $('[data-cell]').evaluateAll(cells => Object.fromEntries(
+      cells.map(tile => [tile.dataset.cell, tile.dataset.visible === 'true'])))
+    for (const [y, row] of rows.entries()) for (let x = 0; x < row.length; x++)
+      assert.equal(mask[x + ',' + y], row[x] === '2', 'Sight at ' + x + ', ' + y + ' · fog ' + fog)
+    assert.equal(mask['0,1'], false)
+    assert.equal(mask['4,2'], true)
+    assert.equal(mask['1,0'], !fog)
+    assert.equal(await cell('0,0').getAttribute('data-layers'), null)
+    await cell('0,0').hover()
+    assert.doesNotMatch(await $('.mk-coordinate').innerText(), /Туман у берега/)
+    await prop('Обзор от фигуры').selectOption('')
+    assert.deepEqual(JSON.parse(await cell('0,0').getAttribute('data-layers')), ['hidden'])
+    assert.deepEqual(await source(), hidden)
+  }
+  console.log('Layer visibility, concealed observer and forced reveal agree with Engine with or without map fog')
 }

@@ -119,6 +119,7 @@ function matchKey(path, keys) {
 }
 
 function jump(ctx, error) {
+  delete ctx.state.fieldFilter
   if (error.resource) return ctx.go({ page: 'campaign', tab: 'assets', resource: error.resource,
     resourceQuery: '', resourceFilter: 'all' })
   let path = String(error.path || '').replace(/^\$\.?/, '')
@@ -389,7 +390,14 @@ export function mountMaker(root, bridge) {
     }
   }
   function go(patch) {
-    Object.assign(ctx.state, patch)
+    const { state } = ctx
+    if (patch.tool || patch.page || patch.id !== undefined && patch.id !== state.id && !patch.cursor) {
+      delete state.mapTap
+      delete state.readyToPlace
+    }
+    if (state.tool === 'spawn' && patch.page && patch.page !== 'map') state.tool = 'select'
+    Object.assign(state, patch)
+    if (state.tool !== 'spawn') delete state.stamp
     render()
   }
   // An inspection or a save can finish during a drag. Do not remove the node
@@ -441,6 +449,12 @@ export function mountMaker(root, bridge) {
   }
   function changed(label, patch, verified) {
     history(label)
+    delete ctx.state.mapTap
+    delete ctx.state.readyToPlace
+    if (ctx.state.tool === 'spawn') {
+      ctx.state.tool = 'select'
+      delete ctx.state.stamp
+    }
     Object.assign(ctx.state, patch)
     api.changed?.()
     return inspect(verified)
@@ -643,7 +657,9 @@ export function mountMaker(root, bridge) {
       ['Проверить действие', 'Кубик у действия запускает одну пробу на копии. В форме можно проверить изменения до сохранения.'],
       ['N', 'Числовой слой правил. Выберите поле у объекта сетки цен'],
       ['Колесо, + / −, 0', 'Масштаб под указателем, приблизить или отдалить, вписать карту'],
-      ['Пробел + мышь', 'Сдвинуть карту с любой кистью. Также работает средняя или правая кнопка'],
+      ['Пробел + мышь', 'Сдвинуть карту с любой кистью. Также работает перетаскивание средней или правой кнопкой'],
+      ['ПКМ, Shift + F10', 'Открыть меню клетки. Двойной щелчок по фигуре открывает карточку.'],
+      ['7 · Зоны', 'Логическая зона без оформления имеет непрозрачность 0 %. При первом включении оформления выбрано 50 %. Повторное включение в той же форме вернёт ваше значение.'],
       ['G, Shift + стрелки', 'Перейти к координатам или сдвинуть фокус на десять клеток'],
       ['Home, M', 'Найти выбранную фигуру, свернуть или показать мини-карту'],
       ['Shift + мазок, Alt + щелчок', 'Прямоугольник или образец значения текущего слоя'],
@@ -651,7 +667,7 @@ export function mountMaker(root, bridge) {
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
     hint('В обзоре перетащите фигуру левой кнопкой мыши. Чтобы сдвинуть карту, тяните за пустое место. Esc отменяет перенос или мазок.'),
-    hint('В режиме «Фигура» выберите объект справа или внизу и укажите свободную клетку. Для рисования удерживайте левую кнопку мыши.')))
+    hint('В разделе «Фигуры и шаблоны» перетащите образец на карту или выберите его и укажите свободную клетку. Пустую фигуру можно заполнить позже через меню клетки.')))
   }
   function keydown(event) {
     if (destroyed || root.closest('[hidden]') || document.querySelector('dialog[open]') ||
