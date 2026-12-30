@@ -429,6 +429,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const actor = entity.id
     const heading = box('rn-line rn-wrap', portrait(state, entity), box('', head(entity.type), note(actor)))
     const parts = [heading]
+    if (entity.description) parts.push(el('p', 'rn-bio', entity.description))
     parts.push(...sheetRulings(entity, view, { show, close, send, status, sheet }))
     for (const [field, value] of Object.entries(entity.fields)) {
       const info = entity.fieldInfo[field]

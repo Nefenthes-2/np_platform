@@ -1,3 +1,4 @@
+import { entityPreview } from './ui/entity-preview.js'
 import { actionAccess } from './ui/action-access.js'
 import { workshopWindow } from './ui/workshop.js'
 import { saveNotice } from './ui/editions.js'
@@ -41,7 +42,7 @@ function tool(id, text, glyph, click, cls = '', title = text) {
 
 export function mountRunner(root, api) {
   let state = empty(), selected, selectedAction, saved, busy, disposed = false
-  let dismiss, hoverTimer, peekTimer, peekId, sequence = 0, unread = 0, lastRecovery
+  let dismiss, sequence = 0, unread = 0, lastRecovery
   let menuKey, gesture, repainting, lastEnd = -Infinity, placing = false, marking = false
   let keys, lastControlled, checkingStep
   const profiles = new Map()
@@ -209,8 +210,13 @@ export function mountRunner(root, api) {
     if (!reset) draft.focus()
   }
   changeRecipient(false, true)
-  peek.addEventListener('pointerenter', () => clearTimeout(peekTimer))
-  peek.addEventListener('pointerleave', hidePeek)
+  const previewCard = entityPreview({
+    screen, peek, board, status: () => state, open: modal.sheet,
+    blocked: () => disposed || !state.view || modal.active() || panelOpen() ||
+      gesture || picker.active() || marking || placing || ink.active() || palette.active ||
+      arrange.active() || windows.moving() || board.panning() || screen.querySelector('.rn-target-menu'),
+  })
+  function hidePeek() { previewCard.close() }
   chat.append(history, form)
   const chatWindow = windows.create(chat, {
     name: 'chat', glyph: 'chat', caption: chatTitle, label: t('Чат'), tools: [replyGM], close: toggleChat,
@@ -878,6 +884,7 @@ export function mountRunner(root, api) {
       box('rn-identity', span('rn-type', e.type,
         e.position && (' · ' + e.position.x + ', ' + e.position.y), e.hidden && t(' · скрыто')), el('h2', '', e.label)), show)
     sheet.append(title)
+    if (e.description) sheet.append(el('p', 'rn-bio', e.description))
     const bars = resources(e)
     const represented = new Set(bars.flatMap(([k, m]) => [k, m.maxField]))
     for (const [i, stat] of bars.entries()) sheet.append(meter(e, stat, i))
@@ -977,16 +984,6 @@ export function mountRunner(root, api) {
       if (!b) {
         b = button('', '', () => choose(id), 'rn-hero', e.label)
         b.dataset.actor = id
-        b.addEventListener('pointerenter', () => {
-          hidePeek()
-          hoverTimer = setTimeout(() => showPeek(id, b), 330)
-        })
-        b.addEventListener('pointerleave', () => {
-          clearTimeout(hoverTimer)
-          peekTimer = setTimeout(hidePeek, 170)
-        })
-        b.addEventListener('focus', () => { if (b.matches(':focus-visible')) showPeek(id, b) })
-        b.addEventListener('blur', () => { if (!b.matches(':hover')) hidePeek() })
       }
       const mine = player && e.controlled
       const now = !state.practiceResult && view.turns.current === id
@@ -1001,10 +998,9 @@ export function mountRunner(root, api) {
       b.replaceChildren(face, box('rn-hero-body', name, ...stats.map((s, i) => meter(e, s, i)),
         !stats.length && span('rn-type', e.type)), ...(mine ? [span('rn-you', t('Вы'))] : []))
       if (strip.children[i] !== b) strip.insertBefore(b, strip.children[i] ?? null)
-      if (peekId === id) showPeek(id, b)
     }
     for (const b of prior.values()) b.remove()
-    if (peekId && !ids.includes(peekId)) hidePeek()
+    previewCard.refresh()
     const current = view.entities[view.turns.current]
     if (!strip.isConnected) party.append(strip)
     handover.replaceChildren()
@@ -1056,42 +1052,6 @@ export function mountRunner(root, api) {
       strip.querySelector('.rn-mark')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     refreshHints()
-  }
-
-  function showPeek(id, b) {
-    const e = state.view?.entities[id]
-    if (!e || !b.isConnected || modal.active() || gesture || picker.active()) return
-    const scroll = peekId === id ? peek.scrollTop : 0
-    peekId = id
-    const fields = Object.entries(e.fields)
-    peek.replaceChildren(box('rn-line', portrait(state, e), box('', head(e.label), span('rn-type', e.type))),
-      ...resources(e).slice(0, 2).map((stat, i) => meter(e, stat, i)))
-    const listed = new Set(resources(e).flatMap(([k, meta]) => [k, meta.maxField]))
-    for (const [field, value] of fields) {
-      if (!listed.has(field) && e.fieldInfo[field].compact !== false) peek.append(box('rn-detail', span('', e.fieldInfo[field].label), span('', readable(state.view, value))))
-    }
-    peek.append(button(t('Полный лист'), 'list', () => { hidePeek(); modal.sheet(e) }, 'rn-flat'))
-    peek.hidden = false
-    // Keep the preview next to its portrait in either rail, a deck or a floating party.
-    const a = b.getBoundingClientRect(), main = screen.getBoundingClientRect()
-    const w = peek.offsetWidth, h = peek.offsetHeight
-    const horizontal = b.closest('[data-slot="deck"]') || main.width < 546
-    const right = a.right + 4, left = a.left - w - 4
-    const x = horizontal ? a.left : right + w <= main.right ? right : left
-    const y = horizontal || x < main.left
-      ? a.top - h - 4 >= main.top ? a.top - h - 4 : a.bottom + 4
-      : a.top
-    peek.style.left = Math.max(4, Math.min(x - main.left, main.width - w - 4)) + 'px'
-    peek.style.top = Math.max(4, Math.min(y - main.top, main.height - h - 4)) + 'px'
-    peek.scrollTop = scroll
-  }
-
-  function hidePeek() {
-    clearTimeout(hoverTimer)
-    clearTimeout(peekTimer)
-    peekId = null
-    peek.hidden = true
-    peek.replaceChildren()
   }
 
   function renderFooter() {
@@ -1569,14 +1529,15 @@ export function mountRunner(root, api) {
       else if (journal.escape()) { /* Closed the detailed log. */ }
       else if (!chat.hidden) toggleChat()
       else if (placing) setPlacement(false)
-      else if (peekId) hidePeek()
       else if (selected && state.view?.entities[selected]) {
+        hidePeek()
         // Keep an explicit deselection across chat, timer and movement updates.
         selected = ''
         cancel()
         renderScene()
         renderToolbar()
-      } else return
+      } else if (previewCard.visible()) hidePeek()
+      else return
     } else if (!state.view || modal.active() || arrange.active()) return
     else if (event.ctrlKey && event.key === 'Enter' && (!editing || event.target.closest?.('.rn-window'))) toggleChat()
     else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === keys.journal && event.target.closest?.('.rn-log')) journal.toggle()
@@ -1671,7 +1632,7 @@ export function mountRunner(root, api) {
       timer.close()
       clearTimeout(dismiss)
       modal.close()
-      hidePeek()
+      previewCard.destroy()
       picker.clear()
       stopDirection()
       window.removeEventListener('blur', suspendInput)

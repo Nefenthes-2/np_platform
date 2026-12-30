@@ -34,7 +34,7 @@ const files = new Set([
   '/packages/engine/vision.js', '/packages/engine/grid.js', '/packages/engine/wilderness.js', '/packages/engine/generator-placement.js',
   '/packages/runner/ui/excursion.js', '/packages/runner/ui/excursion.css',
   '/packages/runner/src/sketches.js',
-  ...['action-access.js', 'actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
+  ...['action-access.js', 'entity-preview.js', 'actions.js', 'bindings.js', 'board.js', 'camera.js', 'chart.svg', 'clock.js', 'context.js', 'descriptions.js', 'dialogs.js', 'editions.js', 'floating.js', 'journal.js', 'parameters.js', 'rulings.js', 'sheets.js', 'sidebar.js', 'turns.js', 'travel-log.js', 'widgets.js']
     .map(file => '/packages/runner/ui/' + file),
   ...library.map(story => '/examples/art/' + story.cover),
 ])

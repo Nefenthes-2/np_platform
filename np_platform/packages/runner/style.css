@@ -469,6 +469,15 @@
   }
   & .rn-peek { position: absolute; z-index: 9; padding: 12px; width: 276px; max-height: 82%; overflow: auto; overscroll-behavior: contain }
   & .rn-peek .rn-stat { margin-top: 6px }
+  & .rn-peek { max-width: calc(100% - 12px); overflow-wrap: anywhere }
+  & .rn-peek > .rn-line { align-items: center }
+  & .rn-peek .rn-detail > span { min-width: 0; overflow-wrap: anywhere }
+  & .rn-peek > .rn-flat { margin-top: 6px; color: var(--muted) }
+  & .rn-bio { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45 }
+  & :is(.rn-sheet, .rn-peek) > .rn-bio {
+    padding: 5px 8px; border-left: 2px solid var(--accent); color: var(--muted);
+    background-color: #0002; max-height: 10em; overflow-y: auto;
+  }
   /* Окна не блокируют карту и друг друга. Отступ над ними оставляет меню доступным. */
   & .rn-floats { position: absolute; inset: 44px 0 0; z-index: 8; pointer-events: none }
   & .rn-window {
