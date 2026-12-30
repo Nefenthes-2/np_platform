@@ -182,8 +182,10 @@ export async function tableTutorial({ home, at, frames, testPath }) {
     await click('.rn-players .rn-dialog-title button')
     await show('music', '#np-sound', '#np-music')
     await click('#np-sound')
-    await show('level', '[data-sound-level=volume]', '[data-sound-level=muted]', '.np-sound-dialog header button')
-    await click('.np-sound-dialog header button')
+    await ready('.np-volume-bar')
+    await show('level', '[data-sound-level=volume]', '[data-sound-level=muted]', '#np-sound')
+    await click('#np-sound')
+    await until('!document.querySelector(".np-sound-dialog[open]")')
     await click('#np-music')
     const choose = id => '[data-sound-row=track][data-target="' + id + '"] [data-sound-choose]'
     await show('modes', choose(''), choose('Travel'), choose('Fight'))
