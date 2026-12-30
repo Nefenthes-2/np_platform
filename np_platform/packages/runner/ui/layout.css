@@ -159,7 +159,7 @@
       }
       & .rn-hero-body:has(> .rn-type) .rn-hero-title { display: flex; padding-left: 49px; margin: 0 }
       & .rn-hero-body > .rn-type { display: block; font-size: 12px; line-height: 1.15; margin-top: 3px }
-      & .rn-you { top: 34px; bottom: auto; left: 6px; font-size: 10px; padding-inline: 3px }
+      & .rn-you { position: static; max-width: 100%; justify-self: start; font-size: 12px; padding-inline: 4px }
       & .rn-statline { font-size: 12px; line-height: 1.24 }
       & meter { width: 100%; height: 7px; margin-block: 0 1px }
       &.rn-turn { box-shadow: inset 3px 0 var(--gold), var(--shade); border-color: var(--gold) }
@@ -209,6 +209,9 @@
   }
 }
 
+@media (max-width: 1350px) {
+  .np-runner .rn-menu :is([data-runner=players],[data-runner=paper],[data-runner=import]) .rn-caption { display: none }
+}
 @media (max-width: 1230px) {
   .np-runner.rn-tabletop .rn-menu .rn-layout-trigger .rn-caption { display: none }
 }
@@ -302,7 +305,7 @@
         }
         & .rn-statline { font-size: 11px; line-height: 1 }
         & meter { height: 5px; margin: 0 }
-        & .rn-you { top: auto; bottom: 1px; left: 3px }
+        & .rn-you { position: absolute; max-width: 31%; top: auto; bottom: 1px; left: 3px }
       }
       & .rn-handover, & .rn-handover:has(.rn-end-team) {
         display: flex; flex-direction: column; justify-content: center; padding: 0; border: 0; width: 44%; max-width: 165px;

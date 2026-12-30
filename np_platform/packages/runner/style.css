@@ -108,7 +108,15 @@
     grid-template-rows: 44px minmax(0, 1fr) var(--dock);
     grid-template-areas: "menu menu menu" "quick center right" "party party right";
   }
+  & .rn-player-list { display: grid; gap: 7px; margin-bottom: 12px }
+  & .rn-player-row {
+    border: var(--edge); border-radius: 5px; padding: 10px 12px; overflow-wrap: anywhere;
+    & strong { font: bold 17px/1.3 var(--serif) }
+    & button { min-width: 0; max-width: 100%; white-space: normal; text-align: left }
+    & .rn-line + .rn-line { margin-top: 6px }
+  }
   & .rn-menu {
+    overflow-x: auto; scrollbar-width: thin;
     grid-area: menu;
     display: flex; align-items: center; gap: 6px; padding: 5px 10px;
     border-bottom: var(--edge);
@@ -454,7 +462,7 @@
     &.rn-turn .rn-portrait { border-color: var(--gold) }
     &.rn-allowed { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
     &.rn-target { outline: 2px solid var(--gold); outline-offset: -3px }
-    & .rn-you { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; background: #0c3028; border: 1px solid #407767; color: #9ee7cf; font-size: 13px }
+    & .rn-you { max-width: 36%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; position: absolute; left: 4px; bottom: 4px; padding: 0 5px; background: #0c3028; border: 1px solid #407767; color: #9ee7cf; font-size: 13px }
     & .rn-portrait { height: auto; width: min(34%, 72px); aspect-ratio: 1; border-radius: 4px }
     & .rn-hero-body { min-width: 0; flex: 1 }
     & .rn-hero-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; font-size: 17px }

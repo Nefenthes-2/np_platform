@@ -199,6 +199,20 @@ try {
   assert.ok(assigned.result.ok)
   await gm.keyboard.press('Escape')
 
+  const nickname = assigned.status.members.find(m => m.id === playerId).name
+  for (const page of [gm, player, observer]) {
+    await page.bringToFront()
+    const badge = page.locator('.rn-hero[data-actor="' + hero.id + '"] .rn-you')
+    await badge.waitFor()
+    assert.equal(await badge.textContent(), nickname)
+    await runner(page, 'players').click()
+    const rows = page.locator('.rn-players .rn-player-row')
+    await rows.first().waitFor()
+    assert.equal(await rows.count(), 3)
+    const row = rows.filter({ has: page.locator('[data-character="' + hero.id + '"]') })
+    assert.equal(await row.locator('strong').textContent(), nickname)
+    await page.keyboard.press('Escape')
+  }
   await player.bringToFront()
   await player.locator('[data-action=move]').first().waitFor()
   await runner(player, 'paper').click()

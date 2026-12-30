@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { gameController } from '../desktop/game.js'
+import { controller } from '../packages/runner/ui/dialogs.js'
 import { openRules } from '../desktop/open-rules.js'
 import { mediaVersion } from '../web/media.js'
 import { open, room, roomPort, tab } from './web-client.js'
@@ -89,6 +90,10 @@ test('Мастерская · делегированный ГМ меняет ж�
   const assignee = state(player).me, watcher = state(spectator).me
   assert.ok((await gm.table.dispatch({ kind: 'assign', actor: hero.id, player: assignee })).ok)
   await until(() => state(player).view.entities[hero.id]?.controlled)
+  await until(() => state(spectator).extras?.controllers?.[hero.id] === assignee)
+  for (const seat of [owner, gm, player, spectator]) assert.equal(controller(state(seat), hero.id)?.name, 'Лея')
+  assert.equal(state(spectator).view.assignments, undefined)
+  assert.equal(controller({ ...state(spectator), view: { entities: { [hero.id]: { anonymous: true } } } }, hero.id), undefined)
   const previous = sid(gm), seats = owner.table.members()
   const catalog = await exchange(gm, 'list')
   const edit = blank('Сигнальная доска')
@@ -146,6 +151,8 @@ test('Мастерская · делегированный ГМ меняет ж�
   assert.equal(state(restored).view.entities[plan.id].label, edit.label)
   assert.equal(state(restored).view.entities[hero.id].position.x, 2)
   assert.deepEqual(state(restored).paper.pages, [])
+  assert.ok(state(restored).view.pending.includes(hero.id))
+  assert.equal(controller({ ...state(restored), members: state(gm).members }, hero.id), undefined)
 })
 
 test('Мастерская · ход, смена ведущего и новый предпросмотр отзывают прежнюю правку', async t => {

@@ -15,7 +15,7 @@ import { sheetTabs } from './ui/sheets.js'
 import { tableClock } from './ui/clock.js'
 import { actionKey, directions, hexKeyHint, higherCost, keyLabel, ownerOf, profileKey, profileName, readKeys, writeKeys, stepRepeater } from './ui/bindings.js'
 import { actionPicker, canShare, costText, directionPath, occupants, refusal, samePath, sameTravel, travelAction } from './ui/actions.js'
-import { dialogs, endpointText } from './ui/dialogs.js'
+import { controller, dialogs, endpointText } from './ui/dialogs.js'
 import { floatingWindows } from './ui/floating.js'
 import { floatingJournal } from './ui/journal.js'
 import { actionDescriptions } from './ui/descriptions.js'
@@ -394,7 +394,8 @@ export function mountRunner(root, api) {
       ...(gm && state.extras?.workshop ? [tool('workshop', t('Мастерская'), 'hammer', studio)] : []),
       ...(state.paper ? [tool('paper', t('Листочек'), 'edit', () => { suspendInput(); paper.open() })] : []),
       tool('chat', unread ? t('Чат · ') + unread : t('Чат'), 'chat', toggleChat, 'rn-push', t('Чат (Ctrl + Enter)')),
-      tool('room', title, 'group', modal.room, state.connection === 'local' ? '' : 'rn-network'),
+      tool('players', t('Игроки'), 'group', modal.players),
+      tool('room', title, 'link', modal.room, state.connection === 'local' ? '' : 'rn-network'),
       arrange.button,
       tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey(t('Настроить клавиши'), 'bindings')),
       tool('help', '', 'help', modal.help, 'rn-flat', t('Справка (F1)')))
@@ -1007,9 +1008,10 @@ export function mountRunner(root, api) {
         b = button('', '', () => choose(id), 'rn-hero', e.label)
         b.dataset.actor = id
       }
-      const mine = player && e.controlled
+      const owner = controller(state, id)
+      const mine = player && (owner ? owner.id === state.me : e.assigned)
       const now = !state.practiceResult && view.turns.current === id
-      b.dataset.npHint = e.label + (mine ? t(' · ваш персонаж') : '') + (now ? t(' · текущий ход') : '')
+      b.dataset.npHint = e.label + (owner ? ' · ' + owner.name : '') + (mine ? t(' · ваш персонаж') : '') + (now ? t(' · текущий ход') : '')
       b.setAttribute('aria-label', b.dataset.npHint)
       b.classList.toggle('rn-mark', selected === id)
       b.classList.toggle('rn-turn', now)
@@ -1018,7 +1020,7 @@ export function mountRunner(root, api) {
       const name = box('rn-hero-title', e.label, e.hidden && icon('blind', 15))
       const face = b.querySelector('.rn-portrait') ?? portrait(state, e)
       b.replaceChildren(face, box('rn-hero-body', name, ...stats.map((s, i) => meter(e, s, i)),
-        !stats.length && span('rn-type', e.type)), ...(mine ? [span('rn-you', t('Вы'))] : []))
+        !stats.length && span('rn-type', e.type)), ...(owner || mine ? [span('rn-you', owner?.name ?? t('Вы'))] : []))
       if (strip.children[i] !== b) strip.insertBefore(b, strip.children[i] ?? null)
     }
     for (const b of prior.values()) b.remove()
@@ -1060,7 +1062,8 @@ export function mountRunner(root, api) {
         : Object.values(view.entities).some(e => e.assigned) ? t('Вне состава') : t('Ждём назначения')
       handover.append(tool('request', label, 'group', modal.room, 'rn-request', t('Открыть комнату и проверить назначение')))
     } else if (!ids.length && !player) {
-      strip.append(note(t('Участников нет. Выберите фигуру на карте или откройте объекты.')))
+      strip.append(note(view.map && state.extras?.workshop ? t('Чтобы добавить героя, щёлкните правой кнопкой по клетке.') : t('Выберите героя в списке объектов.')))
+      if (state.extras?.workshop) handover.append(tool('addActor', t('Добавить'), 'plus', studio))
       handover.append(tool('objectsEmpty', t('Объекты'), 'chest', modal.objects))
     } else if (view.turns.mode === 'turns') {
       const notice = box('rn-waiting', icon('time', 20),
@@ -1203,8 +1206,8 @@ export function mountRunner(root, api) {
       game.classList.remove('rn-placing')
       hidePeek()
     }
-    const roster = JSON.stringify([old.members, old.pool, old.requested, old.requests, old.notice]) !==
-      JSON.stringify([state.members, state.pool, state.requested, state.requests, state.notice])
+    const roster = JSON.stringify([old.members, old.pool, old.requested, old.requests, old.notice, old.extras?.controllers]) !==
+      JSON.stringify([state.members, state.pool, state.requested, state.requests, state.notice, state.extras?.controllers])
     if (replacement || connection || !view) {
       modal.resetHub()
       ink.cancel()

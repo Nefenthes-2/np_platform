@@ -236,6 +236,18 @@ export function compareRoll({ value, sign, offset, operator, threshold }, roll) 
   }
 }
 
+// An active turn, a reaction and GM oversight do not imply ownership.
+export function controller(state, id) {
+  const { view, me, members = [] } = state
+  const e = view.entities[id]
+  if (!e || e.anonymous || view.pending?.includes(id)) return
+  const gm = view.role === 'gm'
+  const seat = gm ? view.assignments?.[id] : (state.extras?.controllers?.[id] ?? (e.assigned && me))
+  if (!seat || typeof seat !== 'string') return
+  if (gm && seat.startsWith('local:')) return { id: seat, name: seat.slice(6) }
+  return members.find(m => m.id === seat)
+}
+
 export function dialogs({ layer, body, status, api, update, report, dispatch, choose, acting, quickActions, bindings, saveBindings, chat }) {
   let active, restore, live, records, rolling = false
   const hub = roomHub({ layer, status, api, show, close, room, report, connectionForm, setLive(fn) { live = fn },
@@ -829,6 +841,63 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     cancel.focus({ preventScroll: true })
   }
 
+  function players() {
+    const list = box('rn-player-list')
+    const manage = button(t('Открыть комнату'), 'link', room)
+    manage.dataset.runner = 'playersRoom'
+    show('players', t('Игроки'), list, box('rn-line rn-wrap', manage))
+    let snapshot
+    live = () => {
+      const current = status()
+      const { view, members = [], me, hostId, gmId, connection } = current
+      const seats = new Map(members.map(m => [m.id, { ...m, characters: [] }]))
+      if (connection === 'local' && !seats.size) {
+        seats.set('gm', { id: 'gm', name: t('Ведущий'), online: true, characters: [] })
+      }
+      for (const id of view.roster ?? view.turns.participants) {
+        const owner = controller(current, id)
+        if (!owner) continue
+        if (!seats.has(owner.id)) seats.set(owner.id, { ...owner, online: true, characters: [] })
+        seats.get(owner.id).characters.push([id, view.entities[id].label])
+      }
+      const signature = JSON.stringify([me, hostId, gmId, connection, [...seats.values()]])
+      if (snapshot === signature) return
+      snapshot = signature
+      const focus = document.activeElement?.dataset.character
+      const rows = []
+      let next
+      for (const m of seats.values()) {
+        const roles = []
+        const local = connection === 'local'
+        const leader = m.id === gmId || (local && !m.id.startsWith('local:'))
+        if (m.id === me || (local && leader)) roles.push(t('вы'))
+        if (leader && m.name !== t('Ведущий')) roles.push(t('ведущий'))
+        if (!local && m.id === hostId) roles.push(t('владелец комнаты'))
+        const row = box('rn-player-row', box('rn-line rn-wrap',
+          icon(leader ? 'crown' : 'group'), el('strong', '', m.name),
+          roles.length > 0 && span('rn-muted', roles.join(' · ')),
+          local ? span('rn-push rn-muted', t('За столом')) : span('rn-push ' + (m.online ? 'rn-good' : 'rn-muted'),
+            m.online ? t('В сети') : t('Нет связи'))))
+        const team = box('rn-line rn-wrap')
+        for (const [id, label] of m.characters) {
+          const open = button(label, 'book', () => sheet(status().view.entities[id]), 'rn-flat')
+          open.dataset.character = id
+          if (focus === id) next = open
+          team.append(open)
+        }
+        if (m.characters.length) row.append(team)
+        rows.push(row)
+      }
+      if (!rows.length) rows.push(note(t('Нет связи')))
+      list.replaceChildren(...rows)
+      if (focus) (next ?? manage).focus({ preventScroll: true })
+      const key = current.view.role === 'gm' ? t('Назначить героев') : t('Открыть комнату')
+      manage.querySelector('.rn-caption').textContent = key
+      manage.dataset.npHint = key
+    }
+    live()
+  }
+
   function room() {
     const state = status(), local = state.connection === 'local', hosting = state.connection === 'host'
     if (!state.view || !['local', 'host', 'client'].includes(state.connection)) return
@@ -1365,9 +1434,9 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         box('rn-detail', el('kbd', '', key), span('', description))))
   }
 
-  return { close, forgetChecks: () => { records = null }, room, objects, tools, modes, dice, sheet, stack, mark, keys, cellLabels, help, finishTeam, showJoin,
+  return { close, forgetChecks: () => { records = null }, room, players, objects, tools, modes, dice, sheet, stack, mark, keys, cellLabels, help, finishTeam, showJoin,
     active: () => active, roomBadge: hub.badge, updateHub: hub.update, resetHub: hub.reset,
     refresh(extrasOnly = false) {
-      if (!extrasOnly || active === 'room' || active === 'sheet' || servicePage()) live?.()
+      if (!extrasOnly || active === 'players' || active === 'room' || active === 'sheet' || servicePage()) live?.()
     } }
 }

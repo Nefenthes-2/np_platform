@@ -84,6 +84,29 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     })
   }
 
+  // A spectator receives only public seat IDs for visible characters. Do not
+  // copy the private assignment ledger, disconnected saves or hot-seat names.
+  const controlCache = new WeakMap()
+  function visibleControllers(view, members) {
+    const session = (away() ?? home()).session
+    const { sessionId, revision } = view
+    let controls = controlCache.get(session)
+    if (!controls || controls.sessionId !== sessionId || controls.revision !== revision) {
+      const gm = session.view('gm')
+      if (gm.sessionId !== sessionId || gm.revision !== revision) return
+      controls = { sessionId, revision, assignments: gm.assignments, pending: new Set(gm.pending) }
+      controlCache.set(session, controls)
+    }
+    const ids = new Set(members.map(member => member.id))
+    const result = Object.create(null)
+    for (const actor of view.roster ?? []) {
+      if (!view.entities[actor] || view.entities[actor].anonymous || controls.pending.has(actor)) continue
+      const seat = controls.assignments?.[actor]
+      if (ids.has(seat)) result[actor] = seat
+    }
+    if (Object.keys(result).length) return result
+  }
+
   function summary(seat, view) {
     if (!game || !home()) return
     const extras = {}
@@ -96,6 +119,10 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     }
     const online = people()
     if (online.length > 1 || table().inRoom?.()) {
+      if (!seat.gm) {
+        const confirmed = visibleControllers(view, online)
+        if (confirmed) extras.controllers = confirmed
+      }
       extras.copies = copies.status(seat.id)
       extras.move = move.status(seat.id)
       if (seat.host) {
