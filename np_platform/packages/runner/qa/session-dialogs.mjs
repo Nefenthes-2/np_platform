@@ -409,7 +409,7 @@ async function guards() {
 
 async function catalog() {
   await begin({ many: 64 })
-  await click('all')
+  await click('none')
   await by('search').fill('мира')
   assert.equal(await page.locator('.rn-sc-row:visible').count(), 64)
   await by('search').fill('River44')
@@ -565,8 +565,64 @@ async function bridge() {
   assert.equal(gm().entities.goblin.fields.щит, 0)
 }
 
+async function visibleSelection() {
+  for (const lang of ['ru', 'en']) {
+    await begin({ many: 130, lang })
+    await click('none')
+    const list = page.locator('.rn-sc-many')
+    const query = by('search')
+    await query.fill('Мира вода')
+    assert.match(await by('all').innerText(), /130/)
+    const position = await list.evaluate(node => { node.scrollTop = 932; return node.scrollTop })
+    assert.ok(position > 0)
+    const shown = await list.evaluate(node => {
+      const area = node.getBoundingClientRect()
+      const frame = node.closest('.rn-dialog-body').getBoundingClientRect()
+      return [...node.querySelectorAll('input[type=checkbox]:enabled')].filter(check => {
+        const r = check.getBoundingClientRect(), y = (r.top + r.bottom) / 2
+        return r.height && y >= Math.max(0, area.top, frame.top) && y < Math.min(innerHeight, area.bottom, frame.bottom)
+      }).map(check => check.closest('.rn-sc-row').dataset.changeKey)
+    })
+    assert.ok(shown.length >= 1 && shown.length < 20)
+    await click('visible')
+    assert.equal(await page.locator('[data-changes=select]:checked').count(), shown.length)
+    await fit()
+    if (process.env.NP_SCREENSHOTS)
+      await page.screenshot({path: process.env.NP_SCREENSHOTS + '/changes-' + lang + '.png'})
+    await click('preview')
+    assert.deepEqual((await last()).data.keys, shown)
+    await click('back')
+    assert.equal(await list.evaluate(node => node.scrollTop), position)
+    const mid = page.locator('[data-change-key="' + shown[Math.floor(shown.length / 2)] + '"]')
+    await by('details', mid).click()
+    await click('back')
+    assert.ok(await by('details', mid).evaluate(b => b === document.activeElement))
+    assert.ok(Math.abs(await list.evaluate(node => node.scrollTop) - position) < 2)
+    assert.equal(await query.inputValue(), 'Мира вода')
+    await click('all')
+    assert.equal(await page.locator('[data-changes=select]:checked').count(), 130)
+    await query.fill('river101')
+    assert.match(await by('count').innerText(), /129/)
+    await click('all')
+    await click('preview')
+    assert.equal((await last()).data.keys.length, 130)
+    await click('back')
+    await click('none')
+    await query.fill('gm_4')
+    assert.ok(await by('all').isDisabled())
+    assert.ok(await by('visible').isDisabled())
+    await query.press('Escape')
+    assert.equal(await query.inputValue(), '')
+    await click('all')
+    assert.equal(await page.locator('[data-changes=select]:checked').count(), 132)
+    assert.ok(!await page.locator('[data-change-key="__proto__"] input').isChecked())
+  }
+}
+
 async function sizes() {
-  for (const [width, height] of [[1366, 768], [1024, 680], [580, 320], [320, 540]]) {
+  const screens = [[1366, 768], [1024, 680]]
+  if (!process.argv.includes('--desktop')) screens.push([580, 320], [320, 540])
+  for (const [width, height] of screens) {
     await page.setViewportSize({ width, height })
     await begin({ lang: width > 580 ? 'en' : 'ru', long: true })
     await fit()
@@ -591,10 +647,11 @@ try {
   await remote()
   await guards()
   await catalog()
+  await visibleSelection()
   await bridge()
   await sizes()
   assert.deepEqual(errors, [])
-  console.log('GM changes OK · RU/EN · local, web, client, excursion · role/session/revision · 4 sizes')
+  console.log('GM changes OK · RU/EN · local, web, client, excursion · role/session/revision · visible rows and all matches')
 } catch (error) {
   console.error(errors, await text().then(s => s.slice(0, 400)).catch(() => 'No dialog'))
   throw error

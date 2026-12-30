@@ -34,6 +34,8 @@ export default {
   'Ошибка сохранения': 'Save failed',
   'Контрольное сохранение': 'Checkpoint',
   'Файл остаётся на устройстве владельца.': 'The file stays on the owner’s device.',
+  'Вне фильтра · {n}': 'Outside the filter · {n}',
+  'Добавить строки, флажки которых видны сейчас.': 'Add rows whose checkboxes are currently visible.',
   'Выбрать все': 'Select all',
   'Выбрано · {count} из {total}': 'Selected · {count} of {total}',
   'Выбрать для копии · {name}': 'Select for this copy · {name}',

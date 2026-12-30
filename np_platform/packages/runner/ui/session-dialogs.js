@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { box, button, el, head, icon, input, label, note, select, span } from './widgets.js'
+import { box, button, el, head, icon, input, label, matchesTerms, note, optionFinder, searchTerms, select, span } from './widgets.js'
 
 const groups = [
   ['parameter', 'Параметры правил', 'edit'],
@@ -112,7 +112,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
     feedback.setAttribute('role', 'status')
     const body = el('fieldset', 'rn-sc-body')
     const root = box('rn-session-changes', feedback, body)
-    let revision, items = [], templates = [], events = [], selected, query = ''
+    let revision, items = [], templates = [], events = [], selected, query = '', catalogTop = 0
     let busy, checkpoint, waiting, observer, retired = false
 
     function current() {
@@ -139,6 +139,7 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
     }
 
     function page(name, ...parts) {
+      if (root.dataset.changesPage === 'list') catalogTop = body.querySelector('.rn-sc-many')?.scrollTop ?? 0
       if (name !== 'list') checkpoint = null
       root.dataset.changesPage = name
       notify()
@@ -241,7 +242,10 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
 
     const mutate = (op, payload, text) => run(op, { ...payload, revision }, () => {
       if (op === 'changes.exclude' && !payload.excluded) selected.add(payload.key)
-      if (op === 'changes.capture') query = ''
+      if (op === 'changes.capture') {
+        query = ''
+        catalogTop = 0
+      }
       load(text, undefined, op === 'changes.capture')
     })
 
@@ -284,37 +288,74 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
     }
 
     function list(focusKey) {
-      const catalog = box('rn-sc-list'), rowsByKey = new Map()
+      const searchable = items.length > 8 || !!query
+      const catalog = box(searchable ? 'rn-sc-list rn-sc-many' : 'rn-sc-list'), rowsByKey = new Map()
+      const available = items.filter(item => !item.excluded)
+      let found = available
       const search = marked(input(query, 'search', t('Название, автор или источник')), 'search')
       search.setAttribute('aria-label', t('Поиск по правкам'))
       const matches = note('')
       matches.setAttribute('role', 'status')
       const count = marked(span('rn-good'), 'count')
-      const all = control('all', t('Выбрать все'), '', () => {
-        const enable = selected.size < available.length
-        for (const { key } of available) choose(key, enable)
+      count.setAttribute('role', 'status')
+      function include(rows) {
+        for (const { key } of rows) selected.add(key)
+        sync()
+      }
+      const clear = control('none', t('Снять выбор'), '', () => {
+        selected.clear()
         sync()
       }, 'rn-flat')
+      const all = control('all', t('Выбрать все'), '', () => {
+        if (searchable) return include(found)
+        if (selected.size === available.length) selected.clear()
+        else return include(available)
+        sync()
+      }, 'rn-flat')
+      const displayed = control('visible', t('Выбрать видимые'), '', () => {
+        // Count a row when the centre of its checkbox is on screen.
+        const area = catalog.getBoundingClientRect()
+        const frame = root.closest('.rn-dialog-body')?.getBoundingClientRect() ?? area
+        const top = Math.max(0, area.top, frame.top)
+        const bottom = Math.min(innerHeight, area.bottom, frame.bottom)
+        include(found.filter(({ key }) => {
+          const box = checks.get(key).getBoundingClientRect()
+          const y = box.top + box.height / 2
+          return box.height && y >= top && y < bottom
+        }))
+      }, 'rn-flat', t('Добавить строки, флажки которых видны сейчас.'))
       const preview = control('preview', t('Предпросмотр'), 'eye', () => {
         const keys = available.filter(item => selected.has(item.key)).map(item => item.key)
         if (keys.length) run('changes.preview', { keys, revision }, data => review(keys, data))
       }, 'rn-primary')
-      const available = items.filter(item => !item.excluded)
       const checks = new Map()
       function filter() {
         query = search.value
-        const term = query.trim().toLocaleLowerCase()
+        const terms = searchTerms(query)
         let visible = 0
         for (const { row, text } of rowsByKey.values()) {
-          row.hidden = !text.includes(term)
+          row.hidden = !matchesTerms(terms, text)
           if (!row.hidden) visible++
         }
         for (const section of catalog.children)
           section.hidden = !section.querySelector('.rn-sc-row:not([hidden])')
-        matches.hidden = !term
+        found = available.filter(item => !rowsByKey.get(item.key).row.hidden)
+        matches.hidden = !terms.length
         matches.textContent = t('Найдено · {count}. Поиск не меняет выбор для копии.', { count: visible })
       }
-      search.addEventListener('input', filter)
+      function updateFilter() {
+        catalog.scrollTop = 0
+        filter()
+        sync()
+      }
+      search.addEventListener('input', updateFilter)
+      search.addEventListener('keydown', event => {
+        if (event.isComposing || event.key !== 'Escape' || !search.value) return
+        event.stopPropagation()
+        event.preventDefault()
+        search.value = ''
+        updateFilter()
+      })
       function choose(key, on) {
         if (on) selected.add(key)
         else selected.delete(key)
@@ -322,8 +363,13 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
       function sync() {
         count.textContent = t('Выбрано · {count} из {total}', { count: selected.size, total: available.length })
         preview.disabled = !selected.size
-        all.disabled = !available.length
-        all.dataset.npHint = all.lastChild.textContent = selected.size && selected.size === available.length ? t('Снять выбор') : t('Выбрать все')
+        all.disabled = displayed.disabled = !found.length
+        clear.disabled = !selected.size
+        const outside = selected.size - found.reduce((n, item) => n + Number(selected.has(item.key)), 0)
+        if (outside) count.textContent += ' · ' + t('Вне фильтра · {n}', { n: outside })
+        all.dataset.npHint = all.lastChild.textContent = searchable
+          ? t('Все найденные · {n}', { n: found.length })
+          : selected.size && selected.size === available.length ? t('Снять выбор') : t('Выбрать все')
         for (const [key, check] of checks) check.checked = selected.has(key)
       }
       let focus
@@ -357,19 +403,23 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
         }
         catalog.append(section)
       }
-      sync()
-      const searchable = items.length > 8 || !!query
       if (searchable) filter()
+      sync()
       if (!items.length) catalog.append(note(away ? t('Пока нет правок.')
         : t('Пока нет правок. Измените параметр правил или сохраните объект как шаблон.')))
       const save = templates.length > 0 && control('capture', t('Сохранить как шаблон'), 'plus', () => capture())
       const checkpointBox = checkpointRow()
       const history = events.length > 0 && control('history', t('История правок'), 'book', historyPage, 'rn-flat')
       page('list', away ? note(t('В вылазке можно менять библиотеку генераторов. Для остальных действий вернитесь к кампании.'))
-        : line(save, reload(items.length > 0), items.length > 0 && box('rn-sc-choice', count, all, preview)),
+        : line(save, reload(items.length > 0), items.length > 0 && box('rn-sc-choice', count, !searchable && all, preview)),
       !away && items.length > 0 && note(t('Галочки действуют для одной копии. Откройте правку, чтобы отменить её или исключить из экспорта.')),
-      searchable && search, searchable && matches, catalog, history && line(history), checkpointBox)
-      focus?.focus()
+      searchable && search, searchable && !away && box('rn-sc-choice rn-sc-bulk', displayed, all, clear),
+      searchable && matches, catalog, history && line(history), checkpointBox)
+      if (searchable) catalog.scrollTop = catalogTop
+      if (focus && !focus.closest('[hidden]')) {
+        focus.focus({ preventScroll: true })
+        focus.scrollIntoView({ block: 'nearest' })
+      }
     }
 
     function detail(item) {
@@ -424,7 +474,8 @@ export function sessionDialogs({ api, status, show, close, room, report, setLive
       choice.addEventListener('change', change)
       page('capture', line(back(), head(t('Сохранить как шаблон'))),
         note(t('В шаблон войдут исходные открытые данные и явные правки ведущего. Позиция, урон и временные состояния останутся в партии.')),
-        label(t('Объект кампании'), choice), label(t('Название шаблона, если нужно'), name),
+        target ? label(t('Объект кампании'), choice) : optionFinder(choice, 'object', t('Объект кампании'),
+          label(t('Объект кампании'), choice)), label(t('Название шаблона, если нужно'), name),
         note(t('Новая фигура на карте не появится. Перед экспортом проверьте связи и поля шаблона.')), line(confirm))
       ;(target ? name : choice).focus()
     }

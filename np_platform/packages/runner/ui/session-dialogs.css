@@ -18,6 +18,13 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   }
   & .rn-sc-choice { margin-left: auto }
+  & .rn-sc-bulk { margin: 0; gap: 5px }
+  & .rn-sc-bulk [data-changes=none] { margin-left: auto }
+  & .rn-sc-many {
+    max-height: clamp(155px, 36dvh, 384px); overflow: auto; overscroll-behavior: contain;
+    padding: 3px 6px 3px 3px; scrollbar-gutter: stable; overflow-anchor: none;
+    border-block: var(--edge);
+  }
   & .rn-sc-choice [data-changes=count] { font-size: 13px }
   & .rn-sc-checkpoint {
     justify-content: space-between; border-top: var(--edge); padding-top: 12px;
