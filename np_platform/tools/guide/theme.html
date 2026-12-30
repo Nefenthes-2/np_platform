@@ -27,7 +27,25 @@
   --ink: #ffefee; --muted: #e6c6d0; --line: #a26d71;
   --gold: #ffcb89; --accent: #ffa8bd; --danger: #ffa18b;
 }
+:root[data-np-theme=daylight] {
+  color-scheme: light;
+  --bg: #eeeade; --paper: #fffdf6; --surface: #e2eae4;
+  --ink: #193335; --muted: #485d5c; --line: #79867f;
+  --gold: #805018; --accent: #006659; --danger: #a02b38;
+  --rule: var(--line);
+  --chosen: color-mix(in srgb, var(--accent) 18%, var(--paper));
+  --stage: color-mix(in srgb, var(--line) 15%, var(--surface));
+}
 ::selection { background: var(--gold); color: var(--bg) }
+:root[data-np-theme=daylight] ::selection { background: var(--accent); color: var(--paper) }
+:root[data-np-theme=daylight] .search {
+  background: var(--paper);
+  box-shadow: inset 0 1px 3px #1933351a;
+}
+:root[data-np-theme=daylight] .search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 select option { background: var(--paper); color: var(--ink) }
 #guide-theme {
@@ -48,7 +66,9 @@ select option { background: var(--paper); color: var(--ink) }
 // Set the root before first paint. Never reload the page or rebuild a lesson
 // when the host changes the palette, even while the reader is editing a note.
 (() => {
-  const themes = new Map([['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат']])
+  const themes = new Map([
+    ['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат'], ['daylight', 'Дневной свет'],
+  ])
   const file = location.protocol === 'file:'
   const requested = new URLSearchParams(location.search).get('theme')
   const offline = file && !themes.has(requested)
