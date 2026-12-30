@@ -17,6 +17,7 @@ import { checkModes, checkPassage } from './modes.mjs'
 import { checkCartography } from './cartography.mjs'
 import { checkZoneLayers } from './zone-layers.mjs'
 import { checkMapCatalog } from './map-catalog.mjs'
+import { checkInspector } from './inspector.mjs'
 import { checkFrontier } from './frontier.mjs'
 import { checkGenerators } from './generators.mjs'
 import { checkSheets } from './sheets.mjs'
@@ -178,6 +179,13 @@ try {
     exported = join(scratch, 'catalog.npprj')
     await checkMapCatalog({ page, $, press, field, modal, source, tick,
       submit, load, viewportCheck, exports, library })
+  }
+  if (run('inspector')) {
+    opened = null
+    folder = join(scratch, 'inspector')
+    exported = join(scratch, 'inspector.npprj')
+    await checkInspector({ page, $, press, field, modal, button, tick, load, dirty, source,
+      submit, viewportCheck, exports, library })
   }
   if (run('layers')) {
     opened = null

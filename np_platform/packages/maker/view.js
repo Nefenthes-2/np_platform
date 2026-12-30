@@ -5,6 +5,7 @@ import { assetGroups, ResourceDraft, resourceAPI } from './asset-registry.js'
 import { resourceErrors } from './resources.js'
 import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
+import { clearSelection, reconcileSelection, updateSelection } from './selection.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
 import { mapDialog, mapPage, partyStrip, tools, unitCostShown } from './map.js'
@@ -213,7 +214,7 @@ function jump(ctx, error) {
   }
   const map = /^(?:campaign\.)?scene\.map(?:\.pieces\[(\d+)\])?/.exec(path)
   if (map) {
-    Object.assign(ctx.state, boardPatch(ctx.state, boardKey))
+    updateSelection(ctx.state, boardPatch(ctx.state, boardKey), ctx.source)
     const local = boardContext(ctx)
     if (/\.map\.(?:grid|background)$/.test(path)) {
       ctx.go({ page: 'map' })
@@ -235,7 +236,7 @@ function jump(ctx, error) {
     }
     const id = error.id || local.source.campaign.scene?.map?.pieces?.[map[1]]
     const pos = positions(local.source, ctx.inspection).pieces.get(id)
-    ctx.go({ page: 'map', id: id || ctx.state.id, cursor: pos || null, tool: id ? 'place' : 'select' })
+    ctx.go({ page: 'map', id: id || null, cursor: pos || null, tool: id ? 'place' : 'select' })
     if (pos && Number.isSafeInteger(pos.x) && Number.isSafeInteger(pos.y)) ctx.board?.focusCell(pos.x, pos.y, true)
     if (!id) mapDialog(local)
     return
@@ -330,12 +331,13 @@ export function mountMaker(root, bridge) {
     if (destroyed) return
     const { state, source } = ctx
     if (state.boardKey != null && !record(source.campaign.scene?.atlas?.boards?.[state.boardKey]))
-      Object.assign(state, boardPatch(state, null))
+      updateSelection(state, boardPatch(state, null), source)
     const all = catalogue(source)
-    if (state.id !== null && !all.has(state.id)) state.id = all.keys().next().value
+    reconcileSelection(state, all)
     if (!own(source.rules.types, state.type)) state.type = names(source.rules.types)[0]
     const key = state.page === 'entities' ? state.id : state.page === 'rules' ? state.type :
-      state.page === 'map' ? (state.boardKey ?? '') + '/' + state.tool : state.tab
+      state.page === 'map' ? JSON.stringify([state.boardKey, state.tool, state.id, state.inspectedZone, state.cursor?.x, state.cursor?.y]) : state.tab
+    const revealParty = (state.page === 'entities' || state.page === 'map') && (renderedPage !== state.page || renderedKey !== key)
     const revealEntity = state.page === 'entities' && (renderedPage !== state.page || renderedKey !== key || ctx.checking)
     const scroll = new Map()
     const old = document.activeElement
@@ -347,6 +349,8 @@ export function mountMaker(root, bridge) {
     }
     if (panel.contains(old)) {
       if (old.dataset.cell) focus = { cell: old.dataset.cell }
+      else if (old.dataset.party) focus = { party: old.dataset.party }
+      else if (old.dataset.entity) focus = { entity: old.dataset.entity }
       else if (old.dataset.maker) focus = { maker: old.dataset.maker }
       else focus = { title: old.dataset.npHint, name: old.getAttribute('aria-label') }
     }
@@ -381,9 +385,14 @@ export function mountMaker(root, bridge) {
       if (previous) node.scrollTo(...previous)
     }
     if (revealEntity) left.querySelector('[data-entity][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if (revealParty && state.id) {
+      const current = [...party.querySelectorAll('[data-party]')].find(card => card.dataset.party === state.id)
+      current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
     if (focus?.cell && ctx.board) ctx.board.restoreFocus()
     else if (focus) {
       const node = [...panel.querySelectorAll('button,input,textarea,select')].find(n =>
+        focus.party ? n.dataset.party === focus.party : focus.entity ? n.dataset.entity === focus.entity :
         focus.maker ? n.dataset.maker === focus.maker : focus.title ? n.dataset.npHint === focus.title :
           focus.name && n.getAttribute('aria-label') === focus.name)
       node?.focus({ preventScroll: true })
@@ -396,8 +405,7 @@ export function mountMaker(root, bridge) {
       delete state.readyToPlace
     }
     if (state.tool === 'spawn' && patch.page && patch.page !== 'map') state.tool = 'select'
-    Object.assign(state, patch)
-    if (state.tool !== 'spawn') delete state.stamp
+    updateSelection(state, patch, ctx.source)
     render()
   }
   // An inspection or a save can finish during a drag. Do not remove the node
@@ -455,7 +463,7 @@ export function mountMaker(root, bridge) {
       ctx.state.tool = 'select'
       delete ctx.state.stamp
     }
-    Object.assign(ctx.state, patch)
+    updateSelection(ctx.state, patch, ctx.source)
     api.changed?.()
     return inspect(verified)
   }
@@ -464,7 +472,7 @@ export function mountMaker(root, bridge) {
   const selectedZones = new WeakMap()
   function rememberZone() {
     const { boardKey, zoneIndex, tool, page } = ctx.state
-    if (page !== 'map' || tool !== 'zone') return
+    if (page !== 'map' || tool !== 'zone' && ctx.state.inspectedZone == null) return
     const scene = ctx.source.campaign.scene
     const board = boardKey == null ? scene : get(scene?.atlas?.boards, boardKey)
     if (list(board?.zones)[zoneIndex]?.id) selectedZones.set(ctx.source, { boardKey, zoneIndex })
@@ -690,8 +698,9 @@ export function mountMaker(root, bridge) {
       const { state } = ctx
       if (state.page === 'map' && (state.tool !== 'select' || state.visionId))
         run = () => go({ tool: 'select', visionId: null })
-      else if ((state.page === 'map' && state.cursor || ['map', 'entities'].includes(state.page) && state.id))
-        run = () => go({ id: null, cursor: null, layer: null, mapFocus: null })
+      else if (state.page === 'map' && (state.cursor || state.readyToPlace || state.inspectedZone != null) ||
+               ['map', 'entities'].includes(state.page) && state.id)
+        run = () => go({ ...clearSelection(), mapFocus: null })
     } else if (event.altKey && pages[index]) run = () => go({ page: pages[index][0] })
     else if (['F1', 'F5', 'F7'].includes(event.code)) run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
     else if (!editing) {

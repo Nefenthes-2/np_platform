@@ -1,5 +1,6 @@
 import { library } from './catalog.js'
 import { gameIcons, gamePaths } from '../packages/shared/game-symbols.js'
+import inspectorEN from '../packages/maker/inspector-en.js'
 import blank from '../packages/runner/locales/blank.js'
 import shelf from '../packages/runner/locales/library.js'
 import english, { commands, hints, placeholders, help } from './maker-english.js'
@@ -326,6 +327,7 @@ function mapHint(value, tr) {
 }
 
 function makerText(node, value, tr, label) {
+  if (node.closest('[data-inspector-ui]') && own(inspectorEN, value)) return tr(value, undefined, inspectorEN)
   if (node.matches('.mk-hint[role=status]') && node.parentElement.querySelector('[data-field-search]')) {
     const found = /^Найдено · (\d+) из (\d+)$/.exec(value)
     if (found) return tr('Найдено · {n} из {all}', { n: found[1], all: found[2] })
@@ -479,6 +481,7 @@ function makerText(node, value, tr, label) {
 }
 
 function makerAttribute(node, key, value, tr, label) {
+  if (node.closest('[data-inspector-ui]') && own(inspectorEN, value)) return tr(value, undefined, inspectorEN)
   if (node.matches('dialog.mk-cell-menu')) return cellTitle(value, tr)
   if (node.matches('[data-zone-field],.mk-layer-form input[type=range],[data-maker=figure-query],[data-field-search]'))
     return staticText(english, value, tr)

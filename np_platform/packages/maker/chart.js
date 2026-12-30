@@ -11,6 +11,8 @@ import { mapRenderer } from './map-render.js'
 import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
 import { box } from './ui.js'
+import { pointSelection } from './selection.js'
+import { chooseTarget } from './selection-ui.js'
 import {
   cancelPlacement, cellMenu, disposePlacement, draggedSample, editMapFigure, pendingPlacement, putSample,
 } from './map-menu.js'
@@ -29,6 +31,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   wrap.setAttribute('role', 'group')
   wrap.setAttribute('aria-label', 'Карта · ' + cols + ' × ' + rows)
   const renderer = mapRenderer(ctx, tiles, placement, wrap, layer, map, () => schedule(true))
+  placement.modeZones = renderer.zones
   const selectedBrush = () => layer && !layer.ready ? null : brushFor(map, state)
   wrap.dataset.maker = 'map-viewport'
   wrap.dataset.grid = gridKind(source.rules.grid, map)
@@ -177,11 +180,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     ctx.edit('Расстановка · ' + entityLabel(source, id),
       s => place(s, inspection, id, x, y), { id, cursor: point, mapFocus: point, layer: null })
   }
-  function activate(point) {
+  function activate(point, event) {
     const { x, y } = point
     const stack = cells.get(x + ',' + y) || []
     const current = state.cursor?.x === x && state.cursor?.y === y ? stack.indexOf(state.id) : -1
-    const id = stack.length ? stack[(current + 1) % stack.length] : undefined
+    const cycle = state.stackCell === x + ',' + y ? current : -1
+    const id = stack.length ? stack[(cycle + 1) % stack.length] : undefined
     state.mapFocus = point
     if (layer && !layer.ready) return ctx.message(layer.reason)
     const brush = selectedBrush()
@@ -195,7 +199,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       removePiece(stack[current] || id)
     } else {
       if (frame.step < 15) state.camera = revealCamera(frame, x, y, true)
-      ctx.go({ cursor: point, id: id || state.id, layer: null })
+      ctx.go({ ...pointSelection(point, id), stackCell: x + ',' + y })
+      if (state.tool === 'select') chooseTarget(ctx, placement, point, event, !event?.detail && !event?.pointerType)
     }
   }
   // A click can replace the whole board and its DOM targets. Track a real
@@ -209,14 +214,14 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         before.id === ids[0] && event.timeStamp - before.time < 450 &&
         Math.hypot(event.clientX - before.left, event.clientY - before.top) < motionThreshold) {
         if (ids.length) return editMapFigure(ctx, ids[0])
-        if (state.id && !placement.pieces.has(state.id) && state.readyToPlace === state.id)
-          return putSample(ctx, { kind: 'move', id: state.id }, point)
+        if (state.readyToPlace && !placement.pieces.has(state.readyToPlace))
+          return putSample(ctx, { kind: 'move', id: state.readyToPlace }, point)
         return cellMenu(ctx, placement, point, event, removePiece)
       }
       state.mapTap = { ...point, board: state.boardKey, id: ids[0],
         time: event.timeStamp, left: event.clientX, top: event.clientY }
     }
-    activate(point)
+    activate(point, event)
   }
   function finish() {
     const { pointer, pan } = motion
@@ -341,7 +346,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         if (motion.piece) return dragPiece(pos)
         motion.pan = true
         wrap.classList.add('mk-dragging')
-        if (dx || dy) changeCamera(panCamera(motion.frame, dx, dy))
+        if (dx || dy || frame !== motion.frame) changeCamera(panCamera(motion.frame, dx, dy))
         showPoint(null)
         return
       }
@@ -373,7 +378,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   wrap.onclick = event => {
     if (event.detail || !event.target.closest('[data-cell]')) return
-    try { activate(focus) } catch (e) { ctx.message(e.message, true) }
+    try { activate(focus, event) } catch (e) { ctx.message(e.message, true) }
   }
   wrap.addEventListener('focusin', event => {
     const key = event.target.dataset.cell
@@ -403,7 +408,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     // The last brush option can still have focus when the pointer is back
     // over the board. Space must not open that menu and turn a pan into paint.
     const overMap = wrap.matches(':hover')
-    if (!overMap && event.target.closest?.('input,textarea,select,[contenteditable]')) return
+    if (event.target.closest?.('input,textarea,select,[contenteditable]')) return
     if (overMap || wrap.contains(event.target)) event.preventDefault()
     space = true
     wrap.classList.add('mk-panning')

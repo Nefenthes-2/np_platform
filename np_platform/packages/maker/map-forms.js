@@ -39,9 +39,8 @@ export function jumpDialog(ctx) {
     hint('X от 0 до ' + (width - 1) + ', Y от 0 до ' + (height - 1) + '. Переход не меняет карту.')),
   () => {
     const cursor = { x: Number(x.value), y: Number(y.value) }
-    ctx.state.cursor = cursor
     modal.close()
-    ctx.render()
+    ctx.go({ cursor, id: null, mapFocus: cursor, layer: null, readyToPlace: null })
     ctx.board?.focusCell(cursor.x, cursor.y, true)
   }, { cls: 'mk-narrow', ok: 'Перейти' })
   x.select()

@@ -4,6 +4,8 @@ import {
   assetOf, check, copy, entityInfo, entityLabel, list, setHidden,
 } from './model.js'
 import { markerPiece } from './board.js'
+import { pointSelection } from './selection.js'
+import { inspectorUI, literal, targetsAt, zoneLabel } from './selection-ui.js'
 import { blankFigure, mapChoices, mapDestination, needsValues, placeChoice, placedSelection } from './map-catalog.js'
 import { appearanceDialog } from './entities.js'
 import { instanceDialog, openEntityLibrary } from './entity-library-forms.js'
@@ -232,9 +234,18 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
   const original = world.source
   const { x, y } = point
   const key = x + ',' + y
-  const ids = placement.markers.get(key) || []
+  const targets = targetsAt(ctx, placement, point)
+  const { ids } = targets
+  const prepared = state.readyToPlace || state.id
   const selected = markerPiece(ids, state.id)
   const scene = source.campaign.scene
+  function selectTarget(id = null, index = null) {
+    ctx.go({ ...pointSelection(point, id, index), tool: 'select' })
+  }
+  if (state.tool === 'select' && !state.selectedIds) {
+    const currentZone = targets.rows.find(row => row.index === state.inspectedZone)
+    ctx.go(pointSelection(point, currentZone ? null : selected, currentZone?.index))
+  }
   const modal = el('dialog', 'mk-cell-menu')
   modal.dataset.maker = 'cell-menu'
   modal.setAttribute('aria-label', 'Клетка ' + x + ', ' + y)
@@ -248,7 +259,9 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
     control.dataset.cellAction = id
     return control
   }
-  const header = row(el('strong', '', 'Клетка ' + x + ', ' + y), spacer(),
+  const inspectCell = inspectorUI(command('cell', 'Клетка', 'grid', () => selectTarget(), 'mk-subtle'))
+  inspectCell.append(literal('(' + x + ', ' + y + ')'))
+  const header = row(inspectCell, spacer(),
     mini('Закрыть', 'close', () => modal.close()))
   const body = box('mk-cell-actions')
   modal.append(header, body)
@@ -256,27 +269,43 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
   for (const id of selected ? [selected, ...ids.filter(id => id !== selected)] : []) {
     const name = entityLabel(source, id)
     const hidden = list(scene.hidden).includes(id)
-    const edit = command('edit', 'Изменить', 'edit', () => editMapFigure(ctx, id))
+    const edit = command('edit', 'Изменить', 'edit', () => {
+      selectTarget(id)
+      editMapFigure(ctx, id)
+    })
     primary ??= edit
     const hide = command('visibility', hidden ? 'Показать игрокам' : 'Скрыть от игроков',
       hidden ? 'eye' : 'lock', () => world.edit((hidden ? 'Открыта фигура · ' : 'Скрыта фигура · ') + id,
         project => setHidden(project.campaign.scene, id, !hidden), placedSelection(id, point)))
     const blank = isBlankEntity(original, id)
-    const next = blank ? command('fill', 'Заполнить по образцу', 'book', () => openEntityLibrary(world, id)) :
+    const next = blank ? command('fill', 'Заполнить по образцу', 'book', () => {
+      selectTarget(id)
+      openEntityLibrary(world, id)
+    }) :
       command('copy', 'Копия на другой клетке', 'copy', () => startPlacement(ctx,
         { kind: 'entities', id, label: name }))
-    const entry = stack(el('strong', '', name + (placement.reserve.has(id) ? ' · резерв' : '')),
+    const pick = command('select', '', 'people', () => selectTarget(id), 'mk-subtle')
+    pick.append(literal(name, 'strong'))
+    if (placement.reserve.has(id)) pick.append(inspectorUI(span('mk-muted', 'Резерв')))
+    const entry = stack(pick,
       row(edit, hide), next, command('remove', 'Снять с карты', 'erase', () => removePiece(id)))
     entry.dataset.cellFigure = id
     body.append(entry)
   }
-  for (const zone of placement.areas.cells.get(key)?.layers ?? []) {
-    const index = scene.zones.indexOf(zone)
-    const layer = box('mk-cell-layer', command('zone', zone.label, 'zone', () => zoneDialog(ctx, index)),
+  for (const { zone, index, layer } of targets.rows) {
+    const choose = command('select-zone', '', 'zone', () => selectTarget(null, index), 'mk-subtle')
+    choose.append(literal(zoneLabel(scene, zone)))
+    const edit = inspectorUI(command('zone', '', 'edit', () => {
+      selectTarget(null, index)
+      zoneDialog(ctx, index)
+    }, 'mk-mini'))
+    edit.dataset.npHint = 'Настройка слоя'
+    edit.setAttribute('aria-label', edit.dataset.npHint)
+    const entry = box('mk-cell-layer', choose, row(edit, layer &&
       command('zone-visibility', zone.hidden ? 'Показать зону' : 'Скрыть зону',
-        zone.hidden ? 'eye' : 'lock', () => hideZone(ctx, index)))
-    layer.dataset.cellZone = zone.id
-    body.append(layer)
+        zone.hidden ? 'eye' : 'lock', () => { selectTarget(null, index); hideZone(ctx, index) })))
+    entry.dataset.cellZone = zone.id ?? index
+    body.append(entry)
   }
   const free = !placement.cells.has(key) && placement.areas.tiles[y][x] > 0
   if (free && !ctx.checking && !ctx.inspection?.errors?.length) {
@@ -288,7 +317,7 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
       body.append(primary)
     }
     const choices = options(ctx)
-    const current = choices.find(entry => entry.kind === 'move' && entry.id === state.id)
+    const current = choices.find(entry => entry.kind === 'move' && entry.id === prepared)
     if (current && !current.placed && state.tool !== 'spawn') body.append(command('place',
       'Поставить · ' + current.label, 'place', () => place(current)))
     body.append(catalogueRows(ctx, choices, entry => done(() => place(entry))(), false, blank))
@@ -296,7 +325,7 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
     body.append(hint(free ? 'Дождитесь успешной проверки проекта.' : 'Клетка закрыта для размещения.'))
   }
   body.append(command('new-zone', 'Кисть зон', 'zone', () =>
-    ctx.go({ cursor: point, mapFocus: point, tool: 'zone', zoneIndex: null, zonePattern: null, zoneErase: false })))
+    ctx.go({ ...pointSelection(point), tool: 'zone', zoneIndex: null, zonePattern: null, zoneErase: false })))
   modal.onpointerdown = event => {
     if (event.target !== modal) return
     const r = modal.getBoundingClientRect()
@@ -310,7 +339,11 @@ export function cellMenu(ctx, placement, point, anchor, removePiece) {
     const index = actions.indexOf(document.activeElement)
     actions[(index + (event.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length]?.focus()
   }
-  modal.onclose = () => modal.remove()
+  modal.onclose = () => {
+    modal.remove()
+    if (document.activeElement === document.body && !document.querySelector('dialog[open]'))
+      world.board?.restoreFocus()
+  }
   root.append(modal)
   modal.showModal()
   modal.style.left = Math.max(6, Math.min(innerWidth - modal.offsetWidth - 6, anchor.clientX + 4)) + 'px'
