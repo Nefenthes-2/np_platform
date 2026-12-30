@@ -129,8 +129,10 @@ export async function graphTutorial({ maker, home, at, frames, testPath }) {
   await ready()
   await click('[data-quick=library]')
   const beacon = '[data-story=lighthouse]', edit = '[data-operation=edit]'
+  const search = '.np-shelf-search input'
+  await fill(search, 'Маяк перед туманом')
   await click(beacon)
-  await frame('library', beacon, edit)
+  await frame('library', search, beacon, edit)
   await click(edit)
   await ready()
   assert.equal(await text('#context'), 'Маяк перед туманом')
