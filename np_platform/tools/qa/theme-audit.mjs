@@ -25,14 +25,17 @@ const options = Object.fromEntries(process.argv.slice(2).map(s => s.slice(2).spl
 const origin = 'http://127.0.0.1'
 const viewport = { width: Number(options.width || 1366), height: Number(options.height || 768) }
 const errors = []
+// Playwright may append the room's temporary owner URL to its call log.
+const diagnostic = e => String(e.message || e).split('\n')[0].replace(/https?:\/\/\S+/gi, '[URL]').slice(0, 360)
 const desktop = gameController()
 const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH })
 let web
 
 async function launch(area) {
   const page = await browser.newPage({ viewport, locale: 'ru-RU', serviceWorkers: 'block' })
-  page.on('pageerror', e => errors.push(area + ' ' + e.message))
+  page.on('pageerror', e => errors.push(area + ' ' + diagnostic(e)))
   page.setDefaultTimeout(4800)
+  page.setDefaultNavigationTimeout(30_000)
   if (area === 'web') {
     const backups = autosaves({ store: { list: () => [], write() {} } })
     web = await serveRunner({ port: 0, desktopPort: -1, backups })
@@ -425,8 +428,8 @@ try {
   for (const area of (options.areas || 'platform,maker,index,web').split(',')) {
     assert(['platform', 'maker', 'index', 'web'].includes(area))
     try { await audit(area) } catch (e) {
-      console.error(area, e.message.slice(0, 360))
-      errors.push(area + ': ' + e.message.split('\n')[0])
+      console.error(area, diagnostic(e))
+      errors.push(area + ': ' + diagnostic(e))
     }
   }
   const fixed = names(screens)
