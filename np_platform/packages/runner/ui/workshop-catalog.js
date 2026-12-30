@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { box, el, head, icon, input, note, select, span } from './widgets.js'
+import { box, el, fieldKeywords, head, icon, input, note, select, span } from './widgets.js'
 import { action, entityForm, formulaForm, mapForm, marked, objectForm } from './workshop-forms.js'
 import { findRows, groupLabels } from './workshop-model.js'
 
@@ -27,7 +27,7 @@ function catalogue(tab, data) {
         for (const s of data.sources) {
           if (s.kind !== kind) continue
           const type = s.blank ? t('Пустой объект') : s.type
-          rows.push(rowOf(s, name, s.label, s.label === type ? '' : type, glyph))
+          rows.push(rowOf(s, name, s.label, s.label === type ? '' : type, glyph, s.id + ' ' + fieldKeywords(s)))
         }
       }
       return rows

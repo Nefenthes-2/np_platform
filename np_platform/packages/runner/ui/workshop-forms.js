@@ -1,7 +1,7 @@
 import { accessForm } from './workshop-access.js'
 import { t } from '../locale.js'
 import { cellBox, gridSize } from '../../engine/grid.js'
-import { box, button, el, head, icon, input, label, note, select, span } from './widgets.js'
+import { box, button, el, fieldFinder, head, icon, input, label, note, optionFinder, select, span } from './widgets.js'
 import { baseType, cellInside, formulaEdit, isMany, mapEdit, nameEdit, objectEdit, structured } from './workshop-model.js'
 
 export function marked(node, name) {
@@ -56,7 +56,7 @@ function related(field) {
       row.remove()
       add.focus()
     }, 'rn-flat', t('Убрать связь'))
-    const row = line(target, remove)
+    const row = line(optionFinder(target, 'target', field.label || field.name), remove)
     rows.append(row)
     return target
   }
@@ -65,7 +65,7 @@ function related(field) {
   update()
   return {
     node: box('rn-ws-stack', rows, line(add, none?.node)),
-    read: () => none?.field.checked ? null : Array.from(rows.children, row => row.firstChild.value),
+    read: () => none?.field.checked ? null : Array.from(rows.children, row => row.querySelector('select').value),
   }
 }
 
@@ -118,7 +118,7 @@ function editField(field) {
     control.dataset.field = field.name
     control.setAttribute('aria-label', field.label || field.name)
     if (field.required) control.setAttribute('aria-required', 'true')
-    wrapper.append(label(fieldTitle(field), control))
+    wrapper.append(optionFinder(control, field.name, field.label || field.name, label(fieldTitle(field), control)))
     if (none) wrapper.append(none.node)
     read = () => none?.field.checked ? null : control.value
   }
@@ -130,6 +130,7 @@ function customFields(saved = []) {
   const rows = box('rn-ws-stack')
   const add = action('add-field', t('Добавить поле'), 'plus', () => append().focus())
   const entries = new Map()
+  let filter
   function append(field) {
     const name = marked(input(field?.name ?? '', 'text', t('Имя поля')), 'custom-name')
     const type = marked(select([['Number', t('Число')], ['String', t('Текст')], ['Boolean', t('Да / нет')]],
@@ -164,6 +165,7 @@ function customFields(saved = []) {
     const remove = action('remove-field', '', 'minus', () => {
       entries.delete(row)
       row.remove()
+      filter.refresh()
       add.focus()
     }, 'rn-flat', t('Убрать поле'))
     name.oninput = () => {
@@ -174,24 +176,34 @@ function customFields(saved = []) {
     const row = box('rn-ws-custom', label(t('Имя поля'), name), label(t('Тип'), type), slot, remove)
     entries.set(row, () => ({ name: name.value, type: type.value, raw: read() }))
     rows.append(row)
+    filter?.refresh(true)
     return name
   }
   for (const field of saved) append(field)
+  filter = fieldFinder('custom', () => Array.from(entries, ([node, get]) => ({
+    node, text: () => Object.values(get()).join(' '),
+  })))
   return {
-    node: box('rn-ws-stack', section('list', t('Свои поля'), add), rows),
+    node: box('rn-ws-stack', section('list', t('Свои поля'), add), filter.node, rows),
     read: () => Array.from(entries.values(), get => get()),
   }
 }
 
 function fieldSet(source, map) {
   const rows = source.fields.map(field => ({ field, ...editField(field) }))
-  const node = box('rn-ws-stack', section('list', t('Поля образца')),
+  const entries = rows.map(({ node, field, read }) => ({
+    node, key: [field.label, field.name, field.type].join(' '),
+    text: () => [read(), ...Array.from(node.querySelectorAll('option:checked'), item => item.text)].join(' '),
+  }))
+  const filter = fieldFinder('template', () => entries)
+  const node = box('rn-ws-stack', section('list', t('Поля образца')), filter.node,
     box('rn-ws-pair', ...rows.map(row => row.node)))
   return {
     node,
     place(on) {
       for (const row of rows) row.node.hidden = on && [map.x, map.y].includes(row.field.name)
       node.hidden = rows.every(row => row.node.hidden)
+      filter.refresh()
     },
     read: () => new Map(rows.filter(row => !row.node.hidden).map(row => [row.field.name, row.read()])),
   }

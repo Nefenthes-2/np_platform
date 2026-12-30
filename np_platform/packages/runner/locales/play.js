@@ -1,4 +1,8 @@
 export default {
+  'Поле или значение': 'Field or value',
+  'Найдено · {n}': 'Matches · {n}',
+  'Поиск · {name}': 'Find · {name}',
+  'Enter выбирает первое совпадение. Esc очищает поиск.': 'Enter selects the first match. Esc clears the search.',
   // actions.js
   'Выберите направление.': 'Choose a direction.',
   'Край карты. Выберите другое направление.': 'Edge of the map. Choose another direction.',

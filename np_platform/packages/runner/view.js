@@ -53,7 +53,8 @@ export function mountRunner(root, api) {
   const shortcut = id => keyLabel(keys?.[id])
   const withKey = (label, id) => label + (shortcut(id) ? ' (' + shortcut(id) + ')' : '')
   const screen = box('np-runner')
-  const workshop = workshopWindow({ screen, api, status: () => state, report, select: id => choose(id) })
+  const workshop = workshopWindow({ screen, api, status: () => state, report,
+    select: id => choose(id), openSheet: id => modal.sheet(state.view?.entities[id]) })
   function studio() {
     suspendInput()
     return workshop.open({ id: selected })

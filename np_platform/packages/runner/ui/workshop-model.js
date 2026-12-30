@@ -142,13 +142,23 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
   } else if (custom.length || target?.custom?.length) {
     // The host replaces the whole list. [] explicitly removes the last field.
     const used = new Set()
-    edit.custom = custom.map(row => {
-      const name = row.name.trim(), type = row.type
-      if (!name) throw Error(t('Укажите имя каждого нового поля.'))
-      if (used.has(name)) throw Error(t('Поле «{name}» уже добавлено.', { name }))
-      used.add(name)
-      if (!['Number', 'String', 'Boolean'].includes(type)) throw Error(t('Выберите тип поля.'))
-      return { name, type, value: parseField({ name, type, required: true }, row.raw) }
+    edit.custom = custom.map((row, index) => {
+      // A filtered or duplicate name cannot identify the invalid control.
+      let control = 'custom-name'
+      try {
+        const name = row.name.trim(), type = row.type
+        if (!name) throw Error(t('Укажите имя каждого нового поля.'))
+        if (used.has(name)) throw Error(t('Поле «{name}» уже добавлено.', { name }))
+        used.add(name)
+        control = 'custom-type'
+        if (!['Number', 'String', 'Boolean'].includes(type)) throw Error(t('Выберите тип поля.'))
+        control = 'custom-value'
+        return { name, type, value: parseField({ name, type, required: true }, row.raw) }
+      } catch (reason) {
+        reason.workshopCustom = index
+        reason.workshopControl = control
+        throw reason
+      }
     })
   } else if (target && !position) throw Error(t('Добавьте поле или выберите образец для преобразования.'))
   return edit

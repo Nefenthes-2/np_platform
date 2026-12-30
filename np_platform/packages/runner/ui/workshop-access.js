@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { box, button, el, input, label, note, select, span } from './widgets.js'
+import { box, button, el, input, label, note, optionFinder, select, span } from './widgets.js'
 
 const mark = (node, tag) => {
   node.dataset.workshop = tag
@@ -51,7 +51,7 @@ function policies(name, rows, title, explanation, refresh) {
   update()
   return {
     node: box('rn-ws-stack rn-ws-permissions',
-      box('rn-ws-pair', label(title, choice), label(t('Доступ'), control)),
+      box('rn-ws-pair', optionFinder(choice, name, title, label(title, choice)), label(t('Доступ'), control)),
       box('rn-ws-line', reset, count), note(explanation)),
     read: () => draft.size ? Object.fromEntries(draft) : undefined,
   }

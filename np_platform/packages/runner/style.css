@@ -586,6 +586,13 @@
   & .rn-dialog.rn-catalog { width: min(680px, 98%) }
   & .rn-objects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
   & .rn-label { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 5px; overflow-wrap: anywhere; color: var(--muted) }
+  & .rn-finder, & .rn-search-options {
+    min-width: 0; display: grid; align-content: start; gap: 4px; grid-template-columns: minmax(0, 1fr);
+    & input, & select { min-width: 0; width: 100% }
+  }
+  & .rn-search-options { flex: 1 1 120px }
+  & .rn-finder .rn-muted { font-size: 13px }
+  & .rn-filtered-field { display: none !important }
   & .rn-form { gap: 12px }
   & .rn-form-row { display: flex; align-items: end; gap: 8px; min-width: 0 }
   & .rn-form-row button { flex: none }

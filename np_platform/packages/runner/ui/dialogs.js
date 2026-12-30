@@ -8,7 +8,7 @@ import { bindingPanel, hexKeyHint, keyLabel } from './bindings.js'
 import { isHex } from '../../engine/grid.js'
 import { labelModes } from './cell-labels.js'
 import { travelTitle } from './travel-log.js'
-import { box, button, editor, el, head, icon, input, label, note, portrait, readable, select, span } from './widgets.js'
+import { box, button, editor, el, fieldFinder, head, icon, input, label, note, optionFinder, portrait, readable, select, span } from './widgets.js'
 
 // A grant transfer can change the same field several times in one action.
 // The compact GM log needs the final value before it limits the visible rows.
@@ -443,13 +443,22 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
     const parts = [heading]
     if (entity.description) parts.push(el('p', 'rn-bio', entity.description))
     parts.push(...sheetRulings(entity, view, { show, close, send, status, sheet }))
-    for (const [field, value] of Object.entries(entity.fields)) {
+    const rows = Object.entries(entity.fields).map(([field, value]) => {
       const info = entity.fieldInfo[field]
+      const key = [field, info.label, info.type].join(' ')
       if (entity.editable?.includes(field)) {
         const edit = editor(view, info.type, value)
-        parts.push(formRow(info.label, edit.field, t('Изменить'), () => ({ kind: 'set', actor, field, value: edit.read() })))
-      } else parts.push(box(info.type === 'String' ? 'rn-detail rn-summary' : 'rn-detail', span('', info.label), span('', readable(view, value))))
-    }
+        const form = formRow(info.label, edit.field, t('Изменить'), () => ({ kind: 'set', actor, field, value: edit.read() }))
+        return { key, node: optionFinder(edit.field, field, info.label, form),
+          text: () => [edit.field.value, edit.field.selectedOptions?.[0]?.text].join(' ') }
+      }
+      const text = readable(view, value)
+      const node = box(info.type === 'String' ? 'rn-detail rn-summary' : 'rn-detail', span('', info.label), span('', text))
+      return { key, node, text: () => text }
+    })
+    const filter = fieldFinder('sheet', () => rows)
+    if (!filter.node.hidden) parts.push(filter.node)
+    parts.push(...rows.map(row => row.node))
     const statuses = Object.entries(entity.statuses ?? {})
     const effects = view.role === 'gm' && statusControls(entity, view)
     if (effects) parts.push(effects.list)
@@ -484,7 +493,7 @@ export function dialogs({ layer, body, status, api, update, report, dispatch, ch
         effect.dataset.runner = 'statusName'
         const row = formRow(t('Статус'), effect, t('Наложить'), () => ({ kind: 'apply', actor, status: effect.value }))
         row.querySelector('button').dataset.runner = 'applyStatus'
-        parts.push(row)
+        parts.push(optionFinder(effect, 'status', t('Статус'), row))
       }
     }
     show('sheet', entity.label, ...parts)

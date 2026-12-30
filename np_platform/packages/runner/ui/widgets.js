@@ -130,6 +130,130 @@ export function select(items, value) {
   return field
 }
 
+const minFilterRows = 8
+
+// Each term may match a different visible part of a name or value.
+export const searchTerms = text => text.trim().toLowerCase().split(/\s+/).filter(Boolean)
+export function matchesTerms(terms, ...parts) {
+  if (!terms.length) return true
+  const text = parts.join(' ').toLowerCase()
+  return terms.every(part => text.includes(part))
+}
+
+// Search only the actual values supplied by the current role. Including the
+// candidate lists here would make every reference match every possible owner.
+export function fieldKeywords(entry) {
+  const values = []
+  const add = (name, label, value) => {
+    values.push(name, label)
+    if (value != null && typeof value !== 'object') values.push(value)
+    else if (Array.isArray(value)) {
+      for (const item of value) if (item != null && typeof item !== 'object') values.push(item)
+    }
+  }
+  if (Array.isArray(entry.fields)) {
+    for (const field of entry.fields) add(field.name, field.label, field.value)
+  } else {
+    for (const [name, value] of Object.entries(entry.fields ?? {})) add(name, entry.fieldInfo?.[name]?.label, value)
+  }
+  return values.join(' ')
+}
+
+export function matchesSource(terms, source) {
+  if (matchesTerms(terms, source.id, source.type, source.label)) return true
+  return matchesTerms(terms, source.id, source.type, source.label, fieldKeywords(source))
+}
+
+function finder(title, update, choose) {
+  const field = input('', 'search', title)
+  field.setAttribute('aria-label', title)
+  const count = span('rn-muted')
+  count.setAttribute('role', 'status')
+  const node = box('rn-finder', field, count)
+  const refresh = (reset = false) => {
+    if (reset) field.value = ''
+    const terms = searchTerms(field.value)
+    const n = update(terms)
+    count.hidden = !terms.length
+    count.textContent = !terms.length ? '' : n ? t('Найдено · {n}', { n }) : t('Ничего не найдено.')
+  }
+  field.addEventListener('input', e => { e.stopPropagation(); refresh() })
+  field.addEventListener('keydown', e => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'Escape' && field.value) {
+      e.stopPropagation()
+      e.preventDefault()
+      refresh(true)
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) choose(e.key === 'Enter')
+    }
+  })
+  return { node, field, refresh }
+}
+
+// Filtering never changes the selected value, even if it is not among the
+// matches. Only an explicit Enter or a choice in the native list commits it.
+export function optionFinder(control, name, title, child = control) {
+  if (!control.options || control.options.length < minFilterRows) return child
+  let first
+  const search = finder(t('Поиск · {name}', { name: title }), terms => {
+    first = undefined
+    let count = 0
+    for (const option of control.options) {
+      option.hidden = !matchesTerms(terms, option.text, option.value)
+      if (!option.hidden && !option.disabled && option.value) {
+        count++
+        first ??= option
+      }
+    }
+    return count
+  }, enter => {
+    if (control.disabled || search.field.value.trim() && !first) return
+    if (enter && first && search.field.value.trim()) {
+      control.value = first.value
+      search.refresh(true)
+      control.focus()
+      control.dispatchEvent(new Event('input', { bubbles: true }))
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+    } else control.focus()
+  })
+  search.field.dataset.findOptions = name
+  search.field.setAttribute('aria-description', t('Enter выбирает первое совпадение. Esc очищает поиск.'))
+  control.addEventListener('change', () => search.refresh(true))
+  return box('rn-search-options', search.node, child)
+}
+
+// A field filtered from the screen is still part of the edit. The "hidden"
+// attribute keeps its separate meaning for position fields supplied by the map.
+export function fieldFinder(name, rows) {
+  let first
+  const search = finder(t('Поле или значение'), terms => {
+    first = undefined
+    let count = 0
+    const entries = rows().filter(row => !row.node.hidden)
+    search.node.hidden = entries.length < minFilterRows
+    if (search.node.hidden) search.field.value = ''
+    for (const row of entries) {
+      const match = search.node.hidden || !terms.length || matchesTerms(terms, row.key, row.text())
+      row.node.classList.toggle('rn-filtered-field', !match)
+      if (match) {
+        count++
+        first ??= row.node
+      }
+    }
+    return count
+  }, () => {
+    const edit = first?.querySelector('input:enabled, select:enabled, textarea:enabled')
+    if (edit) edit.focus()
+    else first?.scrollIntoView({ block: 'nearest' })
+  })
+  search.field.dataset.findFields = name
+  search.refresh()
+  return search
+}
+
 export const label = (title, control) => el('label', 'rn-label', span('', title), control)
 
 // During a handoff, the role changes before large images finish crossing

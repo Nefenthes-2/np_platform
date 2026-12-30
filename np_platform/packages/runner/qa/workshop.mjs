@@ -83,8 +83,11 @@ async function setup() {
         view: { sessionId: 's0', revision: 3, role }, extras: denied ? {} : { workshop: true },
       }
       window.changed = () => workshop.update(state)
+      // The real table sends the newly permitted objects together with its
+      // new session id. Receiving a preview alone must not select anything.
+      const currentObjects = () => Object.fromEntries(list.entities.map(row => [row.id, structuredClone(row)]))
       window.replace = () => {
-        state.view = { ...state.view, sessionId: 's' + (Number(state.view.sessionId.slice(1)) + 1) }
+        state.view = { ...state.view, entities: currentObjects(), sessionId: 's' + (Number(state.view.sessionId.slice(1)) + 1) }
         changed()
       }
       const makeEntity = (id, label, blank = false) => ({ id, label, type: blank ? 'NPBlank' : 'Scout',
@@ -137,6 +140,7 @@ async function setup() {
         list.entities.push(makeEntity('copy_' + i, 'Лев ' + i))
         list.formulas.push({ ...list.formulas[1], id: 'expr' + i, label: 'Урон ' + i })
       }
+      state.view.entities = currentObjects()
       const api = { async exchange(op, data, sessionId) {
         if (state.view.role !== 'gm' || !state.extras?.workshop || sessionId !== state.view.sessionId)
           throw Error('Wrong seat')
@@ -229,6 +233,39 @@ async function fit(width, height) {
       d.scrollHeight <= d.clientHeight + 1, overflowing]
   })
   assert.deepEqual(bounds, [true, true, []], 'Window at ' + width + '×' + height + ' ' + JSON.stringify(bounds))
+}
+
+async function filteredCustom() {
+  await start({ empty: true })
+  for (let i = 0; i < 10; i++) {
+    await click('add-field')
+    await by('custom-name').last().fill('поле_' + i)
+  }
+  const filter = page.locator('[data-find-fields=custom]')
+  const last = by('custom-name').last()
+  const value = by('custom-value').first()
+  await last.fill('поле_0')
+  await filter.fill('поле_3')
+  assert.ok(await last.isHidden())
+  await click('preview')
+  assert.ok(await last.evaluate(e => e === document.activeElement && e.getAttribute('aria-invalid') === 'true'))
+  assert.equal(await filter.inputValue(), '')
+  await last.fill('поле_9')
+  await value.fill('')
+  await filter.fill('поле_9')
+  assert.ok(await value.isHidden())
+  await click('preview')
+  assert.ok(await value.evaluate(e => e === document.activeElement && e.getAttribute('aria-invalid') === 'true'))
+  assert.equal(await count('preview'), 0)
+  await value.fill('12.5')
+  await filter.fill('поле_2')
+  await preview()
+  const { custom } = await edit()
+  assert.equal(custom.length, 10)
+  assert.equal(custom[0].value, 12.5)
+  assert.equal(custom[9].name, 'поле_9')
+  await click('back')
+  await click('cancel')
 }
 
 async function blank() {
@@ -894,6 +931,7 @@ async function fitAfterReopen() {
 
 try {
   await setup()
+  await filteredCustom()
   await blank()
   await revisitBlank()
   await firstMap()

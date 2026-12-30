@@ -16,7 +16,8 @@ const page = await browser.newPage({ viewport: { width: 1024, height: 680 }, ser
 const errors = []
 page.on('pageerror', err => errors.push(err.message))
 page.setDefaultTimeout(7500)
-const origin = 'http://workshop.invalid'
+// np://desktop is a secure context. Match it so real request IDs work here too.
+const origin = 'https://workshop.invalid'
 const status = game => game.table.status()
 const sid = game => status(game).view.sessionId
 const list = game => game.exchange('workshop.list', {}, sid(game))
@@ -38,6 +39,7 @@ async function setup() {
     return route.fulfill({ contentType: response.headers.get('content-type'), body: Buffer.from(await response.arrayBuffer()) })
   })
   await page.goto(origin)
+  assert.ok(await page.evaluate(() => isSecureContext && typeof crypto.randomUUID === 'function'))
 }
 
 async function until(condition) {
@@ -236,8 +238,14 @@ async function fillBlank(key) {
     await click('convert')
     await by('custom-value').fill('99')
     await click('source', template.id)
-    await by('hidden').uncheck()
-    await by('participant').uncheck()
+    // Conversion cannot drop the original visibility or participation.
+    // These are now explained, read-only flags on a hidden participant.
+    for (const key of ['hidden', 'participant']) {
+      const field = by(key)
+      assert.ok(await field.isChecked())
+      assert.ok(await field.isDisabled())
+      assert.ok(await field.getAttribute('aria-description'))
+    }
     await by('label').fill('Игнорировать')
     if (await by('place').count()) await by('place').check()
     const before = owner.download()

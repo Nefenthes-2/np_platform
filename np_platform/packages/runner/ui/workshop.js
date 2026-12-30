@@ -88,7 +88,7 @@ function checkList(data) {
 // An apply crosses a session boundary. The status notification and the RPC
 // reply can arrive in either order. Never let a late reply select an object
 // in another room, in a second replacement, or under a new dialog.
-export function workshopWindow({ screen, api, status, report, select }) {
+export function workshopWindow({ screen, api, status, report, select, openSheet }) {
   let active, pending, disposed = false
 
   function advance(next) {
@@ -290,6 +290,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
       if (busy || !observe(status()) || stale) return
       close()
       select(id)
+      openSheet?.(id)
     }
 
     async function load() {
@@ -376,10 +377,22 @@ export function workshopWindow({ screen, api, status, report, select }) {
       } catch (reason) {
         if (observe(status()) && !stale) {
           error(reason.message)
-          const row = [...stage.querySelectorAll('.rn-ws-field')].find(el => el.dataset.field === reason.workshopField)
-          const invalid = row?.querySelector('input, textarea, select, button') ??
+          const row = reason.workshopField && [...stage.querySelectorAll('.rn-ws-field')]
+            .find(el => el.dataset.field === reason.workshopField)
+          const custom = Number.isInteger(reason.workshopCustom) && stage.querySelectorAll('.rn-ws-custom')[reason.workshopCustom]
+          const invalid = (custom && [...custom.querySelectorAll('[data-workshop]')]
+            .find(el => el.dataset.workshop === reason.workshopControl)) ||
+            row?.querySelector('input:not([type=search]), textarea, select, button') ||
             stage.querySelector('input:invalid, select:invalid')
           if (invalid) {
+            if (invalid.closest('.rn-filtered-field')) {
+              const search = stage.querySelector(custom ? '[data-find-fields=custom]' : '[data-find-fields=template]')
+              if (search) {
+                search.value = ''
+                search.dispatchEvent(new Event('input'))
+              }
+            }
+            focus = invalid
             invalid.setAttribute('aria-invalid', 'true')
             invalid.focus()
           }
