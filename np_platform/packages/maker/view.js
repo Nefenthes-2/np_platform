@@ -6,6 +6,7 @@ import { resourceErrors } from './resources.js'
 import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { clearSelection, reconcileSelection, updateSelection } from './selection.js'
+import { draftPanel, finishInputFirst, forgetInspector, hasInspectorInput } from './inspector-draft.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
 import { mapDialog, mapPage, partyStrip, tools, unitCostShown } from './map.js'
@@ -369,7 +370,7 @@ export function mountMaker(root, bridge) {
     }
     const left = el('aside', 'mk-left', page.left)
     const main = el('section', 'mk-main', page.main)
-    const side = box('mk-inspector', page.side)
+    const side = box('mk-inspector', draftPanel(ctx), page.side)
     left.dataset.scroll = 'left'
     main.dataset.scroll = 'main'
     side.dataset.scroll = 'inspector'
@@ -503,6 +504,7 @@ export function mountMaker(root, bridge) {
     }
     for (const modal of root.querySelectorAll('dialog[open]')) modal.close()
     toast.hidden = true
+    forgetInspector(ctx)
     ctx.draft.registry.close()
     ctx.draft = next
     needsPath = fresh
@@ -531,6 +533,7 @@ export function mountMaker(root, bridge) {
       ' · ' + result.path
   }
   function save(asCopy = false) {
+    if (finishInputFirst(ctx)) return
     return exclusive(async () => {
       const draft = ctx.draft, value = ctx.source
       const result = await api.saveDraft(value, asCopy || needsPath)
@@ -547,6 +550,7 @@ export function mountMaker(root, bridge) {
   // Change documents only after desktop has checked and saved a separate copy.
   // Its undo history must never cross back into a legacy folder.
   async function savePackCopy(before, candidate) {
+    check(!hasInspectorInput(ctx), 'Примените или отмените ввод в инспекторе.')
     check(!busy && !destroyed && before === ctx.source, 'Проект изменился. Откройте настройки заново.')
     check(before.pack_format === undefined && candidate.pack_format === 2, 'Проверьте формат пакетов.')
     busy = true
@@ -571,6 +575,7 @@ export function mountMaker(root, bridge) {
     if (draft === ctx.source && !ctx.checking) message(ok ? 'Проверка пройдена' : 'Нажмите на ошибку в журнале справа.', !ok)
   }
   function launch(exporting) {
+    if (finishInputFirst(ctx)) return
     return exclusive(async () => {
       const value = ctx.source
       const valid = await (ctx.checking ? pending : inspect())
@@ -585,7 +590,7 @@ export function mountMaker(root, bridge) {
     })
   }
   function discard(run) {
-    if (ctx.draft.dirty) confirmEdit(ctx, 'Заменить проект без сохранения?', 'При замене проекта несохранённые изменения будут потеряны.',
+    if (ctx.draft.dirty || hasInspectorInput(ctx)) confirmEdit(ctx, 'Заменить проект без сохранения?', 'При замене проекта несохранённые изменения будут потеряны.',
       'Продолжить без сохранения', run)
     else run()
   }
@@ -700,7 +705,7 @@ export function mountMaker(root, bridge) {
         run = () => go({ tool: 'select', visionId: null })
       else if (state.page === 'map' && (state.cursor || state.readyToPlace || state.inspectedZone != null) ||
                ['map', 'entities'].includes(state.page) && state.id)
-        run = () => go({ ...clearSelection(), mapFocus: null })
+        run = () => go(clearSelection())
     } else if (event.altKey && pages[index]) run = () => go({ page: pages[index][0] })
     else if (['F1', 'F5', 'F7'].includes(event.code)) run = { F1: help, F5: ctx.preview, F7: validate }[event.code]
     else if (!editing) {
@@ -725,9 +730,10 @@ export function mountMaker(root, bridge) {
   return {
     load: (source, guide) => load(source, false, guide), loadBlank: source => load(source, true),
     name: () => ctx.source.name,
-    source: () => ctx.draft.document(), dirty: () => ctx.draft.dirty, markSaved,
+    source: () => ctx.draft.document(), dirty: () => ctx.draft.dirty || hasInspectorInput(ctx), markSaved,
     destroy() {
       destroyed = true
+      forgetInspector(ctx)
       ctx.draft.registry.close()
       token++
       clearTimeout(toastTimer)

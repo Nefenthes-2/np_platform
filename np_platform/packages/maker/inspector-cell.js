@@ -6,6 +6,7 @@ import { materialAt, opaqueAt } from './landscape.js'
 import { graphButton } from './atlas-forms.js'
 import { hideZone, zoneDialog } from './zones.js'
 import { cellMenu } from './map-menu.js'
+import { editCellButton } from './inspector-fields.js'
 import { active, badge, box, button, el, hint, mini, row, span, stack } from './ui.js'
 import { clearSelection, pointSelection, selectionKind } from './selection.js'
 import { inspectorUI, literal, targetButtons, targetsAt, xy, zoneKind, zoneLabel } from './selection-ui.js'
@@ -89,7 +90,7 @@ function zoneFacts(ctx, { zone, index, layer }, point) {
     row(badge([span('', 'Клетки'), ' · ', list(zone.cells).length]), zone.hidden && badge('Скрыто от игроков')),
     row(edit, paint, toggle), portal && graphButton(ctx, zone.id),
     layer && facts([
-      ['Оформление', visual ? literal(visual.color + ' · ' + Math.round(100 * visual.opacity) + '%') : 'Нет'],
+      ['Оформление', visual ? literal(visual.color + ' · ' + Math.round(100 * visual.opacity) + '%') : 'Без оформления'],
       own(logic, 'passable') && ['Проход', pass(logic.passable)],
       own(logic, 'cost') && ['Цена', literal(logic.cost)],
       own(logic, 'visibility') && ['Видимость', visibility(logic.visibility)],
@@ -130,7 +131,8 @@ export function cellPanel(ctx, tiles, placement, point, removePiece) {
   const title = row ? zoneKind(row.zone) : state.id ? 'Фигура' : ['Клетка', ' ', literal(xy(point))]
   const pieces = targets.ids.length > (state.id ? 1 : 0) && box('mk-cell-targets',
     targetButtons(ctx, placement, targets, { includeCell: !!state.id, includeLayers: false }))
-  const location = !state.id && stack(row && zoneFacts(ctx, row, point), cellFacts(ctx, tiles, placement, targets))
+  const location = !state.id && stack(row && zoneFacts(ctx, row, point), cellFacts(ctx, tiles, placement, targets),
+    !row && editCellButton(ctx, point))
   const others = stack(pieces, (!state.id || targets.rows.length > 0) && layers(ctx, targets))
   return { title, menu, location, others }
 }

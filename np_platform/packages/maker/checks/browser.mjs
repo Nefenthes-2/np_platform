@@ -18,6 +18,7 @@ import { checkCartography } from './cartography.mjs'
 import { checkZoneLayers } from './zone-layers.mjs'
 import { checkMapCatalog } from './map-catalog.mjs'
 import { checkInspector } from './inspector.mjs'
+import { checkInspectorInput } from './inspector-input.mjs'
 import { checkFrontier } from './frontier.mjs'
 import { checkGenerators } from './generators.mjs'
 import { checkSheets } from './sheets.mjs'
@@ -184,8 +185,10 @@ try {
     opened = null
     folder = join(scratch, 'inspector')
     exported = join(scratch, 'inspector.npprj')
-    await checkInspector({ page, $, press, field, modal, button, tick, load, dirty, source,
-      submit, viewportCheck, exports, library })
+    const tools = { page, $, press, field, modal, button, tick, load, dirty, source,
+      submit, viewportCheck, exports, library, saves }
+    await checkInspector(tools)
+    await checkInspectorInput(tools)
   }
   if (run('layers')) {
     opened = null

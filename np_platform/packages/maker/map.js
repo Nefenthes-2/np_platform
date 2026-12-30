@@ -4,7 +4,8 @@ import {
 import {
   configureMap, mapErrors, placeable, positions, presenceFields, rectangular, terrainOf,
 } from './board.js'
-import { appearanceDialog, stats } from './entities.js'
+import { appearanceDialog } from './entities.js'
+import { propertyList } from './inspector-fields.js'
 import { isBlankEntity } from './entity-library.js'
 import { blankSection, libraryControls } from './entity-library-forms.js'
 import { boardPatch, otherBoards } from './atlas.js'
@@ -204,8 +205,9 @@ function inspector(ctx, tiles, placement, errors) {
       hint('Для появления по условию добавьте типу поле Boolean.'),
     others,
     errors.length > 0 && button(errors[0].message, 'alert', () => ctx.jump(errors[0]), 'mk-error'),
-    tool !== 'place' && [catalog, selectFigure],
-    entity && stats(ctx, id, entity),
+    tool !== 'place' && catalog,
+    entity && !blank && propertyList(ctx, [id]),
+    tool !== 'place' && selectFigure,
     button('Новая сущность', 'plus', () => ctx.newEntity(entity?.type)),
     !Array.isArray(map.terrain) && button('Сетка · ' + map.terrain.id + '.' + map.terrain.field, 'link',
       () => ctx.go({ page: 'entities', id: map.terrain.id, layer: null }), 'mk-subtle'))
