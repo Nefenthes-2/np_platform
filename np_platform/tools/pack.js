@@ -75,7 +75,7 @@ async function assemble(component) {
     'maker.html', 'maker-app.js', 'inspect.js', 'try-action.js', 'smoke-maker.js', 'smoke-packs-maker.js', 'pack-inspector.js',
   ]
   const table = [
-    'workshop.js', 'workshop-catalog.js', 'workshop-layer.js', 'workshop-edits.js', 'workshop-formulas.js',
+    'workshop.js', 'workshop-catalog.js', 'workshop-layer.js', 'workshop-edits.js', 'workshop-formulas.js', 'workshop-access.js',
     'app.js', 'index.html', 'edition.js', 'excursion.js', 'excursion-entities.js', 'game.js',
     'generator-library.js', 'practice.js', 'training.js', 'sound.js', 'sound-set.js', 'smoke-audio.js', 'smoke-runner.js',
     'smoke-packs-runner.js',
@@ -84,7 +84,7 @@ async function assemble(component) {
   ]
   const specific = suite ? [...editor, ...table, 'maker-profile.js', 'maker-english.js', 'maker-english-guide.js',
     'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs',
-    'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js',
+    'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js', 'smoke-platform-access.js',
   ] : component === 'maker' ? editor : table
   await mkdir(join(app, 'desktop'))
   for (const file of [...common, ...specific]) {

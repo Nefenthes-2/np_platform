@@ -85,14 +85,20 @@ if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
 $platformModules = @('desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
-    'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
+    'desktop/smoke-platform-access.js', 'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
 $makerModules = @('desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
+    'packages/maker/access.js', 'packages/maker/access.css', 'packages/maker/export-access.js',
     'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
 $tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
+    'desktop/workshop-access.js', 'packages/runner/ui/workshop-access.js', 'packages/runner/ui/entity-preview.js',
+    'packages/runner/ui/action-access.js', 'packages/runner/locales/action-access.js',
+    'packages/runner/ui/widgets.js', 'packages/runner/ui/board.js', 'packages/runner/view.js', 'packages/runner/style.css',
     'desktop/workshop-edits.js', 'desktop/workshop-formulas.js', 'packages/runner/ui/workshop.js',
     'packages/runner/ui/workshop.css', 'packages/runner/src/paper.js', 'packages/runner/ui/paper.js',
     'packages/runner/ui/paper-board.js', 'packages/runner/ui/paper.css', 'packages/runner/locales/paper.js')
 $projectModules = @('packages/project/blank-type.js', 'packages/project/src/blank-project.js',
+    'desktop/escape.js', 'desktop/hints.js', 'desktop/theme.css', 'packages/shared/entity-access.js',
+    'packages/engine/src/access.js', 'packages/engine/src/costs.js', 'packages/project/src/access.js',
     'packages/project/src/template-catalog.js', 'packages/shared/entity-group.js', 'packages/engine/src/workshop.js',
     'desktop/blank-source.js', 'desktop/blank-dialog.js', 'desktop/blank-dialog.css', 'desktop/open-rules.js',
     'desktop/playable.js', 'packages/project/src/overlays.js', 'packages/project/src/pack-inputs.js',
