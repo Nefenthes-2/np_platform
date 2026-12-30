@@ -104,6 +104,19 @@ function notebook(index, version) {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
+  // A native confirm blocks palette changes and cannot use the guide colours.
+  const replace = $('#replace-notes')
+  replace.onkeydown = event => event.stopPropagation()
+  for (const button of replace.querySelectorAll('button')) button.onclick = () => replace.close(button.value)
+  window.addEventListener('hashchange', () => { if (replace.open) replace.close('cancel') })
+  async function confirmReplacement(count) {
+    $('#matches').textContent = count
+    replace.returnValue = 'cancel'
+    replace.showModal()
+    await new Promise(resolve => replace.addEventListener('close', resolve, { once: true }))
+    return replace.returnValue === 'replace'
+  }
+
   function render(area) {
     area.append(el('h1', '', 'Мои заметки'), el('p', 'muted',
       'Сохраните JSON, чтобы перенести отметки в другой браузер. Для чтения и обсуждения скачайте Markdown.'))
@@ -121,20 +134,23 @@ function notebook(index, version) {
     result.setAttribute('role', 'status')
     input.onchange = async () => {
       const file = input.files[0]
-      if (!file) return
+      if (!file || input.disabled) return
+      input.disabled = true
       try {
         if (file.size > 64 * 1024 * 1024) throw Error('Файл больше 64 МиБ.')
         const next = decode(JSON.parse(await file.text()))
         if (!next.size) throw Error('В файле нет заметок к шагам этого сборника.')
         const replaced = [...next.keys()].filter(id => entries.has(id)).length
-        if (replaced && !confirm('Заменить существующие заметки из файла? Совпало записей — ' + replaced + '.')) return
+        if (!input.isConnected) return
+        if (replaced && !(await confirmReplacement(replaced))) return
+        if (!input.isConnected) return
         for (const [id, value] of next) entries.set(id, value)
         save()
         area.replaceChildren(homeLink())
         render(area)
         area.querySelector('[role=status]').textContent = 'Прочитано записей · ' + next.size
       } catch (e) { result.textContent = e instanceof SyntaxError ? 'Нужен корректный JSON.' : e.message }
-      finally { input.value = '' }
+      finally { input.value = ''; input.disabled = false }
     }
     tools.append(md, json, control('Загрузить JSON', () => input.click()), input)
     area.append(tools, result)

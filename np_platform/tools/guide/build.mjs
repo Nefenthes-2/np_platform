@@ -42,6 +42,7 @@ const content = chapters.flatMap(({section, source, role, steps}) =>
   }))
 assert.equal(new Set(content.map(s => s.id)).size, content.length)
 const html = read(join(root, 'guide.html'), 'utf8')
+  .replace('@@THEME@@', () => read(join(root, 'theme.html'), 'utf8'))
   .replaceAll('@@EDITION@@', edition)
   .replaceAll('@@TITLE@@', title)
   .replaceAll('@@VERSION@@', version)

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' file:;media-src blob:;object-src 'none';base-uri 'none';form-action 'none'">
 <title>NP · Руководства</title>
+@@THEME@@
 <style>@@STYLE@@</style>
 </head>
 <body>
@@ -85,6 +86,14 @@
 <dialog id="zoom" aria-labelledby="picture-title">
   <div class="row bigbar"><b id="picture-title"></b><button data-show>Убрать стрелки</button><button id="scale">Крупнее</button><button id="close" aria-label="Закрыть (Esc)"><svg class="icon"><use href="#i-close"/></svg>Закрыть</button></div>
   <div id="stage"><button class="scene" id="enlarge" aria-label="Изменить масштаб"><img alt=""><svg aria-hidden="true"></svg></button></div>
+</dialog>
+<dialog id="replace-notes" aria-labelledby="replace-title" aria-describedby="replace-text">
+  <h2 id="replace-title">Заменить заметки?</h2>
+  <p id="replace-text">Совпадений с вашими записями — <b id="matches"></b>. Для этих шагов текст и отметки будут взяты из файла. Остальные ваши записи сохранятся.</p>
+  <div class="row wrap-row">
+    <button type="button" value="cancel" autofocus>Отмена</button>
+    <button type="button" value="replace" class="primary">Заменить</button>
+  </div>
 </dialog>
 <noscript>Для поиска и просмотра шагов откройте index.html в браузере с включённым JavaScript. Интернет не нужен.</noscript>
 <script id="downloads" type="application/json">@@DOWNLOADS@@</script>

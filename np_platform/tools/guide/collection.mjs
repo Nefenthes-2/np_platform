@@ -91,14 +91,15 @@ export async function buildCollection({ inputs, output, version, frames } = {}) 
   await mkdir(root, { recursive: true })
   if ((await readdir(root)).length) throw Error('Папка сборника должна быть пустой. Существующие файлы сохранены.')
   const { data, images, files, replaced } = await collectGuides(inputs, { version, frames })
-  const [template, style, notes, view] = await Promise.all([
-    'collection.html', 'collection.css', 'collection-notes.js', 'collection-view.js',
+  const [template, theme, style, notes, view] = await Promise.all([
+    'collection.html', 'theme.html', 'collection.css', 'collection-notes.js', 'collection-view.js',
   ].map(source))
   const json = JSON.stringify(data).replaceAll('<', '\\u003c')
   // file: links to sibling documents navigate away in Chromium even with
   // download="...". Keep these few approved workshop files once in the page.
   const downloads = Object.fromEntries([...files].map(([key, file]) => [key, file.bytes.toString('base64')]))
-  const html = template.replace('@@STYLE@@', () => style).replace('@@VIEW@@', () => notes + '\n' + view)
+  const html = template.replace('@@THEME@@', () => theme)
+    .replace('@@STYLE@@', () => style).replace('@@VIEW@@', () => notes + '\n' + view)
     .replace('@@DOWNLOADS@@', () => JSON.stringify(downloads)).replace('@@DATA@@', () => json)
 
   // Publish the entry point last. Never reuse an earlier release directory.

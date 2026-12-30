@@ -1,0 +1,94 @@
+<style>
+/* Runner colours, inlined so both guide formats work without the application. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1b1c; --paper: #15292a; --surface: #203637;
+  --ink: #f2e7ca; --muted: #a8b6a8; --line: #675b40;
+  --gold: #e5bc70; --accent: #76c6ae; --danger: #ed927b;
+  --edge: color-mix(in srgb, var(--muted) 55%, var(--line));
+  --rule: color-mix(in srgb, var(--line) 62%, var(--paper));
+  --raised: linear-gradient(160deg, var(--surface), var(--paper));
+  --chosen: color-mix(in srgb, var(--gold) 19%, var(--paper));
+  --result: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  --warning: color-mix(in srgb, var(--danger) 12%, var(--paper));
+  --stage: color-mix(in srgb, var(--bg) 80%, black);
+  --heading: color-mix(in srgb, var(--gold) 35%, var(--ink));
+  background: var(--bg);
+  accent-color: var(--accent);
+  scrollbar-color: var(--edge) var(--bg);
+}
+:root[data-np-theme=night] {
+  --bg: #0a1020; --paper: #131f38; --surface: #25395b;
+  --ink: #edf4ff; --muted: #b7c8e3; --line: #5e769c;
+  --gold: #b7caff; --accent: #75dffa; --danger: #ff9a94;
+}
+:root[data-np-theme=garnet] {
+  --bg: #1a0e17; --paper: #331b29; --surface: #512838;
+  --ink: #ffefee; --muted: #e6c6d0; --line: #a26d71;
+  --gold: #ffcb89; --accent: #ffa8bd; --danger: #ffa18b;
+}
+::selection { background: var(--gold); color: var(--bg) }
+textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
+select option { background: var(--paper); color: var(--ink) }
+#guide-theme {
+  flex: none;
+  padding: 6px 5px 6px 23px;
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  background: radial-gradient(circle at 12px 50%, var(--accent) 4px, transparent 5px), var(--paper);
+}
+#guide-theme:hover { border-color: var(--accent) }
+@media (max-width: 480px) {
+  #guide-theme { font-size: 12px; padding-right: 1px; min-height: 32px }
+}
+</style>
+<script>
+// Set the root before first paint. Never reload the page or rebuild a lesson
+// when the host changes the palette, even while the reader is editing a note.
+(() => {
+  const themes = new Map([['emerald', 'Изумруд'], ['night', 'Полночь'], ['garnet', 'Гранат']])
+  const file = location.protocol === 'file:'
+  const requested = new URLSearchParams(location.search).get('theme')
+  const offline = file && !themes.has(requested)
+  const key = file ? 'np.guide.theme.v1' : 'np.runner.preferences.v1'
+  const root = document.documentElement
+  let picker
+
+  function stored() {
+    try {
+      const value = localStorage.getItem(key)
+      return file ? value : JSON.parse(value)?.theme
+    } catch { return null }
+  }
+  function apply(value) {
+    if (!themes.has(value)) return
+    root.dataset.npTheme = value
+    if (picker) picker.value = value
+  }
+  apply('emerald')
+  apply(themes.has(requested) ? requested : stored())
+  window.addEventListener('np-guide-theme', event => apply(event.detail))
+  if (!file || offline) {
+    window.addEventListener('storage', event => {
+      if (event.key !== key && event.key !== null) return
+      const value = stored()
+      apply(themes.has(value) ? value : 'emerald')
+    })
+  }
+  if (offline) document.addEventListener('DOMContentLoaded', () => {
+    picker = document.createElement('select')
+    picker.id = 'guide-theme'
+    picker.title = 'Тема руководства'
+    picker.setAttribute('aria-label', picker.title)
+    for (const [value, label] of themes) picker.add(new Option(label, value))
+    picker.value = root.dataset.npTheme
+    picker.onchange = () => {
+      apply(picker.value)
+      try { localStorage.setItem(key, picker.value) } catch { /* Available until the page closes. */ }
+    }
+    document.getElementById('toc').before(picker)
+  })
+})()
+</script>
