@@ -1,6 +1,6 @@
 {
   "name": "np-platform",
-  "version": "0.9.51",
+  "version": "0.9.60",
   "description": "NP Maker и NP Runner · настольная платформа для авторов и ведущих",
   "private": true,
   "type": "module",
