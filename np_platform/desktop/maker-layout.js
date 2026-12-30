@@ -242,16 +242,31 @@ export function layoutMaker({ ctx, panel, left, side, right, toolbar, party }) {
 // Native forms retain their submit, focus trap and dismissal behavior.
 // Only the unoccupied part of the title bar starts a drag.
 export function movableForms(root) {
+  const resize = new ResizeObserver(items => {
+    for (const { target } of items) {
+      if (!target.isConnected || !target.open) resize.unobserve(target)
+      else if (target.dataset.moved) {
+        const { left, top } = target.getBoundingClientRect()
+        place(target, left, top)
+      }
+    }
+  })
   function place(dialog, x, y) {
     const w = dialog.offsetWidth, h = dialog.offsetHeight
     const left = Math.max(0, Math.min(innerWidth - w, x))
     const top = Math.max(0, Math.min(innerHeight - h, y))
     Object.assign(dialog.style, { position: 'fixed', inset: 'auto', margin: '0', left: px(left), top: px(top) })
+    if (!dialog.dataset.moved) resize.observe(dialog)
     dialog.dataset.moved = 'true'
   }
   function recenter(dialog) {
     for (const k of ['position', 'inset', 'margin', 'left', 'top']) dialog.style[k] = ''
+    resize.unobserve(dialog)
     delete dialog.dataset.moved
+    if (dialog.dataset.sized) {
+      dialog.style.width = dialog.style.height = ''
+      delete dialog.dataset.sized
+    }
   }
   const header = e => !e.target.closest('button,input,textarea,select,a') &&
     e.target.closest('dialog.mk-dialog > .mk-form > .mk-heading')
@@ -262,15 +277,32 @@ export function movableForms(root) {
   root.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !e.isPrimary) return
     const bar = header(e)
-    if (!bar) return
-    const dialog = bar.closest('dialog')
+    const dialog = bar ? bar.closest('dialog') : e.target.closest('dialog.mk-dialog')
+    if (!dialog) return
     const bounds = dialog.getBoundingClientRect()
-    const x = e.clientX - bounds.left, y = e.clientY - bounds.top
-    bar.setPointerCapture(e.pointerId)
-    bar.onpointermove = next => {
-      if (next.pointerId === e.pointerId) place(dialog, next.clientX - x, next.clientY - y)
+    if (!bar) {
+      // Only a form's corner is a grip. Don't capture clicks on the
+      // backdrop, a scroll bar or an embedded control.
+      const x = bounds.right - e.clientX, y = bounds.bottom - e.clientY
+      if (e.target !== dialog || x < 0 || y < 0 || x > 18 || y > 18 ||
+          !dialog.querySelector(':scope > .mk-form > .mk-modal-foot')) return
+      e.preventDefault()
     }
-    bar.onlostpointercapture = () => { bar.onpointermove = bar.onlostpointercapture = null }
+    const handle = bar || dialog
+    handle.setPointerCapture(e.pointerId)
+    const release = new AbortController()
+    handle.addEventListener('pointermove', next => {
+      if (next.pointerId !== e.pointerId) return
+      const dx = next.clientX - e.clientX, dy = next.clientY - e.clientY
+      if (bar) return place(dialog, bounds.left + dx, bounds.top + dy)
+      const w = Math.max(Math.min(460, bounds.width), Math.min(innerWidth - bounds.left, bounds.width + dx))
+      const h = Math.max(Math.min(270, bounds.height), Math.min(innerHeight - bounds.top, bounds.height + dy))
+      dialog.style.width = px(w)
+      dialog.style.height = px(h)
+      dialog.dataset.sized = 'true'
+      place(dialog, bounds.left, bounds.top)
+    }, { signal: release.signal })
+    handle.addEventListener('lostpointercapture', () => release.abort(), { once: true })
   })
   window.addEventListener('resize', () => {
     for (const dialog of root.querySelectorAll('dialog[open][data-moved]')) {

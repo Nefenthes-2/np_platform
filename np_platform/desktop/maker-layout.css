@@ -126,3 +126,19 @@
   cursor: grab; touch-action: none;
   &:active { cursor: grabbing }
 }
+.np-maker dialog.mk-dialog:has(> .mk-form > .mk-modal-foot) {
+  &::after {
+    content: "";
+    position: absolute;
+    right: 0; bottom: 0;
+    width: 16px; height: 16px;
+    background: linear-gradient(135deg, transparent 48%, var(--muted) 49% 54%, transparent 55% 65%, var(--muted) 66% 71%, transparent 72%);
+    cursor: nwse-resize;
+    touch-action: none;
+  }
+  &[data-sized] {
+    max-width: 98vw; max-height: 98vh;
+    & > .mk-form { height: 100%; max-height: 100% }
+    & > .mk-form > .mk-modal-body { flex: 1 1 auto }
+  }
+}
