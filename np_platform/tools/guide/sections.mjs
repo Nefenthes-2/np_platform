@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 // The same steps power the full manual and smaller, self-contained booklets.
 export function sections(flag) {
   if (flag === '--platform') return {
-    title: 'NP Platform · первые шаги, мастерская, доступ и Листочек',
-    chapters: ['platform.json', 'platform-maker.json', 'platform-access.json', 'platform-paper.json'].flatMap(file =>
+    title: 'NP Platform · стол, мастерская, карты, импорт, игроки и музыка',
+    chapters: ['platform.json', 'platform-table.json', 'platform-maker.json', 'platform-access.json', 'platform-paper.json'].flatMap(file =>
       JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))),
   }
   if (flag === '--packs') return {

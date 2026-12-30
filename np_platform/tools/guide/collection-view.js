@@ -499,6 +499,8 @@ function renderStep(row, previous = false) {
 
 function showFiles(area) {
   const hints = {
+    traveller: 'Лея · готовый персонаж', torches: 'Факелы · образец предмета',
+    shore: 'Припас на берегу · пакет для открытых правил', coast: 'Берег · карта 24 × 16',
     observatory: 'Обсерватория · игра без карты',
     source: 'Обсерватория · исходные правила',
     signal: 'Сигнал · проект для озвучивания',

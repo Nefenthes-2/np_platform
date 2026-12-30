@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readGuide, addFrame } from './legacy.mjs'
 import { adjustment, catalogue } from './legacy-topics.mjs'
+import { tableSamples } from '../../desktop/table-samples.js'
 import { updateText } from './legacy-updates.mjs'
 
 const source = name => readFile(new URL(name, import.meta.url), 'utf8')
@@ -42,6 +43,20 @@ export async function collectGuides(inputs, { version, frames } = {}) {
     for (const [key, file] of guide.files) files.set(key, file)
     for (const check of guide.checks) checks.set(check.id, check)
     replaced += mergeSteps(steps, guide.rows)
+  }
+  // Bind the new exercises only when their lesson is actually included.
+  // Never take arbitrary attachment names or bytes from the input HTML.
+  if (steps.has('t95-import')) {
+    const samples = tableSamples()
+    for (const [id, keys] of Object.entries({
+      import: ['traveller', 'torches', 'coast', 'shore'], actor: ['traveller'],
+      template: ['torches'], map: ['coast'], pack: ['shore'],
+    })) {
+      const row = steps.get('t95-' + id)
+      if (!row) continue
+      row.files = keys
+      for (const key of keys) files.set(key, samples[key])
+    }
   }
   const additions = frames ? JSON.parse(await readFile(frames, 'utf8')) : {}
   if (!additions || Array.isArray(additions) || typeof additions !== 'object') throw Error('Проверьте файл кадров.')
@@ -127,6 +142,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   }
   const [output, ...inputs] = args
   if (!output || !inputs.length)
-    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.4] [--frames=кадры.json]')
+    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.5] [--frames=кадры.json]')
   console.log(JSON.stringify(await buildCollection({ ...options, inputs, output }), null, 2))
 }

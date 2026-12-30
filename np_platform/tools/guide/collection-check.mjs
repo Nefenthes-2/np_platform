@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decodeProject, buildProject } from '../../packages/project/index.js'
+import { tableSamples } from '../../desktop/table-samples.js'
 import { readGuide } from './legacy.mjs'
 
 assert.ok(process.argv[2], 'node tools/guide/collection-check.mjs guides/index.html')
@@ -82,7 +83,9 @@ try {
   assert.deepEqual((await readdir(join(root, 'images'))).sort(), inventory.pictures)
   assert.deepEqual((await readdir(root)).sort(), ['images', 'index.html'])
   const workshop = process.argv[3] && await readGuide(process.argv[3])
-  if (workshop) assert.deepEqual([...workshop.files.values()].map(f => f.name).sort(), inventory.files)
+  const samples = inventory.files.includes('lea.npent') ? Object.values(tableSamples()) : []
+  const expectedFiles = [...(workshop?.files.values() ?? []), ...samples]
+  if (workshop) assert.deepEqual(expectedFiles.map(f => f.name).sort(), inventory.files)
   const { files, pictures, ...info } = inventory
   console.log({ ...info, files: files.length, images: pictures.length })
 
@@ -188,7 +191,8 @@ try {
   for (const filename of inventory.files) {
     const file = await download('#appendix [download="' + filename + '"]')
     assert.equal(file.name, filename)
-    if (workshop) assert.deepEqual(file.bytes, [...workshop.files.values()].find(f => f.name === filename).bytes)
+    const expected = expectedFiles.find(f => f.name === filename)
+    if (expected) assert.deepEqual(file.bytes, expected.bytes)
     if (filename.endsWith('.npprj')) assert.ok(buildProject(decodeProject(file.bytes)).id)
   }
   assert.equal(await page.locator('#appendix audio').count(), 3)

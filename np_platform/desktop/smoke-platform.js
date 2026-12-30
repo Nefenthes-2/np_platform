@@ -112,6 +112,13 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
     win.setContentSize(1366, 768)
     console.log('NP Platform · fullscreen passed')
   }
+  if (process.argv.includes('--smoke-platform-table')) {
+    const { tableTutorial } = await import('./smoke-platform-table.js')
+    await tableTutorial({ home, at, frames, testPath })
+    assert.deepEqual(issues, [])
+    console.log('NP Platform · placement, palette, imports, players and shared music passed')
+    return
+  }
   if (process.argv.includes('--smoke-platform-network')) {
     const { networkTour } = await import('./smoke-platform-tour.js')
     await networkTour({ home, at, frames, win })
