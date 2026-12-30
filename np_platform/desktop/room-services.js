@@ -221,11 +221,32 @@ export function roomServices({ storage, table, home, away, install, resetLibrary
     if (closed || move?.frozen()) throw Error(stopped)
   }
 
+  // A read-only Engine projection, drawn without switching seats. No access
+  // to another person's chat, files, invitation, or private sketchbook.
+  function playerView(seat, { player, revision }) {
+    const seats = people()
+    if (!seat.gm || !seats.some(m => m.id === seat.id && m.gm)) forbidden()
+    const session = (away() ?? home()).session
+    const gm = session.view('gm')
+    if (revision !== gm.revision) stale()
+    if (player !== null) {
+      if (typeof player !== 'string' || player === 'gm') forbidden()
+      const online = seats.some(m => m.id === player && !m.gm)
+      const local = !table().inRoom?.() && player.startsWith('local:') &&
+        Object.entries(gm.assignments ?? {}).some(([id, owner]) => owner === player && !gm.pending?.includes(id))
+      if (!online && !local) forbidden()
+    }
+    const view = session.view(player ?? randomUUID())
+    if (view.role !== 'player') forbidden()
+    return { view }
+  }
+
   async function exchange(seat, op, data) {
     if (!game || !home() || !seat || seat.sessionId !== (away() ?? home()).session.view('gm').sessionId) stale()
     try {
       if (op.startsWith('move.')) return await move.command(seat.id, op.slice(5), data)
       requireActive()
+      if (op === 'player.view') return playerView(seat, data)
       if (op === 'portal.vote') return votes.vote(seat, data)
       if (op.startsWith('workshop.')) return await workshop.command(seat, op, data)
       if (op === 'copy.selection') {
