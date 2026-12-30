@@ -7,6 +7,7 @@ import { inspect } from '../../../desktop/inspect.js'
 import { example } from '../../../desktop/examples.js'
 import { buildProject } from '../../project/index.js'
 import { createSession } from '../../engine/index.js'
+import { checkMapDrag } from './map-drag.mjs'
 
 function largeMap() {
   const draft = newProject('Перевал', 'pass')
@@ -46,6 +47,7 @@ function testView(game, remember) {
 
 export async function checkCartography({ page, $, press, button, field, source, dirty, load, tick,
   submit, viewportCheck, previews, exports, library }) {
+  await checkMapDrag({ page, $, source, dirty, load, tick, viewportCheck })
   const view = $('[data-maker="map-viewport"]')
   const prop = name => page.getByLabel(name, { exact: true })
   const tool = key => $('[data-tool="' + key + '"]').click()
@@ -116,7 +118,8 @@ export async function checkCartography({ page, $, press, button, field, source, 
   const close = await frame()
   const [afterX, afterY] = at(close, 80, 36)
   assert.ok(Math.hypot(afterX - px, afterY - py) < 2, 'zoom at pointer')
-  await drag([64, 48], [72, 50], { steps: 10 })
+  // Start on empty terrain. The fox at (64,48) now moves with the pointer.
+  await drag([63, 48], [71, 50], { steps: 10 })
   assert.ok((await frame()).left > close.left + 20)
   assert.ok(await old.evaluate(n => n.isConnected), 'pan and zoom reuse the same viewport')
   await key('0')

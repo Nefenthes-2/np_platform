@@ -1,5 +1,6 @@
 import { assetOf, catalogue, entityLabel, get, list, valuesOf } from './model.js'
 import { backgroundImage } from './asset-registry.js'
+import { markerPiece } from './board.js'
 import { visibilityMask } from '../engine/vision.js'
 import { cellBox, cellCenter, gridSize, hexPoints, isHex, neighbors } from '../engine/grid.js'
 import { hexCell, hexContour, hexCursor, hexGround, hexOverview } from './hex-paint.js'
@@ -307,7 +308,7 @@ function loadBackdrop(ctx, viewport, asset, redraw, notice) {
     notice.classList.toggle('mk-alert', status === 'error')
     notice.textContent = status === 'error' ? 'Подложка не загружена' :
       status === 'loading' ? 'Загрузка подложки…' : ''
-    notice.title = status === 'error' ? 'Откройте параметры сетки и выберите изображение.' : notice.textContent
+    notice.dataset.npHint = status === 'error' ? 'Откройте параметры сетки и выберите изображение.' : notice.textContent
   }
   const image = backgroundImage(asset)
   if (!image) {
@@ -351,7 +352,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
   const mini = el('canvas', 'mk-minimap')
   mini.style.setProperty('--ratio', Math.min(4, Math.max(0.5, extent.width / extent.height)))
   mini.setAttribute('aria-label', 'Навигатор карты. Щёлкните для перехода к месту.')
-  mini.title = 'Перетащите рамку или щёлкните по месту на карте'
+  mini.dataset.npHint = 'Перетащите рамку или щёлкните по месту на карте'
   for (const canvas of [ground, marks]) canvas.setAttribute('aria-hidden', 'true')
   viewport.append(ground, actors, marks)
   const nodes = new Map()
@@ -395,7 +396,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
   function cell(x, y) {
     const key = x + ',' + y
     const occupants = cells.get(key) || []
-    const id = occupants[0], index = zones.get(key)
+    const id = markerPiece(occupants, state.id), index = zones.get(key)
     const waiting = occupants.filter(key => reserve.has(key)).length
     const name = occupants.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
     const tip = [cellDescription(map, tiles, x, y, layer), name, index == null ? '' :
@@ -406,7 +407,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     if (layer?.ready) tile.dataset.number = layer.values[y][x]
     if (visible) tile.dataset.visible = String(!!visible[y * cols + x])
     tile.tabIndex = -1
-    tile.title = tip
+    tile.dataset.npHint = tip
     tile.setAttribute('aria-label', tip)
     if (classic) {
       const cost = tiles[y][x]
@@ -415,23 +416,45 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       tile.append(span('mk-cost', cost === 0 ? '×' : cost))
     }
     if (id) {
-      tile.append(portrait(source, id), span('mk-tile-name', entityLabel(source, id)))
+      const face = portrait(source, id), label = span('mk-tile-name', entityLabel(source, id))
+      face.style.width = face.style.height = 'var(--piece-size)'
+      face.style.gridTemplate = 'minmax(0, 1fr) / minmax(0, 1fr)'
+      // Geometry follows the camera without rebuilding portraits on zoom.
+      // Keep short prefixes visible even where an ellipsis alone would fill the cell.
+      Object.assign(label.style, {
+        display: 'var(--piece-label)', flex: 'none', marginTop: 'var(--piece-gap)',
+        fontSize: 'var(--piece-font)', lineHeight: '1.1', padding: '0 var(--piece-pad)',
+        maxWidth: 'var(--piece-width)', textOverflow: 'var(--piece-overflow)',
+      })
+      tile.append(face, label)
       if (layer?.ready && layer.values[y][x] !== 0)
         tile.append(span('mk-piece-value', layer.values[y][x]))
       if (waiting) {
         tile.dataset.reserve = waiting
         tile.classList.toggle('mk-waiting', reserve.has(id))
-        tile.append(span('mk-reserve', waiting > 1 ? 'Р' + waiting : 'Р'))
+        const badge = span('mk-reserve', waiting > 1 ? 'Р' + waiting : 'Р')
+        Object.assign(badge.style, { bottom: 'var(--piece-badge-bottom)', fontSize: 'var(--piece-font)',
+          padding: '1px 3px', lineHeight: '1.1' })
+        if (classic && index == null && !list(scene.hidden).includes(id)) {
+          badge.style.left = '1px'
+          badge.style.right = 'auto'
+        }
+        tile.append(badge)
       }
       if (list(scene.hidden).includes(id)) tile.append(span('mk-secret', icon('lock', 14)))
       tile.classList.toggle('mk-selected', occupants.includes(state.id))
-      tile.classList.toggle('mk-conflict', !reserve.has(id) &&
-        (occupants.length - waiting > 1 || tiles[y][x] === 0))
+      const active = occupants.length - waiting
+      tile.classList.toggle('mk-conflict', active > 1 || active === 1 && tiles[y][x] === 0)
     }
     if (index != null) {
       tile.dataset.zoneCell = index
       tile.classList.toggle('mk-zone-active', index === zone?.index)
-      if (classic) tile.append(span('mk-zone-number', '№' + (index + 1)))
+      if (classic) {
+        const badge = span('mk-zone-number', '№' + (index + 1))
+        if (id) Object.assign(badge.style, { bottom: 'var(--piece-badge-bottom)',
+          fontSize: 'var(--piece-font)', padding: '1px 2px', lineHeight: '1.1' })
+        tile.append(badge)
+      }
     }
     if (state.cursor?.x === x && state.cursor?.y === y) tile.classList.add('mk-target')
     return tile
@@ -505,6 +528,21 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     // keyboard cell need DOM nodes. Canvas handles the rest of the terrain.
     actors.style.setProperty('--step', step + 'px')
     if (hex) actors.style.setProperty('--hex-height', frame.cellHeight * step + 'px')
+    const names = step >= 24 || step > frame.overview
+    const font = step < 24 ? Math.min(10, step * 0.82, Math.max(8, step * 0.49)) :
+      Math.min(13, Math.max(10, step * 0.28))
+    const gap = Math.min(hex ? 2 : 5, Math.max(0, (step - 25) * 0.08))
+    const labelHeight = 1.1 * font
+    const size = Math.max(0, Math.min(step * 0.59, (hex ? step * 0.8 : step - 4) - labelHeight - gap))
+    const bottom = (frame.cellHeight * step - size - gap + labelHeight) / 2 + 1
+    actors.style.setProperty('--piece-size', size + 'px')
+    actors.style.setProperty('--piece-label', names ? 'block' : 'none')
+    actors.style.setProperty('--piece-width', step < 24 ? '100%' : hex ? '74%' : '96%')
+    actors.style.setProperty('--piece-font', font + 'px')
+    actors.style.setProperty('--piece-gap', gap + 'px')
+    actors.style.setProperty('--piece-pad', Math.min(6, Math.max(0, (step - 24) / 10)) + 'px')
+    actors.style.setProperty('--piece-overflow', step < 38 ? 'clip' : 'ellipsis')
+    actors.style.setProperty('--piece-badge-bottom', bottom + 'px')
     actors.classList.toggle('mk-small-tiles', step < 78)
     actors.classList.toggle('mk-distant', step < 24)
     const seen = new Set()
@@ -519,6 +557,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
         actors.append(n)
       }
       n.tabIndex = x === focus.x && y === focus.y ? 0 : -1
+      n.style.borderWidth = step < 24 ? '0' : ''
       const p = cellBox(map, { x, y }, step)
       n.style.transform = 'translate(' + (left + p.x) + 'px,' + (top + p.y) + 'px)'
     }
@@ -527,8 +566,8 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     } else {
       for (const { x, y, ids } of pieces) {
         if (x < x0 || y < y0 || x >= x1 || y >= y1) continue
-        if (step >= 24) add(x, y)
-        else {
+        if (names) add(x, y)
+        if (step < 24) {
           g.globalAlpha = visible && !visible[y * cols + x] ? 0.38 : 1
           g.beginPath()
           const p = cellCenter(map, { x, y }, step)
@@ -554,10 +593,33 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     return nodes.get(focus.x + ',' + focus.y)
   }
 
-  function preview(frame, stroke, hover, brush) {
+  let ghost, origin
+  function endDrag() {
+    if (!ghost) return
+    ghost.remove()
+    origin?.style.removeProperty('opacity')
+    ghost = origin = null
+  }
+  function dragPreview(frame, drag) {
+    if (!ghost) {
+      origin = nodes.get(drag.start.x + ',' + drag.start.y)
+      if (origin) origin.style.opacity = '0.5'
+      ghost = portrait(source, drag.id)
+      ghost.classList.add('mk-drag-piece')
+      ghost.setAttribute('aria-hidden', 'true')
+      const size = Math.min(86, Math.max(22, frame.step * 0.58)) + 'px'
+      Object.assign(ghost.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none',
+        width: size, height: size, zIndex: '6', opacity: '0.88' })
+      viewport.append(ghost)
+    }
+    ghost.style.transform = 'translate(' + drag.pos.x + 'px,' + drag.pos.y + 'px) translate(-50%,-50%)'
+    ghost.style.borderColor = drag.blocked ? 'var(--danger)' : 'var(--accent)'
+  }
+  function preview(frame, stroke, hover, brush, drag) {
     const { width, height, left, top, step } = frame
     const g = prepare(marks, width, height)
     axes(g, frame)
+    if (drag) dragPreview(frame, drag)
     if (hex) {
       for (const [key, node] of nodes) {
         const color = node.classList.contains('mk-conflict') ? '#ff8b76' :
@@ -617,10 +679,10 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       Math.floor(state.brushSize / 2) : 0
     const a = Math.max(0, hover.x - r), b = Math.max(0, hover.y - r)
     const c = Math.min(cols, hover.x + r + 1), d = Math.min(rows, hover.y + r + 1)
-    g.strokeStyle = '#faffc6'
-    g.lineWidth = 1.8
+    g.strokeStyle = drag ? drag.blocked ? '#ff8b76' : '#99ead1' : '#faffc6'
+    g.lineWidth = drag ? 3 : 1.8
     if (hex) return hexCursor(g, frame, hover, r)
     g.strokeRect(left + a * step, top + b * step, (c - a) * step, (d - b) * step)
   }
-  return { draw, preview, mini, zones, notice }
+  return { draw, preview, endDrag, mini, zones, notice }
 }

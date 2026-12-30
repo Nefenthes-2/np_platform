@@ -63,6 +63,12 @@ export function positions(source, inspection, all = catalogue(source), map = sou
   return { cells, pieces, reserve, markers }
 }
 
+// The same member of a shared cell must be painted and picked up. A click
+// cycles through the stack, a drag never advances it.
+export function markerPiece(ids, selected) {
+  return ids?.includes(selected) ? selected : ids?.[0]
+}
+
 export function mapErrors(source, inspection) {
   const map = source.campaign.scene?.map
   if (!map) return []
@@ -155,18 +161,22 @@ export function placeable(source, inspection, type) {
   })
 }
 
-export function place(source, inspection, id, x, y) {
-  const map = source.campaign.scene.map
+// Use the existing placement index for pointer previews. The actual edit
+// below always validates against its own copy of the current draft.
+export function checkPlacement(source, tiles, { cells, reserve }, id, x, y) {
   check(!get(source.campaign.ui?.entities, id)?.ownerField, 'Личные предметы нельзя размещать на карте.')
-  const tiles = terrainOf(source, inspection)
   check(Number.isSafeInteger(x) && Number.isSafeInteger(y) && tiles[y]?.[x] != null,
     'За пределами карты.')
-  const { cells, reserve } = positions(source, inspection)
   if (!reserve.has(id)) {
     check(tiles[y][x] > 0, 'Клетка закрыта. Нарисуйте проход или выберите другое место.')
     const blocker = cells.get(x + ',' + y)?.find(other => other !== id)
     check(!blocker, 'Клетка занята · ' + entityLabel(source, blocker) + '. Выберите свободное место.')
   }
+}
+
+export function place(source, inspection, id, x, y) {
+  const map = source.campaign.scene.map
+  checkPlacement(source, terrainOf(source, inspection), positions(source, inspection), id, x, y)
   const entity = inCampaign(source, id)
   check(placeable(source, inspection, entity.type ?? catalogue(source).get(id)?.entity?.type),
     'Типу нужны изменяемые числовые поля ' + map.x + ' и ' + map.y + '.')

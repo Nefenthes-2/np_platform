@@ -1,5 +1,5 @@
 import { check, entityLabel } from './model.js'
-import { paint, place } from './board.js'
+import { checkPlacement, markerPiece, paint, place } from './board.js'
 import { paintNumbers } from './numbers.js'
 import { checkOtherPositions } from './atlas.js'
 import { brushFor, flood, line, materialAt, paintLandscape, rectangle } from './landscape.js'
@@ -12,6 +12,7 @@ import { brushZone } from './zones.js'
 import { box } from './ui.js'
 
 const motionThreshold = 6
+const sameCell = (a, b) => a?.x === b?.x && a?.y === b?.y
 
 // The camera and in-progress brush are UI state. Never inspect a project,
 // rebuild the editor or mutate the draft merely because a pointer moved.
@@ -51,9 +52,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       wrap.dataset.left = left
       wrap.dataset.top = top
       caption.textContent = (step < 10 ? step.toFixed(1) : Math.round(step)) + ' px'
-      caption.title = 'Размер клетки. Колесо меняет масштаб у указателя, 0 вписывает всю карту.'
+      caption.dataset.npHint = 'Размер клетки. Колесо меняет масштаб у указателя, 0 вписывает всю карту.'
     }
-    renderer.preview(frame, motion?.stroke, hover, selectedBrush())
+    renderer.preview(frame, motion?.stroke, hover, selectedBrush(), motion?.drag)
   }
   function schedule(full = false) {
     redraw ||= full
@@ -94,10 +95,11 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   function local(event) {
     const rect = wrap.getBoundingClientRect()
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    return { x: (event.clientX - rect.left) * frame.width / rect.width,
+      y: (event.clientY - rect.top) * frame.height / rect.height }
   }
   function showPoint(point) {
-    if (point?.x === hover?.x && point?.y === hover?.y) return
+    if (sameCell(point, hover)) return
     hover = point
     if (!point) status.textContent = 'X, Y'
     else {
@@ -109,7 +111,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         ' · цена ' + tiles[y][x] : [cellDescription(map, tiles, x, y), names,
           zone == null ? '' : 'Зона № ' + (zone + 1)].filter(Boolean).join(' · ')
     }
-    status.title = status.textContent
+    status.dataset.npHint = status.textContent
     schedule()
   }
 
@@ -161,6 +163,12 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       if (brush.cost !== undefined) paint(s, inspection, points.values(), brush.cost)
     }, { cursor: last })
   }
+  function putPiece(id, point) {
+    const { x, y } = point
+    checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, id, x, y)
+    ctx.edit('Расстановка · ' + entityLabel(source, id),
+      s => place(s, inspection, id, x, y), { id, cursor: point, mapFocus: point, layer: null })
+  }
   function activate(point) {
     const { x, y } = point
     const stack = cells.get(x + ',' + y) || []
@@ -172,9 +180,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (brush) return commit(startStroke(point, brush, false))
     if (state.tool === 'place') {
       check(state.id, 'Сначала выберите фигуру справа.')
-      checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, state.id, x, y)
-      ctx.edit('Расстановка · ' + entityLabel(source, state.id),
-        s => place(s, inspection, state.id, x, y), { cursor: point })
+      putPiece(state.id, point)
     } else if (state.tool === 'erase' && id) {
       check(stack.length === 1 || current >= 0, 'Здесь несколько фигур. Выберите нужную в обзоре или в списке справа.')
       removePiece(stack[current] || id)
@@ -188,6 +194,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     motion = null
     if (pointer != null && wrap.hasPointerCapture(pointer)) wrap.releasePointerCapture(pointer)
     wrap.classList.remove('mk-dragging')
+    wrap.style.removeProperty('cursor')
+    renderer.endDrag()
     schedule()
   }
   function refreshIfNeeded() {
@@ -221,11 +229,33 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const pan = space || event.button !== 0 || !point
     const brush = pan ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
+    const piece = !pan && state.tool === 'select' && event.pointerType !== 'touch'
+      ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
-    motion = { pointer: event.pointerId, pos, point, frame, pan,
+    motion = { pointer: event.pointerId, pos, point, frame, pan, piece,
       stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
     wrap.classList.toggle('mk-dragging', pan)
     showPoint(point)
+    schedule()
+  }
+  function dragPiece(pos) {
+    const { piece: id, point: start } = motion
+    // Pointer capture continues beyond the viewport. A zoomed board may
+    // still have valid cells there, but releasing outside always cancels.
+    const point = pos.x >= 0 && pos.x < frame.width && pos.y >= 0 && pos.y < frame.height
+      ? pointAt(frame, pos.x, pos.y) : null
+    if (!motion.drag || !sameCell(point, motion.drag.point)) {
+      const drag = motion.drag = { id, start, point, blocked: !point }
+      if (point && !sameCell(point, start)) {
+        try {
+          checkPlacement(source, tiles, placement, id, point.x, point.y)
+          checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, id, point.x, point.y)
+        } catch { drag.blocked = true }
+      }
+      wrap.style.cursor = drag.blocked ? 'not-allowed' : 'grabbing'
+      showPoint(point)
+    }
+    motion.drag.pos = pos
     schedule()
   }
   function move(event) {
@@ -233,7 +263,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const pos = local(event)
     if (motion && !motion.stroke) {
       const dx = pos.x - motion.pos.x, dy = pos.y - motion.pos.y
-      if (motion.pan || Math.hypot(dx, dy) >= motionThreshold) {
+      const threshold = motion.piece ? clamp(frame.step / 2, 3, motionThreshold) : motionThreshold
+      if (motion.pan || motion.drag || Math.hypot(dx, dy) >= threshold) {
+        if (motion.piece) return dragPiece(pos)
         motion.pan = true
         wrap.classList.add('mk-dragging')
         if (dx || dy) changeCamera(panCamera(motion.frame, dx, dy))
@@ -252,12 +284,14 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   wrap.onpointerup = event => {
     if (motion?.pointer !== event.pointerId) return
-    if (ctx.root.closest('[hidden]')) return cancel()
+    if (disposed || ctx.root.closest('[hidden]') || document.querySelector('dialog[open]')) return cancel()
     move(event)
-    const { stroke, pan, point } = motion
+    const { stroke, pan, point, drag } = motion
     finish()
     try {
-      if (stroke) commit(stroke)
+      if (drag) {
+        if (drag.point && !sameCell(drag.point, point)) putPiece(drag.id, drag.point)
+      } else if (stroke) commit(stroke)
       else if (!pan && point) activate(point)
     } catch (e) { ctx.message(e.message, true) }
     refreshIfNeeded()
@@ -322,7 +356,10 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   mini.onpointerup = navigate
   const resize = new ResizeObserver(() => {
     if (ctx.root.closest('[hidden]')) return blur()
-    if (wrap.clientWidth !== frame?.width || wrap.clientHeight !== frame?.height) fit()
+    if (wrap.clientWidth !== frame?.width || wrap.clientHeight !== frame?.height) {
+      if (motion?.piece) cancel()
+      if (!disposed) fit()
+    }
     else schedule(true)
   })
   resize.observe(wrap)
