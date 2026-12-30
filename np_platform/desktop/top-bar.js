@@ -75,7 +75,7 @@ export function topBar({ bridge, t, ui, maker = false, blank, openSettings }) {
     tool('save', 'save', 'Сохранить', () => tap('[data-maker="save"]'), { when: () => !inLibrary() })
     tool('entity', 'add', 'Объекты', () => tap('[data-maker="entities"]'), { when: () => !inLibrary() })
   } else {
-    tool('save', 'save', 'Сохранить', () => tap('[data-runner="save"]'),
+    tool('save', 'save', 'Сохранить партию', () => tap('[data-runner="save"]'),
       { when: s => !inLibrary() && !!s?.view && ['host','local'].includes(s.connection) && !s.practice })
     tool('workshop', 'maker', 'Мастерская', () => tap('[data-runner="workshop"]'),
       { when: s => isGM(s) && s.extras?.workshop })

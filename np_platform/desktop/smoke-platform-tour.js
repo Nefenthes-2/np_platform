@@ -141,6 +141,7 @@ export async function fullTour({ win, home, table, maker, at, frames, guide, tes
   await table.point('np9-damage', '[data-workshop=formulas]', '[data-workshop=expression]', '[data-workshop=preview]')
   await commit('np9-change')
   assert.equal((await world()).entities.empty_0.fields.damage, 9)
+  assert.equal(await table.js('document.querySelector("[data-quick=save]").getAttribute("aria-label")'), 'Сохранить партию')
   await table.point('np9-save', '[data-quick=save]', '[data-runner=tools]')
   const game = frames.get('runner').game
   await table.click('[data-quick=save]')
