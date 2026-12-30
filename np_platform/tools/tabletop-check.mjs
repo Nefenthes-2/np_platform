@@ -461,10 +461,12 @@ async function guests(west) {
     assert.equal(status.view.role, 'player')
     for (const actor of actors) dispatch({ kind: 'assign', actor, player: status.me })
     await c.see('.rn-sheet[data-actor-id=' + actors[0] + ']')
-    if (values.web) await c.page.waitForFunction(id => {
-      const current = document.querySelector('[data-actor="' + id + '"] .rn-portrait img')
-      return current?.complete && current.naturalWidth
-    }, actors[0])
+    // Both editions of Relay use vector emblems, including the packaged
+    // .npprj. Waiting for an image here would require a non-existent asset.
+    for (const id of actors) {
+      await c.see('[data-actor="' + id + '"] .rn-portrait .rn-emblem svg')
+      assert.equal(await c.page.locator('[data-actor="' + id + '"] .rn-portrait img').count(), 0)
+    }
     await c.checkConnection()
     return status.me
   }
@@ -631,6 +633,12 @@ async function labels(c) {
   }, { x, y })
 
   const status = await practice('expedition', 'play')
+  // Check real decoded art on a board that supplies a bitmap portrait.
+  assert.ok(status.view.entities.ira.portrait)
+  await page.waitForFunction(() => {
+    const current = document.querySelector('[data-actor="ira"] .rn-portrait img')
+    return current?.complete && current.naturalWidth > 0
+  })
   await see('.rn-grid.rn-raster')
   assert.equal(await size(), 52)
   await pan(16, 51)
