@@ -86,11 +86,20 @@ if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
 $platformModules = @('desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
+    'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
     'desktop/smoke-platform-access.js', 'desktop/maker-profile.js', 'desktop/maker-english.js', 'desktop/maker-english-guide.js')
 $makerModules = @('desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
     'packages/maker/access.js', 'packages/maker/access.css', 'packages/maker/export-access.js',
     'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
 $tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
+    'web/media.js', 'web/import-media.js',
+    'desktop/party-imports.js', 'desktop/table-import.js', 'desktop/import-files.js', 'desktop/import-entities.js',
+    'desktop/import-maps.js', 'desktop/sound.js', 'desktop/sound-set.js', 'desktop/music-transfer.js', 'desktop/sound.css',
+    'packages/runner/src/music-format.js', 'packages/runner/src/uploads.js', 'packages/runner/src/music.js',
+    'packages/runner/ui/context-create.js', 'packages/runner/ui/import-fields.js', 'packages/runner/ui/imports.js',
+    'packages/runner/ui/imports.css', 'packages/runner/ui/palette-catalog.js', 'packages/runner/ui/palette-preferences.js',
+    'packages/runner/ui/palette-terrain.js', 'packages/runner/ui/world-palette.css', 'packages/runner/ui/world-palette.js',
+    'packages/runner/locales/palette.js', 'packages/runner/locales/imports.js', 'packages/runner/locales/sound.js',
     'desktop/workshop-access.js', 'packages/runner/ui/workshop-access.js', 'packages/runner/ui/entity-preview.js',
     'packages/runner/ui/action-access.js', 'packages/runner/locales/action-access.js',
     'packages/runner/ui/widgets.js', 'packages/runner/ui/board.js', 'packages/runner/view.js', 'packages/runner/style.css',
@@ -99,6 +108,7 @@ $tableModules = @('desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop
     'packages/runner/ui/paper-board.js', 'packages/runner/ui/paper.css', 'packages/runner/locales/paper.js')
 $projectModules = @('packages/project/blank-type.js', 'packages/project/src/blank-project.js',
     'desktop/escape.js', 'desktop/hints.js', 'desktop/theme.css', 'packages/shared/entity-access.js',
+    'packages/engine/src/board-edits.js', 'packages/engine/src/visibility.js', 'packages/engine/src/brushes.js',
     'packages/engine/src/access.js', 'packages/engine/src/costs.js', 'packages/project/src/access.js',
     'packages/project/src/template-catalog.js', 'packages/shared/entity-group.js', 'packages/engine/src/workshop.js',
     'desktop/blank-source.js', 'desktop/blank-dialog.js', 'desktop/blank-dialog.css', 'desktop/open-rules.js',
@@ -172,9 +182,9 @@ if ($WebBuild) {
         'packages/shared/game-symbols.js','packages/shared/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
         'desktop/excursion.js', 'packages/engine/wilderness.js', 'packages/engine/grid.js', 'packages/runner/ui/excursion.js',
         'packages/runner/ui/cell-labels.js', 'packages/runner/ui/layout.js', 'packages/runner/ui/ink.js',
-        'packages/runner/ui/preferences.js', 'packages/runner/ui/world-palette.js', 'packages/runner/ui/world-strokes.js',
+        'packages/runner/ui/preferences.js', 'packages/runner/ui/world-strokes.js',
         'packages/runner/locales/files.js', 'packages/runner/locale.js', 'packages/runner/src/lobby.js',
-        'packages/engine/src/brushes.js', 'packages/runner/src/sketches.js', 'packages/engine/src/teams.js'))) {
+        'packages/runner/src/sketches.js', 'packages/engine/src/teams.js'))) {
         $winAsset = Get-FileHash -LiteralPath (Join-Path $binary "resources/app/$asset") -Algorithm SHA256
         $webAsset = Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256
         if ($winAsset.Hash -ne $webAsset.Hash) { throw "Windows and web builds differ for $asset" }
