@@ -1,10 +1,10 @@
 // Real Maker controls and native pointer input, with the --smoke file
 // dialogs redirected to a fresh profile. Markers are recorded separately.
 import assert from 'node:assert/strict'
-import { basename, join } from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { readFile, realpath, rename } from 'node:fs/promises'
 import { setTimeout as pause } from 'node:timers/promises'
-import { buildProject, readProject, encodeSave, decodeSave } from '../packages/project/index.js'
+import { buildProject, readProject, importPack, encodeSave, decodeSave } from '../packages/project/index.js'
 import { createSession } from '../packages/engine/index.js'
 
 const makerControl = id => '[data-maker="' + id + '"]'
@@ -63,6 +63,97 @@ function verifyPassage(build) {
   assert.equal(restored.map.board.id, 'map_2')
   assert.deepEqual(restored.entities.ira.position, link.to.spawn)
   assert.deepEqual(restored.entities.lev.position, arrived.entities.lev.position)
+}
+
+async function packTutorial({ maker, testPath, ready, fill, frame, text, value }) {
+  const { click, js, until } = maker
+  const pack = id => '[data-pack="' + id + '"]'
+  const manager = pack('manager') + '[open]'
+  const packReady = () => until(query(manager + '[data-ready=true]:not(:has(form[inert]))'), 'Состав пакетов')
+  const search = '.np-shelf-search input', road = '[data-story=expedition]', edit = '[data-operation=edit]'
+  const campaign = makerControl('campaign'), packs = '[data-campaign=packs]'
+  const story = new URL('../examples/expedition.json', import.meta.url)
+  const initial = await readFile(story, 'utf8')
+  await click('[data-quick=library]')
+  await fill(search, 'Северный тракт')
+  await click(road)
+  await frame('packs-library', search, road, edit)
+  await click(edit)
+  await ready()
+  assert.equal(await text('#context'), 'Северный тракт')
+  await click(campaign)
+  await click(packs)
+  await frame('packs-upgrade', campaign, packs, pack('upgrade'))
+  await click(pack('upgrade'))
+  await packReady()
+  assert.match(await text(pack('continue')), /Сохранить копию/)
+  await frame('packs-copy', pack('continue'))
+  await click(pack('continue'))
+  await ready()
+  const folder = join(testPath, 'Черновик')
+  const copy = await readProject(folder)
+  assert.equal(copy.pack_format, 2)
+  assert.equal(copy.id, 'expedition')
+  // The save history includes a local path. Show the real project check
+  // instead, both to verify the copy and to keep the lesson portable.
+  await click(makerControl('inspect'))
+  await until('document.querySelector(".mk-toast:not([hidden])")?.innerText.includes("Проверка пройдена")')
+  await ready()
+  await frame('packs-open', makerControl('inspect'), pack('open'))
+  await click(pack('open'))
+  await packReady()
+  await frame('packs-from', pack('from'))
+  await click(pack('from'))
+  await fill(pack('id'), 'posts')
+  const total = pack('selection-summary'), searchId = pack('selection-query')
+  const choice = id => '[data-pack-choice="' + id + '"]'
+  const marked = () => js('Array.from(document.querySelectorAll("[data-pack-choice]:checked"), el => el.dataset.packChoice)')
+  const counts = async (...values) => assert.deepEqual((await text(total)).match(/\d+/g).map(Number), values)
+  await frame('packs-window', pack('id'), pack('choose-visible'), pack('invert-visible'))
+  await click(pack('choose-visible'))
+  const onScreen = (await marked()).length
+  assert.ok(onScreen > 0 && onScreen < 16)
+  await counts(onScreen, 0, 0)
+  await click(pack('invert-visible'))
+  await counts(0, 0, 0)
+  await fill(searchId, 'er')
+  await frame('packs-search', searchId, pack('choose-all'), pack('choose-types'))
+  await click(pack('choose-all'))
+  assert.deepEqual(await marked(), ['ranger', 'tower'])
+  await click(pack('choose-types'))
+  assert.equal(await value(searchId), '')
+  const types = ['Фигура', 'Смотритель', 'Башня']
+  await frame('packs-types', ...types.map(id => 'label:has(' + choice(id) + ')'))
+  for (const id of types) await click(choice(id))
+  await counts(5, 0, 2)
+  await click(pack('choose-entities'))
+  assert.equal(await value(searchId), 'er')
+  await fill(searchId, 'tow')
+  await counts(5, 1, 3)
+  assert.deepEqual(await marked(), ['tower'])
+  const accept = '.mk-pack-create button[type=submit]'
+  await frame('packs-review', searchId, total, accept)
+  await click(accept)
+  await until('!document.querySelector(".mk-pack-create[open]")', 'Создание пакета')
+  await packReady()
+  const item = '[data-pack-id=posts]', cancel = manager + ' .mk-modal-foot > button[type=button]'
+  await js(query(pack('export')) + '.scrollIntoView({block:"center"})')
+  await frame('packs-export', item, pack('export'), cancel)
+  await click(pack('export'))
+  await until('document.querySelector(".mk-pack-notice")?.innerText.includes("Партия.nppack")', 'Сохранение пакета')
+  await packReady()
+  const exported = await importPack(join(testPath, 'Партия.nppack'))
+  assert.equal(exported.id, 'posts')
+  assert.deepEqual(Object.keys(exported.entities), ['ranger', 'tower'])
+  assert.deepEqual(Object.keys(exported.rules.types), types)
+  assert.deepEqual(exported.assets.bartender, copy.assets.bartender)
+  assert.deepEqual(exported.assets.panel, copy.assets.panel)
+  await click(cancel)
+  await ready()
+  assert.deepEqual(await readProject(folder), copy)
+  assert.equal(await readFile(story, 'utf8'), initial)
+  assert.ok(await js(query('#draft-dot') + '.hidden'))
+  console.log('NP Maker ·', onScreen, 'visible, two entities, three types and their images exported')
 }
 
 export async function graphTutorial({ maker, home, at, frames, testPath }) {
@@ -127,6 +218,7 @@ export async function graphTutorial({ maker, home, at, frames, testPath }) {
   }
 
   await ready()
+  await packTutorial({ maker, testPath, ready, fill, frame, text, value })
   await click('[data-quick=library]')
   const beacon = '[data-story=lighthouse]', edit = '[data-operation=edit]'
   const search = '.np-shelf-search input'
@@ -136,6 +228,11 @@ export async function graphTutorial({ maker, home, at, frames, testPath }) {
   await click(edit)
   await ready()
   assert.equal(await text('#context'), 'Маяк перед туманом')
+  // Both independent lessons use the smoke chooser's single draft folder.
+  // Keep the first lesson's copy in this profile after opening the second.
+  const root = await realpath(testPath), draftFolder = join(root, 'Черновик')
+  assert.equal(dirname(await realpath(draftFolder)), root)
+  await rename(draftFolder, join(root, 'Северный тракт'))
   await frame('tools', '[data-tool=zone]')
   await click('[data-tool=zone]')
   const custom = '[data-zone-preset=zone]'
@@ -187,6 +284,35 @@ export async function graphTutorial({ maker, home, at, frames, testPath }) {
   await exists(control('link-name'))
   assert.equal(await value(control('from-map')), 'map_2')
   assert.equal(await value(control('to-map')), 'deck')
+  // Restore both doors and recreate the same passage without a drag. The
+  // rest of the lesson saves and actually plays the keyboard-created link.
+  await frame('keys-reset', control('undo'))
+  await click(control('undo'))
+  await exists(control('origin'))
+  const press = async (keyCode, next) => {
+    web.focus()
+    web.sendInputEvent({ type: 'keyDown', keyCode })
+    // sendInputEvent does not synthesize the native character event for Return.
+    if (keyCode === 'Enter') web.sendInputEvent({ type: 'char', keyCode: '\r' })
+    web.sendInputEvent({ type: 'keyUp', keyCode })
+    await until('document.activeElement?.dataset.portal === ' + JSON.stringify(next), keyCode + ' → ' + next, 3500)
+  }
+  assert.equal(await value(control('origin')), 'portal_1')
+  assert.equal(await text(control('start')), 'Проложить связь')
+  await js(query(control('origin')) + '.focus()')
+  await frame('keys-source', control('origin'), control('start'))
+  await press('Tab', 'start')
+  await press('Space', 'target-map')
+  assert.equal(await value(control('target-map')), 'deck')
+  assert.equal(await value(control('target-zone')), 'zone_1')
+  await frame('keys-target', control('target-map'), control('target-zone'), control('join'))
+  await press('Tab', 'target-zone')
+  await press('Tab', 'join')
+  await press('Enter', 'link-name')
+  assert.equal(await value(control('from-map')), 'map_2')
+  assert.equal(await value(control('to-map')), 'deck')
+  assert.match(await text(control('status')), /Верхняя палуба.*Портал.*deck.*Люк/)
+  await frame('keys-result', control('status'), control('link-name'))
   await fill(control('link-name'), 'Подъём')
   assert.equal(await checked(control('two-way')), true)
   await click(control('two-way'))
@@ -252,5 +378,5 @@ export async function graphTutorial({ maker, home, at, frames, testPath }) {
   assert.deepEqual(view.entities.lev.position, { x: 4, y: 0 })
   assert.equal(view.portal, undefined)
   assert.equal(await readFile(demo, 'utf8'), before)
-  console.log('NP Maker · 20 portal frames, folder, archive, live local Runner and restored save OK')
+  console.log('NP Maker · portal graph by drag and keyboard, folder, archive, live local Runner and restored save OK')
 }
