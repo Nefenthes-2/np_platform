@@ -89,10 +89,15 @@ $platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platfo
     'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
     'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
-    'desktop/smoke-platform-access.js')
+    'desktop/smoke-platform-access.js', 'desktop/smoke-platform.js', 'desktop/smoke-platform-tour.js',
+    'desktop/smoke-platform-inspector.js', 'desktop/smoke-platform-maker.js', 'desktop/smoke-platform-paper.js')
 $makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desktop/maker-preferences.js',
     'desktop/maker-english.js', 'desktop/maker-english-guide.js',
     'desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
+    'desktop/smoke-maker.js', 'packages/maker/portal-focus.js', 'packages/maker/pack-selection.js', 'packages/maker/map-layers.js',
+    'packages/maker/inspector-cell.js', 'packages/maker/inspector-draft.js', 'packages/maker/inspector-en.js',
+    'packages/maker/inspector-fields.js', 'packages/maker/inspector-group.js', 'packages/maker/inspector-values.js',
+    'packages/maker/inspector.css', 'packages/maker/selection.js', 'packages/maker/selection-ui.js',
     'packages/maker/map-catalog.js', 'packages/maker/map-menu.js', 'packages/maker/portal-graph.js', 'packages/maker/portal-graph.css',
     'packages/maker/portal-model.js', 'packages/maker/portal-links.js', 'packages/maker/portal-preview.js',
     'packages/maker/portal-words.js', 'packages/maker/portal-panel.js', 'packages/maker/zone-paint.js',
@@ -102,7 +107,10 @@ $makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desk
     'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
 $tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js', 'packages/runner/ui/portal-vote.css',
     'packages/runner/locales/portal.js', 'packages/runner/src/picture-ids.js', 'packages/runner/ui/preferences.css',
-    'packages/runner/locales/library.js', 'packages/runner/locales/web.js',
+    'packages/runner/locales/library.js', 'packages/runner/locales/web.js', 'packages/runner/locales/generator.js',
+    'packages/runner/ui/map-layers.js', 'packages/runner/ui/map-layers.css', 'packages/runner/locales/map-layers.js',
+    'packages/runner/ui/player-view.js', 'packages/runner/ui/player-view.css', 'packages/runner/locales/player-view.js',
+    'packages/runner/ui/turn-feedback.js', 'packages/runner/ui/turn-feedback.css', 'packages/runner/locales/turn-feedback.js',
     'desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
     'web/media.js', 'web/import-media.js',
     'desktop/party-imports.js', 'desktop/table-import.js', 'desktop/import-files.js', 'desktop/import-entities.js',
