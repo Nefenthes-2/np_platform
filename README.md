@@ -2,7 +2,13 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**NP Platform 0.9.5** opens with a main menu. Start **Maker** to write a campaign, or choose **Runner → New game** to play locally, host a room or join a group. The **Maker** or **Runner** button at the top left takes you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
+**NP Platform 0.9.51** opens with a main menu. Start **Maker** to write a campaign, or choose **Runner → New game** to play locally, host a room or join a group. The **Maker** or **Runner** button at the top left takes you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
+
+Search for **0.9.51** in the campaign library to play [Одна находка на двоих](np_platform/docs/LOOT.md), [Сад солёного ветра](np_platform/docs/FARHEX.md) or [Соляной дозор](np_platform/docs/WATCH5.md). Their illustrated lessons start at `#lt51-open`, `#fh51-start` and `#w551-open` in the offline guide.
+
+In Maker and Runner, hold the mouse wheel to pan. In Maker, right-click a cell to place a piece, or drag a template from the catalogue. Double-click a piece to edit its fields. Detach and resize the panels around your map. In Runner, select movement and double-click a destination to take the checked route. The speaker opens a small volume control by the button.
+
+Paint [overlapping zones](np_platform/packages/engine/ZONES.md) with separate appearance and behaviour. Use the [portal graph](np_platform/packages/maker/PORTAL-GRAPH.md) to link two boards, change direction or set a condition. At the entrance, players can vote on a destination. The GM chooses whether to move the party. Right-click either entrance to close the route by hiding it.
 
 Right-click a free cell to place a token. Drop a character file on the map and assign it to a player in **Players**. The GM can [import materials](np_platform/docs/IMPORT-FILES.md), [customize the palette](np_platform/packages/runner/WORLD-PALETTE.md) and [choose music for each mode](np_platform/packages/runner/SOUND.md) before play.
 
@@ -10,7 +16,7 @@ In Maker, drag a piece with the left mouse button. In Runner, hover over a piece
 
 - In the [GM workshop](np_platform/docs/WORKSHOP.md), start with a ruleset and an empty table. Turn an `empty_0` placeholder into a character, keep a custom template for this save, and preview a new damage formula. To continue elsewhere, take the base `.npprj` and its matching `.npsave`.
 - Open the [Sketchbook](np_platform/packages/runner/PAPER.md) for a shared map, private notes or a drawing for selected seats. Drawings stay in the current room.
-- Use [Guides](np_platform/docs/GUIDES.md) or `guides/index.html` in the packaged app for a searchable illustrated collection. The 0.9.5 walkthrough starts at `#np9-start`. See `#t95-open` for a blank table and `#t95-import` for character files.
+- Use [Guides](np_platform/docs/GUIDES.md) or `guides/index.html` in the packaged app for a searchable illustrated collection. The 0.9.51 walkthrough starts at `#np9-start`. See `#t95-open` for a blank table and `#t95-import` for character files.
 
 - Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
 - The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.

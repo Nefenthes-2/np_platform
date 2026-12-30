@@ -4,7 +4,13 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP Platform 0.9.5 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+**NP Platform 0.9.51 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+
+Search for **0.9.51** in the campaign library to play [Одна находка на двоих](docs/LOOT.md), [Сад солёного ветра](docs/FARHEX.md) or [Соляной дозор](docs/WATCH5.md). Their illustrated lessons start at `#lt51-open`, `#fh51-start` and `#w551-open` in the offline guide.
+
+In Maker and Runner, hold the mouse wheel to pan. In Maker, right-click a cell to place a piece, or drag a template from the catalogue. Double-click a piece to edit its fields. Detach and resize the panels around your map. In Runner, select movement and double-click a destination to take the checked route. The speaker opens a small volume control by the button.
+
+Paint [overlapping zones](packages/engine/ZONES.md) with separate appearance and behaviour. Use the [portal graph](packages/maker/PORTAL-GRAPH.md) to link two boards, change direction or set a condition. At the entrance, players can vote on a destination. The GM chooses whether to move the party. Right-click either entrance to close the route by hiding it.
 
 Right-click a free cell as GM to add a token from your ruleset, create an empty one or place a note. You can also [drop a character file](docs/IMPORT-FILES.md) on the map, then assign control in **Players**. The [tool palette](packages/runner/WORLD-PALETTE.md) lets you paint walls, reveal cells and pin favorite templates. Open the music button to [set tracks for all modes](packages/runner/SOUND.md). Each player controls their own volume.
 
@@ -82,6 +88,11 @@ Extract the entire Windows package. In Platform choose **Runner → New game →
 
 | Example | What it exercises |
 |---|---|
+| [Одна находка на двоих](docs/LOOT.md) | Pick up, hand over or drop two lenses, then guide a ferry home |
+| [Сад солёного ветра](docs/FARHEX.md) | Cross a fogged 128 × 96 hex map, take an optional detour and plant a garden |
+| [Соляной дозор](docs/WATCH5.md) | Choose two level 1 heroes, make a skill check, fight in melee and rest under 2014 fifth-edition rules |
+| [Пять путников](examples/travel-five.json) | Share a travel cell and split up at the start of combat |
+| [Два дозора](examples/relay.json) | Race for flags across two teams |
 | [The Tidegate](docs/FRONTIER.md) | Switch boards and geometry at the start of battle, then return to the bridge |
 | [Northern Road](docs/EXPEDITION.md) | Fog, exploration, gear, trade, a branching quest and separate player controls |
 | [Arena](docs/ARENA.md) | Fight a rules-driven opponent, inspect a hit or switch to two players |
@@ -92,7 +103,7 @@ Extract the entire Windows package. In Platform choose **Runner → New game →
 | [Barfight](packages/project/BARFIGHT.md) | Diagonal movement, attacks, critical hits and reproducible rolls after loading |
 | [Shared workshop](examples/workshop.npscript) | A change of ownership in a free-form scene with no board or turn order |
 
-The Windows folder `campaigns` contains the eleven library projects and three additional `.npprj` files. Use the matching project in `campaigns/legacy/0.6.0` with old 0.6.0 saves. Use `campaigns/legacy` for Northern Road, its signal flare update, and the bridge from 0.4.0-authoring.2. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
+The Windows folder `campaigns` contains the fourteen library projects and three additional `.npprj` files. Use the matching project in `campaigns/legacy/0.6.0` with old 0.6.0 saves. Use `campaigns/legacy` for Northern Road, its signal flare update, and the bridge from 0.4.0-authoring.2. [Changing the Guard](docs/VISUAL-RULES.en.md) is the worked example for the visual editor. [Guard badge](docs/MODULES.md) demonstrates a transferable class. [Signal flare](docs/EDITIONS.en.md) is a compatible update for Northern Road. A standalone `.npscript` file imports as rules with a free-form scene. Use the complete campaign for the configured board, portraits and turn order.
 
 ## Create and share
 
@@ -138,7 +149,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.5` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.51` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 
