@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { buildCollection, collectGuides } from '../tools/guide/collection.mjs'
 import { readGuide } from '../tools/guide/legacy.mjs'
 import { arrows } from '../tools/guide/geometry.mjs'
+import { buildProject, decodeProject } from '../packages/project/index.js'
 import { sections } from '../tools/guide/sections.mjs'
 
 // A real portrait keeps the fixtures small and exercises the same binary reader.
@@ -177,4 +178,22 @@ test('Проверки импорта останавливают неверны�
   await bad('safety', m => { m.lessons[0].id = '../../x' }, /ID урока/)
   await bad('duplicate', m => { m.lessons.push(m.lessons[0]) }, /повтор ID/)
   await bad('empty', m => { m.lessons.length = 0 }, /Пустое/)
+})
+
+test('Готовые примеры Maker доступны только с последними шагами их уроков', async t => {
+  const { add } = await files(t)
+  const ids = ['mk51-save', 'zl51-finish', 'pg51-play']
+  const rows = sections('--platform').chapters.flatMap(chapter => chapter.steps
+    .filter(([id]) => ids.includes(id))
+    .map(([id, title, actions, expect, note, edge]) => ({
+      id, title, section: chapter.section, role: chapter.role, actions, expect, note, edge, art: draw(actions.length), url,
+    })))
+  assert.deepEqual(rows.map(row => row.id), ids)
+  const all = await collectGuides([await add('results.html', booklet(rows, '0.9.51'))])
+  const single = await collectGuides([await add('one.html', booklet([rows[1]], '0.9.51'))])
+  assert.deepEqual([...single.files.keys()], ['mist'])
+  const result = id => buildProject(decodeProject(all.files.get(id).bytes))
+  assert.equal(result('rada').script.entities.entity_0.fields.дальность, 7)
+  assert.equal(result('mist').scene.zones[0].logic.properties.сила, 1)
+  assert.equal(result('decks').scene.portals[0].to.board, 'map_2')
 })

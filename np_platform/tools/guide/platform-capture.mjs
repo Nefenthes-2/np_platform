@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { readProject, encodeProject } from '../../packages/project/index.js'
+import { makerResults, makerResult } from './maker-results.mjs'
 import { sections } from './sections.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -45,6 +47,14 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
   const profile = await realpath(folder)
   assert.equal(dirname(profile), work)
   assert.match(basename(profile), /^NP-smoke-[A-Za-z0-9]{6}$/)
+  // Check that the download still reproduces what the reader just built.
+  // Never publish the temporary profile or use its contents as input to the guide.
+  const lesson = makerResults.find(item => item.profile === name)
+  if (lesson) {
+    const expected = await makerResult(lesson.id)
+    const actual = encodeProject(await readProject(join(profile, 'Черновик')))
+    assert.ok(actual.equals(expected.bytes), 'Please refresh ' + lesson.name + ' after the tutorial changed.')
+  }
   for (const { steps } of sections('--platform').chapters) {
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue

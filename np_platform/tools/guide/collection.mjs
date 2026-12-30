@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readGuide, addFrame } from './legacy.mjs'
 import { adjustment, catalogue } from './legacy-topics.mjs'
+import { makerResults, makerResult } from './maker-results.mjs'
 import { portalFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { updateText } from './legacy-updates.mjs'
@@ -62,6 +63,11 @@ export async function collectGuides(inputs, { version, frames } = {}) {
   if (steps.has('v51-file')) {
     steps.get('v51-file').files = ['doors']
     files.set('doors', await portalFile())
+  }
+  for (const { id, step } of makerResults) {
+    if (!steps.has(step)) continue
+    steps.get(step).files = [id]
+    files.set(id, await makerResult(id))
   }
   const additions = frames ? JSON.parse(await readFile(frames, 'utf8')) : {}
   if (!additions || Array.isArray(additions) || typeof additions !== 'object') throw Error('Проверьте файл кадров.')

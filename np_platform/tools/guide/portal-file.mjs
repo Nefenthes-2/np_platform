@@ -11,7 +11,7 @@ export async function portalFile() {
   const { scene, ui } = project.campaign
   for (const [id, key] of [['north', 'ira'], ['south', 'lev']]) {
     const name = key + '.png'
-    const picture = await readFile(new URL('../../examples/art/' + name, import.meta.url))
+    const picture = await readFile(new URL('../../web/portraits/' + name, import.meta.url))
     project.assets[key] = { name, mime: 'image/png', data: picture.toString('base64') }
     ui.entities[id].portrait = key
   }

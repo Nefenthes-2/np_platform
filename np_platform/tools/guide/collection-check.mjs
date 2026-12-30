@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decodeProject, buildProject } from '../../packages/project/index.js'
+import { makerResults, makerResult } from './maker-results.mjs'
 import { portalFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { readGuide } from './legacy.mjs'
@@ -86,6 +87,9 @@ try {
   const workshop = process.argv[3] && await readGuide(process.argv[3])
   const samples = inventory.files.includes('lea.npent') ? Object.values(tableSamples()) : []
   if (inventory.files.includes('two-doors.npprj')) samples.push(await portalFile())
+  for (const { id, name } of makerResults) {
+    if (inventory.files.includes(name)) samples.push(await makerResult(id))
+  }
   const expectedFiles = [...(workshop?.files.values() ?? []), ...samples]
   if (workshop) assert.deepEqual(expectedFiles.map(f => f.name).sort(), inventory.files)
   const { files, pictures, ...info } = inventory
