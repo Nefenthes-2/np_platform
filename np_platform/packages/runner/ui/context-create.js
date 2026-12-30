@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { box, button, head, icon, input, note, span } from './widgets.js'
+import { box, button, head, icon, input, matchesSource, note, searchTerms, span } from './widgets.js'
 
 const origins = {
   pinned: ['Закреплённые', 'star'], personal: ['Мои шаблоны', 'star'],
@@ -95,14 +95,14 @@ export function creationMenu({ screen, parent, target, create, catalog, favorite
     try {
       const { sources } = await catalog()
       if (!valid() || draft !== panel) return
-      const search = input('', 'search', t('Имя, тип или ID'))
+      const search = input('', 'search', t('Имя, тип, ID, поле или значение'))
       if (sources.length > 10) {
         items.before(search)
         search.setAttribute('aria-label', search.placeholder)
       }
       function filter() {
-        const words = search.value.toLowerCase().trim().split(/\s+/)
-        const matches = sources.filter(s => words.every(w => [s.label, s.id, s.type].join(' ').toLowerCase().includes(w)))
+        const words = searchTerms(search.value)
+        const matches = sources.filter(s => matchesSource(words, s))
         items.replaceChildren()
         for (const [kind, [label]] of Object.entries(origins)) {
           const group = matches.filter(s => (favorites.has(s.id) ? 'pinned' : s.kind) === kind)

@@ -17,6 +17,142 @@ export function backgroundSource({ view, portraits }) {
   return src
 }
 
+// Trusted geometry still comes from the current view. An image which also
+// occurs as a portrait must not reveal a hidden layer or a remembered tile.
+export function zoneIndex(view, resolve = () => undefined) {
+  const cells = new Map(), map = view?.map
+  if (!map?.zones?.length) return cells
+  const gm = view.role === 'gm', width = map.tiles[0].length
+  for (const { id, label, hidden, portal, visual, cells: points } of map.zones) {
+    if (hidden && !gm) continue
+    const painted = !hidden && visual?.opacity > 0 && visual.opacity <= 1 && /^#[\da-f]{6}$/i.test(visual.color)
+    // Keep a GM's invisible triggers editable. A player sees just the
+    // decoration or the public door, never an extra marker for a trap.
+    if (!gm && !painted && !portal) continue
+    const zone = { id, label, hidden: !!hidden, portal: !!portal }
+    let fill
+    for (const { x, y } of points) {
+      if (sight(map, x, y) !== 2) continue
+      const key = y * width + x
+      let record = cells.get(key)
+      if (!record) cells.set(key, record = { zones: [], layers: [], signature: '' })
+      record.zones.push(zone)
+      if (!painted) continue
+      if (!fill) {
+        const { color, opacity, texture } = visual
+        const image = texture && resolve(texture)
+        fill = { color, opacity, image, key: '/' + color + ',' + opacity + ',' + (image?.serial || 0) }
+      }
+      record.layers.push(fill)
+      record.signature += fill.key
+    }
+  }
+  return cells
+}
+
+// One decode per permitted asset, irrespective of how many cells use it.
+// Neither a late decode nor a reused asset id can paint a different table.
+export function zoneLayer(refresh, forget) {
+  const images = new Map()
+  let cells = new Map(), current, serial = 0
+
+  function release(id, record) {
+    images.delete(id)
+    record.node.onload = null
+    record.node.removeAttribute('src')
+  }
+  function clear() {
+    current = undefined
+    cells.clear()
+    for (const [id, record] of images) release(id, record)
+  }
+  function update(status) {
+    current = status
+    const used = new Set()
+    let removed = false
+    const { portraits = {} } = status
+    function resolve(id) {
+      const src = Object.hasOwn(portraits, id) && portraits[id]
+      if (typeof src !== 'string' || !/^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) return
+      used.add(id)
+      const before = images.get(id)
+      if (before?.src === src) return before.serial ? before : undefined
+      if (before) { release(id, before); removed = true }
+      const node = document.createElement('img')
+      const record = { src, node }
+      images.set(id, record)
+      node.onload = () => {
+        if (images.get(id) !== record || !node.naturalWidth || !node.naturalHeight) return
+        record.serial = ++serial
+        update(current)
+        refresh()
+      }
+      node.src = src
+    }
+    cells = zoneIndex(status.view, resolve)
+    for (const [id, record] of images) {
+      if (used.has(id)) continue
+      release(id, record)
+      removed = true
+    }
+    if (removed) forget()
+    return removed
+  }
+  return { update, clear, at: (x, y) => cells.size ? cells.get(y * current.view.map.tiles[0].length + x) : undefined }
+}
+
+function paintZone(ctx, layers, width, height) {
+  ctx.save()
+  for (const fill of layers) {
+    ctx.globalAlpha = fill.opacity
+    if (!fill.image) {
+      ctx.fillStyle = fill.color
+      ctx.fillRect(0, 0, width, height)
+      continue
+    }
+    // Flatten the colour and texture first. Opacity belongs to their
+    // composite, not to two separate coats of paint on the terrain.
+    let source = fill.source
+    if (!source || source.width !== width || source.height !== height) {
+      source = document.createElement('canvas')
+      source.width = width
+      source.height = height
+      const tile = source.getContext('2d')
+      if (!tile) {
+        ctx.fillStyle = fill.color
+        ctx.fillRect(0, 0, width, height)
+        continue
+      }
+      tile.fillStyle = fill.color
+      tile.fillRect(0, 0, width, height)
+      const { node } = fill.image
+      const scale = Math.max(width / node.naturalWidth, height / node.naturalHeight)
+      const w = node.naturalWidth * scale, h = node.naturalHeight * scale
+      tile.drawImage(node, (width - w) / 2, (height - h) / 2, w, h)
+      fill.source = source
+    }
+    ctx.drawImage(source, 0, 0)
+  }
+  ctx.restore()
+}
+
+// Large, non-raster tiles use exactly the same ordered layers as the
+// small-cell stamps. The canvas is decorative, never a new hit target.
+export function zoneSurface(layers, size, map) {
+  const surface = document.createElement('canvas')
+  surface.className = 'rn-zone-surface'
+  surface.setAttribute('aria-hidden', 'true')
+  surface.width = Math.ceil(size * Math.min(2, window.devicePixelRatio || 1))
+  surface.height = Math.ceil(surface.width * (isHex(map) ? hexHeight : 1))
+  const ctx = surface.getContext('2d')
+  if (ctx) paintZone(ctx, layers, surface.width, surface.height)
+  else {
+    surface.style.backgroundColor = layers.at(-1).color
+    surface.style.opacity = layers.at(-1).opacity
+  }
+  return surface
+}
+
 // Outline only the outer edges. The number of vertices is proportional
 // to the perimeter, independent of the zoom or the number of tiles inside.
 export function boardOutline(map) {
@@ -144,7 +280,7 @@ function pictureGrid(ctx, size, height, hex, density) {
   ctx.stroke()
 }
 
-function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, density) {
+function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, density, layers) {
   const bitmap = document.createElement('canvas')
   bitmap.width = size
   const height = bitmap.height = hex ? Math.ceil(size * hexHeight) : size
@@ -166,6 +302,7 @@ function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, densi
       ctx.fillStyle = gradient
       ctx.fillRect(0, 0, size, height)
     }
+    if (layers?.length) paintZone(ctx, layers, size, height)
     if (blocked) {
       ctx.strokeStyle = backdrop ? '#0a101946' : '#09111352'
       ctx.lineWidth = backdrop ? Math.max(1, size / 45) : 2
@@ -177,10 +314,12 @@ function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, densi
       }
       ctx.stroke()
     }
-    if (!backdrop && !occupied && kind) {
+    // Match the large DOM tiles. A painted barrier needs a wall symbol,
+    // even on grass or a forest with its own pictogram beneath the overlay.
+    if (!occupied && kind && (layers?.length ? blocked : !backdrop)) {
       ctx.save()
       ctx.translate(0, (height - size) / 2)
-      symbol(ctx, kind, blocked, size)
+      symbol(ctx, layers?.length ? 'wall' : kind, blocked, size)
       ctx.restore()
     }
     if (light === 1) {
@@ -257,7 +396,7 @@ export function terrainLayer(board, fallback) {
     return { canvas, ctx, painted: [], tiles: hex ? [] : null }
   }
 
-  function draw(viewport, width, height, size, generation, map, legend, pieces, mode, image = false) {
+  function draw(viewport, width, height, size, generation, map, legend, pieces, mode, image = false, zones) {
     // Limit both the number of canvases and the backing store on high-DPI screens.
     const raw = Math.max(12, Math.round(size * Math.min(2, window.devicePixelRatio || 1)))
     const enabled = width * height >= 400 && size <= 72 && typeof Path2D === 'function'
@@ -296,14 +435,16 @@ export function terrainLayer(board, fallback) {
           const entity = light === 2 && pieces.has(x + ',' + y)
           const kind = surface?.kind ?? (!cost ? 'wall' : cost !== 1 ? 'water-base' : '')
           const color = surface?.color ?? (!cost ? '#171e21' : cost !== 1 ? '#25565f' : '#364d44')
-          const variant = !light ? 'hidden' : backdrop ? [!cost, light].join('/') : [kind, color, !cost, light, entity].join('/')
+          const zone = light === 2 ? zones?.at(x, y) : undefined
+          const base = !light ? 'hidden' : backdrop ? [!cost, light, !cost && entity].join('/') : [kind, color, !cost, light, entity].join('/')
+          const variant = zone?.signature ? base + zone.signature : base
           const label = cellLabel(mode, { cost, surface, light, entity, x, y }, size, backdrop)
           const state = variant + ':' + label
           const slot = j * block + i
           if (painted[slot] === state) continue
           if (!stamps.has(variant)) {
             if (stamps.size >= 96) stamps.delete(stamps.keys().next().value)
-            stamps.set(variant, stamp(pixels, kind, color, !cost, light, entity, hex, backdrop, pixels / size))
+            stamps.set(variant, stamp(pixels, kind, color, !cost, light, entity, hex, backdrop, pixels / size, zone?.layers))
           }
           const sprite = stamps.get(variant)
           if (hex) {
@@ -330,14 +471,25 @@ export function terrainLayer(board, fallback) {
         item.generation = generation
       }
     }
+    // A small fringe avoids re-creating canvas blocks when the pointer
+    // reverses direction across a seam. A new generation always discards
+    // offscreen pixels, including anything which has just entered the fog.
+    const bytes = 4 * (block + 1) ** 2 * pixels ** 2
+    let spare = Math.min(8, 48 - visible.size, Math.floor(8 * 1024 * 1024 / bytes))
     for (const [id, item] of blocks) if (!visible.has(id)) {
+      const x = id % width, y = Math.floor(id / width)
+      if (item.generation === generation && spare > 0 &&
+          x + 2 * block > x0 && x < x1 + block && y + 2 * block > y0 && y < y1 + block) {
+        spare--
+        continue
+      }
       item.canvas.remove()
       blocks.delete(id)
     }
     return true
   }
   return {
-    reset,
+    reset, forgetStamps: () => stamps.clear(),
     draw(...args) {
       if (unavailable) return false
       try { return draw(...args) }

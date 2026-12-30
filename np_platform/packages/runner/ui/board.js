@@ -1,7 +1,7 @@
 import { t } from '../locale.js'
 import { box, button, icon, portrait, span, meter, resources } from './widgets.js'
 import { cellLabel, fontSize, isLabelMode } from './cell-labels.js'
-import { terrainLayer, backgroundLayer } from './terrain.js'
+import { terrainLayer, backgroundLayer, zoneLayer, zoneSurface } from './terrain.js'
 import { cellAt, cellBox, cellCenter, gridSize, hexHeight, hexPoints, isHex, rowStep } from '../../engine/grid.js'
 import { predictedPath, sameTravel } from './actions.js'
 import { clamp, margin, scaleLimits, viewport, scrollFor, followScroll, cellWindow,
@@ -20,8 +20,11 @@ const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], Arrow
 export function createBoard(stage, controls) {
   const scroller = box('rn-scroll')
   const board = box('rn-grid')
+  // Keep the focusable cells out of sibling restyles as raster blocks enter and leave.
+  const hits = box('rn-hits')
   const refreshTerrain = () => { generation++; draw() }
   const terrain = terrainLayer(board, refreshTerrain)
+  const zones = zoneLayer(refreshTerrain, terrain.forgetStamps)
   const background = backgroundLayer(board, refreshTerrain)
   let raster = false, labelMode = 'auto'
   board.dataset.labels = labelMode
@@ -30,7 +33,7 @@ export function createBoard(stage, controls) {
   scroller.append(frame)
   stage.append(scroller)
   const mini = createOverview(stage, point => { manual = true; move(point, undefined, true) })
-  let fillFrame, fillDelay, deferred = false, tabStop, density
+  let fillFrame, fillDelay, deferred = false, tabStop, density, resumeFill, windowGeneration
   const cells = new Map(), axes = new Map()
   let status, selected, pieces, stacks, marks, session, width, height, size, extent, legend, map
   let highlighted = new Set(), previewFrame, prediction
@@ -83,7 +86,7 @@ export function createBoard(stage, controls) {
     const hit = pointedCell(map, { x: event.clientX - rect.left, y: event.clientY - rect.top }, size)
     if (!hit) return
     const { x, y } = hit
-    return (cells.get(key(x, y)) ?? (deferred && attach(x, y, board)))?.target
+    return (cells.get(key(x, y)) ?? (deferred && attach(x, y, hits)))?.target
   }
 
   function panKey(on) {
@@ -96,6 +99,7 @@ export function createBoard(stage, controls) {
     const gesture = drag
     drag = null
     if (!gesture) return false
+    if (resumeFill) resumeFill()
     cancelAnimationFrame(edgeFrame)
     if (gesture.started) ignoreClick = gesture.id
     if (scroller.hasPointerCapture(gesture.id)) scroller.releasePointerCapture(gesture.id)
@@ -289,6 +293,7 @@ export function createBoard(stage, controls) {
       cancelFill()
       cancelDrag()
       terrain.reset()
+      zones.clear()
       mini.clear()
       manual = custom = false
       session = view.sessionId
@@ -300,7 +305,9 @@ export function createBoard(stage, controls) {
       highlighted.clear()
       cells.clear()
       axes.clear()
+      hits.replaceChildren()
       board.replaceChildren()
+      if (view.map) board.append(hits)
     }
     if (position && (switching || moved(prior, position))) cursor = position
     selected = id
@@ -313,6 +320,7 @@ export function createBoard(stage, controls) {
       board.style.removeProperty('--rn-hex')
     }
     background.update(next)
+    zones.update(next)
     free = !map
     scroller.classList.toggle('rn-free', free)
     if (free) {
@@ -599,7 +607,16 @@ export function createBoard(stage, controls) {
 
   function infoAt(x, y, entity) {
     const stack = stacks.get(key(x, y))
-    return tileInfo(map, legend, x, y, visiblePiece(entity), stack?.map(visiblePiece))
+    const info = tileInfo(map, legend, x, y, visiblePiece(entity), stack?.map(visiblePiece))
+    const row = zones.at(x, y)
+    if (row) {
+      info.zones = row.zones
+      for (const zone of row.zones) {
+        const name = zone.portal ? t('Портал «{name}»', { name: zone.label }) : t('Зона «{name}»', { name: zone.label })
+        info.label += ' · ' + (zone.hidden ? name + ' (' + t('Скрыто от игроков') + ')' : name)
+      }
+    }
+    return info
   }
 
   function paint(cell, entity) {
@@ -622,7 +639,10 @@ export function createBoard(stage, controls) {
     tile.classList.toggle('rn-mine', !!entity?.controlled && status.view.role === 'player')
     const backdrop = background.active()
     const text = cellLabel(labelMode, target, size, backdrop)
-    if (cell.backdrop === backdrop && (cell.raster === raster || entity) && cell.caption === text && cost === old.cost && light === old.light && old.label === target.label &&
+    const layer = zones.at(x, y)
+    const painted = layer?.layers.length
+    const signature = painted ? layer.signature + (raster ? '/raster' : '/' + size) : ''
+    if (cell.zone === signature && cell.backdrop === backdrop && (cell.raster === raster || entity) && cell.caption === text && cost === old.cost && light === old.light && old.label === target.label &&
         old.stack?.length === target.stack?.length &&
         mark?.shared === old.mark?.shared && mark?.text === old.mark?.text &&
         old.surface?.kind === surface?.kind && old.surface?.color === surface?.color &&
@@ -638,9 +658,14 @@ export function createBoard(stage, controls) {
     }
     cell.raster = raster
     cell.backdrop = backdrop
+    cell.zone = signature
     cell.caption = text
     cell.label = '(' + x + ', ' + y + ') · ' + target.label
     if (tile.firstChild) tile.replaceChildren()
+    if (painted) {
+      tile.dataset.zoneCount = painted
+      if (!raster) tile.append(zoneSurface(layer.layers, size, map))
+    } else delete tile.dataset.zoneCount
     if (override) {
       tile.dataset.visibility = override
       tile.append(span('rn-visibility', icon(override === 'hide' ? 'blind' : 'eye', 14)))
@@ -663,7 +688,8 @@ export function createBoard(stage, controls) {
       tile.classList.toggle('rn-blocked', !cost)
       if (!raster) {
         tile.style.setProperty('--rn-land', surface.color)
-        if (!entity && !backdrop) tile.append(icon('land-' + surface.kind, 32))
+        if (!entity && !backdrop && !painted) tile.append(icon('land-' + surface.kind, 32))
+        if (!entity && painted && !cost) tile.append(icon('wall', 30))
       } else tile.style.removeProperty('--rn-land')
     } else {
       delete tile.dataset.terrain
@@ -678,10 +704,10 @@ export function createBoard(stage, controls) {
     } else if (raster) return
     else if (cost === 0 && !surface) {
       tile.classList.add('rn-wall')
-      if (!backdrop) tile.append(icon('wall', 30))
+      if (!backdrop || painted) tile.append(icon('wall', 30))
     } else if (!surface && cost && cost !== 1) {
       tile.classList.add('rn-water')
-      if (!backdrop) tile.append(icon('waves', 26))
+      if (!backdrop && !painted) tile.append(icon('waves', 26))
     }
     if (text) tile.append(span('rn-price', text))
   }
@@ -710,6 +736,7 @@ export function createBoard(stage, controls) {
   function cancelFill() {
     clearTimeout(fillDelay)
     cancelAnimationFrame(fillFrame)
+    resumeFill = null
     deferred = false
   }
 
@@ -721,16 +748,39 @@ export function createBoard(stage, controls) {
     let x = x0, y = y0
     deferred = true
     function fill() {
+      if (drag?.started && !drag.actor) return settleWindow()
       const fragment = document.createDocumentFragment()
       while (y < y1 && fragment.childElementCount < 36) {
         if (!cells.has(key(x, y))) attach(x, y, fragment)
         if (++x === x1) { x = x0; y++ }
       }
-      if (fragment.firstChild) board.append(fragment)
+      if (fragment.firstChild) hits.append(fragment)
       if (y < y1) fillFrame = requestAnimationFrame(fill)
       else deferred = false
     }
-    fillDelay = setTimeout(() => { fillFrame = requestAnimationFrame(fill) }, 85)
+    function settleWindow() {
+      if (drag?.started && !drag.actor) {
+        resumeFill = settleWindow
+        return
+      }
+      resumeFill = null
+      fillDelay = setTimeout(() => {
+        fillFrame = requestAnimationFrame(() => {
+          if (drag?.started && !drag.actor) return settleWindow()
+          // The previous hit targets may have come back into view on the
+          // return journey. Prune once, after the viewport has settled.
+          for (const [id, cell] of cells) {
+            const { x, y } = cell.target
+            if (x >= x0 && x < x1 && y >= y0 && y < y1) continue
+            cells.delete(id)
+            if (hover === cell) inspectCell(null)
+            cell.button.remove()
+          }
+          fill()
+        })
+      }, 85)
+    }
+    settleWindow()
   }
 
   function draw(scrolling = false) {
@@ -742,7 +792,7 @@ export function createBoard(stage, controls) {
     const large = area.width < extent.width || area.height < extent.height
     controls.mapControls(large && mini.available(), mini.visible())
     const { x0, x1, y0, y1 } = cellWindow(rect, width, height, 2, map)
-    const region = [generation, size, x0, x1, y0, y1].join('/')
+    const region = [generation, size, x0, x1, y0, y1, !rect.top, !rect.left].join('/')
     // The roving keyboard target can cross a cell before the overscan
     // rectangle changes, especially at the margins of the board.
     const center = cellAt(map, {
@@ -755,15 +805,22 @@ export function createBoard(stage, controls) {
     if (range === region && (!deferred || (scrolling && cells.has(key(center.x, center.y))))) return
     cancelFill()
     range = region
-    raster = terrain.draw({ x0, x1, y0, y1 }, width, height, size, generation, map, legend, pieces, labelMode, background.active())
+    const focused = document.activeElement
+    const active = board.contains(focused)
+    raster = terrain.draw({ x0, x1, y0, y1 }, width, height, size, generation, map, legend, pieces, labelMode, background.active(), zones)
     const fragment = document.createDocumentFragment()
-    const active = board.contains(document.activeElement)
     const partial = scrolling && raster && !drag?.actor && !controls.choosing()
-    for (const [id, cell] of cells) {
+    // On a steady pan only the raster, figures and pins need to move into
+    // view immediately. Keep one window of existing buttons, plus a bounded
+    // number of direct hits, until idle. Never keep a former view or scale.
+    const reuse = partial && generation === windowGeneration &&
+      cells.size <= (x1 - x0) * (y1 - y0) + 128
+    windowGeneration = generation
+    if (!reuse) for (const [id, cell] of cells) {
       const { x, y } = cell.target
       if (x >= x0 && x < x1 && y >= y0 && y < y1) {
         if (!partial || cell.size === size) continue
-        if (cell.button === document.activeElement || cell.target.entity) { attach(x, y, fragment); continue }
+        if (cell.button === focused || cell.target.entity) { attach(x, y, fragment); continue }
       }
       cells.delete(id)
       const tile = cell.button
@@ -783,8 +840,8 @@ export function createBoard(stage, controls) {
       const offset = number * step * size + 'px'
       if (tick.style[pos] !== offset) tick.style[pos] = offset
     }
-    for (let x = x0; x < x1; x++) axis('rn-col', 'left', x)
-    for (let y = y0; y < y1; y++) axis('rn-row', 'top', y, isHex(map) ? rowStep : 1)
+    if (!rect.top) for (let x = x0; x < x1; x++) axis('rn-col', 'left', x)
+    if (!rect.left) for (let y = y0; y < y1; y++) axis('rn-row', 'top', y, isHex(map) ? rowStep : 1)
     if (partial) {
       const add = ({ x, y }) => {
         if (x >= x0 && x < x1 && y >= y0 && y < y1) attach(x, y, fragment)
@@ -793,7 +850,7 @@ export function createBoard(stage, controls) {
       for (const mark of marks.values()) add(mark)
       add(cursor)
       add(center)
-      if (cells.size < (x1 - x0) * (y1 - y0)) fillLater(x0, x1, y0, y1)
+      if (reuse || cells.size < (x1 - x0) * (y1 - y0)) fillLater(x0, x1, y0, y1)
     } else {
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) attach(x, y, fragment)
     }
@@ -801,12 +858,14 @@ export function createBoard(stage, controls) {
       node.remove()
       axes.delete(id)
     }
-    if (fragment.firstChild) board.append(fragment)
+    if (fragment.firstChild) hits.append(fragment)
     if (prediction && !board.contains(prediction.face)) settle()
-    const current = cells.get(key(cursor.x, cursor.y)) ??
-      cells.get(key(center.x, center.y)) ?? cells.values().next().value
+    const inRange = cursor.x >= x0 && cursor.x < x1 && cursor.y >= y0 && cursor.y < y1
+    const current = (inRange && cells.get(key(cursor.x, cursor.y))) ||
+      cells.get(key(center.x, center.y)) || cells.values().next().value
     focusStop(current?.button)
-    if (active && !board.contains(document.activeElement)) current?.button.focus({ preventScroll: true })
+    if (active && (!board.contains(focused) || (reuse && !inRange)))
+      current?.button.focus({ preventScroll: true })
     showArea()
   }
 
@@ -825,7 +884,9 @@ export function createBoard(stage, controls) {
   }
 
   function refresh() {
-    if (deferred && controls.choosing()) draw()
+    const choosing = controls.choosing()
+    board.classList.toggle('rn-choosing', choosing)
+    if (deferred && choosing) draw()
     for (const cell of cells.values()) applyHint(cell)
     showArea()
   }
@@ -844,7 +905,7 @@ export function createBoard(stage, controls) {
       status = next
       const before = background.active()
       background.update(next)
-      if (before !== background.active()) refreshTerrain()
+      if (zones.update(next) || before !== background.active()) refreshTerrain()
     },
     labels(mode, redraw = true) {
       if (!isLabelMode(mode) || mode === labelMode) return
@@ -863,6 +924,7 @@ export function createBoard(stage, controls) {
     destroy() {
       density?.removeEventListener('change', updateDensity)
       background.clear()
+      zones.clear()
       cancelFill()
       terrain.reset()
       settle()

@@ -1,3 +1,4 @@
+import portal from './portal.js'
 import blank from './blank.js'
 import imports from './imports.js'
 import workshop from './workshop.js'
@@ -20,7 +21,7 @@ import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
-  ...access, ...soundEN, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
+  ...portal, ...access, ...soundEN, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
   ...packs, ...changes, ...files, ...hub, ...imports,
   'Настройки': 'Settings',
   'Закрыть': 'Close',

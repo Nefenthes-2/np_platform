@@ -1,8 +1,9 @@
 // Command preparation for the GM palette. The engine is authoritative about
 // permissions, references, terrain, occupancy and whether a whole edit is legal.
 import { t } from '../locale.js'
+import { matchesSource, searchTerms } from './widgets.js'
 
-export const limits = Object.freeze({ paint: 1024, stamp: 64, batch: 256 })
+export const limits = Object.freeze({ paint: 1024, zone: 1024, stamp: 64, batch: 256 })
 
 export function toolsOf(view) {
   return view?.role === 'gm' ? view.worldTools : undefined
@@ -15,14 +16,13 @@ export function materialsOf(view) {
 
 export function filterObjects(view, query, filter, checked) {
   if (!toolsOf(view)) return []
-  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const terms = searchTerms(query)
   const created = new Set(view.worldTools.created)
   return Object.values(view.entities).filter(e => {
     if (filter === 'map' && !e.position || filter === 'outside' && e.position ||
         filter === 'hidden' && !e.hidden || filter === 'visible' && e.hidden ||
         filter === 'copies' && !created.has(e.id) || filter === 'selected' && !checked.has(e.id)) return false
-    const text = [e.label, e.id, e.type].join(' ').toLowerCase()
-    return terms.every(part => text.includes(part))
+    return matchesSource(terms, e)
   })
 }
 
@@ -168,6 +168,16 @@ export function brushCommand(view, brush, input) {
     if (keys.has(key)) continue
     keys.add(key)
     cells.push({ x, y })
+  }
+  if (brush.mode === 'zone') {
+    const layer = view.map.zones?.find(zone => zone.id === brush.id)
+    if (!layer || typeof brush.erase !== 'boolean') throw Error(t('Снова выберите зону на этой карте.'))
+    if (cells.length > limits.zone) throw Error(t('За раз можно изменить до {limit} клеток.', { limit: limits.zone }))
+    const existing = new Set(layer.cells.map(({ x, y }) => x + ',' + y))
+    const changed = cells.filter(({ x, y }) => existing.has(x + ',' + y) === brush.erase)
+    if (!changed.length) throw Error(t('Эти клетки не меняют форму зоны.'))
+    if (brush.erase && changed.length === existing.size) throw Error(t('Оставьте в зоне хотя бы одну клетку.'))
+    return { kind: 'zonePaint', id: brush.id, cells: changed, erase: brush.erase }
   }
   if (brush.mode === 'paint') {
     if (cells.length > limits.paint) throw Error(t('За раз можно изменить до {limit} клеток.', { limit: limits.paint }))

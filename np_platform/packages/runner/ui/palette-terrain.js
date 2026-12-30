@@ -1,5 +1,5 @@
 import { t } from '../locale.js'
-import { box, el, input, span } from './widgets.js'
+import { box, el, input, optionFinder, select, span } from './widgets.js'
 import { materialPrice, materialsOf, paintOptions, toolsOf } from './world-tools.js'
 import { pinLimit, presetOf, samePreset } from './palette-preferences.js'
 
@@ -62,6 +62,14 @@ export function terrainPanel({ body, view, draft, shape, tool, control, availabi
     arm({ mode: 'paint', ...options, shape: brush.shape, radius: brush.radius })
   }
 
+  const zones = view.map.zones
+  const canPaint = entries.length || tools.canPaintCost
+  if (zones?.length && canPaint) {
+    body.append(box('rn-world-segments',
+      choice(tool, 'terrain', 'terrain', t('Покрытие'), !draft.zones, () => update({ zones: false }), 'paint'),
+      choice(tool, 'zones', 'zones', t('Зоны'), draft.zones, () => update({ zones: true }), 'map')))
+  }
+
   if (editingShape) {
     const names = shapeNames()
     const choices = ['line', 'rect', 'area'].map(key =>
@@ -70,6 +78,24 @@ export function terrainPanel({ body, view, draft, shape, tool, control, availabi
       t('Протяните линию между двумя клетками.') : shape === 'rect' ?
         t('Отметьте два угла прямоугольника. Изменится только контур.') :
         t('Протяните от угла до угла, чтобы заполнить прямоугольник.')))
+  }
+
+  if (zones?.length && (draft.zones || !canPaint)) {
+    const current = zones.find(layer => layer.id === draft.zone) ?? zones[0]
+    draft.zone = current.id
+    const names = zones.map(zone => [zone.id, [zone.label, zone.label !== zone.id && zone.id,
+      zone.hidden && t('Скрыта')].filter(Boolean).join(' · ')])
+    const target = control('zone', t('Зона'), select(names, current.id), zone => update({ zone }))
+    const label = current.portal ? t('Портал') : t('Зона')
+    const info = [label, t('Клеток · {n}', { n: current.cells.length }), current.hidden && t('Скрыта')].filter(Boolean)
+    body.append(optionFinder(target, 'zone', label, el('label', 'rn-world-field', span('', info.join(' · ')), target)),
+      hint(current.label), box('rn-world-segments',
+        choice(tool, 'zone-add', 'add', t('Добавить'), !draft.eraseZone, () => update({ eraseZone: false }), 'plus'),
+        choice(tool, 'zone-erase', 'erase', t('Стереть'), draft.eraseZone, () => update({ eraseZone: true }), 'erase')),
+      hint(draft.eraseZone ? t('Сотрите часть зоны. Оставьте хотя бы одну клетку.') :
+        t('Добавьте клетки к зоне. Перекрытия с другими зонами сохранятся.')))
+    brushFooter(() => arm({ mode: 'zone', id: current.id, erase: !!draft.eraseZone, shape }))
+    return
   }
 
   if (brushes.length) {

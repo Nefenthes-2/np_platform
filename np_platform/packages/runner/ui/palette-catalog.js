@@ -1,23 +1,20 @@
 import { t } from '../locale.js'
-import { box, el, icon, input, select, span } from './widgets.js'
+import { box, el, icon, input, matchesSource, searchTerms, select, span } from './widgets.js'
 
 const kinds = ['type', 'template', 'personal', 'rules', 'campaign', 'pack']
 const templates = ['template', 'personal']
 const pageSize = 32
 
 export function sourceRows(sources, favorites, recent, query, filter) {
-  const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const tokens = searchTerms(query)
   const rows = []
   for (const source of sources) {
-    const { id, kind, type, label } = source
+    const { id, kind } = source
     const favorite = favorites.includes(id), last = recent.indexOf(id)
     if (filter === 'pinned' && !favorite || filter === 'recent' && last < 0 ||
         filter === 'types' && kind !== 'type' || filter === 'templates' && !templates.includes(kind) ||
         filter === 'objects' && (kind === 'type' || templates.includes(kind))) continue
-    if (tokens.length) {
-      const match = [label, type, id].join(' ').toLowerCase()
-      if (!tokens.every(token => match.includes(token))) continue
-    }
+    if (!matchesSource(tokens, source)) continue
     const group = kinds.indexOf(kind)
     const rank = favorite && filter !== 'recent' ? -2 : last >= 0 ? -1 : group < 0 ? kinds.length : group
     rows.push({ source, favorite, last, rank })
@@ -38,12 +35,128 @@ function subtitle(source, offMap) {
     .filter(Boolean).join(' · ')
 }
 
+// Pointer capture stays inside the same table. No DataTransfer, serialized
+// source or native drag into a different tab, and no new global listeners
+// outside an actual press. The original source still goes to Workshop.
+export function sourceDrag({ panel, placement, ready, commit, message }) {
+  let stop
+  function cancel() {
+    if (!stop) return false
+    stop()
+    return true
+  }
+  function bind(pick, source) {
+    pick.dataset.worldDraggable = ''
+    const help = t('Перетащите на карту или выберите образец и щёлкните по клетке.')
+    pick.dataset.npHint += ' · ' + help
+    pick.setAttribute('aria-description', help)
+    let suppress = false
+    pick.addEventListener('dragstart', e => e.preventDefault())
+    pick.addEventListener('click', event => {
+      if (suppress && event.detail) {
+        event.stopImmediatePropagation()
+        event.preventDefault()
+      }
+      suppress = false
+    }, true)
+    pick.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !event.isPrimary || stop) return
+      suppress = false
+      if (!ready() || !placement.ready()) return
+      const { pointerId, clientX, clientY } = event
+      const scope = new AbortController()
+      const listen = (element, type, cb) => element.addEventListener(type, cb,
+        { capture: true, signal: scope.signal })
+      let ghost, hint, marked, previous
+      const valid = () => pick.isConnected && !panel.hidden && ready() && placement.ready()
+      const clearCell = () => marked?.classList.remove('rn-drop-ok', 'rn-drop-no')
+      function cleanup() {
+        scope.abort()
+        stop = undefined
+        clearCell()
+        ghost?.remove()
+        panel.classList.remove('rn-world-folded')
+        if (pick.hasPointerCapture(pointerId)) pick.releasePointerCapture(pointerId)
+      }
+      function abort() { suppress = true; cleanup() }
+      function move(e) {
+        if (e.pointerId !== pointerId) return
+        if (!valid() || !(e.buttons & 1)) return abort()
+        if (!ghost) {
+          if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < 6) return
+          suppress = true
+          try { pick.setPointerCapture(pointerId) } catch { return abort() }
+          panel.classList.add('rn-world-folded')
+          placement.begin()
+          if (!valid()) return abort()
+          hint = span('rn-muted')
+          ghost = box('rn-source-drag', span('', source?.label || t('Пустая сущность')), hint)
+          ghost.setAttribute('aria-hidden', 'true')
+          placement.screen.append(ghost)
+        }
+        e.preventDefault()
+        e.stopPropagation()
+        const target = placement.cell(e)
+        const id = target && target.x + ',' + target.y
+        if (id !== previous || previous === undefined) {
+          previous = id
+          clearCell()
+          marked = target && placement.board.querySelector('[data-cell="' + id + '"]')
+          marked?.classList.add(target.cost ? 'rn-drop-ok' : 'rn-drop-no')
+          hint.textContent = !target ? t('На карту · Esc') : target.cost ? id : t('Непроходимая клетка')
+          ghost.classList.toggle('rn-negative', !!target && !target.cost)
+        }
+        const rect = placement.screen.getBoundingClientRect()
+        const x = (e.clientX - rect.left) * placement.screen.offsetWidth / rect.width
+        const y = (e.clientY - rect.top) * placement.screen.offsetHeight / rect.height
+        const left = Math.max(0, Math.min(placement.screen.offsetWidth - ghost.offsetWidth, x + 14))
+        const top = y - ghost.offsetHeight - 14
+        ghost.style.transform = 'translate(' + left + 'px,' + Math.max(0, top < 0 ? y + 16 : top) + 'px)'
+      }
+      function up(e) {
+        if (e.pointerId !== pointerId) return
+        if (!ghost) return cleanup()
+        e.preventDefault()
+        e.stopPropagation()
+        const target = valid() && e.button === 0 && placement.cell(e)
+        cleanup()
+        if (!target) return
+        if (!target.cost) return message(t('Клетка непроходима. Выберите пол или освободите клетку кистью.'), true)
+        commit(source, { x: target.x, y: target.y })
+      }
+      stop = abort
+      listen(window, 'pointermove', move)
+      listen(window, 'pointerup', up)
+      listen(window, 'pointercancel', e => { if (e.pointerId === pointerId) abort() })
+      listen(pick, 'lostpointercapture', abort)
+      // A press on a different row also blurs the previous search input.
+      // Only leaving the actual window should cancel that new press.
+      listen(window, 'blur', e => { if (e.target === window) abort() })
+      listen(window, 'resize', abort)
+      listen(document, 'visibilitychange', abort)
+      listen(window, 'keydown', e => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          abort()
+        } else if (ghost) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+        }
+      })
+    })
+  }
+  return { bind, cancel }
+}
+
 // The source reference is handed back intact. No default field, hidden
 // flag, relation or other workshop data is inferred by the palette.
-export function creationPanel({ body, model, map, favorites, recent, tool, choose, pin, reload }) {
+export function creationPanel({ body, model, map, favorites, recent, tool, choose, pin, drag, reload }) {
   const outside = model.outside || !map
   const blank = t('Создать пустую сущность…')
-  body.append(tool('blank', blank, () => choose(null, outside), 'plus', blank, 'rn-primary'))
+  const empty = tool('blank', blank, () => choose(null, outside), 'plus', blank, 'rn-primary')
+  if (!outside) drag?.(empty, null)
+  body.append(empty)
   if (map) {
     const choices = [false, true].map(off => {
       const label = off ? t('Вне карты') : t('На карте')
@@ -58,24 +171,36 @@ export function creationPanel({ body, model, map, favorites, recent, tool, choos
   }
   body.append(el('p', 'rn-world-hint', outside ?
     t('Объект появится в списке. Его можно настроить в мастерской.') :
-    t('Выберите образец, затем клетку. Объекты без координат создаются вне карты.')))
+    drag ? t('Перетащите образец или выберите его и щёлкните по клетке. Без координат — вне карты.') :
+      t('Выберите образец, затем клетку. Объекты без координат создаются вне карты.')))
   if (!model.enabled) return
-  if (model.error) {
-    body.append(el('p', 'rn-world-hint rn-negative', model.error),
-      tool('refresh-sources', t('Повторить'), () => reload(true), 'load', t('Повторить')))
-    return
-  }
-  if (!model.sources) {
+  // The host can finish loading the catalog in the middle of a drag on
+  // the always-available blank button. Replace only the progress message.
+  const show = () => sourceList({ body, model, outside, favorites, recent, tool, choose, pin, drag, reload })
+  if (!model.sources && !model.error) {
     const wait = el('p', 'rn-world-hint', t('Загрузка образцов…'))
     wait.setAttribute('role', 'status')
     body.append(wait)
+    return () => {
+      if (wait.parentNode !== body) return
+      wait.remove()
+      show()
+    }
+  }
+  show()
+}
+
+function sourceList({ body, model, outside, favorites, recent, tool, choose, pin, drag, reload }) {
+  if (model.error) {
+    body.append(el('p', 'rn-world-hint rn-negative', model.error),
+      tool('refresh-sources', t('Повторить'), () => reload(true), 'load', t('Повторить')))
     return
   }
   if (!model.sources.length) {
     body.append(el('p', 'rn-world-hint', t('Сохраните объект как шаблон в мастерской, чтобы использовать его здесь.')))
     return
   }
-  const query = input(model.query, 'search', t('Имя, тип или ID'))
+  const query = input(model.query, 'search', t('Имя, тип, ID, поле или значение'))
   query.dataset.world = 'find-source'
   query.setAttribute('aria-label', t('Поиск образцов'))
   const filter = select([['', t('Все')], ['pinned', t('Избранное')], ['recent', t('Недавние')],
@@ -114,6 +239,7 @@ export function creationPanel({ body, model, map, favorites, recent, tool, choos
       const title = [name, detail, source.id].filter(Boolean).join(' · ')
       const pick = tool('use-source', title, () => choose(source, off), null, '', 'rn-flat')
       pick.dataset.id = source.id
+      if (!off) drag?.(pick, source)
       const glyph = source.hidden ? 'blind' : last >= 0 ? 'time' : off ? 'chest' : 'place'
       pick.append(icon(glyph, 16), box('rn-world-name', span('', name), span('', detail)))
       const label = favorite ? t('Открепить {name}', { name }) : t('Закрепить {name}', { name })

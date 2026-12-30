@@ -1,9 +1,9 @@
 import { languagePack, readLanguage, t } from '../locale.js'
 import { profileName } from './bindings.js'
-import { creationPanel, newCatalog } from './palette-catalog.js'
+import { creationPanel, newCatalog, sourceDrag } from './palette-catalog.js'
 import { defaultOrder, pinLimit, preferences } from './palette-preferences.js'
 import { brushName, terrainPanel, visibilityPanel } from './palette-terrain.js'
-import { box, button, el, icon, input, portrait, select as dropdown, span, targets } from './widgets.js'
+import { box, button, el, icon, input, optionFinder, portrait, select as dropdown, span, targets } from './widgets.js'
 import {
   batchCommand, brushCommand, chosenCell, fieldsFor, fieldValue, filterObjects,
   limits, materialsOf, stampOptions, toolsOf,
@@ -82,7 +82,7 @@ function initial(view) {
 // The host draws the preview and submits one complete stroke on pointer-up.
 // Never arm on opening a tab, and keep the palette's drafts out of the save.
 export function worldPalette({ status, dispatch, report, change, select,
-  catalog, create, draw, library, importFile, pointer: choosePointer, canCreate = () => true }) {
+  catalog, create, draw, library, importFile, placement, pointer: choosePointer, canCreate = () => true }) {
   const node = el('aside', 'rn-world-palette')
   node.dataset.runner = 'world-palette'
   const rail = box('rn-world-rail')
@@ -108,9 +108,14 @@ export function worldPalette({ status, dispatch, report, change, select,
   const getView = () => status()?.view
   const available = now => !!toolsOf(now) && context === sectionKey(now)
 
-  let owner, scope, prefs, recent = [], request, enabled, track, tips
+  let owner, scope, prefs, recent = [], request, showSources, enabled, track, tips
   const allowed = () => !!toolsOf(getView()) && canCreate()
   const canAdd = () => !!create && allowed()
+  const transfer = placement && sourceDrag({
+    panel, placement, message,
+    ready: () => tab === 'add' && canAdd() && available(getView()) && !pending && revision === getView().revision,
+    commit: (source, cell) => external(() => create(source, cell), source),
+  })
 
   function createRail() {
     const scroll = track?.scrollTop ?? 0
@@ -197,7 +202,7 @@ export function worldPalette({ status, dispatch, report, change, select,
 
   function refreshRail() {
     const tools = toolsOf(view)
-    const canPaint = !!view.map && (tools.canPaintCost || Object.keys(materialsOf(view)).length > 0)
+    const canPaint = !!view.map && (tools.canPaintCost || Object.keys(materialsOf(view)).length > 0 || !!view.map.zones?.length)
     const available = { add: canAdd(), paint: canPaint, shapes: canPaint, pieces: !!view.map,
       draw: !!view.map && !!draw, stamp: true, list: true, undo: true }
     for (const key of defaultOrder)
@@ -253,6 +258,7 @@ export function worldPalette({ status, dispatch, report, change, select,
   }
 
   function closePanel() {
+    transfer?.cancel()
     forgetCatalog()
     const previous = tab
     const giveBack = panel.contains(document.activeElement)
@@ -260,6 +266,7 @@ export function worldPalette({ status, dispatch, report, change, select,
     if (draft) draft.forgetPins = false
     sizeObserver?.disconnect()
     panel.hidden = true
+    node.parentElement?.classList.remove('rn-palette-open')
     if (giveBack) buttons[previous]?.focus({ preventScroll: true })
     body.replaceChildren()
     footer.replaceChildren()
@@ -286,6 +293,7 @@ export function worldPalette({ status, dispatch, report, change, select,
     armed = confirmation = null
     tab = key
     panel.hidden = false
+    node.parentElement?.classList.add('rn-palette-open')
     feedback.textContent = ''
     sizeObserver ??= new ResizeObserver(measure)
     sizeObserver.observe(node.parentElement)
@@ -302,6 +310,10 @@ export function worldPalette({ status, dispatch, report, change, select,
   function activeTitle() {
     if (armed.mode === 'create') return armed.source?.label || t('Пустая сущность')
     if (armed.mode === 'paint') return brushName(view, armed)
+    if (armed.mode === 'zone') {
+      const name = view.map.zones?.find(z => z.id === armed.id)?.label ?? armed.id
+      return (armed.erase ? t('Стереть') : t('Добавить')) + ' · ' + name
+    }
     if (armed.mode === 'stamp') {
       const sample = view.entities[armed.source]
       return t('Копии · {name}', { name: sample ? titleOf(sample) : armed.source })
@@ -360,7 +372,7 @@ export function worldPalette({ status, dispatch, report, change, select,
   }
 
   function forgetCatalog() {
-    request = null
+    request = showSources = null
     if (draft) draft.catalog.sources = draft.catalog.error = null
   }
 
@@ -378,7 +390,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       model.error = error.message || t('Образцы недоступны.')
     }
     request = null
-    redraw()
+    showSources?.()
+    showSources = null
   }
 
   function saveSettings(saved) {
@@ -397,8 +410,8 @@ export function worldPalette({ status, dispatch, report, change, select,
 
   function addPanel() {
     draft.catalog.enabled = !!catalog
-    creationPanel({ body, model: draft.catalog, map: view.map, favorites: prefs.pins.ids,
-      recent, tool, choose, pin, reload: reload => {
+    showSources = creationPanel({ body, model: draft.catalog, map: view.map, favorites: prefs.pins.ids,
+      recent, tool, choose, pin, drag: transfer?.bind, reload: reload => {
         if (reload) forgetCatalog()
         redraw()
         if (reload) void fetchSources()
@@ -522,6 +535,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       context = next
     }
     node.hidden = !next
+    // Keep the large virtual map out of :has() invalidation on every scroll.
+    node.parentElement?.classList.toggle('rn-with-palette', !!next)
     view = next ? now : null
     if (!view) {
       rail.replaceChildren()
@@ -543,7 +558,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       const tools = toolsOf(now)
       for (const id of draft.checked) if (!Object.hasOwn(now.entities, id)) draft.checked.delete(id)
       if (!Object.hasOwn(now.entities, draft.source)) draft.source = undefined
-      if (armed?.mode === 'stamp' && !tools.stampable.includes(armed.source) ||
+      if (armed?.mode === 'zone' && !now.map?.zones?.some(zone => zone.id === armed.id) ||
+          armed?.mode === 'stamp' && !tools.stampable.includes(armed.source) ||
           armed?.mode === 'paint' && (armed.cost !== undefined && !tools.canPaintCost ||
             armed.material !== undefined && !Object.hasOwn(materialsOf(now), armed.material))) armed = null
       if (confirmation) {
@@ -577,7 +593,7 @@ export function worldPalette({ status, dispatch, report, change, select,
         update()
         const text = command.kind === 'undoBrush' ? t('Последняя правка отменена.') :
           command.kind === 'stamp' ? t('Создано копий · {n}', { n: command.count ?? command.cells.length }) :
-          command.kind === 'paint' ? t('Изменено клеток · {n}', { n: command.cells.length }) :
+          ['paint', 'zonePaint'].includes(command.kind) ? t('Изменено клеток · {n}', { n: command.cells.length }) :
           t('Обработано объектов · {n}', { n: command.actors.length })
         message(text)
         return true
@@ -629,6 +645,7 @@ export function worldPalette({ status, dispatch, report, change, select,
   }
 
   function redraw(fresh = false) {
+    transfer?.cancel()
     const focus = document.activeElement
     const old = !fresh && panel.contains(focus) && focus.dataset.world
     const scroll = fresh ? 0 : body.scrollTop
@@ -764,7 +781,7 @@ export function worldPalette({ status, dispatch, report, change, select,
       message('')
       redraw()
     })
-    body.append(labeled(t('Образец'), source))
+    body.append(optionFinder(source, 'source', t('Образец'), labeled(t('Образец'), source)))
     if (!ids.length) {
       availability(source, footerReason)
       body.append(hint(footerReason))
@@ -805,7 +822,7 @@ export function worldPalette({ status, dispatch, report, change, select,
   function objectPanel() {
     const checked = draft.checked
     const created = new Set(toolsOf(view).created)
-    const search = control('search', t('Поиск объектов'), input(draft.search, 'search', t('Имя, тип или ID')), value => {
+    const search = control('search', t('Поиск объектов'), input(draft.search, 'search', t('Имя, тип, ID, поле или значение')), value => {
       draft.search = value
       draft.shown = 40
       message('')
@@ -946,13 +963,14 @@ export function worldPalette({ status, dispatch, report, change, select,
     const choices = fields.map(f => [f.key, [...new Set([f.label, f.name, f.type])].join(' · ')])
     const field = fields.find(f => f.key === data.key)
     choices.unshift(['', t('Выберите поле.')])
-    body.append(labeled(t('Поле'), control('field', t('Поле'), dropdown(choices, field?.key ?? ''), value => {
+    const choice = control('field', t('Поле'), dropdown(choices, field?.key ?? ''), value => {
       data.key = value
       data.raw = ''
       data.clear = false
       message('')
       redraw()
-    })))
+    })
+    body.append(optionFinder(choice, 'field', t('Поле'), labeled(t('Поле'), choice)))
     if (!field) return
     const type = field.type.replace(/\?$/, '')
     const refs = targets(view, type)
@@ -974,10 +992,12 @@ export function worldPalette({ status, dispatch, report, change, select,
       if (type === 'Number') edit.step = 'any'
     }
     const name = t('Новое значение')
-    body.append(labeled(name, control('value', name, edit, value => {
+    control('value', name, edit, value => {
       data.raw = value
       message('')
-    }, 'input')))
+    }, 'input')
+    const value = optionFinder(edit, 'value', name, labeled(name, edit))
+    body.append(value)
     if (field.type !== type) {
       const clear = control('unset', t('Сбросить значение'), input('', 'checkbox'), () => {
         data.clear = clear.checked
@@ -986,6 +1006,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       })
       function updateValue() {
         availability(edit, data.clear && t('Снимите отметку «Сбросить значение», чтобы ввести новое.'))
+        const finder = value.querySelector('.rn-finder')
+        if (finder) finder.hidden = !!data.clear
       }
       clear.checked = data.clear
       updateValue()
@@ -999,7 +1021,10 @@ export function worldPalette({ status, dispatch, report, change, select,
     node, update, cancel, apply, settings, remember,
     get favorites() { return new Set(available(getView()) && canAdd() ? prefs.pins.ids : []) },
     get shape() { return armed?.shape ?? 'free' },
-    get visibility() { return armed?.mode === 'paint' ? armed.visibility ?? null : null },
+    get visibility() {
+      if (armed?.mode === 'zone') return armed.erase ? 'erase' : 'zone'
+      return armed?.mode === 'paint' ? armed.visibility ?? null : null
+    },
     get active() { return !!armed && available(getView()) },
     get mode() { return armed && available(getView()) ? armed.mode : null },
     get radius() { return armed?.radius ?? 0 },

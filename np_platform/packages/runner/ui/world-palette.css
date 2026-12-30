@@ -1,6 +1,14 @@
 /* This sibling of the board takes only the width of the rail. The flyout
    covers the near edge of the board without changing the camera or zoom. */
-.np-runner .rn-center:has(.rn-world-panel:not([hidden])) { z-index: 8 }
+.np-runner .rn-center.rn-palette-open { z-index: 8 }
+.np-runner .rn-source-drag {
+  position: absolute; inset: 0 auto auto 0; z-index: 45; pointer-events: none;
+  display: grid; width: max-content; max-width: min(215px, 85%); padding: 6px 10px;
+  color: var(--ink); background: var(--panel); border: 1px solid var(--accent);
+  border-radius: 4px; box-shadow: 0 3px 14px #0009;
+  & > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  &.rn-negative { border-color: var(--danger) }
+}
 .np-runner .rn-world-palette {
   position: relative; z-index: 8; flex: 0 0 40px; isolation: isolate;
   width: 40px; height: 100%; min-height: 0; overflow: visible;
@@ -41,6 +49,10 @@
     position: absolute; bottom: -3px; right: -3px; padding: 0 3px; min-width: 14px;
     font: 600 12px/14px var(--sans); color: var(--bg); background: var(--accent);
     border-radius: 3px; box-shadow: 0 0 0 1px var(--bg);
+  }
+  & .rn-world-panel.rn-world-folded { pointer-events: none; opacity: 0 }
+  & .rn-world-panel [data-world-draggable] {
+    cursor: grab; touch-action: pan-y; user-select: none;
   }
   & .rn-world-panel {
     display: flex; flex-direction: column; position: absolute; inset: var(--world-top, 0px) auto auto 100%;

@@ -162,7 +162,9 @@ export function worldStrokes({ board, scroller, palette, status, blocked }) {
   })
   on('pointermove', event => {
     const map = enabled()
-    if (!map || panning() || blocked()) return cancel()
+    // Let the camera receive the very first move of a middle-button pan,
+    // before it has crossed its drag threshold and taken pointer capture.
+    if (!map || (event.buttons & 4) || panning() || blocked()) return cancel()
     if (stroke && stroke.id !== event.pointerId) return
     eat(event)
     const p = point(map, event)

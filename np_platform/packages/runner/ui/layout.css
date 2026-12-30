@@ -75,7 +75,7 @@
   & .rn-center > .rn-captionbar { grid-row: 3; grid-column: 1 }
   /* The GM's tools share the full height of the table, including when
      the upper toolbar is floating or the caption wraps on a small screen. */
-  & .rn-center:has(> .rn-world-palette:not([hidden])) {
+  & .rn-center.rn-with-palette {
     grid-template-columns: auto minmax(0, 1fr);
     & > .rn-world-palette { grid-row: 1 / -1; grid-column: 1 }
     & > :is([data-slot="north"], .rn-map-area, .rn-captionbar) { grid-column: 2 }

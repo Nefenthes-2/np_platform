@@ -1,3 +1,4 @@
+@import './ui/portal-vote.css';
 @import './ui/layout.css';
 @import './ui/ink.css';
 @import '../shared/generator-editor.css';
@@ -192,20 +193,21 @@
   }
   & .rn-map-area { display: flex; min-width: 0; min-height: 0 }
   & .rn-sea { position: relative; flex: 1; min-width: 0; min-height: 0 }
-  & .rn-brushing:not(.rn-pan-key):not(.rn-dragging) .rn-grid,
-  & .rn-brushing:not(.rn-pan-key):not(.rn-dragging) .rn-grid * { cursor: crosshair }
+  & .rn-brushing:not(.rn-pan-key) .rn-grid,
+  & .rn-brushing:not(.rn-pan-key) .rn-grid * { cursor: crosshair }
   & .rn-world-stroke {
     position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8;
     pointer-events: none; color: #ffcd73; fill: currentColor; fill-opacity: .3;
     stroke: currentColor; stroke-width: 1.5px; stroke-linejoin: round;
-    &[data-mode=stamp], &[data-mode=show] { color: #71f6c6 }
+    &[data-mode=zone], &[data-mode=stamp], &[data-mode=show] { color: #71f6c6 }
     &[data-mode=hide] { color: #ceaeff }
     &[data-mode=auto] { color: #b6dafe }
     &[data-mode=erase], &.rn-over-limit { color: #ff7357 }
   }
   & .rn-scroll { width: 100%; height: 100%; display: flex; overflow: auto; overscroll-behavior: contain }
   & .rn-scroll:not(.rn-free) .rn-grid { touch-action: none }
-  & .rn-scroll.rn-dragging, & .rn-scroll.rn-dragging * { cursor: grabbing }
+  /* The scroller captures the pointer for the duration of a drag. */
+  & .rn-scroll.rn-dragging:not(.rn-free) { cursor: grabbing }
   & .rn-cell.rn-draggable { cursor: grab }
   & .rn-cell.rn-moving { z-index: 4 }
   & .rn-cell.rn-moving .rn-portrait { pointer-events: none }
@@ -224,7 +226,7 @@
     position: absolute; left: -22px; top: -22px; z-index: 7; opacity: .7;
     pointer-events: none; width: 44px; height: 44px; border: 2px solid var(--gold);
   }
-  & .rn-frame { flex: none; margin: auto; display: grid; place-items: center }
+  & .rn-frame { cursor: grab; flex: none; margin: auto; display: grid; place-items: center }
   & .rn-grid {
     position: relative;
     isolation: isolate;
@@ -845,8 +847,7 @@
   & .rn-captionbar button { padding: 1px 5px; min-height: 23px; flex: none }
   & .rn-captionbar button svg { width: 16px; height: 16px }
   & .rn-scroll:not(.rn-free) { touch-action: none; overflow-anchor: none; cursor: grab }
-  & .rn-scroll:is(.rn-pan-key,.rn-dragging) .rn-cell { cursor: grab }
-  & .rn-scroll.rn-dragging .rn-cell { cursor: grabbing }
+  & .rn-scroll.rn-pan-key .rn-cell { cursor: grab }
   & .rn-scroll.rn-moving-figure ~ .rn-overview { visibility: hidden }
   & .rn-cell .rn-portrait, & .rn-cell .rn-tag { pointer-events: none }
   & .rn-overview {
@@ -892,7 +893,14 @@
     background-size: var(--rn-unit) var(--rn-unit);
   }
   & .rn-grid.rn-raster > canvas { position: absolute; pointer-events: none; z-index: -1 }
-  & .rn-grid.rn-raster > button.rn-cell {
+  & .rn-grid > .rn-hits { display: contents }
+  & .rn-zone-surface {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+    border-radius: inherit; z-index: -1;
+  }
+  & .rn-cell[data-zone-count] { isolation: isolate }
+  & .rn-grid[data-grid=hex] .rn-zone-surface { clip-path: var(--rn-hex) }
+  & .rn-grid.rn-raster button.rn-cell {
     contain: layout style;
     background: none;
     border-color: transparent;
@@ -1011,7 +1019,8 @@
   & .rn-grid .rn-cell[data-mark][data-stack-size] .rn-veil { top: auto; bottom: 1px }
   & .rn-game.rn-marking .rn-captionbar { background: #183728; color: var(--accent) }
   & .rn-game.rn-marking .rn-grid .rn-cell { cursor: crosshair }
-  & .rn-game:is(.rn-placing,:has(.rn-picker)) .rn-grid .rn-pin { pointer-events: none }
+  /* Do not inspect the whole game on each virtual tile insertion. */
+  & .rn-game.rn-placing .rn-grid .rn-pin, & .rn-grid.rn-choosing .rn-pin { pointer-events: none }
   & .rn-grid .rn-cell.rn-area::before {
     content: ''; position: absolute; inset: 3px; pointer-events: none;
     background: repeating-linear-gradient(135deg,#ffc87744 0 3px,#ffc87721 3px 7px);
@@ -1159,6 +1168,11 @@
       & .rn-context-cost.rn-path-price { max-width: 60%; font-size: 13px; text-wrap: balance }
       &:disabled { opacity: 1; background: #112220; color: #a4b0a7; border-color: #3b4e45; box-shadow: none }
       &:disabled .rn-context-cost, &:disabled svg { color: #a4b0a7 }
+    }
+    & .rn-context-visibility {
+      max-height: min(164px, 31vh); overflow: auto; overscroll-behavior: contain;
+      & .rn-caption { white-space: normal; overflow-wrap: anywhere }
+      & svg { flex: none }
     }
     & .rn-context-footer { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; border-top: var(--rule) }
     & .rn-context-footer button { flex: auto; width: auto; color: var(--muted); background: transparent; box-shadow: none; border: 0; font-size: 13px }

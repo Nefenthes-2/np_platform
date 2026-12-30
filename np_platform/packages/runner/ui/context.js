@@ -55,8 +55,8 @@ export async function inspectOffer(api, view, actor, offer, valid, access) {
   return answer
 }
 
-// No dispatch from the menu. Choosing one of these proposals opens the usual
-// preview with the clicked target already selected and rechecks the proposal.
+// Gameplay shortcuts open the usual preview and recheck the selected target.
+// GM visibility toggles apply immediately after a separate live-role check.
 export function targetMenu(screen, api, access) {
   let active
   function close(restore = false) {
@@ -68,7 +68,7 @@ export function targetMenu(screen, api, access) {
     if (restore && old.anchor.isConnected) old.anchor.focus({ preventScroll: true })
   }
 
-  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing, creation, importFile }) {
+  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing, creation, importFile, visibility, edit }) {
     close()
     const menu = box('rn-target-menu')
     menu.setAttribute('role', 'menu')
@@ -111,10 +111,40 @@ export function targetMenu(screen, api, access) {
       branch = creationMenu({ screen, parent: menu, target, ...creation, run, valid, signal: events.signal })
       menu.append(branch.trigger)
     }
+    function controls(entity) {
+      if (view.role !== 'gm' || !visibility) return false
+      const group = box('rn-context-visibility')
+      if (entity && !entity.anonymous) {
+        const label = entity.hidden ? t('Открыть игрокам') : t('Скрыть от игроков')
+        const toggle = item(label, entity.hidden ? 'eye' : 'blind', () =>
+          visibility({ kind: 'hide', actor: entity.id, hidden: !entity.hidden }))
+        toggle.dataset.contextVisibility = entity.id
+        toggle.dataset.npHint = label + ' · ' + entity.label
+        group.append(toggle)
+      }
+      for (const zone of target.zones ?? []) {
+        const name = zone.label || zone.id
+        const title = zone.portal
+          ? zone.hidden ? t('Открыть портал «{name}»', { name }) : t('Скрыть портал «{name}»', { name })
+          : zone.hidden ? t('Открыть зону «{name}»', { name }) : t('Скрыть зону «{name}»', { name })
+        const toggle = item(title, zone.hidden ? 'eye' : 'blind', () =>
+          visibility({ kind: 'zoneVisibility', id: zone.id, hidden: !zone.hidden }))
+        toggle.dataset.contextZone = zone.id
+        const hint = zone.portal ? t('Скрытый портал не предлагает переход.') :
+          t('Скрытие убирает рисунок у игроков. Правила зоны сохраняются.')
+        toggle.dataset.npHint = title + ' · ' + zone.id + ' · ' + hint
+        toggle.setAttribute('aria-description', hint)
+        group.append(toggle)
+      }
+      if (!group.childElementCount) return false
+      menu.append(group)
+      return true
+    }
     function options(entity) {
       const selected = { ...target, entity }
       title(entity?.anonymous ? t('Неизвестная фигура') : entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
       addEntry()
+      const managing = controls(entity)
       const toggle = existing && entity && existing.matches(entity)
       const offers = contextOffers(view, actor, selected)
         .filter(o => !toggle || o.action.name !== existing.name)
@@ -155,9 +185,19 @@ export function targetMenu(screen, api, access) {
           if (valid()) locate()
         })
       }
-      if (!creation && !blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
+      if (!managing && !creation && !blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
       const footer = box('rn-context-footer')
-      if (entity && !entity.anonymous) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
+      if (entity && !entity.anonymous) {
+        const sheet = item(t('Открыть лист'), 'list', () => choose(entity))
+        sheet.dataset.contextSheet = entity.id
+        footer.append(sheet)
+        if (view.role === 'gm' && edit) {
+          const change = item(t('Изменить'), 'edit', () => edit(entity))
+          change.dataset.contextEdit = entity.id
+          change.dataset.npHint = t('Изменить в Мастерской') + ' · ' + entity.label
+          footer.append(change)
+        }
+      }
       if (mark) {
         const pin = item(t('Отметка'), 'eye', mark)
         pin.dataset.contextMark = ''
@@ -179,6 +219,7 @@ export function targetMenu(screen, api, access) {
     if (target.stack?.length > 1) {
       title(t('Выберите фигуру'))
       addEntry()
+      controls()
       for (const entity of target.stack.slice().reverse()) {
         const b = button(entity.anonymous ? t('Неизвестная фигура') : entity.label, 'group', () => options(entity), 'rn-context-item', '')
         b.setAttribute('role', 'menuitem')

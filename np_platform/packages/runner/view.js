@@ -3,13 +3,14 @@ import { actionAccess, actionButton } from './ui/action-access.js'
 import { importWindow } from './ui/imports.js'
 import { workshopWindow } from './ui/workshop.js'
 import { saveNotice } from './ui/editions.js'
+import { portalVote } from './ui/portal-vote.js'
 import { paperWindow } from './ui/paper.js'
 import { modeLabel, roomNotice, t } from './locale.js'
 import { actionIcon, box, button, el, head, icon, input, meter, note, portrait, completePortraits, readable, resources, span } from './ui/widgets.js'
 import { worldPalette } from './ui/world-palette.js'
 import { worldStrokes } from './ui/world-strokes.js'
 import { createBoard } from './ui/board.js'
-import { boardLeader, distance } from './ui/camera.js'
+import { boardLeader, distance, overBoard } from './ui/camera.js'
 import { isHex } from '../engine/grid.js'
 import { labelModes, readLabelMode, writeLabelMode } from './ui/cell-labels.js'
 import { sheetTabs } from './ui/sheets.js'
@@ -60,6 +61,7 @@ export function mountRunner(root, api) {
     return workshop.open({ id: selected })
   }
   const paper = paperWindow({ screen, api, status: () => state })
+  const vote = portalVote({ screen, status: () => state, api, report, dispatch })
   if (api.web) screen.classList.add('rn-web')
   const welcome = box('rn-welcome')
   const top = el('nav', 'rn-menu')
@@ -193,6 +195,19 @@ export function mountRunner(root, api) {
   }
   const palette = worldPalette({
     pointer, catalog: workshop.list, create: createAt, canCreate: () => !!state.extras?.workshop,
+    placement: {
+      screen, board: board.surface.board,
+      ready: () => !disposed && !busy && !gesture && !modal.active() && !panelOpen() &&
+        !arrange.active() && !windows.moving() && !board.panning() && !!state.view?.map,
+      begin() {
+        pointer()
+        suspendInput()
+        context.close()
+        hidePeek()
+        description.dismiss()
+      },
+      cell: event => overBoard(board.surface.board, event) ? board.point(event) : undefined,
+    },
     library: studio, importFile: kind => files.open(kind), draw: mode => {
       pointer()
       return mode === 'mark' ? setMarking(true) : ink.pick(mode)
@@ -567,8 +582,9 @@ export function mountRunner(root, api) {
   }
 
   function mapControls(large, visible) {
-    overview.hidden = !large
-    overview.setAttribute('aria-pressed', String(!!visible))
+    if (overview.hidden !== !large) overview.hidden = !large
+    const pressed = String(!!visible)
+    if (overview.getAttribute('aria-pressed') !== pressed) overview.setAttribute('aria-pressed', pressed)
   }
 
   function toggleOverview() {
@@ -708,16 +724,31 @@ export function mountRunner(root, api) {
         if (!order.hidden) order.focus({ preventScroll: true })
       },
     }
+    const manage = view.role === 'gm' && !picker.active()
+    const liveMenu = () => !disposed && !busy && !gesture && !modal.active() && !panelOpen() &&
+      state.view?.sessionId === view.sessionId && state.view?.role === 'gm' && state.view.revision === view.revision
     context.show({
       view, actor, target, anchor, event, existing,
+      visibility: manage && (command => {
+        if (!liveMenu()) return report(t('Партия изменилась. Проверьте выбор заново.'), true)
+        return dispatch(command)
+      }),
+      edit: manage && state.extras?.workshop && (entity => {
+        if (!liveMenu() || !state.extras?.workshop) return
+        pointer()
+        suspendInput()
+        return workshop.open({ id: entity.id })
+      }),
       blocked: view.role === 'gm' && !actor ? '' : blocked,
       importFile: state.extras?.workshop && view.role === 'gm' && !picker.active()
         ? () => files.open(undefined, target.x != null ? target : undefined) : null,
       creation: state.extras?.workshop && view.role === 'gm' && target.x != null && !picker.active()
         ? { create: createAt, catalog: workshop.list, favorites: palette.favorites } : null,
       choose(entity) {
+        if (state.view?.sessionId !== view.sessionId || state.view?.role !== view.role) return
         if (picker.active()) cancel()
         choose(entity.id, false)
+        modal.sheet(state.view.entities[entity.id])
       },
       mark: canMark() && target.x != null && (view.role === 'gm' || target.mark) ? () => openMark(target) : null,
       use(offer, point) {
@@ -1243,6 +1274,7 @@ export function mountRunner(root, api) {
     state = next
     access.update(next)
     paper.update(next)
+    vote.update()
     workshop.update(next)
     files.update(next)
     timer.observe(next)
@@ -1739,6 +1771,7 @@ export function mountRunner(root, api) {
       access.destroy()
       files.destroy()
       workshop.destroy()
+      vote.destroy()
       paper.destroy()
       strokes.destroy()
       ink.destroy()
