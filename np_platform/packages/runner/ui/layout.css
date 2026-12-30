@@ -24,6 +24,12 @@
   }
   & .rn-menu { min-width: 0 }
   & .rn-layout-trigger { flex: none }
+  /* A keyboard user can Tab to a control under a floating chat or log.
+     Bring up only its region while it has visible focus. Nothing moves,
+     and the modal overlay stays above it. */
+  & .rn-game :is(.rn-slot, .rn-world-palette, .rn-captionbar, .rn-map-area):has(:focus-visible) {
+    z-index: 9;
+  }
   & .rn-layout-menu {
     position: absolute; z-index: 18; top: 43px; padding: 12px; width: min(335px, 98%);
     max-height: calc(100% - 48px); overflow: auto; overscroll-behavior: contain;

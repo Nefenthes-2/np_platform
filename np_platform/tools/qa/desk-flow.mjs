@@ -24,6 +24,32 @@ const near = (a, b) => assert.ok(a.length === b.length && a.every((v, i) => Math
 const middle = r => [r.x + r.width / 2, r.y + r.height / 2]
 let browser
 
+// Exercise the real Tab order. A focused control behind another panel
+// can have a perfectly valid layout rectangle and still be invisible.
+async function walkFocus(page) {
+  const start = '.rn-menu [data-runner=library]'
+  await page.locator(start).focus()
+  const visited = new Set()
+  for (let i = 0; i < 160; i++) {
+    await page.keyboard.press('Tab')
+    const row = await page.evaluate(start => {
+      const el = document.activeElement
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      const name = el.dataset.runner || el.dataset.tab || el.dataset.windowDock || el.className
+      return { name, first: el.matches(start), obscured: el.matches(':focus-visible') && !el.contains(hit),
+        coveredBy: hit?.closest('[data-window]')?.dataset.window || hit?.tagName }
+    }, start)
+    assert.ok(!row.obscured, row.name + ' covered by ' + row.coveredBy)
+    if (row.first) {
+      for (const key of ['zoomIn', 'sheet', 'chat', 'journal']) assert.ok(visited.has(key), key)
+      return
+    }
+    visited.add(row.name)
+  }
+  assert.fail('Tab did not return to the start of the menu')
+}
+
 async function run(blank) {
   const desktop = { width: 1366, height: 768 }
   const page = await browser.newPage({ viewport: desktop, locale: 'ru-RU', serviceWorkers: 'block' })
@@ -148,7 +174,9 @@ async function run(blank) {
     near(await bounds(at(log)), journal)
     await names(['Open campaign', 'Save game', 'Load saved game'])
     assert.equal(await at('.rn-chat-list').innerText(), 'Chat messages will appear here.')
+    await walkFocus(page)
     await viewport(1024, 680)
+    await walkFocus(page)
     await at(logHandle).focus()
     await key('ArrowRight')
     await focus(logHandle)
