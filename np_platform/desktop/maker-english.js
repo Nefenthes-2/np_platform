@@ -449,7 +449,7 @@ export const commands = {
   'Удалить из проекта': 'Remove from project', 'Убрать запись из списка?': 'Remove entry from the list?',
   'Приоритет в проекте': 'Project priority', 'Приоритет автора': 'Author priority',
   'Удалить местное переопределение': 'Remove local override', 'Содержимое пакета': 'Pack contents',
-  'Правка поля': 'Edit field', 'Экспорт .nppack': 'Export .nppack', 'Импорт .nppack': 'Import .nppack',
+  'Правка поля': 'Edit field', 'Основа клетки': 'Cell base', 'Экспорт .nppack': 'Export .nppack', 'Импорт .nppack': 'Import .nppack',
   'В этом проекте': 'In this project', 'Файл пакета': 'Pack file', 'Требуются': 'Requirements',
   'Заменить в списке': 'Replace in list', 'Поиск по пакетам': 'Search packs', 'Новый пакет': 'New pack',
   'Правки кампании': 'Campaign overrides', 'Поправки к правилам кампании': 'Campaign rule overrides',
