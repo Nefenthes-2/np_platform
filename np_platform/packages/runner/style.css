@@ -117,6 +117,8 @@
   }
   & .rn-menu {
     overflow-x: auto; scrollbar-width: thin;
+    & > button { flex-shrink: 0 }
+    & .rn-icon-only .rn-caption { display: none }
     grid-area: menu;
     display: flex; align-items: center; gap: 6px; padding: 5px 10px;
     border-bottom: var(--edge);
@@ -1119,6 +1121,19 @@
   & .rn-turn-line, & .rn-change { color: #bfccbf; line-height: 1.5 }
   & .rn-turn-next { margin-top: 5px; color: var(--muted) }
   & .rn-turn-next svg { vertical-align: middle; margin-right: 4px }
+  & .rn-target-menu.rn-create-menu {
+    z-index: 17; width: min(320px, calc(100% - 12px)); max-height: min(540px, calc(100% - 16px));
+    display: flex; flex-direction: column; gap: 5px;
+    & > :not(.rn-create-items) { flex-shrink: 0 }
+    & [data-context-source=""] { margin-top: 0; color: var(--gold) }
+    & .rn-create-category {
+      position: sticky; top: 0; z-index: 1; background: var(--surface);
+      color: var(--accent); padding: 6px 9px; font-size: 13px; font-weight: 600;
+    }
+    & .rn-create-items { min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+    & .rn-create-items .rn-context-item { margin-block: 2px; min-height: 32px; scroll-margin-block: 32px }
+    & input { min-width: 0; width: 100% }
+  }
   & .rn-target-menu {
     position: absolute; z-index: 16; width: min(287px, calc(100% - 12px)); max-height: min(478px, 85%);
     overflow: auto; overscroll-behavior: contain; padding: 7px; border: 1px solid #ad8d56; border-radius: 4px;
@@ -1137,7 +1152,7 @@
       &:disabled { opacity: 1; background: #112220; color: #a4b0a7; border-color: #3b4e45; box-shadow: none }
       &:disabled .rn-context-cost, &:disabled svg { color: #a4b0a7 }
     }
-    & .rn-context-footer { display: flex; gap: 5px; margin-top: 6px; border-top: var(--rule) }
+    & .rn-context-footer { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; border-top: var(--rule) }
     & .rn-context-footer button { flex: auto; width: auto; color: var(--muted); background: transparent; box-shadow: none; border: 0; font-size: 13px }
     & .rn-context-footer button:hover { color: var(--ink); background: var(--surface) }
     & .rn-note { padding: 8px }

@@ -121,14 +121,80 @@ export function workshopWindow({ screen, api, status, report, select }) {
   }
 
   function update(next = status()) {
+    if (fetching && (workshopSeat(next) !== fetching.seat || workshopVersion(next) !== fetching.key)) fetching = null
     advance(next)
     active?.observe(next)
   }
 
   function destroy() {
     disposed = true
+    fetching = null
     pending = null
     active?.close()
+  }
+
+  let fetching, adding = false
+  function list() {
+    const current = status()
+    const seat = workshopSeat(current)
+    if (!seat || disposed) throw Error(t('Мастерская доступна только ведущему.'))
+    const sessionId = current.view.sessionId
+    const key = workshopVersion(current)
+    if (fetching?.key === key && fetching.seat === seat) return fetching.promise
+    const query = { key, seat }
+    fetching = query
+    query.promise = Promise.resolve().then(() => api.exchange('workshop.list', {}, sessionId)).then(data => {
+      if (fetching !== query || workshopSeat(status()) !== seat || data?.stamp !== status().extras.workshop.stamp)
+        throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+      checkList(data)
+      return data
+    }).catch(error => {
+      if (fetching === query) fetching = null
+      throw error
+    })
+    return query.promise
+  }
+
+  // Selection is the confirmation for a single new piece. A prepared token
+  // is still required. Anything requiring input opens the ordinary editor.
+  async function create(source, cell) {
+    if (adding || pending || active || disposed) return false
+    const initial = status()
+    const seat = workshopSeat(initial)
+    if (!seat) return false
+    const from = initial.view.sessionId, key = workshopVersion(initial)
+    const valid = () => !disposed && !active && workshopSeat(status()) === seat &&
+      status().view.sessionId === from && workshopVersion(status()) === key
+    adding = true
+    let job
+    try {
+      const data = await list()
+      if (!valid()) return false
+      const current = source && data.sources.find(row => row.id === source.id)
+      if (source && !current) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+      const position = cell && { x: cell.x, y: cell.y }
+      const participant = !!current?.playable
+      const edit = { kind: 'create', source: current?.id ?? null, participant, ...(position && { position }) }
+      let plan
+      try {
+        plan = await api.exchange('workshop.preview', checkedPayload({ stamp: data.stamp, edit }), from)
+      } catch (reason) {
+        if (valid()) await open({ source: edit.source, ...position, participant, problem: reason.message })
+        return false
+      }
+      if (!valid() || !plan?.token) return false
+      job = pending = { seat, from, id: plan.id }
+      const result = await api.exchange('workshop.apply', { token: plan.token }, from)
+      if (pending !== job) return false
+      if (!result?.ok) throw Error(t('Применение не подтверждено. Проверьте партию.'))
+      Object.assign(job, { done: true, expected: result.sessionId, id: result.id ?? job.id })
+      advance(status())
+      return true
+    } catch (reason) {
+      if (job && pending === job) pending = null
+      if (valid()) report?.(reason.message, true)
+      return false
+    } finally { adding = false }
   }
 
   async function open(options = {}) {
@@ -261,6 +327,7 @@ export function workshopWindow({ screen, api, status, report, select }) {
         stage.replaceChildren(catalog.node)
         catalog.mounted()
         if (!retain && stage.dataset.loaded) error(t('Список обновлён. Проверьте выбор и поля заново.'), true)
+        if (!stage.dataset.loaded && options.problem) error(options.problem, true)
         stage.dataset.loaded = 'true'
         return true
       } catch (reason) {
@@ -387,5 +454,5 @@ export function workshopWindow({ screen, api, status, report, select }) {
     return load()
   }
 
-  return { open, update, destroy }
+  return { open, list, create, update, destroy }
 }

@@ -26,7 +26,7 @@ const files = new Set([
     '/packages/runner/locales/' + name + '.js',
   ]),
   '/packages/runner/ui/preferences.js', '/packages/runner/ui/preferences.css',
-  '/packages/runner/ui/world-strokes.js', '/packages/runner/ui/world-palette.js', '/packages/runner/ui/world-tools.js', '/packages/runner/ui/world-palette.css',
+  '/packages/runner/ui/context-create.js', '/packages/runner/ui/world-strokes.js', '/packages/runner/ui/world-palette.js', '/packages/runner/ui/world-tools.js', '/packages/runner/ui/world-palette.css',
   '/packages/runner/ui/layout.js', '/packages/runner/ui/panels.js', '/packages/runner/ui/layout.css',
   '/packages/runner/ui/ink.js', '/packages/runner/ui/ink.css', '/packages/runner/ui/brush.js',
   '/packages/runner/ui/cell-labels.js', '/packages/runner/ui/terrain.js',

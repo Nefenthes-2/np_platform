@@ -61,6 +61,28 @@ export function mountRunner(root, api) {
   if (api.web) screen.classList.add('rn-web')
   const welcome = box('rn-welcome')
   const top = el('nav', 'rn-menu')
+  // Hide whole low-priority captions before the remaining words get cut
+  // short. Labels depend on language and the number of people in the room.
+  function fitMenu() {
+    if (!top.clientWidth) return
+    const buttons = [...top.children]
+    for (const b of buttons) {
+      b.classList.remove('rn-icon-only')
+      const label = b.querySelector('.rn-caption')
+      if (label && !b.hasAttribute('aria-label')) b.setAttribute('aria-label', label.textContent)
+    }
+    const byId = new Map(buttons.map(b => [b.dataset.runner, b]))
+    const groups = [
+      ['open', 'save', 'load'], ['paper', 'journal'], ['objects', 'chat'],
+      ['workshop', 'tools'], ['room', 'players'], ['import'],
+    ]
+    for (const group of groups) {
+      if (top.scrollWidth <= top.clientWidth + 1) return
+      for (const key of group) byId.get(key)?.classList.add('rn-icon-only')
+    }
+  }
+  const menuSize = new ResizeObserver(fitMenu)
+  menuSize.observe(top)
   const quick = el('aside', 'rn-quick')
   quick.setAttribute('aria-label', t('Быстрые действия'))
   const toolbar = box('rn-toolbar')
@@ -152,7 +174,27 @@ export function mountRunner(root, api) {
       description.dismiss()
       return true
     }, report })
+  function pointer() {
+    ink.cancel()
+    if (marking) setMarking(false)
+    if (placing) setPlacement(false)
+    if (picker.active()) cancel()
+  }
+
+  async function createAt(source, cell) {
+    if (disposed || busy || panelOpen() || modal.active() || !state.extras?.workshop) return false
+    pointer()
+    suspendInput()
+    const ok = await workshop.create(source, cell)
+    if (ok) palette.remember(source)
+    return ok
+  }
   const palette = worldPalette({
+    pointer, catalog: workshop.list, create: createAt, canCreate: () => !!state.extras?.workshop,
+    library: studio, draw: mode => {
+      pointer()
+      return mode === 'mark' ? setMarking(true) : ink.pick(mode)
+    },
     status: () => state, dispatch, report, select: id => choose(id),
     change() {
       strokes.update()
@@ -400,6 +442,7 @@ export function mountRunner(root, api) {
       tool('bindings', '', 'keys', modal.keys, 'rn-flat', withKey(t('Настроить клавиши'), 'bindings')),
       tool('help', '', 'help', modal.help, 'rn-flat', t('Справка (F1)')))
     journal.sync()
+    fitMenu()
     modal.roomBadge(top.querySelector('[data-runner=room]'), title)
     top.querySelector('[data-runner="chat"]').setAttribute('aria-expanded', String(!chat.hidden))
     if (focus) top.querySelector('[data-runner="' + focus + '"]')?.focus({ preventScroll: true })
@@ -602,6 +645,7 @@ export function mountRunner(root, api) {
       const row = ['west','north','south','east'].map(id => keyLabel(keys[id], true)).filter(Boolean).join(' ')
       text = t('Шаг · щелчок') + (row ? t(' или ') + row : '') + t('. Маршрут · перетащите фигуру.')
     }
+    else if (view.map && state.extras?.workshop) text = t('ЛКМ · выбрать   ПКМ · добавить или отметить')
     else text = view.map ? t('ЛКМ · лист персонажа    ПКМ · действия по цели') : t('Выберите объект сцены. ПКМ · действия по цели')
     if (mapLabel.textContent !== text) {
       mapLabel.dataset.npHint = text
@@ -651,7 +695,10 @@ export function mountRunner(root, api) {
       },
     }
     context.show({
-      view, actor, target, anchor, event, blocked, existing,
+      view, actor, target, anchor, event, existing,
+      blocked: view.role === 'gm' && !actor ? '' : blocked,
+      creation: state.extras?.workshop && view.role === 'gm' && target.x != null && !picker.active()
+        ? { create: createAt, catalog: workshop.list, favorites: palette.favorites } : null,
       choose(entity) {
         if (picker.active()) cancel()
         choose(entity.id, false)
@@ -770,6 +817,8 @@ export function mountRunner(root, api) {
     if (marking) return
     if (state.view?.role === 'gm' && (placing || (shift && !picker.active()))) return 'place'
     if (dragAction(entity)) return 'walk'
+    if (state.view?.role === 'gm' && state.view.turns.mode === 'free' && !picker.active() &&
+        entity.position && !entity.actions.some(a => a.input?.movement)) return 'place'
   }
 
   function beginDrag(entity, kind) {
@@ -1659,6 +1708,7 @@ export function mountRunner(root, api) {
       timer.close()
       clearTimeout(dismiss)
       modal.close()
+      menuSize.disconnect()
       previewCard.destroy()
       picker.clear()
       stopDirection()

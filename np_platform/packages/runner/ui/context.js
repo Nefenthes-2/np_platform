@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { creationMenu } from './context-create.js'
 import { actionIcon, box, button, head, icon, note, span } from './widgets.js'
 import { canShare, costText, freeMovement, refusal } from './actions.js'
 import { actionButton, actionReason, directAction, singleTarget } from './action-access.js'
@@ -67,7 +68,7 @@ export function targetMenu(screen, api, access) {
     if (restore && old.anchor.isConnected) old.anchor.focus({ preventScroll: true })
   }
 
-  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing }) {
+  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing, creation, importFile }) {
     close()
     const menu = box('rn-target-menu')
     menu.setAttribute('role', 'menu')
@@ -103,9 +104,17 @@ export function targetMenu(screen, api, access) {
       menu.replaceChildren(box('rn-line', head(text), button('', 'close', () => close(true), 'rn-flat rn-push', t('Закрыть меню'))))
       menu.focus({ preventScroll: true })
     }
+    let branch
+    function addEntry() {
+      if (!creation) return
+      branch?.hide()
+      branch = creationMenu({ screen, parent: menu, target, ...creation, run, valid, signal: events.signal })
+      menu.append(branch.trigger)
+    }
     function options(entity) {
       const selected = { ...target, entity }
       title(entity?.anonymous ? t('Неизвестная фигура') : entity?.label ?? t('Клетка {x}, {y}', { x: target.x, y: target.y }))
+      addEntry()
       const toggle = existing && entity && existing.matches(entity)
       const offers = contextOffers(view, actor, selected)
         .filter(o => !toggle || o.action.name !== existing.name)
@@ -146,10 +155,15 @@ export function targetMenu(screen, api, access) {
           if (valid()) locate()
         })
       }
-      if (!blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
+      if (!creation && !blocked && !offers.length && !toggle) menu.append(note(t('Для этой цели нет быстрых действий.')))
       const footer = box('rn-context-footer')
       if (entity && !entity.anonymous) footer.append(item(t('Открыть лист'), 'list', () => choose(entity)))
-      if (mark) footer.append(item(t('Метка'), 'eye', mark))
+      if (mark) {
+        const pin = item(t('Отметка'), 'eye', mark)
+        pin.dataset.contextMark = ''
+        footer.append(pin)
+      }
+      if (importFile) footer.append(item(t('Импорт'), 'open', importFile))
       if (footer.childElementCount) menu.append(footer)
       locate()
       async function worker() {
@@ -160,6 +174,7 @@ export function targetMenu(screen, api, access) {
 
     if (target.stack?.length > 1) {
       title(t('Выберите фигуру'))
+      addEntry()
       for (const entity of target.stack.slice().reverse()) {
         const b = button(entity.anonymous ? t('Неизвестная фигура') : entity.label, 'group', () => options(entity), 'rn-context-item', '')
         b.setAttribute('role', 'menuitem')
@@ -170,7 +185,7 @@ export function targetMenu(screen, api, access) {
       locate()
     } else options(target.entity)
 
-    const outside = e => { if (!menu.contains(e.target)) close() }
+    const outside = e => { if (!menu.contains(e.target) && !branch?.contains(e.target)) close() }
     const listen = (on, type, fn) => on.addEventListener(type, fn, { capture: true, signal: events.signal })
     listen(document, 'pointerdown', outside)
     listen(document, 'focusin', outside)

@@ -239,9 +239,7 @@ export function createBoard(stage, controls) {
     if (!target) return
     event.preventDefault()
     if (drag || space) return
-    const mark = target.x != null && (status.view.role === 'gm' || target.mark)
-    if (mark && (!target.entity || event.shiftKey) && controls.canMark()) controls.mark(target)
-    else if (target.entity || (target.cost != null && target.light === 2)) controls.context(target, node, event)
+    if (target.entity || target.mark || (target.cost != null && target.light === 2)) controls.context(target, node, event)
   }
   scroller.addEventListener('contextmenu', context)
   scroller.addEventListener('keydown', event => {

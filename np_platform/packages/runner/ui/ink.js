@@ -539,6 +539,13 @@ export function createInk({ stage, board, scroller, windows, send, report, begin
 
   return {
     button: toggle, update, active, cancel,
+    pick(mode) {
+      if (!active()) open({ detail: 1 })
+      if (!active()) return false
+      if (mode !== 'erase') setMode(mode === 'pen')
+      choose(mode === 'erase' ? 'eraser' : mode === 'arrow' ? 'arrow' : 'line', color)
+      return true
+    },
     destroy() {
       if (destroyed) return
       cancel()
