@@ -110,7 +110,7 @@ function missingMessage(id, asset, source) {
     for (const [k, item] of Object.entries(value)) {
       if (uses.length >= 8) break
       const path = Array.isArray(value) ? at + '[' + k + ']' : at ? at + '.' + k : k
-      if (item === id && ['cover', 'portrait', 'background'].includes(k)) uses.push(path)
+      if (item === id && ['cover', 'portrait', 'background', 'texture'].includes(k)) uses.push(path)
       else if (k !== 'assets') find(item, path)
     }
   }

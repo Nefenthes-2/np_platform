@@ -1,5 +1,6 @@
 import { ensure, key, record, reference, references, text } from './checks.js'
 import { checkFog, checkLandscape } from './vision.js'
+import { passageIndex } from '../../shared/portal-network.js'
 
 function checkPresence(map, path, { entities, world, types, participants }) {
   const absent = new Set()
@@ -16,7 +17,7 @@ function checkPresence(map, path, { entities, world, types, participants }) {
   return absent
 }
 
-function checkMap(map, path, context, home) {
+function checkMap(map, path, context, zones, home) {
   const { entities, world, types } = context
   record(map, path, ['x', 'y', 'pieces', 'terrain', 'landscape', 'fog', 'presence', 'grid', 'background'])
   const { x, y, pieces, terrain, landscape, fog } = map
@@ -61,7 +62,7 @@ function checkMap(map, path, context, home) {
   })
   if (landscape !== undefined) checkLandscape(landscape, rows, path + '.landscape')
   if (fog !== undefined) checkFog(fog, pieces, entities, types, path + '.fog')
-  const occupied = new Map()
+  const occupied = new Map(), passable = passageIndex(zones)
   pieces.forEach((id, i) => {
     const at = path + '.pieces[' + i + ']'
     let px, py
@@ -75,7 +76,7 @@ function checkMap(map, path, context, home) {
       'MAP', at, 'объекту «' + id + '» нужны целые координаты в пределах карты')
     // У резерва есть стартовые координаты. Клетку он займёт только при появлении.
     if (absent.has(id)) return
-    ensure(rows[py][px] > 0, 'MAP', at, 'объект «' + id + '» на закрытой клетке')
+    ensure(passable(rows, px, py), 'MAP', at, 'объект «' + id + '» на закрытой клетке')
     const pos = py * width + px
     ensure(!occupied.has(pos), 'MAP', at, 'объект «' + id + '» на клетке «' + occupied.get(pos) + '»')
     occupied.set(pos, id)
@@ -93,8 +94,8 @@ export function sceneMaps(scene) {
 export function checkMaps(scene, { entities, types, world, assets, grid: policy = 'square' }) {
   const { map, atlas } = scene
   const context = { entities, types, world, assets, policy, participants: new Set(scene.participants) }
-  const rows = map === null ? null : checkMap(map, 'campaign.scene.map', context)
-  const boards = [{ rows, zones: scene.zones, path: 'campaign.scene.zones' }]
+  const rows = map === null ? null : checkMap(map, 'campaign.scene.map', context, scene.zones)
+  const boards = [{ id: scene.id, rows, zones: scene.zones, path: 'campaign.scene.zones' }]
   if (atlas === undefined) return boards
 
   const root = 'campaign.scene.atlas'
@@ -117,8 +118,8 @@ export function checkMaps(scene, { entities, types, world, assets, grid: policy 
     ensure(id !== atlas.home, 'DUPLICATE', path, 'стартовая карта уже задана в campaign.scene.map')
     record(board, path, ['label', 'map', 'zones'])
     text(board.label, path + '.label', 120)
-    const grid = checkMap(board.map, path + '.map', context, map)
-    boards.push({ rows: grid, zones: board.zones, path: path + '.zones' })
+    const grid = checkMap(board.map, path + '.map', context, board.zones, map)
+    boards.push({ id, rows: grid, zones: board.zones, path: path + '.zones' })
   }
   return boards
 }
@@ -132,7 +133,7 @@ export function catalogBoards(scene, { maps = {}, entities, types, world, assets
     key(id, path)
     record(board, path, ['label', 'map', 'zones'])
     text(board.label, path + '.label', 120)
-    const rows = checkMap(board.map, path + '.map', context)
+    const rows = checkMap(board.map, path + '.map', context, board.zones)
     return { rows, zones: board.zones, path: path + '.zones' }
   })
 }

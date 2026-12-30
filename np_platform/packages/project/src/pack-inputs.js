@@ -103,8 +103,11 @@ export function checkPackInputs({ source, report, applied }, data, world, schema
       link(entities, pack.entities, id, path)
       asset(meta.portrait, path + '.portrait')
     }
-    for (const [id, board] of each(pack.maps))
-      asset(board.map?.background, root + '.maps.' + id + '.map.background')
+    for (const [id, board] of each(pack.maps)) {
+      const path = root + '.maps.' + id
+      asset(board.map?.background, path + '.map.background')
+      board.zones?.forEach((zone, i) => asset(zone?.visual?.texture, path + '.zones[' + i + '].visual.texture'))
+    }
     pack.generators?.forEach((template, i) => {
       const at = root + '.generators[' + i + ']'
       template.backgrounds.forEach((b, j) => asset(b.asset, at + '.backgrounds[' + j + '].asset'))

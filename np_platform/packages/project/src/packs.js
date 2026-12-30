@@ -2,6 +2,7 @@ import { ensure, key, record, text } from './checks.js'
 import { checkJson, digest } from './json.js'
 import { checkPackAccess } from './access.js'
 import { checkAssets } from './assets.js'
+import { checkLayers } from './portals.js'
 import { validateGenerators } from '../generators.js'
 
 export const packKeys = ['format', 'id', 'name', 'version', 'priority', 'conflict_policy', 'requires',
@@ -63,6 +64,7 @@ export function validatePack(pack, path = 'pack') {
         record(body, target, ['label', 'map', 'zones'])
         if (body.label !== undefined) text(body.label, target + '.label', 120)
         if (body.map !== undefined) record(body.map, target + '.map')
+        checkLayers(body.zones, target + '.zones', Array.isArray(body.map?.terrain) ? body.map.terrain : undefined)
       } else record(body, target)
     }
   }

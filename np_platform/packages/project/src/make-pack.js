@@ -109,8 +109,9 @@ function collectUI(build, pack, chosen) {
   // when their definitions stay external. Their unrelated controls (e.g.
   // cell targeting) must not force a map on the receiving project's scene.
   for (const id of chosen.entities) types.add(script.entities[id].type)
-  for (const { map } of Object.values(pack.maps ?? {})) {
+  for (const { map, zones } of Object.values(pack.maps ?? {})) {
     if (map.background !== undefined) assets.add(map.background)
+    for (const zone of zones ?? []) if (zone.visual?.texture !== undefined) assets.add(zone.visual.texture)
     for (const id of map.pieces) entities.add(id)
     if (!Array.isArray(map.terrain)) entities.add(map.terrain.id)
   }

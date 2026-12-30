@@ -178,7 +178,7 @@ An optional `exitWhen` on the current mode and `enterWhen` on the destination mu
 
 Guests receive available transitions without the condition definitions. Automatic zone transitions check the conditions even for a GM move. The GM can explicitly switch modes at any time.
 
-The optional `campaign.scene.zones` array associates cells on the current map with a transition. Each zone needs a target mode and one or more distinct, walkable cells. Coordinates start at zero. Zones cannot overlap.
+The optional `campaign.scene.zones` array associates cells on the current map with a transition. Each mode zone needs a target mode and one or more distinct, walkable cells. Coordinates start at zero. Two mode zones cannot overlap.
 
 ```json
 [
@@ -187,6 +187,33 @@ The optional `campaign.scene.zones` array associates cells on the current map wi
 ```
 
 Entering this zone uses its optional participant selection in place of the target mode's default. Routes end at the first mode change. Players follow the same `to` restrictions and receive no list of zones. Drafts can retain incomplete transitions. Building or exporting reports the specific field or array entry that needs attention.
+
+### Layers and portals
+
+The same `zones` array on each board accepts layers with a local `id`, a `label`, distinct `cells` and at least one of `visual` or `logic`. Layers can overlap other layers and mode zones. Each property uses its last explicit value. Cost alone cannot open a wall.
+
+```json
+{
+  "id": "stairs", "label": "Attic stairs", "cells": [{ "x": 2, "y": 1 }],
+  "visual": { "color": "#598250", "opacity": 0.35, "texture": "moss" },
+  "logic": { "portal": true, "cost": 2, "events": { "enter": "Arrived" }, "properties": { "slippery": true } }
+}
+```
+
+Visuals require a `#RRGGBB` color and opacity from 0 to 1. A texture references an image in `assets` and travels with the map in a pack. Logic supports `passable`, a positive integer `cost`, visibility `auto`, `show` or `hide`, events `enter`, `leave`, `stay`, `turn` and string, numeric or Boolean properties. Physical restrictions and events still apply when `hidden: true`.
+
+Each entry in `scene.portals` joins two layers with `logic.portal: true` on different boards. Its `id` is unique across the scene. The atlas needs a writable String selector. Each `spawn` can be any walkable cell on that board, even outside the layer. Set `twoWay: false` for one-way travel. An optional `when` checks a Boolean field, expecting `true` by default.
+
+```json
+{
+  "id": "up", "label": "Upstairs", "twoWay": true,
+  "from": { "board": "pier", "zone": "stairs", "spawn": { "x": 0, "y": 1 } },
+  "to": { "board": "warehouse", "zone": "stairs", "spawn": { "x": 1, "y": 1 } },
+  "when": { "id": "post", "field": "open" }
+}
+```
+
+Hiding either door closes both directions. If every tile in a door is blocked or concealed through `visibility`, entry there is unavailable. The graph shows structural reachability from the home map. Conditions can change during play. The optional `scene.boardLayout[board]` stores graph coordinates `x`, `y` and optional `region`, `floor`, `location` labels. The portal network and layout stay in the project. Older builds retain their IDs when these fields are absent.
 
 ## Conditional pieces and transitions after an action
 

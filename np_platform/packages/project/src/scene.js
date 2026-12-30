@@ -3,6 +3,7 @@ import { checkAccess, entityAccessKeys } from './access.js'
 import { catalogBoards, checkMaps, sceneMaps } from './maps.js'
 import { checkModes } from './modes.js'
 import { checkPanels } from './panels.js'
+import { checkPortals } from './portals.js'
 
 function checkPractice({ practice, participants, hidden }, entities) {
   const path = 'campaign.scene.practice'
@@ -22,6 +23,7 @@ export function checkedCampaign({ scene: source, ui: display = {} }, context) {
   const path = 'campaign.scene'
   record(source, path, [
     'id', 'mode', 'participants', 'hidden', 'turnStart', 'map', 'modes', 'zones', 'practice', 'timers', 'atlas',
+    'portals', 'boardLayout',
   ])
   const scene = { hidden: [], turnStart: null, map: null, ...source }
   text(scene.id, path + '.id')
@@ -29,6 +31,7 @@ export function checkedCampaign({ scene: source, ui: display = {} }, context) {
   references(scene.hidden, entities, path + '.hidden')
   if (scene.practice !== undefined) checkPractice(scene, entities)
   const boards = checkMaps(scene, context).concat(catalogBoards(scene, context))
+  checkPortals(scene, boards, context)
   const params = actionParams(types)
   const ui = checkedUI(display, { ...context, scene, params })
   checkModes(scene, { boards, params, actions: ui.actions, entities, types })

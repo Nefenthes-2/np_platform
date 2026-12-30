@@ -1,4 +1,6 @@
 import { ensure, key, record, reference, scriptName, text } from './checks.js'
+import { isLayer } from '../../shared/zone-layers.js'
+import { passageIndex } from '../../shared/portal-network.js'
 
 const base = new Map([['Travel', 'free'], ['Fight', 'turns']])
 const aliases = new Map([['free', 'Travel'], ['turns', 'Fight']])
@@ -155,8 +157,9 @@ function checkTeams(mode, path, roster) {
 
 function checkZones({ zones = [], rows, path: root }, { known, roster, modes, entities, types, teams }) {
   ensure(Array.isArray(zones), 'SHAPE', root, 'нужен список зон')
-  const occupied = new Map()
+  const occupied = new Map(), passable = passageIndex(zones)
   zones.forEach((zone, i) => {
+    if (isLayer(zone)) return
     const path = root + '[' + i + ']'
     record(zone, path, ['mode', 'cells', 'participants'])
     const modeId = modeRef(zone.mode, path + '.mode', known)
@@ -178,7 +181,7 @@ function checkZones({ zones = [], rows, path: root }, { known, roster, modes, en
       const at = path + '.cells[' + j + ']'
       record(cell, at, ['x', 'y'])
       const { x, y } = cell
-      ensure(Number.isSafeInteger(x) && Number.isSafeInteger(y) && rows[y]?.[x] > 0,
+      ensure(Number.isSafeInteger(x) && Number.isSafeInteger(y) && passable(rows, x, y),
         'MAP', at, 'клетка зоны должна быть проходимой и находиться на карте')
       const pos = y * rows[0].length + x
       ensure(!occupied.has(pos), 'DUPLICATE', at, 'клетка уже отмечена в ' + occupied.get(pos))
