@@ -8,6 +8,7 @@ import { resolvedMap } from './grid-settings.js'
 import { gridKind } from '../engine/grid.js'
 import { cellDescription, jumpDialog } from './map-forms.js'
 import { mapRenderer } from './map-render.js'
+import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
 import { box } from './ui.js'
 
@@ -18,7 +19,7 @@ const sameCell = (a, b) => a?.x === b?.x && a?.y === b?.y
 // rebuild the editor or mutate the draft merely because a pointer moved.
 export function chart(ctx, tiles, placement, caption, status, removePiece, layer) {
   const { state, source, inspection } = ctx
-  const { markers: cells, reserve } = placement
+  const { markers: cells, reserve, areas } = placement
   const map = resolvedMap(source)
   const cols = tiles[0].length, rows = tiles.length
   const wrap = box('mk-chart')
@@ -110,7 +111,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       const zone = renderer.zones.get(key)
       const names = cells.get(key)?.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
       status.textContent = layer?.ready ? x + ', ' + y + ' · ' + layer.field + ' = ' + layer.values[y][x] +
-        ' · цена ' + tiles[y][x] : [cellDescription(map, tiles, x, y), names,
+        ' · цена ' + tiles[y][x] : [cellDescription(map, areas.tiles, x, y), names,
+          areas.tiles[y][x] !== tiles[y][x] && 'Основа · ' + tiles[y][x], layerDescription(areas, key, state.visionId),
           zone == null ? '' : 'Зона № ' + (zone + 1)].filter(Boolean).join(' · ')
     }
     status.dataset.npHint = status.textContent
@@ -132,8 +134,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
 
   function startStroke(point, brush, shift) {
-    const method = brush.tool === 'zone' ? 'brush' : shift ? 'rect' : state.method
-    const size = brush.tool === 'zone' ? 1 : state.brushSize
+    const area = brush.tool === 'zone' && (state.zonePattern || areas.layers.includes(source.campaign.scene.zones?.[state.zoneIndex]))
+    const method = shift ? 'rect' : area ? state.zoneMethod || 'brush' : brush.tool === 'zone' ? 'brush' : state.method
+    const size = area ? state.zoneSize || 1 : brush.tool === 'zone' ? 1 : state.brushSize
     const points = method === 'fill' ? flood(map, layer?.ready ? layer.values : tiles, point, brush.tool) : new Map()
     if (method === 'brush') line(points, point, point, cols, rows, size, map)
     return { brush, start: point, last: point, points, method, size }
@@ -250,7 +253,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       const drag = motion.drag = { id, start, point, blocked: !point }
       if (point && !sameCell(point, start)) {
         try {
-          checkPlacement(source, tiles, placement, id, point.x, point.y)
+          checkPlacement(source, areas.tiles, placement, id, point.x, point.y)
           checkOtherPositions((ctx.world || ctx).source, inspection, state.boardKey, id, point.x, point.y)
         } catch { drag.blocked = true }
       }

@@ -11,30 +11,8 @@ import { modeName, zoneCells } from './modes.js'
 import { brushSettings } from './zones.js'
 import { box, el, icon, portrait, span } from './ui.js'
 
-const marks = {
-  grass: 'M6 17l-2-4m3 4 2-6m7 1-2-5m3 5 3-4',
-  forest: 'M12 3 6 11h3l-5 6h16l-5-6h3zM12 17v4',
-  rock: 'M2 19 9 6l5 8 3-5 5 10zM7 10l3 2 2-2',
-  water: 'M2 9q3-3 6 0t6 0t7 0M3 15q3-3 6 0t6 0t7 0',
-  road: 'M2 16q9-8 20-9M2 20q9-8 20-9',
-  sand: 'M3 13q6-7 11 0t7 0M4 17h4m4-10h3',
-  marsh: 'M3 17h18M7 17v-6l-3-3m8 9V7m5 10v-4l3-4',
-  snow: 'M12 3v18M4 7l16 10M4 17 20 7M9 5l3 2 3-2m-6 14 3-2 3 2',
-  floor: 'M4 8h16M4 16h16M9 4v4m6 0v8m-6 0v4',
-  wall: 'M3 7h18v11H3zM3 12h18M9 7v5m6 0v6',
-  bridge: 'M3 7h18M3 17h18M6 5v14m4-14v14m4-14v14m4-14v14',
-  ruins: 'M4 19V8h4V4h4v11h4V9h4v10zM4 14h8m0 1h8',
-}
-const paths = new Map()
-const colorCache = new Map()
-function rgb(color) {
-  if (!colorCache.has(color)) {
-    const n = parseInt(color.slice(1), 16)
-    if (colorCache.size > 512) colorCache.clear()
-    colorCache.set(color, [n >> 16, n >> 8 & 255, n & 255])
-  }
-  return colorCache.get(color)
-}
+import { glyph, layerDescription, previewVisibility, rgb, zoneRenderer } from './zone-render.js'
+
 
 function prepare(canvas, width, height) {
   const scale = Math.min(2, window.devicePixelRatio || 1)
@@ -98,19 +76,6 @@ function makeAtlas(map, tiles, sight, visible, layer, wallsOnly) {
   return { atlas: canvas }
 }
 
-function glyph(g, kind, px, py, step, color) {
-  if (!Object.hasOwn(marks, kind)) return
-  if (!paths.has(kind)) paths.set(kind, new Path2D(marks[kind]))
-  const [r, green, b] = rgb(color)
-  const scale = Math.min(48, step * 0.84) / 24
-  g.save()
-  g.translate(px + step / 2 - 12 * scale, py + step / 2 - 12 * scale)
-  g.scale(scale, scale)
-  g.lineWidth = 1.65
-  g.strokeStyle = r * 0.3 + green * 0.6 + b * 0.1 > 140 ? '#24250fb0' : '#f6f7d686'
-  g.stroke(paths.get(kind))
-  g.restore()
-}
 
 // Trace the walkable boundary rather than boxing each wall separately. The
 // order starts on the east edge, clockwise, as in grid.js and hexCursor.
@@ -334,19 +299,23 @@ function loadBackdrop(ctx, viewport, asset, redraw, notice) {
   return image
 }
 
-export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw) {
+export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) {
   const { state, source } = ctx
-  const { markers: cells, reserve } = placement
+  const { markers: cells, reserve, areas } = placement
+  const editingBase = ['floor', 'wall', 'waves', 'land', 'sight'].includes(state.tool) && !state.visionId
+  const tiles = editingBase ? base : areas.tiles
   const scene = source.campaign.scene, hex = isHex(map)
   const rows = tiles.length, cols = tiles[0].length
   const extent = gridSize(map, cols, rows)
   const zones = zoneCells(scene), zone = state.tool === 'zone' && brushSettings(ctx)
   const sight = state.tool === 'sight'
-  const visible = !layer && !reserve.has(state.visionId) && previewMask(ctx, tiles, map)
+  const visible = !layer && !reserve.has(state.visionId) &&
+    previewVisibility(previewMask(ctx, areas.tiles, map), areas, cols)
   const notice = !visible && map.background && span('mk-background-status')
   if (notice) notice.setAttribute('role', 'status')
   const image = notice && loadBackdrop(ctx, viewport, assetOf(source, map.background), redraw, notice)
   let paint, wallsOnly, backdrop, miniPaint, lastScale
+  const overlays = zoneRenderer(ctx, areas, visible, zone?.zone, () => { backdrop = null; redraw() })
   const ground = el('canvas', 'mk-ground')
   const actors = box('mk-board')
   const marks = el('canvas', 'mk-stroke')
@@ -362,7 +331,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     return { key, x, y, ids }
   })
   const compact = cols * rows <= 480
-  const classic = compact && !hex && !image && !map.landscape && !sight && !visible && !layer?.ready
+  const classic = compact && !hex && !image && !map.landscape && !sight && !visible && !layer?.ready && !areas.layers.length
   actors.classList.toggle('mk-canvas-cells', !classic)
   actors.classList.toggle('mk-hex', hex)
   if (hex) actors.style.setProperty('--hex-shape', 'polygon(' + hexPoints + ')')
@@ -400,11 +369,17 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     const id = markerPiece(occupants, state.id), index = zones.get(key)
     const waiting = occupants.filter(key => reserve.has(key)).length
     const name = occupants.map(id => entityLabel(source, id) + (reserve.has(id) ? ' (резерв)' : '')).join(', ')
-    const tip = [cellDescription(map, tiles, x, y, layer), name, index == null ? '' :
+    const tip = [cellDescription(map, tiles, x, y, layer), name,
+      (!visible || visible[y * cols + x]) && layerDescription(areas, key, visible), index == null ? '' :
       'Зона № ' + (index + 1) + ' · ' + modeName(scene, scene.zones[index].mode)].filter(Boolean).join(' · ')
     const tile = el('button', 'mk-tile')
     tile.type = 'button'
     tile.dataset.cell = key
+    const area = areas.cells.get(key)
+    if (area && (!visible || visible[y * cols + x])) {
+      const shown = area.layers.filter(z => !visible || !z.hidden && z.visual)
+      if (shown.length) tile.dataset.layers = JSON.stringify(shown.map(z => z.id))
+    }
     if (layer?.ready) tile.dataset.number = layer.values[y][x]
     if (visible) tile.dataset.visible = String(!!visible[y * cols + x])
     tile.tabIndex = -1
@@ -463,6 +438,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
 
   function miniTerrain(g, sx, sy) {
     terrain(g, 0, 0, sx, sy)
+    if (!layer?.ready && !editingBase) overlays.mini(g, map, cols, sx, sy)
     if (zones.size && !layer?.ready) {
       g.fillStyle = '#ffcb797d'
       for (const key of zones.keys()) {
@@ -510,6 +486,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
     const { width, height, x0, x1, y0, y1, left, top, step } = frame
     const g = prepare(ground, width, height)
     const { outline, art } = terrain(g, left, top, step, step, frame)
+    if (!layer?.ready && !editingBase) overlays.draw(g, frame)
     if (!classic || step < 24)
       tileDetails(g, frame, tiles, map, sight, zones, zone?.index, visible, layer, art, state.tool, state.showUnitCost)
     if (!layer?.ready && step < 9 && zones.size) {
@@ -694,7 +671,7 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
         stroke.brush.value > 0 ? '#ff953e' : '#4dbdf5' :
         tool === 'land' ? materialColor(palette(map)?.[code], 1) :
         tool === 'sight' ? opaque ? '#fa9e79' : '#89ddcc' :
-          tool === 'zone' ? zone.erase ? '#d88b47' : '#2ad9ab' :
+          tool === 'zone' ? zone.erase ? '#d88b47' : zone.layer?.visual?.color || '#2ad9ab' :
             cost === 0 ? '#381d17' : cost === 1 ? '#c1d9a9' : '#69bddf'
       g.globalAlpha = 0.7
       g.fillStyle = color
@@ -715,7 +692,8 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
           const { x, y } = point
           if (tool === 'zone') {
             const occupied = zones.get(x + ',' + y)
-            const bad = zone.erase ? occupied !== zone.index : tiles[y][x] === 0 || occupied != null && occupied !== zone.index
+            const bad = zone.layer ? zone.erase && !areas.cells.get(x + ',' + y)?.layers.includes(zone.zone) :
+              zone.erase ? occupied !== zone.index : areas.tiles[y][x] === 0 || occupied != null && occupied !== zone.index
             g.fillStyle = bad ? '#d44439' : color
           }
           if (hex) {
@@ -729,8 +707,9 @@ export function mapRenderer(ctx, tiles, placement, viewport, layer, map, redraw)
       g.globalAlpha = 1
     }
     if (!hover) return
-    const r = brush && brush.tool !== 'zone' && state.method === 'brush' && stroke?.method !== 'rect' ?
-      Math.floor(state.brushSize / 2) : 0
+    const r = !brush || stroke?.method === 'rect' ? 0 : brush.tool === 'zone' ?
+      zone.layer && (state.zoneMethod || 'brush') === 'brush' ? Math.floor((state.zoneSize || 1) / 2) : 0 :
+      state.method === 'brush' ? Math.floor(state.brushSize / 2) : 0
     const a = Math.max(0, hover.x - r), b = Math.max(0, hover.y - r)
     const c = Math.min(cols, hover.x + r + 1), d = Math.min(rows, hover.y + r + 1)
     g.strokeStyle = drag ? drag.blocked ? '#ff8b76' : '#99ead1' : '#faffc6'

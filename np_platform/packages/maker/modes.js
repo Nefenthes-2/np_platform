@@ -5,6 +5,8 @@ import {
   setMembership,
 } from './model.js'
 import { terrainOf } from './board.js'
+import { isLayer, layerIssue } from '../shared/zone-layers.js'
+import { checkUnlinked, layerPreview } from './zone-paint.js'
 import { checkInitiative, initiativeFields, initiativeIssue } from './initiative.js'
 import { checkTeams, checkTeamZone } from './teams.js'
 
@@ -272,7 +274,7 @@ export const cellKey = ({ x, y }) => x + ',' + y
 export function zoneCells(scene, skip) {
   const cells = new Map()
   list(scene?.zones).forEach((zone, i) => {
-    if (i !== skip) for (const cell of list(zone?.cells)) if (record(cell)) cells.set(cellKey(cell), i)
+    if (i !== skip && !isLayer(zone)) for (const cell of list(zone?.cells)) if (record(cell)) cells.set(cellKey(cell), i)
   })
   return cells
 }
@@ -292,6 +294,7 @@ function cellProblem(tiles, point, occupied) {
 
 export function removeZone(scene, index) {
   check(Number.isInteger(index) && index >= 0 && index < list(scene.zones).length, 'Зона не найдена.')
+  checkUnlinked(scene, scene.zones[index])
   scene.zones.splice(index, 1)
   if (scene.zones.length === 0) delete scene.zones
 }
@@ -299,7 +302,7 @@ export function removeZone(scene, index) {
 export function paintZone(scene, tiles, points, index, mode, erase = false) {
   check(scene.zones === undefined || Array.isArray(scene.zones), 'Проверьте список зон в исходнике.')
   const zone = index == null ? null : list(scene.zones)[index]
-  check(index == null || record(zone) && Array.isArray(zone.cells), 'Выберите существующую зону.')
+  check(index == null || record(zone) && !isLayer(zone) && Array.isArray(zone.cells), 'Выберите существующую зону.')
   check(zone || !erase, 'Чтобы стереть клетки, сначала выберите зону.')
   const stroke = new Map([...points].map(p => [cellKey(p), p]))
   if (erase) {
@@ -312,8 +315,9 @@ export function paintZone(scene, tiles, points, index, mode, erase = false) {
   checkZone(scene, zone ? zone.mode : mode, zone?.participants)
   check(stroke.size, 'Укажите хотя бы одну клетку.')
   const others = zoneCells(scene, index)
+  const effective = layerPreview(scene, tiles).tiles
   for (const [key, point] of stroke) {
-    const reason = cellProblem(tiles, point, others)
+    const reason = cellProblem(effective, point, others)
     check(!reason, reason + ' (' + key + ').')
   }
   if (!zone) {
@@ -360,15 +364,23 @@ export function zoneErrors(source, inspection) {
   if (own(scene, 'zones')) {
     if (!Array.isArray(scene.zones))
       return [{ code: 'MODE', path: 'campaign.scene.zones', message: 'Ожидается список зон.' }]
-    const tiles = terrainOf(source, inspection), occupied = new Set()
+    const tiles = terrainOf(source, inspection), occupied = new Set(), ids = new Set()
+    const effective = layerPreview(scene, tiles).tiles
     list(scene.zones).forEach((zone, i) => {
       try {
         check(record(zone), 'Ожидается описание зоны.')
+        if (isLayer(zone)) {
+          const issue = layerIssue(zone, { rows: scene.map ? tiles : null })
+          check(!issue, [issue?.path, issue?.message].filter(Boolean).join(' · '))
+          check(!ids.has(zone.id), 'Этот ID зоны уже занят на карте.')
+          ids.add(zone.id)
+          return
+        }
         checkZone(scene, zone.mode, zone.participants)
         check(scene.map, 'Для зоны перехода нужна карта.')
         check(list(zone.cells).length, 'Выберите клетки зоны на карте.')
         for (const point of zone.cells) {
-          const reason = cellProblem(tiles, point, occupied)
+          const reason = cellProblem(effective, point, occupied)
           check(!reason, reason + ' (' + point?.x + ', ' + point?.y + ').')
           occupied.add(cellKey(point))
         }

@@ -17,10 +17,20 @@ function references(source) {
     }
     for (const template of list(campaign?.templates))
       use(template?.ui?.portrait, prefix + 'Шаблон сущности · ' + (template?.label || template?.id || ''))
-    for (const [key, board] of sceneBoards(campaign?.scene))
+    function textures(key, board) {
+      for (const zone of list(board?.zones)) {
+        const name = board?.label || key || board?.id || ''
+        use(zone?.visual?.texture, prefix + 'Зона · ' + (zone?.label || zone?.id || '') + ' · ' + name)
+      }
+    }
+    for (const [key, board] of sceneBoards(campaign?.scene)) {
       use(board?.map?.background, prefix + 'Подложка · ' + (board?.label || key || board?.id))
-    for (const [key, board] of entries(campaign?.maps))
+      textures(key, board)
+    }
+    for (const [key, board] of entries(campaign?.maps)) {
       use(board?.map?.background ?? board?.background, prefix + 'Карта · ' + (board?.label || key))
+      textures(key, board)
+    }
     const hidden = new Set(list(campaign?.scene?.hidden))
     for (const template of list(campaign?.generators)) {
       const label = prefix + 'Вылазка · ' + (template?.name || template?.id || '')

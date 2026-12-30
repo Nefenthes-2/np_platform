@@ -1,5 +1,5 @@
 import {
-  bindPackManifest, catalogue, check, entries, list, names, newProject, own, record,
+  bindPackManifest, catalogue, check, entries, get, list, names, newProject, own, record,
 } from './model.js'
 import { assetGroups, ResourceDraft, resourceAPI } from './asset-registry.js'
 import { resourceErrors } from './resources.js'
@@ -305,7 +305,7 @@ export function mountMaker(root, bridge) {
   const ctx = {
     root, api, draft, get source() { return this.draft.value }, state: initialState(draft.value),
     inspection: null, errors: [], history: [], dispose: [], checking: false,
-    go, edit, render, travel, message, save, savePackCopy, validate,
+    go, edit, render, travel, message, save, savePackCopy, validate, inspected: () => pending,
     jump: error => jump(ctx, error),
     newEntity: type => entityDialog(ctx, type || ctx.state.type),
     fileMenu, rulesJSON, sourceJSON, help,
@@ -445,13 +445,29 @@ export function mountMaker(root, bridge) {
     api.changed?.()
     return inspect(verified)
   }
+  // A stroke, deletion or rename can change both the ID and the index.
+  // Remember the selected layer on its original snapshot, outside the file.
+  const selectedZones = new WeakMap()
+  function rememberZone() {
+    const { boardKey, zoneIndex, tool, page } = ctx.state
+    if (page !== 'map' || tool !== 'zone') return
+    const scene = ctx.source.campaign.scene
+    const board = boardKey == null ? scene : get(scene?.atlas?.boards, boardKey)
+    if (list(board?.zones)[zoneIndex]?.id) selectedZones.set(ctx.source, { boardKey, zoneIndex })
+    else selectedZones.delete(ctx.source)
+  }
   function edit(label, mutate, patch = {}, verified) {
+    rememberZone()
     if (ctx.draft.edit(label, mutate)) changed(label, patch, verified)
     else go(patch)
   }
   function travel(redo) {
+    rememberZone()
     const label = ctx.draft.travel(redo)
-    if (label) changed((redo ? 'Повторено · ' : 'Отменено · ') + label, { layer: null, zoneIndex: null, zoneErase: false })
+    if (!label) return
+    const saved = selectedZones.get(ctx.source)
+    const zoneIndex = saved && saved.boardKey === ctx.state.boardKey ? saved.zoneIndex : null
+    changed((redo ? 'Повторено · ' : 'Отменено · ') + label, { layer: null, zoneIndex, zonePattern: null, zoneErase: false })
   }
   async function load(source, fresh = false, guide) {
     validateShape(source)

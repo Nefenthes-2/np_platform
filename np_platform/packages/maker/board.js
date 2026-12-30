@@ -5,6 +5,7 @@ import {
 import { layerErrors, resizeLandscape } from './landscape.js'
 import { mapSettingsErrors } from './grid-settings.js'
 import { gridKind } from '../engine/grid.js'
+import { layerPreview } from './zone-paint.js'
 
 export function terrainOf(source, inspection, map = source.campaign.scene?.map) {
   const ref = map?.terrain
@@ -69,7 +70,7 @@ export function markerPiece(ids, selected) {
   return ids?.includes(selected) ? selected : ids?.[0]
 }
 
-export function mapErrors(source, inspection) {
+export function mapErrors(source, inspection, preview) {
   const map = source.campaign.scene?.map
   if (!map) return []
   const path = 'campaign.scene.map'
@@ -78,6 +79,7 @@ export function mapErrors(source, inspection) {
     message: 'Укажите прямоугольную сетку цен или проверьте ссылку на её источник.' }]
   const all = catalogue(source)
   const { cells, pieces, reserve } = positions(source, inspection, all)
+  const effective = (preview ?? layerPreview(source.campaign.scene, tiles)).tiles
   const errors = [...mapSettingsErrors(source, map), ...layerErrors(map, tiles)]
   if (own(map, 'presence') && !record(map.presence))
     errors.push({ code: 'MAP', path: path + '.presence', message: 'Условия появления должны быть словарём фигур и полей.' })
@@ -96,7 +98,7 @@ export function mapErrors(source, inspection) {
     if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y))
       reason = 'нужны целые координаты ' + map.x + ' и ' + map.y
     else if (tiles[y]?.[x] == null) reason = 'за пределами карты'
-    else if (!reserve.has(id) && tiles[y][x] === 0) reason = 'закрытая клетка'
+    else if (!reserve.has(id) && effective[y][x] === 0) reason = 'закрытая клетка'
     else if (!reserve.has(id) && cells.get(x + ',' + y).length > 1) reason = 'несколько фигур в клетке'
     if (reason) errors.push({ code: 'MAP', path: path + '.pieces[' + index + ']', id, x, y,
       message: entityLabel(source, id) + ' (' + (x ?? '—') + ', ' + (y ?? '—') + ') — ' + reason })
@@ -176,7 +178,8 @@ export function checkPlacement(source, tiles, { cells, reserve }, id, x, y) {
 
 export function place(source, inspection, id, x, y) {
   const map = source.campaign.scene.map
-  checkPlacement(source, terrainOf(source, inspection), positions(source, inspection), id, x, y)
+  const effective = layerPreview(source.campaign.scene, terrainOf(source, inspection)).tiles
+  checkPlacement(source, effective, positions(source, inspection), id, x, y)
   const entity = inCampaign(source, id)
   check(placeable(source, inspection, entity.type ?? catalogue(source).get(id)?.entity?.type),
     'Типу нужны изменяемые числовые поля ' + map.x + ' и ' + map.y + '.')

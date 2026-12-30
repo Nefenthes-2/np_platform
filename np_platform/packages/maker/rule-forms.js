@@ -3,6 +3,7 @@ import {
   names, own, record, referenceType, same, set, writeAction,
 } from './model.js'
 import { stepRecipe } from './board.js'
+import { quickCommand } from './effect-forms.js'
 import { areaControls } from './area.js'
 import { openTrial } from './trial.js'
 import { priorityControl } from './priority-dialog.js'
@@ -218,12 +219,16 @@ export function fieldDialog(ctx, type, field, category = 'value', diagnostic) {
   return modal
 }
 
-export function actionDialog(ctx, type, sectionName, before) {
+export function actionDialog(ctx, type, sectionName, before, eventName) {
   const { source, inspection } = ctx
   const def = source.rules.types[type]
   const old = get(def[sectionName], before) || {}
   const trigger = sectionName === 'triggers', grant = sectionName === 'grants'
-  const name = input(before, trigger ? 'Начало' : 'Например, Настроить')
+  const name = input(before ?? eventName, trigger ? 'Начало' : 'Например, Настроить')
+  if (eventName && !before) {
+    let n = 1
+    while (own(def.triggers, name.value)) name.value = eventName + '_' + n++
+  }
   name.required = true
   const meta = get(source.campaign.ui?.actions, before) || {}
   const panelOnly = toggle('Только на вкладках листа', meta.panelOnly)
@@ -238,7 +243,7 @@ export function actionDialog(ctx, type, sectionName, before) {
   const owners = entries(ownFields).filter(([, f]) => f.relation && !/^(?:Set|List)</.test(f.type))
   const owner = select(owners.map(([k]) => k), def.grantTo ?? get(inspection?.schema?.types, type)?.grantTo)
   const actor = () => grant ? fieldsOf(source, inspection, referenceType(get(ownFields, owner.value)?.type)) : ownFields
-  const event = input(old.event ?? source.campaign.scene?.turnStart ?? 'turn_start')
+  const event = input(old.event ?? eventName ?? source.campaign.scene?.turnStart ?? 'turn_start')
   const eventField = select([['', 'Любое поле'], ...names(ownFields)], old.field)
   const priority = trigger && priorityControl(ctx, 'Приоритет триггера', old.priority)
   const params = dictionary('Параметры', old.params, 'Имя параметра', 'Тип параметра',
@@ -338,7 +343,8 @@ export function actionDialog(ctx, type, sectionName, before) {
     trigger ? pair(labeled('Фильтр события change', eventField), priority.node) :
       stack(pair(labeled('Выбор в партии', binding), visibility.node), actionAccessHint(), entityTarget, groupNote, coords,
         hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
-    condition.node, !trigger && costs.node, effects.node, row(buildEffect), builderError,
+    condition.node, !trigger && costs.node, effects.node,
+    !grant && quickCommand(ctx, effects, ownFields, trigger), row(buildEffect), builderError,
     !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),
       hint('Для действия без быстрой кнопки добавьте строку в «Кампания → Листы героев». Права определяют правила.')))
   function collect() {

@@ -8,8 +8,10 @@ import { appearanceDialog, stats } from './entities.js'
 import { isBlankEntity } from './entity-library.js'
 import { blankSection, libraryControls } from './entity-library-forms.js'
 import { boardPatch, otherBoards } from './atlas.js'
-import { atlasDialog, boardPicker } from './atlas-forms.js'
+import { atlasDialog, boardPicker, graphButton } from './atlas-forms.js'
 import { zoneInspector } from './zones.js'
+import { layerPreview } from './zone-paint.js'
+import { layerDescription } from './zone-render.js'
 import { chart } from './chart.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
@@ -29,7 +31,7 @@ export const tools = [
   ['waves', 'Цена', 'Нарисовать клетки с заданной ценой'],
   ['place', 'Фигура', 'Поставить или переместить выбранную сущность'],
   ['erase', 'Снять', 'Убрать фигуру с карты, оставив в проекте'],
-  ['zone', 'Зоны', 'Нарисовать зону перехода в другой режим'],
+  ['zone', 'Зоны', 'Переходы, логические зоны и текстуры'],
   ['land', 'Рельеф', 'Рисовать покрытия ландшафта'],
   ['sight', 'Зрение', 'Менять препятствия для взгляда и проверять обзор'],
   ['numbers', 'Числа', 'Рисовать значения числового поля правил отдельно от цены'],
@@ -102,7 +104,8 @@ export function mapDialog(ctx, error) {
   const modal = dialog(ctx, map ? 'Параметры карты' : 'Новая карта',
     stack(error?.message && box('mk-alert', error.message),
       pair(labeled('Ширина', width), labeled('Высота', height)), shape.node,
-      map && button('Карты мира', 'link', () => { modal.close(); atlasDialog(world) }),
+      map && row(button('Карты мира', 'link', () => { modal.close(); atlasDialog(world) }),
+        graphButton(world, undefined, () => modal.close())),
       background.node, hint('Подложка растягивается на всю карту. При тумане её видит только ведущий. Игроки видят сетку и доступные клетки без подложки.'),
       pair(labeled('Поле X', x), labeled('Поле Y', y)),
       labeled('Источник цен', choose), retain.node, note,
@@ -126,7 +129,7 @@ function removePiece(ctx, id) {
   }, { id, ...(ctx.state.visionId === id && { visionId: null }) })
 }
 
-function inspector(ctx, tiles, { pieces, markers, reserve }, errors) {
+function inspector(ctx, tiles, { pieces, markers, reserve, areas }, errors) {
   const { state, source, inspection } = ctx
   const { id, cursor, tool } = state
   const all = catalogue(source)
@@ -156,7 +159,8 @@ function inspector(ctx, tiles, { pieces, markers, reserve }, errors) {
     if (pos) ctx.board?.focusCell(pos.x, pos.y, true)
   }
   const detail = cursor && tiles[cursor.y]?.[cursor.x] != null &&
-    box('mk-preview', cellDescription(map, tiles, cursor.x, cursor.y))
+    box('mk-preview', [cellDescription(map, areas.tiles, cursor.x, cursor.y),
+      layerDescription(areas, cursor.x + ',' + cursor.y, state.visionId)].filter(Boolean).join(' · '))
   const stacked = cursor && markers.get(cursor.x + ',' + cursor.y)
   return stack(heading('Инспектор', mini('Параметры карты', 'settings', () => mapDialog(ctx))),
     detail,
@@ -231,7 +235,8 @@ export function mapPage(ctx) {
   }
   const placement = positions(source, inspection)
   const { pieces, reserve } = placement
-  const errors = mapErrors(source, inspection)
+  placement.areas = layerPreview(source.campaign.scene, tiles)
+  const errors = mapErrors(source, inspection, placement.areas)
   const left = stack(tools.map(([key, text, tip], i) => {
     const b = active(button(text, key, () => {
       ctx.go({ tool: key })

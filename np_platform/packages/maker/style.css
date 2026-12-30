@@ -9,6 +9,7 @@
 @import './packs.css';
 @import './entity-library.css';
 @import './access.css';
+@import './portal-graph.css';
 @import '../shared/generator-editor.css';
 
 /* NP Maker · the outer application owns the 52 px product header. */
@@ -283,6 +284,32 @@
   & .mk-palette { display: grid; gap: 5px; grid-template-columns: repeat(6,minmax(0,1fr)); max-height: 145px; overflow-y: auto; padding: 2px }
   & .mk-obstacle-preview { display: grid; place-items: center; background: #081817; border: var(--faint); padding: 6px }
   & .mk-obstacles { width: 100%; height: clamp(146px, 30vh, 282px); image-rendering: pixelated; object-fit: contain }
+  & .mk-zone-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+  & .mk-zone-presets .mk-button { justify-content: center; min-height: 29px; padding: 3px 4px }
+  & .mk-zone-flags { display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 3px }
+  & .mk-layer-form .mk-zone-flags { flex: 1 1 290px }
+  & .mk-zone-example { display: flex; align-items: center; gap: 12px }
+  & .mk-zone-thumb {
+    flex: none; width: 52px; height: 52px; overflow: hidden; border-radius: 3px; border: var(--faint);
+    background: repeating-conic-gradient(var(--surface) 0% 25%, var(--bg) 25% 50%) 0 / 14px 14px;
+  }
+  & .mk-zone-sample, & .mk-zone-sample > :is(img,canvas) { width: 100%; height: 100%; display: block }
+  & .mk-zone-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 288px), 1fr)); gap: 12px }
+  & .mk-zone-settings {
+    display: flex; flex-direction: column; gap: 9px; border: var(--faint); border-radius: 4px;
+    background: var(--panel); padding: 12px; margin: 0;
+  }
+  & .mk-zone-settings input[type=range] { height: 16px; min-height: 16px; padding: 0; cursor: pointer }
+  & .mk-zone-prop { display: grid; align-items: end; gap: 8px; grid-template-columns: 1fr 1fr 1.2fr 32px }
+  & .mk-zone-prop textarea, & .mk-quick-effect textarea { height: 34px; min-height: 34px }
+  & .mk-quick-effect {
+    display: flex; flex-wrap: wrap; gap: 7px; align-items: end;
+    background: var(--panel); padding: 8px; border: var(--faint);
+  }
+  & .mk-quick-effect > .mk-field { flex: 1 1 108px }
+  & .mk-quick-value { flex: 2 1 128px }
+  & .mk-quick-value:has(> .mk-pair) { flex-basis: 210px }
+  & .mk-quick-value .mk-pair { gap: 7px }
   & .mk-area-preview { display: flex; align-items: center; gap: 12px }
   & .mk-action-area { width: 66px; height: 66px; padding: 3px; flex: none; background: #0c2020; border: var(--faint) }
   & .mk-chip.mk-button {

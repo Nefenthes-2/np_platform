@@ -6,6 +6,7 @@ import {
 } from './model.js'
 import { grid, mapErrors, positions, rectangular, terrainOf } from './board.js'
 import { zoneErrors } from './modes.js'
+import { layerPreview } from './zone-paint.js'
 
 const basePath = 'campaign.scene.atlas.boards.'
 export const maxBoards = 32
@@ -57,9 +58,9 @@ export function boardContext(ctx) {
 }
 
 function boardView({ camera = {}, cursor = null, mapFocus = null, visionId = null, material = null,
-  zoneIndex = null, zoneMode = null, zoneErase = false,
+  zoneIndex = null, zoneMode = null, zoneErase = false, zonePattern = null,
   numberField = null, numberValue = 1, numberErase = false } = {}) {
-  return { camera, cursor, mapFocus, visionId, material, zoneIndex, zoneMode, zoneErase,
+  return { camera, cursor, mapFocus, visionId, material, zoneIndex, zoneMode, zoneErase, zonePattern,
     numberField, numberValue, numberErase }
 }
 
@@ -82,7 +83,7 @@ export function checkOtherPositions(source, inspection, key, id, x, y) {
   const all = catalogue(source)
   for (const [k, board] of otherBoards(scene, key, id)) {
     const target = boardSource(source, k)
-    const tiles = terrainOf(target, inspection)
+    const tiles = layerPreview(board, terrainOf(target, inspection)).tiles
     const { cells, reserve } = positions(target, inspection, all)
     const reason = tiles[y]?.[x] == null ? 'клетки нет' : reserve.has(id) ? null :
       tiles[y][x] <= 0 ? 'клетка закрыта' :
@@ -190,6 +191,12 @@ export function labelBoard(scene, key, label) {
 
 export function removeBoard(scene, key) {
   check(key != null && own(scene.atlas?.boards, key), 'Стартовую карту нельзя удалить.')
+  check(!list(scene.portals).some(portal => portal?.from?.board === key || portal?.to?.board === key),
+    'Сначала отсоедините карту в графе порталов.')
+  if (own(scene.boardLayout, key)) {
+    delete scene.boardLayout[key]
+    if (!names(scene.boardLayout).length) delete scene.boardLayout
+  }
   delete scene.atlas.boards[key]
   if (!names(scene.atlas.boards).length) delete scene.atlas
 }

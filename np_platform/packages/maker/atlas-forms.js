@@ -1,3 +1,4 @@
+import { openPortalGraph } from './portal-graph.js'
 import { catalogue, get, list, names, own, record, sceneBoards } from './model.js'
 import { positions, terrainOf } from './board.js'
 import { shapeControl } from './grid-forms.js'
@@ -220,6 +221,30 @@ function deleteDialog(ctx, key, board, last) {
       ctx.state.boardKey === key ? boardPatch(ctx.state, null) : {}))
 }
 
+export async function showGraph(context, zone) {
+  const ctx = context.world || context
+  const { source, state } = ctx
+  const { page, boardKey } = state
+  const board = boardKey ?? source.campaign.scene?.id
+  try {
+    // The paint command starts an inspection. The atlas needs that result
+    // for package fields, computed prices and the actual piece positions.
+    if (ctx.checking) await ctx.inspected?.()
+    if (source !== ctx.source || state.page !== page || state.boardKey !== boardKey ||
+      ctx.root.closest('[hidden]') || ctx.root.querySelector('dialog[open]')) return
+    await openPortalGraph(ctx, zone == null ? { board } : { board, zone })
+  } catch (error) { ctx.message(error.message, true) }
+}
+
+export function graphButton(ctx, zone, close) {
+  const btn = button('Граф порталов', 'link', () => {
+    close?.()
+    showGraph(ctx, zone)
+  })
+  btn.dataset.maker = 'portal-graph'
+  return btn
+}
+
 export function atlasDialog(context, message) {
   const ctx = context.world || context
   const { source, state, inspection } = ctx
@@ -249,7 +274,7 @@ export function atlasDialog(context, message) {
   const modal = dialog(ctx, 'Карты мира', stack(message && box('mk-alert', message),
     hint('Здесь вы выбираете карту для редактирования. Партия начнётся на карте «' + scene.id + '».'),
     recordRow('Переключатель · ' + atlas.id + '.' + atlas.field, 'Меняет всю карту для группы', 'link',
-      next(() => selectorDialog(ctx))), lines,
+      next(() => selectorDialog(ctx))), graphButton(ctx, undefined, () => modal.close()), lines,
     hint('Для перехода в партии запишите ID карты в поле переключателя отдельным действием или через ведущего. ' +
       'Цены и проходимость в правилах должны учитывать активную карту.')),
   null, { extra: [boards.length <= maxBoards ? button('Добавить карту', 'plus', next(() => newBoardDialog(ctx)),

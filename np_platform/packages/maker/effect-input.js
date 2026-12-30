@@ -1,5 +1,5 @@
-import { ancestry, check, get, own, referenceType } from './model.js'
-import { area, box, button, el, hint, input, select, span } from './ui.js'
+import { ancestry, check, entries, get, list, own, projectKey, referenceType, sceneBoards } from './model.js'
+import { area, box, button, el, hint, input, labeled, select, span } from './ui.js'
 import { variable } from './effect-model.js'
 import { typeLabel } from './formula-tree.js'
 
@@ -70,6 +70,50 @@ export function pathSelect(items, initial, placeholder = 'Выберите…') 
   return field
 }
 
+// The value is selected from the current project's zones, never inferred
+// from arbitrary text. Unknown names can still use a deliberate fallback.
+export function layerParameter(source, type, original) {
+  const values = new Map()
+  const matches = data => typeof data === type.toLowerCase()
+  for (const [, board] of sceneBoards(source.campaign?.scene)) {
+    for (const layer of list(board?.zones)) for (const [key, value] of entries(layer?.logic?.properties)) {
+      if (matches(value) && !values.has(key)) values.set(key, layer.label)
+    }
+  }
+  const names = el('datalist', '', [...values].map(([key, label]) => new Option(label || key, key)))
+  names.id = 'mk-zone-key-' + (++nextParameter)
+  const key = input(original?.[0] ?? values.keys().next().value ?? '', 'сила')
+  key.setAttribute('list', names.id)
+  key.dataset.effect = 'zone-key'
+  const fallback = literalEditor(type, original?.[1] ?? (type === 'Number' ? 0 : type === 'String' ? '' : false))
+  fallback.control.dataset.effect = 'zone-default'
+  return {
+    node: box('mk-pair', labeled('Свойство зоны', key), labeled('Если свойства нет', fallback.control), names),
+    read() { return { zoneValue: [projectKey(key.value), fallback.read()] } },
+  }
+}
+
+let nextParameter = 0
+
+export function literalEditor(type, initial) {
+  const control = type === 'Boolean' ? select([['true', 'Да'], ['false', 'Нет']], String(initial)) :
+    type === 'Number' ? input(initial, '', 'number') : el('textarea')
+  if (type === 'String') {
+    control.rows = 1
+    control.value = initial
+    control.placeholder = 'Текст без кавычек'
+  }
+  return {
+    control,
+    read() {
+      if (type === 'Boolean') return control.value === 'true'
+      if (type === 'String') return control.value
+      check(Number.isFinite(control.valueAsNumber), 'Укажите число.')
+      return control.valueAsNumber
+    },
+  }
+}
+
 function initialMode(tree) {
   if (tree === undefined) return
   if (tree === null) return 'null'
@@ -83,7 +127,11 @@ export function effectValue(scope, {
   const { ctx, options, all, accepts } = scope
   const type = bare(expected), any = !collectionsOnly && (!type || type === 'Any')
   const variants = get(ctx.source.rules.enums, type)
-  const initial = initialMode(tree)
+  const canReadLayer = options.trigger && !collectionsOnly && ['Number', 'Boolean', 'String'].includes(type)
+  const layerValue = canReadLayer && Array.isArray(tree?.zoneValue) && tree.zoneValue.length === 2 &&
+    typeof tree.zoneValue[0] === 'string' && typeof tree.zoneValue[1] === type.toLowerCase()
+  const initial = layerValue ? 'layer' : initialMode(tree)
+  let parameter
   const available = all.filter(f => collectionsOnly ? collection(f.type) || f.type === 'Any' : accepts(expected, f))
   const choices = [
     optional && ['none', optional],
@@ -93,6 +141,7 @@ export function effectValue(scope, {
     Array.isArray(variants) && ['enum', 'Из списка'],
     (available.length || initial === 'field') && ['field', 'Поле или объект'],
     (expected?.endsWith('?') || initial === 'null') && ['null', 'Пусто'],
+    canReadLayer && ['layer', 'Параметр слоя'],
     ['formula', 'Формула'],
   ].filter(Boolean)
   const mode = tagged(select(choices, initial || preferred || (category === 'predicate' ? 'formula' : choices[0][0])), 'mode')
@@ -109,6 +158,10 @@ export function effectValue(scope, {
   const inputs = new Map()
   let custom = initial === 'formula' ? original ?? tree : undefined
   function control(kind) {
+    if (kind === 'layer') {
+      parameter = layerParameter(ctx.source, type, layerValue ? tree.zoneValue : null)
+      return parameter.node
+    }
     if (kind === 'field') {
       const field = pathSelect(available, variable(tree), collectionsOnly ? 'Выберите список или множество…' : undefined)
       field.onchange = () => {
@@ -166,6 +219,7 @@ export function effectValue(scope, {
   async function source(allowBlank = false) {
     const kind = mode.value, field = inputs.get(kind)
     if (kind === 'none') return undefined
+    if (kind === 'layer') return parameter.read()
     if (kind === 'null') return null
     if (kind === 'boolean') return field.value === 'true'
     if (kind === 'number') {

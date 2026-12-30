@@ -65,7 +65,17 @@ export function sceneDialog(ctx) {
     button('Подставить turn_start', 'spark', () => { event.value = 'turn_start' }, 'mk-subtle')),
   () => ctx.edit('Стартовая сцена', s => {
     const target = group(s.campaign, 'scene')
-    if (!target.atlas) target.id = projectKey(name.value.trim())
+    if (!target.atlas && name.value.trim() !== target.id) {
+      const next = projectKey(name.value.trim())
+      for (const portal of list(target.portals))
+        for (const end of [portal?.from, portal?.to]) if (end?.board === target.id) end.board = next
+      if (own(target.boardLayout, target.id)) {
+        check(!own(target.boardLayout, next), 'Этот ID уже занят в графе карт.')
+        set(target.boardLayout, next, target.boardLayout[target.id])
+        delete target.boardLayout[target.id]
+      }
+      target.id = next
+    }
     setStart(target, mode.value)
     if (event.value.trim() || own(target, 'turnStart'))
       target.turnStart = event.value.trim() ? identifier(event.value.trim()) : null

@@ -1,6 +1,7 @@
 import { boardSource } from './atlas.js'
 import { cameraFrame, panCamera, pointAt, revealCamera, zoomCamera } from './camera.js'
 import { mapRenderer } from './map-render.js'
+import { layerPreview } from './zone-paint.js'
 import { check, get, own, referenceType } from './model.js'
 import { valueControl, valueField } from './script-controls.js'
 import {
@@ -209,7 +210,9 @@ function showBoard(container, source, view, actor, choose, camera, note) {
     ' · ', cols, ' × ', rows)
   const focus = actor?.position ?? { x: 0, y: 0 }
   let frame, cursor, drag
-  const renderer = mapRenderer(ctx, map.tiles, { markers, reserve: new Set() }, viewport, null, map, draw)
+  // The host has already combined layer costs and filtered the GM view.
+  const areas = layerPreview({ zones: map.zones }, map.tiles)
+  const renderer = mapRenderer(ctx, map.tiles, { markers, reserve: new Set(), areas }, viewport, null, map, draw)
 
   function draw() {
     if (!viewport.clientWidth || !viewport.clientHeight) return

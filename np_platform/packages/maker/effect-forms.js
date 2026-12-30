@@ -2,11 +2,75 @@ import { ancestry, check, entries, get, identifier, names, referenceType } from 
 import { box, button, el, hint, input, labeled, mini, pair, row, select, span, stack } from './ui.js'
 import { operations, writeCommand } from './effect-model.js'
 import { blockForm, condition } from './effect-blocks.js'
-import { bare, collection, effectValue, element, pathHint, pathSelect, tagged } from './effect-input.js'
+import { bare, collection, effectValue, element, layerParameter, literalEditor, pathHint, pathSelect, tagged } from './effect-input.js'
 
 let nextEffectList = 0
 const assignmentOps = ['set', 'add', 'sub', 'mul']
 const symbols = { set: '=', add: '+=', sub: '−=', mul: '×=' }
+
+// A direct row below do for common edits. References, conditions and nested
+// effects stay available through the full editor and share its serializer.
+export function quickCommand(ctx, effects, fields, trigger) {
+  const available = entries(fields).filter(([, field]) => field?.writable && !field.relation &&
+    ['Boolean', 'Number', 'String'].includes(bare(field.type)))
+  if (!available.length) return
+  const target = select(available.map(([name, field]) => [name, name + ' · ' + field.type]))
+  target.dataset.quickField = 'target'
+  const op = select(assignmentOps.map(key => [key, operations[key]]))
+  op.dataset.quickField = 'operation'
+  const mode = select([['literal', 'Значение'], ['layer', 'Параметр слоя']])
+  mode.dataset.quickField = 'mode'
+  const slot = box('mk-quick-value'), alert = box('mk-alert')
+  alert.setAttribute('role', 'alert')
+  const editors = new Map()
+  let current
+  function update() {
+    alert.textContent = ''
+    const type = bare(get(fields, target.value).type)
+    for (const option of op.options) option.disabled = type !== 'Number' && option.value !== 'set'
+    if (type !== 'Number') op.value = 'set'
+    const property = trigger && mode.value === 'layer'
+    const key = type + (property ? '.layer' : '')
+    if (!editors.has(key)) {
+      if (property) editors.set(key, layerParameter(ctx.source, type))
+      else {
+        const input = literalEditor(type, type === 'String' ? '' : type === 'Number' ? 1 : true)
+        input.control.dataset.quickField = 'value'
+        editors.set(key, { node: labeled('Значение команды', input.control), read: input.read })
+      }
+    }
+    current = editors.get(key)
+    slot.replaceChildren(current.node)
+  }
+  target.onchange = mode.onchange = update
+  update()
+  const add = mini('Добавить в последствия', 'plus', async () => {
+    alert.textContent = ''
+    add.disabled = true
+    try {
+      const amount = current.read()
+      const args = [{ var: 'self.' + target.value }, amount]
+      const command = await writeCommand(ctx.api, op.value, args)
+      if (!add.isConnected) return
+      check(typeof command.source === 'string', 'Для этой команды откройте «Изменить шаги».')
+      await effects.append(command.source)
+      if (add.isConnected) {
+        effects.control.scrollTop = effects.control.scrollHeight
+      }
+    } catch (error) { alert.textContent = error.message }
+    finally { add.disabled = false }
+  }, 'mk-primary')
+  add.dataset.quickField = 'add'
+  const controls = box('mk-quick-effect', labeled('Поле фигуры', target), labeled('Операция', op),
+    trigger && labeled('Источник значения', mode), slot, add)
+  controls.onkeydown = event => {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.isComposing && event.target.matches('input')) {
+      event.preventDefault()
+      if (!event.repeat) add.click()
+    }
+  }
+  return stack(controls, alert)
+}
 
 function assignment(scope, kind, before) {
   const link = kind === 'link', group = ['give', 'take'].includes(kind)
