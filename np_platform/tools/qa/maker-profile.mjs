@@ -299,6 +299,22 @@ try {
   await audit('entities')
   assert.equal(await page.locator('[data-entity=ira] strong').textContent(), 'Сохранить')
   assert.equal(await page.locator('[data-entity=lev]').getAttribute('data-np-hint'), 'Сущности')
+  await page.locator('.mk-main').getByRole('button', { name: 'Card and access', exact: true }).click()
+  const access = id => dialog.locator('[data-access=' + id + ']')
+  await access('entity').selectOption('protected')
+  await access('inventory').selectOption('private')
+  await access('team').fill('Сохранить')
+  await access('description').fill('Только ГМу · Команде и владельцу')
+  for (const locale of ['en','ru','en']) {
+    await language(locale)
+    const en = locale === 'en'
+    assert.equal(await access('entity').locator('option:checked').innerText(), en ? 'Team and owner' : 'Команде и владельцу')
+    assert.equal(await access('inventory').locator('option:checked').innerText(), en ? 'GM only' : 'Только ГМу')
+    assert.match(await dialog.locator('.mk-access-note').first().textContent(), en ? /Control this piece/ : /Достаточно управления/)
+    assert.equal(await access('team').inputValue(), 'Сохранить')
+    assert.equal(await access('description').inputValue(), 'Только ГМу · Команде и владельцу')
+  }
+  await closeForm()
   await inspectForm(maker('empty-entity'), 'Empty entity')
   await inspectForm(page.locator('.mk-main [data-np-hint="Label and portrait"]'), 'Appearance')
   await inspectForm(page.locator('.mk-left [data-np-hint="New entity"]'), 'Entity')

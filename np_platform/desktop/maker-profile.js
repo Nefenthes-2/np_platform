@@ -105,6 +105,7 @@ function option(node, source, tr, label) {
   if (!menu?.matches('select') || !node.hasAttribute('value') || source === node.value) return source
   if (menu.matches('[data-quick=actor],[data-quick=action],[data-quick=field],[data-maker=board-picker]') ||
       menu.closest('.mk-choices,.mk-quick-params,.mk-trial-list')) return source
+  if (menu.hasAttribute('data-access')) return staticText(commands, source, tr)
   const name = label(menu)
   if (node.value === '\u0001self' && source === 'На себя') return tr(source)
   if (name === 'Значок' && icons.get(node.value) === source) return tr(source)
@@ -147,6 +148,11 @@ function counter(source, tr) {
 
 function command(source, tr) {
   if (own(commands, source)) return tr(source)
+  const access = /^(Карточка и доступ|Доступ к шаблону|Видимость действия) · (.+)$/s.exec(source)
+  if (access) {
+    const key = access[1] === 'Карточка и доступ' ? 'id' : 'name'
+    return tr(access[1] + ' · {' + key + '}', { [key]: access[2] })
+  }
   const shortcut = /^([1-9N] · )(.+)$/.exec(source)
   if (shortcut) return shortcut[1] + staticText(commands, shortcut[2], tr)
   const sep = source.indexOf(' · ')
@@ -224,6 +230,8 @@ function heading(node, source, tr) {
 
 function logText(value, tr) {
   // These lines are produced by view.js. Keep paths, IDs and names opaque.
+  const occupied = /^Клетка занята · (.+)\. Выберите свободное место\.$/s.exec(value)
+  if (occupied) return tr('Клетка занята · {name}. Выберите свободное место.', { name: occupied[1] })
   const part = value.indexOf(' · ')
   const start = part < 0 ? value : value.slice(0, part)
   return own(hints, start) || own(commands, start) ? tr(start) + value.slice(start.length) : value
@@ -295,6 +303,18 @@ function recordLabel(item, value, detail, tr) {
 
 function makerText(node, value, tr, label) {
   if (node.matches('option')) return option(node, value, tr, label)
+  if (node.matches('.mk-access-note')) {
+    const inherited = /^Из нижнего слоя · (.+?)\. (.+)$/s.exec(value)
+    return inherited ? tr('Из нижнего слоя · {access}. {hint}', {
+      access: staticText(commands, inherited[1], tr), hint: staticText(hints, inherited[2], tr),
+    }) : staticText(hints, value, tr)
+  }
+  if (node.matches('.mk-access-details > summary')) return staticText(commands, value, tr)
+  if (node.matches('.mk-badge')) {
+    const badge = /^(Карточка|Инвентарь) · (.+)$/.exec(value)
+    if (badge && own(commands, badge[2])) return tr(badge[1] + ' · {access}', { access: tr(badge[2]) })
+    if (value === 'Скрыто целиком') return tr(value)
+  }
   if (node.matches('h2')) return heading(node, value, tr)
   if (node.matches('.mk-campaign .mk-preview') &&
       node.closest('.mk-campaign').querySelector('[data-campaign=modes][aria-pressed=true]'))
@@ -629,11 +649,22 @@ export function mountMakerProfile({ t, readLanguage, readPreferences }) {
     else visit(node, maker)
   }
 
+  // Some dialogs cache whole controls between tabs. Restore detached controls
+  // so opening a cached tab in Russian works with the observer disconnected.
+  function restoreTree(node) {
+    if (node.nodeType === 3) return apply(node, 'text')
+    if (node.nodeType !== 1 || node.matches(ignore)) return
+    for (const key of attributes) if (node.hasAttribute(key)) apply(node, key)
+    for (const child of node.childNodes) restoreTree(child)
+  }
+
   const observer = new MutationObserver(records => {
     if (destroyed || profile.locale === 'ru') return
     for (const record of records) {
       if (record.type === 'childList') {
         if (record.target.closest?.(ignore)) continue
+        if (record.removedNodes.length && record.target.closest?.('dialog.mk-dialog'))
+          for (const node of record.removedNodes) if (!node.isConnected) restoreTree(node)
         for (const node of record.addedNodes) update(node)
       } else update(record.target, record.attributeName)
     }

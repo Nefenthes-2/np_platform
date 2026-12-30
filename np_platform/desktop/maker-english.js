@@ -5,6 +5,22 @@ export { hints, help, placeholders }
 // Interface text only. Project strings are never translation keys. Keys use
 // the same Russian source and named substitutions as Runner language files.
 export const commands = {
+  'Расстановка': 'Placement', 'Перетащите рамку или щёлкните по месту на карте': 'Drag the frame or click a location on the map',
+  'Карточка и доступ · {id}': 'Card and access · {id}',
+  'Доступ к шаблону · {name}': 'Template access · {name}',
+  'Видимость действия · {name}': 'Action visibility · {name}',
+  'Карточка · {access}': 'Card · {access}',
+  'Инвентарь · {access}': 'Inventory · {access}',
+  'Проверьте доступ': 'Check access',
+  'Команде и владельцу': 'Team and owner',
+  'Кто видит карточку': 'Who can see the card',
+  'Кто видит инвентарь': 'Who can see the inventory',
+  'Команда доступа': 'Access team',
+  'Описание для карточки': 'Card description',
+  'Скрыто целиком': 'Fully hidden',
+  'Вернуть фигуру с её настройками доступа': 'Reveal the piece with its access settings',
+  'Скрыть фигуру целиком': 'Hide the entire piece',
+  'Сохранить сущность с полями, связями, портретом и настройками доступа': 'Save the entity with its fields, relations, portrait and access settings',
   'Проекты': 'Projects', 'Примеры': 'Examples', 'Разделы': 'Sections',
   'Выбрать кампанию': 'Select a campaign', 'Есть несохранённые правки': 'Unsaved changes',
   'Учебный проект': 'Tutorial project', 'Открыть в NP Maker копию «Знака стража»': 'Open a copy of «Знак стража» in NP Maker',

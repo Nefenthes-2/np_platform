@@ -1,6 +1,7 @@
 // Separate tables keep the allowlist for a tooltip, a field hint or a help
 // keyboard shortcut independent from the text allowed on a command.
 export const placeholders = {
+  'Из активного режима': 'From current mode',
   'Имя, тип или ID': 'Name, type or ID',
   'Найти…': 'Search…', 'Как в правилах': 'As in the rules', 'По умолчанию': 'Default',
   'Например, Ира': 'For example, Ira', 'Например, Техник': 'For example, Technician',
@@ -64,6 +65,34 @@ export const help = {
 }
 
 export const hints = {
+  'Клетка закрыта. Нарисуйте проход или выберите другое место.': 'This tile is blocked. Paint a path or choose another tile.',
+  'Клетка занята · {name}. Выберите свободное место.': 'Tile occupied by {name}. Choose an empty tile.',
+  'Из нижнего слоя · {access}. {hint}': 'Inherited · {access}. {hint}',
+  'Видят все, кому доступна сущность. Скрытие и туман сохраняются.': 'Visible to everyone who can see this entity. Fog and hiding still apply.',
+  'Достаточно управления этой фигурой или одной фигурой её команды. Без команды доступ есть у владельца.': 'Control this piece or any member of its team to see it. Only the owner and GM have access if it has no team.',
+  'Видят ведущий и игрок, которому подтверждено управление персонажем.': 'Visible to the GM and the player confirmed as controlling this character.',
+  'Видит только действующий ведущий, даже если игрок управляет персонажем.': 'Only the current GM can see it, even when a player controls the character.',
+  'Вещи доступны всем, кто видит владельца. Ограничения самих вещей сохраняются.': 'Anyone who can see the owner can see these items. Each item’s own restrictions still apply.',
+  'Вещи доступны владельцу и его команде, если им видны и владелец, и сами вещи.': 'The owner and their team can see the items if they have access to both the owner and the items.',
+  'По умолчанию вещи видят ведущий и игрок, управляющий владельцем.': 'By default, the GM and the player controlling the owner can see the items.',
+  'Содержимое инвентаря доступно только ведущему.': 'Only the GM can see the inventory.',
+  'Явная команда действует и вне боя, отдельно от команд режима. Оставьте поле пустым для автоматического выбора.': 'An explicit team also applies outside combat, independently of teams in the current mode. Leave blank for automatic selection.',
+  'До 2000 символов. Описание видят те, кому доступна карточка.': 'Up to 2,000 characters. Anyone with access to this card can see the description.',
+  'Очистите текст, чтобы вернуть значение пакета.': 'Clear the text to restore the value from the pack.',
+  'Без доступа к карточке на видимой клетке остаётся безымянная фигура. Полное скрытие убирает и её.': 'Players without access see an unnamed piece on a visible tile. Hiding it completely also removes the piece.',
+  'Название команды должно содержать от 1 до 80 символов без пробелов по краям. Для автоматической команды очистите поле.': 'Enter a team name of 1 to 80 characters without spaces at the start or end. Clear the field to use the automatic team.',
+  'Описание не должно превышать 2000 символов.': 'Use at most 2,000 characters in the description.',
+  'Доступ общий для всех действий с этим именем. Управление и право хода проверяются отдельно.': 'Access applies to all actions with this name. Control and turn order are checked separately.',
+  'Настройте карточку и инвентарь кнопкой с шестерёнкой. Кнопка справа скрывает или возвращает всю фигуру.': 'Use the gear to set card and inventory access. The button on the right hides or reveals the entire piece.',
+  'Проверьте доступ к инвентарю в карточке владельца. Вещь учитывает его команду и свои ограничения.': 'Check inventory access on the owner’s card. The owner’s team and the item’s own restrictions apply.',
+  'Настройки получат новые экземпляры. Уже созданные сущности сохранят свои значения.': 'New instances will use these settings. Existing entities keep their current values.',
+  'Имя команды и описание заготовки сохраняются. Из двух заданных уровней выбран более закрытый. Проверьте доступ перед применением.': 'The blank keeps its team name and description. The stricter access level is selected. Review access before applying.',
+  'Доступ задаётся для основного образца. Связанные сущности сохранят настройки своих шаблонов.': 'This setting applies to the main sample. Linked entities retain their own template settings.',
+  'Поле видно команде, владельцу и ГМу при доступе к карточке.': 'Team members, the owner and the GM can see this field if they can access the card.',
+  'Строка листа учитывает доступ к карточке, инвентарю, полям и действиям.': 'Card, inventory, field and action access apply to this row.',
+  'Меняется доступ к полю у всех сущностей этого типа. Панель параметров остаётся у ведущего.': 'Changes access to this field for every entity of this type. The parameter panel remains exclusive to the GM.',
+  'Быстрый доступ к этим полям появится только у ведущего. В форме можно отдельно изменить видимость поля на листах.': 'Only the GM has quick access to these fields. You can set field visibility on character sheets separately.',
+  'Видимость поля действует для всех сущностей этого типа. Доступ к карточке также обязателен.': 'Field visibility applies to every entity of this type. Card access is also required.',
   'Укажите свободную клетку. Esc вернёт инструмент обзора.': 'Pick an empty cell. Press Esc to return to View.',
   'Укажите клетку резерва. Esc вернёт инструмент обзора.': 'Choose a reserve cell. Press Esc to return to View.',
   'Стираются только клетки этой зоны. При стирании последней исчезнет сама зона.':
