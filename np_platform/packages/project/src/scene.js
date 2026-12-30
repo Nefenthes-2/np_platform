@@ -1,4 +1,5 @@
 import { checkIcon, ensure, record, reference, references, text } from './checks.js'
+import { checkAccess, entityAccessKeys } from './access.js'
 import { catalogBoards, checkMaps, sceneMaps } from './maps.js'
 import { checkModes } from './modes.js'
 import { checkPanels } from './panels.js'
@@ -42,10 +43,7 @@ function presentation(meta, path, allowed) {
       ensure(typeof meta[flag] === 'boolean', 'INPUT', path + '.' + flag, 'ожидается true или false')
     }
   }
-  if (meta.visibility !== undefined) {
-    ensure(['public', 'owner', 'gm'].includes(meta.visibility), 'VISIBILITY', path + '.visibility',
-      'доступ задаётся как public, owner или gm')
-  }
+  checkAccess(meta, path, allowed.includes('inventoryVisibility'))
 }
 
 function actionParams(types) {
@@ -177,7 +175,7 @@ function checkParameters(parameters, entities, types, scene) {
 // Templates share all presentation fields with live objects. Only live
 // objects can be checked against the current map and assigned owners.
 export function checkEntityUI(meta, path, type, types, assets) {
-  presentation(meta, path, ['portrait', 'ownerField', 'icon', 'greeting'])
+  presentation(meta, path, ['portrait', 'ownerField', 'icon', 'greeting', ...entityAccessKeys])
   checkIcon(meta.icon, path + '.icon')
   if (meta.greeting !== undefined) checkGreeting(meta.greeting, path + '.greeting', type.fields)
   if (meta.portrait !== undefined) reference(assets, meta.portrait, path + '.portrait')

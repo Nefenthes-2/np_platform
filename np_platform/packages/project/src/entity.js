@@ -4,6 +4,7 @@ import { commit, fileOperation, readBytes } from './files.js'
 import { buildProject, inspectProject } from './build.js'
 import { sceneMaps } from './maps.js'
 import { checkTemplate, externalLinks } from './template.js'
+import { entityAccessKeys } from './access.js'
 
 const kind = 'np-entity'
 
@@ -18,7 +19,7 @@ function packageEntity(source, id) {
   const annotations = values => Object.fromEntries(Object.keys(values).map(name => [name, definitions[name].type]))
 
   // Только исходные значения экземпляра из итогового слоя. Никаких
-  // вычислений, статусов, команд, прав или объектов по ту сторону связей.
+  // вычислений, статусов, команд, назначений или объектов по ту сторону связей.
   const fields = entity.fields ?? {}
   const relations = entity.relations ?? {}
   const links = Array.from(externalLinks({ id, relations }), ([target, names]) => ({
@@ -32,6 +33,7 @@ function packageEntity(source, id) {
   if (meta?.label !== undefined) template.label = meta.label
   if (meta?.icon !== undefined) template.icon = meta.icon
   if (meta?.portrait !== undefined) template.portrait = { id: meta.portrait, ...build.assets[meta.portrait] }
+  for (const key of entityAccessKeys) if (meta?.[key] !== undefined) template[key] = meta[key]
   const value = { projectId: build.projectId, template: checkTemplate(template) }
   return { value, bytes: asBytes(envelope(kind, value), 'entity.npent') }
 }
@@ -153,12 +155,14 @@ export function importEntity(source, template, options) {
   // При добавлении отделяем изменяемый слой, даже если на него есть ссылка.
   next.campaign.entities = { ...next.campaign.entities, [id]: instance }
 
-  if (template.label !== undefined || template.portrait !== undefined || template.icon !== undefined) {
+  if (template.label !== undefined || template.portrait !== undefined || template.icon !== undefined ||
+      entityAccessKeys.some(key => template[key] !== undefined)) {
     next.campaign.ui ??= {}
     const meta = {}
     if (template.label !== undefined) meta.label = template.label
     if (template.icon !== undefined) meta.icon = template.icon
     if (template.portrait !== undefined) meta.portrait = installPortrait(next, template.portrait)
+    for (const key of entityAccessKeys) if (template[key] !== undefined) meta[key] = template[key]
     next.campaign.ui.entities = { ...next.campaign.ui.entities, [id]: meta }
   }
   // Имена структур, перечисления, ограничения полей и граф зависимостей

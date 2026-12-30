@@ -1,5 +1,6 @@
 import { checkIcon, ensure, key, record, scriptName, text } from './checks.js'
 import { checkAssets } from './assets.js'
+import { checkAccess, entityAccessKeys } from './access.js'
 
 const scalars = new Set(['String', 'Number', 'Boolean', 'Null'])
 
@@ -121,6 +122,7 @@ function checkLinks(template) {
 export function checkTemplate(template) {
   record(template, 'template', [
     'id', 'type', 'fields', 'relations', 'fieldTypes', 'relationTypes', 'links', 'label', 'portrait', 'icon',
+    ...entityAccessKeys,
   ])
   key(template.id, 'template.id')
   entityType(template.type, 'template.type')
@@ -128,6 +130,7 @@ export function checkTemplate(template) {
   checkValues(template, 'relations', 'relationTypes')
   checkLinks(template)
   if (template.label !== undefined) text(template.label, 'template.label')
+  checkAccess(template, 'template', true)
   checkIcon(template.icon, 'template.icon')
   if (template.portrait !== undefined) {
     record(template.portrait, 'template.portrait', ['id', 'name', 'mime', 'data'])

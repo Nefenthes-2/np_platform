@@ -1,5 +1,6 @@
 import { ensure, key, record, text } from './checks.js'
 import { checkJson, digest } from './json.js'
+import { checkPackAccess } from './access.js'
 import { checkAssets } from './assets.js'
 import { validateGenerators } from '../generators.js'
 
@@ -43,8 +44,10 @@ export function validatePack(pack, path = 'pack') {
   checkJson(pack, path)
   header(pack, path)
   if (pack.rules !== undefined) record(pack.rules, path + '.rules', ruleSections)
-  if (pack.ui !== undefined)
+  if (pack.ui !== undefined) {
     record(pack.ui, path + '.ui', ['actions', 'fields', 'entities', 'panels', 'parameters'])
+    checkPackAccess(pack.ui, path + '.ui')
+  }
   for (const section of ['entities', 'maps', 'modes']) {
     if (pack[section] === undefined) continue
     for (const [id, body] of Object.entries(record(pack[section], path + '.' + section))) {
