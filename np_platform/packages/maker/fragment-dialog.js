@@ -1,4 +1,6 @@
 import { copyIssues, suggestCopies } from './entity-clones.js'
+import { paintTransfer } from './fragment-preview.js'
+import { layerNames, selectedLayers } from './fragment-layers.js'
 import { suggestNames } from './names.js'
 import { box, button, dialog, el, hint, input, labeled, row, span, stack, toggle } from './ui.js'
 import { word as w } from './map-words.js'
@@ -21,6 +23,127 @@ export function duplicateDialog(ctx, clip, at, perform) {
     return options ? perform(options, modal) : false
   }, { cls: 'mk-frag-dialog', ok: w('Вставить', 'Paste'), extra: review.extra, focus: review.focus })
   modal.dataset.maker = 'fragment-copy'
+  return modal
+}
+
+function layerTitle({ kind, item }) {
+  if (kind === 'number') return w('Числа', 'Numbers') + ' · ' + item.field
+  if (kind !== 'zones') return w(...layerNames[kind])
+  const z = item.zone
+  if (!z.id) return w('Переход', 'Trigger') + ' · ' + z.mode + ' №' + (item.index + 1)
+  const type = z.logic?.portal ? w('Вход', 'Door') : w('Зона', 'Zone')
+  return type + ' · ' + (z.label || z.id)
+}
+
+// Resolve the layer choice and any new IDs together. The original bundle is
+// kept intact while the author experiments with the preview, even on failure.
+export function transferDialog(ctx, plan, mode, at, perform, preview) {
+  const copying = mode === 'copy'
+  const { entries, clip } = plan
+  const fields = new Map()
+  const count = span('mk-muted')
+  const title = w('Слои', 'Layers')
+  const list = box('mk-transfer-list')
+  list.setAttribute('role', 'group')
+  list.setAttribute('aria-label', title)
+  for (const entry of entries) {
+    const field = toggle(span('', layerTitle(entry)), plan.checked.has(entry.key))
+    field.control.dataset.transferLayer = entry.key
+    field.control.onchange = update
+    const unit = entry.key === 'pieces' ? w('Фигур', 'Pieces') : w('Клеток', 'Cells')
+    const amount = span('mk-transfer-size', entry.count)
+    amount.setAttribute('aria-label', unit + ' · ' + entry.count)
+    field.node.append(amount)
+    if (entry.item?.zone?.id) field.node.dataset.npHint = 'ID · ' + entry.item.zone.id
+    list.append(field.node)
+    fields.set(entry.key, field)
+  }
+  function preset(name, label) {
+    const b = button(label, '', () => {
+      for (const [key, field] of fields) field.control.checked = name === 'all' || name === key
+      update()
+    }, 'mk-subtle')
+    b.dataset.transferPreset = name
+    return b
+  }
+  const shortcuts = row(fields.has('pieces') && preset('pieces', w('Только фигуры', 'Pieces only')),
+    preset('all', w('Все', 'All')), preset('none', w('Снять все', 'None')))
+  const remember = toggle(w('Запомнить выбор', 'Remember selection'), plan.remembered)
+  remember.control.dataset.rememberLayers = ''
+  const memory = box('mk-transfer-memory', remember.node,
+    hint(w('До изменения набора слоёв или закрытия проекта.',
+      'Until the available layers change or you close the project.')))
+  const links = copying && clip.links.length && toggle(w('Скопировать переходы порталов', 'Copy portal connections'), false)
+  if (links) {
+    links.control.dataset.clone = 'links'
+    links.node.dataset.npHint = w('У переходов будут новые ID. Без галочки копируются только входы.',
+      'Connections get new IDs. Leave off to copy just the doorways.')
+  }
+  const layers = box('mk-transfer-layers', row(el('strong', '', title), count), shortcuts, list, links ? links.node : null, memory)
+  const review = copying && clip.pieces.length ? copyReview(ctx, clip.instances, { roster: true }) : null
+  const summary = box('mk-frag-summary')
+  summary.setAttribute('role', 'status')
+  const canvas = el('canvas', 'mk-transfer-canvas')
+  canvas.width = 920
+  canvas.height = 456
+  canvas.setAttribute('role', 'img')
+  const diagram = stack(el('strong', '', w('Расположение на карте', 'Board layout')), canvas,
+    hint(w('Пунктир обозначает исходное выделение. Цветом показаны выбранные слои.',
+      'The dashed line marks the original selection. Colour shows the selected layers.')))
+  const extra = review && row(review.extra)
+  let showDiagram = false
+  const swap = review && button(w('Схема', 'Layout'), 'frame', () => {
+    showDiagram = !showDiagram
+    display()
+  }, 'mk-subtle')
+  if (swap) swap.dataset.transferPreview = ''
+  const status = box('mk-transfer-status', summary, row(swap, span('mk-transfer-at', '→ (' + at.x + ', ' + at.y + ')')))
+  const body = box('mk-transfer-layout', layers, box('mk-transfer-people', review?.body, diagram))
+  const content = box('mk-transfer', status, body)
+  content.setAttribute('translate', 'no')
+  let active, issue, keys
+  const modal = dialog(ctx, copying ? w('Копирование', 'Duplicate') : w('Перенос', 'Move'), content, () => {
+    if (!active || issue) return false
+    if (showDiagram && active.pieces.length) {
+      showDiagram = false
+      display()
+    }
+    const options = review && active.pieces.length ? review.read() : {}
+    if (!options) return false
+    return perform({ ...options, links: !!active.links.length && !!links?.value }, modal, active,
+      { keys, remember: remember.value })
+  }, {
+    cls: 'mk-frag-dialog mk-transfer-dialog',
+    ok: copying ? w('Вставить', 'Paste') : w('Перенести', 'Move'),
+    extra, focus: fields.values().next().value.control,
+  })
+  modal.dataset.maker = 'fragment-' + mode
+  function display() {
+    const people = !!(review && active?.pieces.length)
+    diagram.hidden = people && !showDiagram
+    if (review) {
+      swap.hidden = !people
+      swap.querySelector('span').textContent = showDiagram ? w('Поля копий', 'Copy settings') : w('Схема', 'Layout')
+      review.body.hidden = extra.hidden = !diagram.hidden
+    }
+    if (!diagram.hidden) {
+      canvas.setAttribute('aria-label', summary.textContent + ' → (' + at.x + ', ' + at.y + ')')
+      paintTransfer(canvas, clip, active, at, issue)
+    }
+  }
+  function update() {
+    keys = new Set([...fields].filter(([, field]) => field.value).map(([key]) => key))
+    active = selectedLayers(plan, keys)
+    issue = preview(active) || (!active && w('Выберите хотя бы один слой.', 'Select at least one layer.'))
+    count.textContent = keys.size + ' / ' + entries.length
+    if (links) links.node.hidden = !active?.links.length
+    summary.textContent = issue || fragmentSummary(active)
+    display()
+    status.classList.toggle('mk-transfer-error', !!issue)
+    modal.querySelector('[type=submit]').disabled = !!issue
+    modal.querySelector('.mk-alert').textContent = ''
+  }
+  update()
   return modal
 }
 

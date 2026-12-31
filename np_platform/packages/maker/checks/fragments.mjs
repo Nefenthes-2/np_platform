@@ -10,6 +10,7 @@ import { createBlank } from '../entity-library.js'
 import { makeLandscape } from '../landscape.js'
 import { cellCenter } from '../../engine/grid.js'
 import { encodeProject, decodeProject, buildProject } from '../../project/index.js'
+import { layerChoices } from './fragment-layers.mjs'
 import { edgePage } from './camera-pan.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
@@ -109,6 +110,18 @@ async function drag(a, b, shift = false, midway) {
   await ready()
 }
 
+async function applyLayers(mode, expected) {
+  const modal = $('[data-maker=fragment-' + mode + ']')
+  const toggles = modal.locator('[data-transfer-layer]')
+  await toggles.first().waitFor()
+  if (expected) assert.deepEqual(await toggles.evaluateAll(nodes => nodes.filter(n => n.checked)
+    .map(n => n.dataset.transferLayer)), expected)
+  assert.ok(await modal.locator('button[type=submit]').isEnabled(), await modal.innerText())
+  await press('Control+Enter')
+  await modal.waitFor({ state: 'detached' })
+  await ready()
+}
+
 async function rooms() {
   await open(room())
   const original = await snapshot()
@@ -121,6 +134,7 @@ async function rooms() {
   assert.equal(await chart.locator('.mk-selected').count(), 1)
   assert.equal(await panel.locator('input:checked').count(), 6)
   await drag([1, 2], [6, 2], true)
+  await applyLayers('copy', ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight'])
   const partial = await snapshot()
   assert.equal(partial.campaign.scene.map.terrain[2][6], 0)
   assert.equal(partial.campaign.scene.map.terrain[3][8], 4)
@@ -136,6 +150,7 @@ async function rooms() {
   await cell('2,2').click({ modifiers: ['Control'] })
   assert.equal(await chart.locator('.mk-selected').count(), 2)
   await drag([1, 2], [6, 2], false, () => shot('move'))
+  await applyLayers('move')
   const moved = await snapshot()
   assert.equal(moved.campaign.scene.map.terrain[2][6], 0)
   assert.equal(moved.campaign.scene.map.terrain[2][1], 1)
@@ -160,11 +175,13 @@ async function rooms() {
   await tick()
   await shot('preview')
   await press('Enter')
+  await applyLayers('copy')
   const pasted = await snapshot()
   assert.equal(pasted.campaign.scene.zones.length, 4)
   assert.equal(pasted.campaign.scene.map.terrain[6][5], 0)
   assert.equal(pasted.campaign.entities['empty_0-2'].fields.y, 6)
   await drag([6, 6], [2, 6], true)
+  await applyLayers('copy')
   const second = await snapshot()
   assert.equal(second.campaign.entities['empty_0-3'].fields.x, 2)
   assert.equal(second.campaign.scene.map.pieces.length, 6)
@@ -255,6 +272,7 @@ async function hexbands() {
   await act('copy').click()
   await key('paste').click()
   await page.mouse.click(...await position(7, 5))
+  await applyLayers('copy', ['walls', 'prices'])
   const pasted = await snapshot()
   const map = pasted.campaign.scene.map
   assert.equal(map.terrain[5][7], 0)
@@ -275,6 +293,7 @@ async function hexbands() {
   await press('Escape')
   assert.deepEqual(await snapshot(), moved)
   await drag([4, 5], [6, 2], true)
+  await applyLayers('copy', ['pieces'])
   const clones = await snapshot()
   assert.deepEqual(clones.campaign.entities['empty_0-2'].fields, point(6, 2))
   assert.deepEqual(clones.campaign.entities['empty_1-2'].fields, point(6, 3))
@@ -297,7 +316,8 @@ async function pendingEdit() {
   let resume
   const started = once(events, 'check', { signal: AbortSignal.timeout(10000) })
   holding = new Promise(done => { resume = done })
-  const dragTask = drag([1, 2], [5, 2])
+  await drag([1, 2], [5, 2])
+  const dragTask = press('Control+Enter')
   await started
   await press('Escape')
   holding = null
@@ -310,6 +330,7 @@ async function pendingEdit() {
   await press('ArrowRight')
   await press('ArrowDown')
   await press('Enter')
+  await applyLayers('copy')
   const inserted = await snapshot()
   assert.equal(inserted.campaign.scene.map.terrain[6][8], 0)
   assert.deepEqual(inserted.campaign.entities['empty_0-2'].fields, point(9, 6))
@@ -415,6 +436,7 @@ async function catalogueCopies() {
 
 try {
   await page.goto(url)
+  await layerChoices({ page, open, room, ready, position, drag, snapshot, applyLayers, shot })
   await catalogueCopies()
   await rooms()
   await inventory()

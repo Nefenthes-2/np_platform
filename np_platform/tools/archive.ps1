@@ -107,7 +107,7 @@ $makerModules = @(
     'packages/maker/calibration.css', 'packages/maker/grid-forms.js', 'packages/maker/grid-lines.js',
     'packages/maker/map-adjustment.js', 'packages/maker/map-calibration.js', 'packages/maker/map-resize.js',
     'packages/maker/map-render.js', 'packages/maker/map-words.js', 'packages/maker/map.js', 'packages/maker/map-fragment.js',
-    'packages/maker/fragment-actions.js', 'packages/maker/fragment-dialog.js', 'packages/maker/fragment-preview.js',
+    'packages/maker/fragment-actions.js', 'packages/maker/fragment-dialog.js', 'packages/maker/fragment-layers.js', 'packages/maker/fragment-preview.js',
     'packages/maker/fragment-selection.js', 'packages/maker/fragment-surface.js', 'packages/maker/fragment-ui.js',
     'packages/maker/fragments.css', 'packages/maker/style.css', 'packages/maker/ui.js', 'packages/maker/view.js',
     'packages/maker/inspector-cell.js', 'packages/maker/inspector-draft.js', 'packages/maker/inspector-en.js',

@@ -58,6 +58,10 @@ export function updateSelection(state, patch = {}, source) {
   if (changedBoard || own(patch, 'cursor') || own(patch, 'id') || own(patch, 'inspectedZone') ||
       patch.visionId || patch.tool && patch.tool !== 'select' || patch.page && patch.page !== 'map') delete state.fragment
   const wasZone = state.inspectedZone != null
+  // A brush can leave its zone in the inspector when returning to View.
+  // Distinguish that from explicitly selecting a zone to duplicate it.
+  if (state.tool === 'zone' && patch.tool === 'select') state.zoneFromBrush = true
+  if (changedBoard || own(patch, 'inspectedZone') || own(patch, 'id')) delete state.zoneFromBrush
   if (patch.page && patch.page !== state.page || patch.tool) delete state.stackCell
   if (changedBoard) {
     Object.assign(state, clearSelection())
@@ -106,7 +110,10 @@ export function updateSelection(state, patch = {}, source) {
         state.cursor = list(zone.cells)[0] || null
     }
   }
-  if (state.inspectedZone == null) delete state.selectedZoneId
+  if (state.inspectedZone == null) {
+    delete state.selectedZoneId
+    delete state.zoneFromBrush
+  }
   if (state.tool !== 'spawn') delete state.stamp
   if (patch.tool && patch.tool !== 'select' || patch.page && !['map', 'entities'].includes(patch.page))
     state.multiple = false

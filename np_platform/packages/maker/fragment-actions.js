@@ -3,7 +3,8 @@ import { verifyPositions } from './board.js'
 import { clearSelection, chooseIds, pointSelection } from './selection.js'
 import { selectionPatch } from './fragment-selection.js'
 import { editFragment } from './map-fragment.js'
-import { duplicateDialog, fragmentSummary } from './fragment-dialog.js'
+import { rememberLayers } from './fragment-layers.js'
+import { duplicateDialog, fragmentSummary, transferDialog } from './fragment-dialog.js'
 import { dialog, hint, stack } from './ui.js'
 import { word as w } from './map-words.js'
 
@@ -34,15 +35,15 @@ export function fragmentActions(ctx, wrap) {
     wrap.removeAttribute('aria-busy')
     return true
   }
-  function run(clip, mode, point) {
+  function run(clip, mode, point, plan, preview) {
     ready()
     const label = mode === 'copy' ? w('Вставка', 'Paste') :
       mode === 'move' ? w('Перенос', 'Move') : w('Очистка', 'Clear')
-    const summary = fragmentSummary(clip)
-    async function apply(options, modal) {
+    async function apply(options, modal, active = clip, choice) {
+      const summary = fragmentSummary(active)
       ready()
       const candidate = { ...source, campaign: copy(source.campaign) }
-      const result = editFragment(candidate, inspection, key, clip, mode, point, options)
+      const result = editFragment(candidate, inspection, key, active, mode, point, options)
       const task = pending = {}
       wrap.setAttribute('aria-busy', 'true')
       const body = modal?.querySelector('.mk-modal-body')
@@ -54,9 +55,10 @@ export function fragmentActions(ctx, wrap) {
         check(Array.isArray(verified?.errors), w('Нет результата проверки.', 'No validation result.'))
         check(!verified.errors.length, verified.errors[0]?.message || w('Проверьте расстановку.', 'Check placement.'))
         if (result.placed?.length)
-          verifyPositions(verified, { x: clip.axes[0], y: clip.axes[1] }, result.placed)
+          verifyPositions(verified, { x: active.axes[0], y: active.axes[1] }, result.placed)
         cancel()
         world.edit(label + ' · ' + summary, s => { s.campaign = candidate.campaign }, after(result, mode), verified)
+        if (choice) rememberLayers(state, plan, choice.keys, choice.remember)
         world.board?.restoreFocus()
         const added = Array.from(result.mapping.values())
         world.message(label + ' · ' + (added.length && added.length < 4 ? 'ID ' + added.join(', ') : summary))
@@ -71,7 +73,7 @@ export function fragmentActions(ctx, wrap) {
     const { instances, links } = clip
     let modal
     if (mode === 'delete') {
-      const body = stack(hint(summary),
+      const body = stack(hint(fragmentSummary(clip)),
         !!clip.pieces.length && hint(w('Фигуры останутся в каталоге со своими вещами.',
           'Pieces and their belongings will stay in the catalogue.')),
         clip.kind === 'area' && hint(w('Будут очищены только отмеченные слои в рамке.',
@@ -80,6 +82,8 @@ export function fragmentActions(ctx, wrap) {
       modal = dialog(world, w('Убрать с карты?', 'Remove from board?'), body,
         () => apply({}, modal), { ok: w('Убрать', 'Remove'), danger: true })
       modal.dataset.maker = 'fragment-delete'
+    } else if (plan) {
+      modal = transferDialog(world, plan, mode, point, apply, preview)
     } else if (mode === 'copy' && (links.length || instances.rows.size > instances.people.size ||
         [...instances.rows.values()].some(item => item.member || Object.keys(item.partial).length))) {
       modal = duplicateDialog(world, clip, point, apply)
@@ -87,6 +91,7 @@ export function fragmentActions(ctx, wrap) {
     if (modal) {
       modal.addEventListener('close', () => {
         cancel()
+        if (plan) preview()
         if (!document.querySelector('dialog[open]')) world.board?.restoreFocus()
       }, { once: true })
     } else apply({}).catch(error => world.message(error.message, true))

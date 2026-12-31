@@ -157,6 +157,49 @@ export function paintSelection(g, frame, selected, preview) {
   }
 }
 
+// The diagram lives inside the modal so a small board or a centred target
+// is still reviewable. Keep the whole source footprint as a reference when
+// the only included layer is a single zone off the top-left corner.
+export function paintTransfer(canvas, source, active, target, issue) {
+  const g = canvas.getContext('2d')
+  const map = source.hex ? hexMap : null
+  const w = canvas.width / 2, h = canvas.height / 2
+  const base = cellCenter(map, source.anchor)
+  let left = base.x, right = left, top = base.y, bottom = top
+  for (const cells of [source.cells, source.pieces]) for (const p of cells) {
+    const { x, y } = cellCenter(map, p)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  }
+  const step = Math.min(68, (w - 32) / (right - left + 1), (h - 32) / (bottom - top + (map ? hexHeight : 1)))
+  const goal = cellCenter(map, target)
+  const frame = {
+    step,
+    left: w / 2 - ((left + right) / 2 + goal.x - base.x) * step,
+    top: h / 2 - ((top + bottom) / 2 + goal.y - base.y) * step,
+  }
+  g.save()
+  g.scale(2, 2)
+  g.clearRect(0, 0, w, h)
+  showShape(g, frame, source, target, '#9caeac')
+  if (active) showShape(g, frame, active, target, issue ? '#ff8264' : '#81f8de', true)
+  if (step > 8) {
+    const grid = new Path2D()
+    for (const p of source.cells) {
+      if (map) polygon(grid, hex, p)
+      else grid.rect(p.x, p.y, 1, 1)
+    }
+    g.translate(w / 2 - (left + right) * step / 2, h / 2 - (top + bottom) * step / 2)
+    g.scale(step, step)
+    g.strokeStyle = '#d5efef45'
+    g.lineWidth = 1 / step
+    g.stroke(grid)
+  }
+  g.restore()
+}
+
 // Cheap, local rejections during pointer movement. The full project is
 // checked once, against a separate candidate, when the author confirms.
 export function previewIssue(tiles, placement, clip, target, move) {

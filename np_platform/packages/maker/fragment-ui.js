@@ -3,16 +3,13 @@ import { cellKey } from './modes.js'
 import { clearSelection } from './selection.js'
 import { boxSelection, captureFragment, layerKeys, numberKey, ruleLayers, selectedArea, selectionPatch,
   translatedAnchor } from './fragment-selection.js'
+import { captureTransfer, layerNames, selectedLayers, transferPlan } from './fragment-layers.js'
 import { fragmentActions } from './fragment-actions.js'
 import { fragmentSummary } from './fragment-dialog.js'
 import { paintSelection, previewIssue } from './fragment-preview.js'
 import { box, button, el, heading, hint, mini, row, span, stack, toggle } from './ui.js'
 import { word as w } from './map-words.js'
 
-const layerNames = {
-  pieces: ['Фигуры', 'Pieces'], zones: ['Зоны', 'Zones'], landscape: ['Ландшафт', 'Terrain'],
-  walls: ['Стены', 'Walls'], prices: ['Цена шага', 'Move cost'], sight: ['Обзор', 'Sight'],
-}
 const same = (a, b) => a && b && a.x === b.x && a.y === b.y
 const at = point => point ? '(' + point.x + ', ' + point.y + ')' : '—'
 const idle = () => w('Выделите фигуру, зону или область карты.', 'Select a piece, zone or area of the board.')
@@ -93,7 +90,7 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     world.board?.restoreFocus()
   })
   cancelButton.dataset.fragment = 'cancel'
-  let preview, failure
+  let preview, reviewing, failure
   const find = (point = focusPoint()) => point || shape?.anchor || { x: 0, y: 0 }
   function report(error) { ctx.message(error.message || String(error), true) }
   function controls() {
@@ -127,20 +124,22 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
       delete wrap.dataset.fragmentInvalid
       bar.classList.remove('mk-frag-placing')
     } else {
-      const { mode, clip, point, from, issue } = preview
+      const { mode, clip, point, from, issue, plan } = preview
       wrap.dataset.fragment = mode
       bar.classList.add('mk-frag-placing')
       wrap.toggleAttribute('data-fragment-invalid', !!issue)
       const action = mode === 'box' ? from ? w('Второй угол', 'Second corner') : w('Первый угол', 'First corner') :
         mode === 'move' ? w('Перенос', 'Move') : w('Вставка', 'Paste')
       const detail = clip ? fragmentSummary(clip) : at(from)
-      const text = issue || action + ' ' + at(point) + ' · ' + (from || clip ? detail + ' · ' : '') + 'Enter / Esc'
+      const next = plan ? w('Выбрать слои · Enter', 'Choose layers · Enter') : 'Enter / Esc'
+      const text = issue ? issue + (plan ? ' · ' + next : '') :
+        action + ' ' + at(point) + ' · ' + (from || clip ? detail + ' · ' : '') + next
       if (text !== note.textContent) {
         note.textContent = text
         note.dataset.npHint = text
       }
       note.classList.toggle('mk-frag-invalid', !!issue)
-      offer.disabled = !!issue || !point
+      offer.disabled = !point || !!issue && !plan
     }
     schedule()
   }
@@ -162,17 +161,22 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     preview.issue = clip && previewIssue(tiles, placement, clip, point, mode === 'move')
     refresh()
   }
-  function take(area = shape) {
+  function take(mode) {
     actions.ready()
-    check(area, idle())
-    return captureFragment(source, inspection, state.boardKey, area)
+    check(shape, idle())
+    if (mode === 'delete') return captureFragment(source, inspection, state.boardKey, shape)
+    return captureTransfer(source, inspection, state.boardKey, shape, mode === 'drag')
   }
   function begin(mode, clip, point, drag) {
     actions.ready()
     check(mode === 'box' || clip, w('Сначала скопируйте фрагмент карты.', 'Copy a map selection first.'))
     check(!clip || hex === clip.hex, w('Выберите карту с той же сеткой.', 'Choose a board with the same grid.'))
     delete state.mapTap
-    preview = { mode, clip, drag, from: mode === 'box' ? drag : undefined, hex }
+    // Ordinary piece drags have no layer decision and never consume a saved choice.
+    const direct = drag && mode === 'move' && clip.kind === 'pieces'
+    const plan = clip && !direct ? transferPlan(state, clip) : null
+    if (plan) clip = selectedLayers(plan)
+    preview = { mode, clip, plan: plan?.entries.length > 1 ? plan : null, drag, from: mode === 'box' ? drag : undefined, hex }
     controls()
     aim(point)
     refresh()
@@ -182,8 +186,8 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     if (!preview) return
     try {
       if (!released) aim(point)
-      const { mode, from, clip, issue, point: target } = preview
-      if (!target || issue) {
+      const { mode, from, clip, issue, point: target, plan } = preview
+      if (!target || issue && !plan) {
         if (issue && target) ctx.message(issue, true)
         if (released) cancel()
         return
@@ -202,7 +206,12 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
       }
       cancel()
       if (mode === 'move' && same(clip.anchor, target)) return
-      actions.run(clip, mode, target)
+      actions.run(clip, mode, target, plan, active => {
+        const problem = active && previewIssue(tiles, placement, active, target, mode === 'move')
+        reviewing = active && { mode, clip: active, point: target, issue: problem }
+        if (wrap.isConnected) schedule()
+        return problem
+      })
     } catch (error) {
       cancel()
       report(error)
@@ -214,10 +223,12 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
       if (preview) cancel()
       if (name === 'copy') {
         state.clipboard = take()
-        ctx.message(w('Скопировано', 'Copied') + ' · ' + fragmentSummary(state.clipboard) + ' · Ctrl+V')
+        const plan = transferPlan(state, state.clipboard)
+        const detail = plan.entries.length > 1 ? w('Слоёв', 'Layers') + ' · ' + plan.entries.length : fragmentSummary(state.clipboard)
+        ctx.message(w('Скопировано', 'Copied') + ' · ' + detail + ' · Ctrl+V')
         controls()
       } else if (name === 'delete') {
-        actions.run(take(), 'delete')
+        actions.run(take('delete'), 'delete')
         return
       } else if (name === 'box') begin('box', null, find(point))
       else if (name === 'paste') begin('copy', state.clipboard, find(point))
@@ -254,7 +265,10 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     if (!editing || !point) return
     if (preview) return 'target'
     if (event.ctrlKey || event.metaKey) return
-    if (event.shiftKey) return contains(point) ? 'copy' : 'box'
+    if (event.shiftKey) {
+      if (shape?.kind === 'zone' && state.zoneFromBrush) return 'box'
+      return contains(point) ? 'copy' : 'box'
+    }
     // A zone may cover the whole board. Pick up its visible occupant first.
     // The zone can still be moved from free ground or via the Move command.
     if (shape?.kind === 'zone' && placement.markers.get(cellKey(point))?.length) return
@@ -263,12 +277,12 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
   function drag(mode, from, point) {
     if (failure) return
     try {
-      if (!preview) begin(mode, mode === 'box' ? null : take(), point, from)
+      if (!preview) begin(mode, mode === 'box' ? null : take(mode === 'move' ? 'drag' : 'copy'), point, from)
       else aim(point)
     } catch (error) { failure = error; report(error) }
   }
   function paint(g, frame) {
-    paintSelection(g, frame, selected, preview)
+    paintSelection(g, frame, selected, reviewing || preview)
   }
   return { bar: editing ? bar : null, command, key, gesture, drag, aim, cancel, confirm, paint, contains,
     get busy() { return actions.busy }, get active() { return !!preview }, get target() { return preview?.point }, get selected() { return shape } }
