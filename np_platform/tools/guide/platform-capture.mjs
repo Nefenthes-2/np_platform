@@ -84,7 +84,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
 // Each exercise creates a clean browser context and writes only its own frames.
 const exercises = new Map([
   ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
-  ['tp7', 'table-presence'], ['pm7', 'personal-map'], ['qs7', 'quick-access'], ['mo7', 'modifiers'],
+  ['tp7', 'table-presence'], ['tn7', 'turn-notice'], ['pm7', 'personal-map'], ['qs7', 'quick-access'], ['mo7', 'modifiers'],
   ['tu60', 'handover'], ['qp60', 'placement'], ['mt60', 'media-table'],
   ['dk60', 'desk-flow'], ['ir60', 'import-retry'], ['pv60', 'player-view'],
 ])
