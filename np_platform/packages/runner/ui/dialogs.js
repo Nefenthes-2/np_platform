@@ -1,4 +1,5 @@
 import { modeLabel, roomNotice, t } from '../locale.js'
+import { manualModifier, modifierText, modifierCommand } from './modifiers.js'
 import { sheetRulings } from './rulings.js'
 import { playerView } from './player-view.js'
 import { roomHub } from './room-hub.js'
@@ -93,7 +94,7 @@ export function journalText(entry) {
 export function journalRow(entry, view, full = false, members = [], opened = new Map(), turns) {
   if (entry.kind === 'travelGroup') return travelRow(entry, view, full, members, opened, turns)
   const name = id => turns?.name(view, id) ?? view.entities[id]?.label ?? ''
-  let text = journalText(entry)
+  let text = entry.kind === 'modifier' ? modifierCommand(entry, view) : journalText(entry)
   const player = entry.command?.player
   if (entry.kind === 'assign' && player) {
     const name = members.find(m => m.id === player)?.name ?? (player.startsWith('local:') ? player.slice(6) : t('прежний игрок'))
@@ -102,6 +103,7 @@ export function journalRow(entry, view, full = false, members = [], opened = new
   const title = box('rn-log-title', span('rn-rev', entry.revision),
     turns?.phrase(view, text, entry.actor ?? entry.command?.actor) ?? span('', text))
   const row = box('rn-log-row', title)
+  if (entry.modifier) row.append(box('rn-change', modifierText(entry.modifier)))
   // В журнале игрока могут быть только отфильтрованные изменения Engine.
   for (const { id, field, before, after } of entry.changes ?? []) {
     const e = view.entities[id], info = e?.fieldInfo?.[field]
@@ -1215,6 +1217,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
     const die = select([4,6,8,10,12,20,100].map(n => ['d' + n, 'd' + n]), 'd20')
     const sign = select([['+', t('+ кубик')], ['-', t('− кубик')]])
     const offset = input('0', 'number')
+    const manual = manualModifier(offset)
     const op = select(['≥', '>', '≤', '<', '='].map(symbol => [symbol, symbol]))
     const limit = input('', 'number', t('Порог'))
     for (const [field, name] of [[who,'actor'],[stat,'field'],[die,'die'],[sign,'sign'],[offset,'offset'],[op,'comparison'],[limit,'limit']]) {
@@ -1247,6 +1250,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
     const form = el('form', 'rn-form', box('rn-line rn-wrap', back, span('rn-push'), pause),
       box('rn-check-fields', label(t('Персонаж или объект'), who), label(t('Числовое поле'), stat)),
       box('rn-check-roll', label(t('Знак'), sign), label(t('Кубик'), die), label(t('Поправка ±'), offset)),
+      manual.node,
       box('rn-check-fields', label(t('Сравнение'), op), label(t('Порог'), limit)), preview, perform)
     show('gm-check',t('Разовая проверка'), form, message, resultBlock, old,
       note(t('До 20 последних проверок и их заметки видите только вы, пока стол открыт. Проверка не меняет персонажа или ход. Пауза действует до снятия.')))
@@ -1322,6 +1326,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
       if (waiting || !alive()) return
       const e = actor(), field = stat.value, value = e?.fields[field]
       if (!Number.isFinite(value)) return refresh()
+      const used = manual.capture()
       const inputs = { value, sign: sign.value, offset: offset.valueAsNumber, operator: op.value, threshold: limit.valueAsNumber }
       const caption = t('{actor} · {field} · состояние №{revision}', {
         actor: e.label, field: e.fieldInfo[field].label, revision: status().view.revision,
@@ -1334,7 +1339,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
         const { roll } = await api.sendChat({ kind:'gmRoll', formula:die.value }, sessionId)
         if (!alive()) return
         const check = compareRoll(inputs, roll)
-        history.unshift({ ...check, caption, sent:false, note:'' })
+        history.unshift({ ...check, caption:used.commit(caption), sent:false, note:'' })
         history.length = Math.min(history.length, 20)
         renderOutcome()
         resultBlock.scrollIntoView({ block:'nearest' })

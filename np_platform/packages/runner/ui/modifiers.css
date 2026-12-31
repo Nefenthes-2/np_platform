@@ -1,0 +1,22 @@
+.np-runner {
+  & .rn-modifier-values {
+    display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
+    & .rn-label { flex: 1 1 94px }
+    & button { min-width: 39px; font-variant-numeric: tabular-nums }
+  }
+  & .rn-modifier-form {
+    min-width: 0;
+    & .rn-label { min-width: 0 }
+    & :is(input, select) { width: 100%; min-width: 0 }
+    & .rn-primary { margin-left: auto }
+    & .rn-negative:empty { display: none }
+  }
+  & .rn-modifier-preview, & .rn-modifier-card {
+    border-left: 2px solid var(--gold); padding: 6px 10px; overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  & .rn-modifier-preview { background: var(--surface); color: var(--ink) }
+  & .rn-modifier-card strong { min-width: 0 }
+  & .rn-modifier-card .rn-note { margin: 3px 0 0 }
+  & .rn-manual-reason[hidden] { display: none }
+}

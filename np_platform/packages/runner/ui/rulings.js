@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { sheetModifiers } from './modifiers.js'
 import { box, button, el, head, input, label, note, select, span } from './widgets.js'
 
 function slotFor(entity) {
@@ -8,15 +9,17 @@ function slotFor(entity) {
   return slot
 }
 
-export function sheetRulings(entity, view, { show, close, send, status, sheet }) {
+export function sheetRulings(entity, view, controls) {
+  const { show, close, send, status, sheet } = controls
+  const modifiers = sheetModifiers(entity, view, controls)
   const gm = view.role === 'gm'
   const cards = entity.rulings ?? []
-  if (!gm && !cards.length) return []
+  if (!gm && !cards.length) return modifiers
   const kinds = { item: t('Предмет'), effect: t('Состояние'), note: t('Заметка') }
   const access = { gm: t('Только ведущему'), owner: t('Ведущему и владельцу'), public: t('Всем, кто видит объект') }
   const actor = entity.id
   const next = slotFor(entity)
-  const parts = [head(t('Записи ведущего'))]
+  const parts = [...modifiers, head(t('Записи ведущего'))]
   const back = () => {
     const current = status().view?.entities[actor]
     return current ? sheet(current) : close()
@@ -57,7 +60,7 @@ export function sheetRulings(entity, view, { show, close, send, status, sheet })
     const footer = box('rn-line rn-wrap', button(t('Назад'), 'back', back), operate)
     const quantityRow = box('rn-line', label(t('Вид'), kind), count)
     form.append(quantityRow, label(t('Название'), title), label(t('Подробности'), text), label(t('Кому показывать запись'), visibility))
-    if (!initial && numbers.length) form.append(label(t('Однократная поправка'), field), delta, result)
+    if (!initial && numbers.length) form.append(label(t('Изменить значение поля'), field), delta, result)
     form.append(error, footer)
     function preview() {
       count.hidden = quantity.disabled = kind.value !== 'item'
