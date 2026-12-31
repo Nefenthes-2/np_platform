@@ -342,7 +342,9 @@ function stamp(size, kind, color, blocked, light, occupied, hex, backdrop, densi
       ctx.fillRect(0, 0, size, height)
     }
   }
-  if (!grid) return bitmap
+  // Fully unexplored blocks only show the board background. Its hex
+  // variant is solid, so don't outline hidden cells in mixed blocks.
+  if (!grid || (hex && !light)) return bitmap
   if (backdrop) {
     pictureGrid(ctx, size, height, hex, density)
     return bitmap

@@ -194,7 +194,12 @@ async function samplePaint({ png, targets, cyan }) {
   const g = canvas.getContext('2d', { willReadFrequently: true })
   g.drawImage(shot, 0, 0)
   shot.close()
-  return targets.map(({ cx, cy, unit }) => {
+  return targets.map(({ cx, cy, unit, fogEdge }) => {
+    if (fogEdge) {
+      const px = g.getImageData(Math.floor(cx) - 2, Math.floor(cy) - 2, 4, 4).data
+      const sums = Array.from({ length: 16 }, (_, i) => px[4 * i] + px[4 * i + 1] + px[4 * i + 2])
+      return [Math.min(...sums), Math.max(...sums)]
+    }
     const radius = Math.floor(unit * .37)
     const left = Math.floor(cx) - radius, top = Math.floor(cy) - radius
     const side = 2 * radius + 1
@@ -273,6 +278,25 @@ async function toggleImage(t, plan, targets, name) {
   await measure(t, plan, name + '-restored')
 }
 
+async function checkFog(page, name) {
+  // At 28 px the first 16-column tile block is partly visible. Its neighbour
+  // is entirely unexplored and has no canvas. Check the same hidden edge
+  // on both sides of that implementation boundary.
+  await page.mouse.move(1, 1)
+  await frame(page)
+  const targets = []
+  for (const x of [14, 18]) {
+    const node = page.locator(cell(x, 2))
+    assert.equal(await node.getAttribute('data-sight'), '0')
+    const box = await node.boundingBox()
+    targets.push({ cx: box.x, cy: box.y + box.height / 2, fogEdge: true })
+  }
+  const png = await shot(page, name)
+  const [mixed, dark] = await page.evaluate(samplePaint, { png, targets })
+  assert.equal(dark[0], dark[1])
+  assert.deepEqual(mixed, dark, 'Unexplored hexes must look alike across canvas boundaries')
+}
+
 async function multiplayer(browser, service, host, plan) {
   const password = randomUUID()
   const port = await roomPort()
@@ -318,6 +342,7 @@ async function multiplayer(browser, service, host, plan) {
       const tiles = next.view.map.tiles.flat()
       assert.ok(tiles.includes(null) && tiles.some(c => c > 0))
       assert.equal(await page.locator(layer).count(), 0)
+      await checkFog(page, 'player-shaded')
       await layers(guest, async () => {
         await at('[data-map-layer=fog]').uncheck()
         await at(image).uncheck()
@@ -326,7 +351,7 @@ async function multiplayer(browser, service, host, plan) {
       assert.equal(await page.locator(layer).count(), 0)
       assert.ok(await at('.rn-grid .rn-unknown').isVisible())
       assert.equal(requested.includes(art), false)
-      await shot(page, 'player-fog')
+      await checkFog(page, 'player-fog')
       console.log('Fog · hidden from the player before and after assignment, no image request')
     } else {
       assert.deepEqual(next.view.map.backgroundFit, plan.fit)
