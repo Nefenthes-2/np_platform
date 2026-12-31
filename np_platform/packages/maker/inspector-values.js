@@ -79,16 +79,21 @@ export function inspectorFields(source, inspection, ids) {
 }
 
 export function changeField(source, inspection, previous, next) {
+  return changeValues(source, inspection, previous, previous.ids.map(() => next))
+}
+
+export function changeValues(source, inspection, previous, values) {
   const { ids, name } = previous
   const row = inspectorFields(source, inspection, ids).find(f => f.name === name)
   check(row && !row.blocked && row.type === previous.type && row.groupName === previous.groupName &&
     same(row.types, previous.types) && same(row.values, previous.values),
   'Свойство изменилось. Проверьте прежний ввод перед новой правкой.')
-  check(next !== undefined && (!row.required || next !== null), 'Заполните обязательное значение.')
-  const changed = ids.filter((id, index) => !same(row.values[index], next))
+  check(values.length === ids.length && values.every(next => next !== undefined && (!row.required || next !== null)),
+    'Заполните обязательное значение.')
+  const changed = ids.flatMap((id, i) => same(row.values[i], values[i]) ? [] : [[id, values[i]]])
   return draft => {
     const all = catalogue(draft)
-    for (const id of changed) {
+    for (const [id, next] of changed) {
       const dict = group(draft.campaign, 'entities')
       if (!own(dict, id)) set(dict, id, draft.pack_format === 2 ? {} : copy(all.get(id).entity))
       set(group(dict[id], row.groupName), name, copy(next))

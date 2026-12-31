@@ -88,6 +88,19 @@
   & .mk-inspector .mk-cell-targets { display: grid; gap: 4px }
   & .mk-layer-number { min-width: 18px; color: var(--gold); font-variant-numeric: tabular-nums }
   & .mk-selection [translate=no] { overflow-wrap: anywhere }
+  & .mk-number-field {
+    overflow-wrap: anywhere;
+    & > .mk-hint { margin: 0 }
+    & .mk-number-result {
+      max-height: 9em;
+      overflow: auto;
+      color: var(--accent);
+      white-space: pre-line;
+      font-variant-numeric: tabular-nums;
+    }
+    & .mk-number-result:empty { display: none }
+    & .mk-number-error { color: var(--danger) }
+  }
   & .mk-inspector-pending, & .mk-inspector-edit {
     padding: 9px;
     margin-bottom: 10px;

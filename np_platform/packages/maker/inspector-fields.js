@@ -1,11 +1,12 @@
-import { check, entityLabel, entries, get, numeric } from './model.js'
+import { check, entityLabel, entries, fieldsOf, get } from './model.js'
 import { palette } from './landscape.js'
 import { relationControl } from './entity-library-forms.js'
 import { valueControl } from './script-controls.js'
-import { badge, box, button, display, el, fieldSearch, hint, icon, input, labeled, row, select,
+import { badge, box, button, display, el, fieldSearch, hint, icon, labeled, row, select,
   spacer, span, stack } from './ui.js'
 import { inspectorUI, literal, xy } from './selection-ui.js'
-import { baseCell, changeCell, changeField, inspectorFields } from './inspector-values.js'
+import { checkNumbers, numberField, numberType } from './number-field.js'
+import { baseCell, changeCell, changeField, changeValues, inspectorFields } from './inspector-values.js'
 import { beginInput } from './inspector-draft.js'
 
 function editField(ctx, field) {
@@ -14,7 +15,11 @@ function editField(ctx, field) {
   const value = mixed ? undefined : field.values[0]
   const schema = world.inspection?.schema
   const editor = field.relation ? relationControl(world.source, type, value, ids[0]) :
-    valueControl(schema ? { rules: schema } : world.source, type, value)
+    numberType(type) ? numberField(type, field.values,
+      field.types.map(key => get(fieldsOf(world.source, world.inspection, key), name)),
+      ids.map(id => entityLabel(world.source, id) + ' (' + id + ')')) :
+      valueControl(schema ? { rules: schema } : world.source, type, value)
+  let numbers
   const { control } = editor
   if (control) {
     control.dataset.inspectorInput = name
@@ -43,7 +48,12 @@ function editField(ctx, field) {
     prepare(current) {
       if (mixed && control?.tagName === 'SELECT' && !control.disabled)
         check(control.selectedIndex > 0, 'Выберите значение.')
-      return changeField(current.source, current.inspection, field, editor.read())
+      if (!editor.readAll) return changeField(current.source, current.inspection, field, editor.read())
+      numbers = editor.readAll()
+      return changeValues(current.source, current.inspection, field, numbers)
+    },
+    verify(result) {
+      if (numbers) ids.forEach((id, i) => checkNumbers(result, id, { [name]: numbers[i] }))
     },
   })
 }
@@ -85,8 +95,9 @@ function editBase(ctx, point) {
   const current = baseCell(world.source, world.inspection, ctx.state.boardKey, point)
   const map = ctx.source.campaign.scene.map
   const materials = palette(map)
-  const cost = input(current.cost, '', 'number')
-  cost.min = '0'
+  const price = numberField('Number', [current.cost], [{ min: 0 }])
+  const cost = price.control
+  price.node.prepend(labeled('Цена основы', cost))
   cost.disabled = !current.writable
   cost.dataset.baseCell = 'cost'
   const codes = entries(materials).map(([code, value]) => [code, map.landscape ? code + ' · ' + value.label : value.label])
@@ -101,13 +112,13 @@ function editBase(ctx, point) {
   beginInput(world, {
     key: '@cell', title: current.scene + ' · ' + xy(point),
     label: 'Основа клетки · ' + current.scene + ' · ' + xy(point),
-    node: stack(labeled('Цена основы', cost),
+    node: stack(price.node,
       hint(current.writable ? '0 закрывает проход. Зоны могут изменить итог.' : 'Цену задаёт формула сетки.'),
       labeled('Покрытие', material), labeled('Обзор', sight),
       !map.landscape && hint('При выборе покрытия или обзора появится слой ландшафта.')),
     prepare(latest) {
       return changeCell(latest.source, latest.inspection, current, {
-        cost: numeric(cost.value), code: material.value,
+        cost: price.read(), code: material.value,
         opaque: sight.value === 'auto' ? undefined : sight.value === 'block',
       })
     },

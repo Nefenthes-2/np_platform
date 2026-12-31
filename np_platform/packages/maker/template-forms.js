@@ -1,7 +1,7 @@
 import { check, copy, entityInfo, entityLabel, entries, fieldUI, list, sceneBoards, set } from './model.js'
 import { confirmEntityExport } from './export-access.js'
 import { acceptImport, importOptions, previewTemplate } from './templates.js'
-import { valueControl } from './script-controls.js'
+import { entityValue } from './number-field.js'
 import { accessDetails, cardAccess, instanceAccess, patchAccess } from './access.js'
 import {
   badge, box, button, dialog, display, el, heading, hint, input, labeled, picture,
@@ -26,7 +26,7 @@ function initialValues(ctx, template, preview) {
     let editor, edited = false
     function open() {
       if (editor) return
-      editor = valueControl(ctx.source, type, value)
+      editor = entityValue(ctx.source, { type }, value)
       editor.control.setAttribute('aria-label', 'Значение · ' + key)
       editor.node.addEventListener('input', () => { edited = true })
       details.append(editor.node)

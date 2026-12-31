@@ -10,7 +10,7 @@ import { placedSelection, placeInstance } from './map-catalog.js'
 import { captureInstances, cloneInstances } from './entity-clones.js'
 import { copyReview, duplicateDialog } from './fragment-dialog.js'
 import { word as w } from './map-words.js'
-import { valueControl } from './script-controls.js'
+import { checkNumbers, entityValue } from './number-field.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
 import {
@@ -118,7 +118,7 @@ function summary(source, sample) {
 
 // Check the complete project with the desktop adapter. Cancelling during an
 // asynchronous check or opening a different document cannot commit a late edit.
-async function verifiedEdit(ctx, modal, text, mutate, patch, tip = '') {
+async function verifiedEdit(ctx, modal, text, mutate, patch, tip = '', verify) {
   const source = ctx.source
   const candidate = { ...source, campaign: copy(source.campaign) }
   mutate(candidate)
@@ -130,6 +130,7 @@ async function verifiedEdit(ctx, modal, text, mutate, patch, tip = '') {
     if (!modal.open || !modal.isConnected || ctx.source !== source) return false
     check(Array.isArray(result?.errors), 'Не получен результат проверки.')
     check(!result.errors.length, (result.errors[0]?.message || 'Проверьте значения и связи.') + tip)
+    verify?.(result)
     // Both operations only change campaign data. Commit the exact validated
     // version and reuse its inspection, including the resolved pack order.
     ctx.edit(text, s => { s.campaign = candidate.campaign }, patch, result)
@@ -474,7 +475,7 @@ function initialEditors(source, inspection, sample, target, fixed, bundle) {
       if (!enabled) return
       if (!editor) {
         editor = def.relation ? relationControl(source, def.type, seed, target, targets) :
-          valueControl(effective, def.type, explicit ? initial : def.default)
+          entityValue(effective, def, explicit ? initial : def.default)
         if (editor.control) editor.control.setAttribute('aria-label', name)
         content.replaceChildren(editor.node)
         content.oninput = () => { edited = true; linkHint() }
@@ -620,7 +621,8 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
           cloneInstances(s, bundle, { ...policy, edited })
         } else applySample(s, inspection, sample, options)
         if (destination) placeInstance(s, inspection, id, destination)
-      }, instanceSelection(ctx, id, sample.entity.type, destination))
+      }, instanceSelection(ctx, id, sample.entity.type, destination), '',
+      result => checkNumbers(result, id, options.fields))
     if (accepted) parent?.close()
     return accepted
   }, { cls: 'mk-wide mk-instance' + (review ? ' mk-frag-dialog' : ''), extra: review ? review.extra : linked,

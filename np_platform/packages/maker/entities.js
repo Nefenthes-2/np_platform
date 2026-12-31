@@ -19,7 +19,7 @@ import {
   iconPicker, item, jsonDialog, labeled, library, mini, pair, portrait, recordRow, revealField, row, section, select, spacer, span,
   stack, title, toggle,
 } from './ui.js'
-import { valueControl } from './script-controls.js'
+import { checkNumbers, entityValue, numberType } from './number-field.js'
 import { fieldDialog, presentationDialog, typeDialog } from './rule-forms.js'
 import { openPacks } from './pack-editor.js'
 import { addingToSelection, selected as isSelected, toggleId } from './selection.js'
@@ -29,7 +29,7 @@ import { clearButton } from './inspector-cell.js'
 
 function valueEditor(ctx, field, value, id) {
   return field.relation ? relationControl(ctx.source, field.type, value, id) :
-    valueControl(ctx.source, field.type, value)
+    entityValue(ctx.source, field, value)
 }
 
 function writeValue(entity, name, field, value) {
@@ -374,14 +374,31 @@ function editValue(ctx, id, layer, entity, name, field, effective) {
   const inherited = toggle(modern ? 'Снять значение этого слоя' : 'Использовать значение типа', false)
   inherited.control.onchange = () => { editor.node.hidden = inherited.value }
   const meta = fieldUI(ctx.source, entity.type, name)
-  dialog(ctx, entityLabel(ctx.source, id) + ' · ' + (meta.label || name),
+  const source = ctx.source
+  const modal = dialog(ctx, entityLabel(source, id) + ' · ' + (meta.label || name),
     stack(hint(name + ' · ' + field.type + ' · ' + (explicit ? 'Задано у сущности' : modern ? 'Итоговое значение' : 'Значение типа')),
       explicit && inherited.node, editor.node,
       field.required && hint('Обязательное поле. Без значения запуск будет недоступен.')),
-    () => {
+    async () => {
       const next = inherited.value ? undefined : editor.read()
       if (same(value, next)) return
-      ctx.edit('Значение · ' + id + '.' + name, s => writeValue(editableEntity(s, id, layer), name, field, next))
+      const mutate = s => writeValue(editableEntity(s, id, layer), name, field, next)
+      let checked
+      if (numberType(field.type) && next != null && layer === 'campaign') {
+        const candidate = copy(source)
+        mutate(candidate)
+        const body = modal.querySelector('.mk-modal-body')
+        body.inert = true
+        try {
+          checked = await ctx.api.inspect(candidate)
+          if (!modal.open || ctx.source !== source) return false
+          const issue = checked.errors.find(e => !ctx.inspection?.errors?.some(old =>
+            old.path === e.path && old.message === e.message && old.code === e.code))
+          check(!issue, issue?.message)
+          checkNumbers(checked, id, { [name]: next })
+        } finally { body.inert = false }
+      }
+      ctx.edit('Значение · ' + id + '.' + name, mutate, {}, checked)
     })
 }
 

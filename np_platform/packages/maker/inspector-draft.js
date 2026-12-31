@@ -113,7 +113,7 @@ export function draftPanel(ctx) {
   return bar
 }
 
-export function beginInput(context, { key, title, label, node, prepare, count }) {
+export function beginInput(context, { key, title, label, node, prepare, verify, count }) {
   const ctx = owner(context)
   if (finishInputFirst(ctx)) return
   const warning = box('mk-alert')
@@ -173,6 +173,7 @@ export function beginInput(context, { key, title, label, node, prepare, count })
       const issue = result.errors.find(error => !ctx.inspection?.errors?.some(before =>
         before.code === error.code && before.path === error.path && before.message === error.message))
       check(!issue, issue?.message || 'Проверьте значения и связи.')
+      verify?.(result)
       edits.delete(ctx)
       try {
         ctx.edit(label, mutate, {}, result)
