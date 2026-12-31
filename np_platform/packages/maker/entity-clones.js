@@ -12,6 +12,11 @@ function trimName(value, limit) {
 }
 
 export function freeName(used, name, separator = '-', limit = 256) {
+  // A second-generation copy should continue an existing family of
+  // suggestions. Preserve numeric suffixes that are part of an authored ID.
+  const part = name.lastIndexOf(separator)
+  if (part > 0 && /^(?:[2-9]|[1-9]\d+)$/.test(name.slice(part + separator.length)) && used.has(name.slice(0, part)))
+    name = name.slice(0, part)
   for (let n = 2; ; n++) {
     const suffix = separator + n
     const key = trimName(name, limit - suffix.length) + suffix

@@ -125,3 +125,10 @@ test('Циклические связи, скрытость и ручной вы
   assert.equal(campaign.entities.ira.relations.напарник, 'ira')
   assert.deepEqual(inspect(source).errors, [])
 })
+
+test('Копия копии продолжает ряд, самодостаточные номера оригинала остаются частью имени', () => {
+  const keys = new Set(['brigade-19', 'Ира', 'Ира 2', 'Ира 3'])
+  assert.equal(freeName(keys, 'brigade-19'), 'brigade-19-2')
+  assert.equal(freeName(keys, 'brigade-19-2'), 'brigade-19-3')
+  assert.equal(freeName(keys, 'Ира 2', ' '), 'Ира 4')
+})
