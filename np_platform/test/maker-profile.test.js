@@ -5,6 +5,7 @@ import { readMakerPreferences } from '../desktop/maker-preferences.js'
 import { mountMakerProfile } from '../desktop/maker-profile.js'
 import en, { commands, hints, placeholders, help } from '../desktop/maker-english.js'
 import inspector from '../packages/maker/inspector-en.js'
+import modifier from '../packages/maker/modifier-english.js'
 import { tools } from '../packages/maker/map.js'
 import { gameIcons } from '../packages/shared/game-symbols.js'
 import runner from '../packages/runner/locales/en.js'
@@ -156,8 +157,8 @@ test('Maker English keys are plain text and all substitutions remain available',
       assert.doesNotMatch(translated, /<\/?(?:script|img|a|div|span)\b/i)
     }
   }
-  // Context-specific labels are translated only on inspector controls.
-  for (const [source, translated] of Object.entries(inspector)) {
+  // Scoped dictionaries must be safe even when the same key is used by an author.
+  for (const group of [inspector, modifier]) for (const [source, translated] of Object.entries(group)) {
     assert.ok(translated.trim(), source)
     assert.deepEqual(params(translated), params(source), source)
     assert.doesNotMatch(translated, /<\/?(?:script|img|a|div|span)\b/i)
@@ -184,7 +185,8 @@ test('literal Maker actions, headers and field labels have English entries', asy
       if (!/[а-яё]/i.test(label)) continue
       const base = label.replace(/ · (?:Ctrl \+ [A-Z]|F\d+|[A-Z])$/, '')
       const scoped = /^(?:inspector-|selection-|map(?:-menu)?\.js|entities\.js)/.test(file) && Object.hasOwn(inspector, base)
-      if (!scoped && !Object.hasOwn(en, base)) missing.add(file + ' — ' + label)
+      const adjustment = ['modifier-form.js', 'trial.js'].includes(file) && Object.hasOwn(modifier, base)
+      if (!scoped && !adjustment && !Object.hasOwn(en, base)) missing.add(file + ' — ' + label)
     }
   }
   assert.deepEqual([...missing], [])
