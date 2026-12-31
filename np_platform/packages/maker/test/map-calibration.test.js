@@ -166,6 +166,25 @@ test('Сжатие оставляет единственную допустим�
   }
 })
 
+test('Сжатие освобождает доступную клетку при одинаковом размере двух ограничений и стене', () => {
+  const source = newProject('Двор')
+  const { entities, scene } = source.campaign
+  source.rules.types.Walker = { fields: { x: { default: 1, min: 0, max: 1 }, y: 0 } }
+  source.rules.types.Door = { fields: { x: { default: 2, min: 1, max: 2 }, y: 0 } }
+  entities.walker = { type: 'Walker' }
+  entities.door = { type: 'Door' }
+  for (const pieces of [['walker', 'door'], ['door', 'walker']]) {
+    scene.map = { x: 'x', y: 'y', terrain: [[1,1,1,0]], pieces }
+    const { plan, target } = resize(source, 3, 1)
+    assert.equal(plan.adjusted, 1)
+    assert.deepEqual(plan.tiles, [[1,1,0]])
+    assert.deepEqual(target.campaign.scene.map.pieces, pieces)
+    const result = read(target).entities
+    assert.equal(result.walker.fields.x, 0)
+    assert.equal(result.door.fields.x, 1)
+  }
+})
+
 test('Сжатие разрешает наложение фигур до ближайшего свободного места или явно отказывает', () => {
   const source = board()
   const { plan } = resize(source, 2, 2)

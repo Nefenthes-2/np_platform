@@ -58,10 +58,15 @@ function projection(from, to) {
   }
 }
 
-function freeSpot(layout, point, occupied, limits) {
+function freeSpot(layout, point, occupied, limits, blocked) {
   const { tiles } = layout
   const height = tiles.length, width = tiles[0].length
-  const free = p => acceptsPosition(limits, p) && tiles[p.y][p.x] > 0 && !occupied?.has(index(p.x, p.y, width))
+  function free(p) {
+    if (!tiles[p.y][p.x]) return false
+    const other = occupied?.get(index(p.x, p.y, width))
+    if (other) blocked.push(other)
+    return !other
+  }
   if (free(point)) return point
   const seen = new Set([index(point.x, point.y, width)])
   const queue = [point]
@@ -75,8 +80,37 @@ function freeSpot(layout, point, occupied, limits) {
       queue.push(cell)
     }
   }
-  throw new Error(w('Не хватает проходимых клеток. Увеличьте карту или освободите место.',
-    'Not enough walkable cells. Enlarge the map or clear some space.'))
+}
+
+function reserveCell(layout, start, occupied) {
+  // A local collision can require vacating a chain of earlier placements.
+  // Search for a free destination without disturbing them until the whole
+  // chain is known. Equal ranges expose the same set of alternatives.
+  const queue = [start], parent = new Map([[start, null]]), searched = new Set()
+  const width = layout.tiles[0].length
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i], limits = node.item.limits
+    const key = limits && [limits.left, limits.right, limits.top, limits.bottom].join(',')
+    if (searched.has(key)) continue
+    searched.add(key)
+    const blocked = []
+    let to = freeSpot(layout, node.dest, occupied, limits, blocked)
+    if (to) {
+      for (let piece = node; piece; piece = parent.get(piece)) {
+        const previous = piece.dest
+        piece.dest = to
+        occupied?.set(index(to.x, to.y, width), piece)
+        to = previous
+      }
+      return
+    }
+    for (const piece of blocked) if (!parent.has(piece)) {
+      parent.set(piece, node)
+      queue.push(piece)
+    }
+  }
+  throw new Error(w('Не хватает проходимых клеток в пределах координат. Увеличьте карту или освободите место.',
+    'Not enough walkable cells within the coordinate limits. Enlarge the map or clear some space.'))
 }
 
 function projectZones(basis, size, forward, lookup) {
@@ -161,8 +195,7 @@ export function planResize(basis, options) {
   if (resizing) plan.zones = projectZones(basis, size, forward, lookup)
 
   const effective = { grid: kind, tiles: layerPreview(plan, plan.tiles).tiles }
-  const occupied = new Set()
-  function place(item, used, mayWait = false) {
+  function aim(item) {
     check(inside(item, basis.width, basis.height), w('Проверьте начальную позицию', 'Check the starting position') + ' · ' + item.label)
     const goal = forward(item)
     check(inside(goal, width, height), w('За краем карты. Включите пересчёт', 'Outside board. Enable repositioning') + ' · ' + item.label)
@@ -174,8 +207,9 @@ export function planResize(basis, options) {
       check(inside(seed, width, height) && acceptsPosition(item.limits, seed),
         w('На карте нет допустимых координат', 'No valid coordinates on the board') + ' · ' + item.label)
     }
-    const dest = scale && !mayWait ? freeSpot(effective, seed, used, item.limits) : seed
-    if (used && !mayWait) used.add(index(dest.x, dest.y, width))
+    return { item, goal, dest: seed, limited }
+  }
+  function report({ item, goal, dest, limited }) {
     const moved = item.x !== dest.x || item.y !== dest.y
     const adjusted = goal.x !== dest.x || goal.y !== dest.y
     if (moved) plan.altered++
@@ -187,14 +221,16 @@ export function planResize(basis, options) {
   const span = (low, high, size) => Math.max(0, Math.min(size - 1, high) - Math.max(0, low) + 1)
   const area = ({ limits: b }) => b ?
     span(b.left, b.right, width) * span(b.top, b.bottom, height) : width * height
-  const order = basis.pieces.map((_, i) => i)
-  if (scale) order.sort((a, b) => area(basis.pieces[a]) - area(basis.pieces[b]))
-  plan.pieces = []
-  for (const i of order) {
-    const item = basis.pieces[i]
-    plan.pieces[i] = place(item, occupied, item.reserve)
+  const pieces = basis.pieces.map(aim), doors = basis.doors.map(aim)
+  if (scale) {
+    const occupied = new Map()
+    const active = pieces.filter(p => !p.item.reserve)
+    active.sort((a, b) => area(a.item) - area(b.item))
+    for (const p of active) reserveCell(effective, p, occupied)
+    for (const door of doors) reserveCell(effective, door)
   }
-  plan.doors = basis.doors.map(item => place(item))
+  plan.pieces = pieces.map(report)
+  plan.doors = doors.map(report)
   return plan
 }
 
