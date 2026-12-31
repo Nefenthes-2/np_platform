@@ -1,20 +1,23 @@
-# Проверка NP Platform 0.9.61
+# Проверка NP Platform 0.9.62
 
 В готовой поставке выберите «Руководства» или откройте `guides/index.html#np9-start` без подключения к сети. В [общем сборнике](GUIDES.md) есть первые шаги в новом меню, примеры создания кампании и главы «От черновика к игре». Сохраните отметку к шагу, закройте окно справки и снова откройте его. Восстановится запись текущего профиля.
 
-## Карты и фрагменты 0.9.61
+## Карты и фрагменты 0.9.62
 
 Для настольных проверок задайте `PLAYWRIGHT_PATH` и `BROWSER_PATH`, как в [руководстве по сборке](GUIDES.md). Из каталога `np_platform` запустите следующие команды.
 
 ```powershell
 node --preserve-symlinks packages/maker/checks/map-layers.mjs
 node --preserve-symlinks packages/maker/checks/map-calibration.mjs
+node --preserve-symlinks packages/maker/checks/map-margins.mjs
 node --preserve-symlinks packages/maker/checks/fragments.mjs
 node --preserve-symlinks tools/qa/board-fit.mjs
+node --preserve-symlinks tools/qa/board-margins.mjs
 ```
 
 - В Maker скройте только сетку, затем только координаты, сравните три уровня непрозрачности и верните слои. Вид карты в проекте и игровые правила должны остаться прежними.
-- Для ручной подгонки возьмите `field-grid.png` из [урока](GUIDES.md#новые-уроки-0961). Сравните две стороны рисунка, перенос фигур и зон, отмену и повтор. В Runner проверьте соответствие клеток центрам ориентиров при двух размерах окна и после смены подложки. В тумане гость не получает ни исходную картинку, ни её калибровку.
+- После подгонки проверьте края за рамкой. Они затемнены у автора и ведущего. Игрок и зритель их не видят. За рамкой нельзя выбрать цель. Сравните картинку после смены роли и отключения подложки.
+- Для ручной подгонки возьмите `field-grid.png` из [урока](GUIDES.md#подгонка-и-границы-поля-в-0962). Сравните две стороны рисунка, перенос фигур и зон, отмену и повтор. В Runner проверьте соответствие клеток центрам ориентиров при двух размерах окна и после смены подложки. В тумане гость не получает ни исходную картинку, ни её калибровку.
 - Рамкой выберите несколько слоёв. Попробуйте сдвиг группы, копию с Shift, Ctrl+C, Ctrl+V, Ctrl+D, Delete и Esc. Убедитесь, что внутри текстового поля команды относятся к тексту. При конфликте ID вернитесь к форме, сохраните копию вместе с вещами и проверьте экипировку обоих владельцев после загрузки.
 - Для измерения камеры закройте другие тестовые процессы. Дважды пройдите один маршрут в пустой кампании на минимальном масштабе. Сохраните два отчёта. Сравните число показанных кадров, первый отклик на движение, 95-й процентиль и самый долгий кадр. Отдельно проверьте возврат камеры, удержание фокуса и отсутствие мазка.
 
@@ -121,7 +124,7 @@ node tools/guide/platform-capture.mjs qa/platform
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
 ```powershell
-$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.61').Path
+$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.62').Path
 node --preserve-symlinks tools/qa/platform-web.mjs --replace
 node --preserve-symlinks tools/qa/quick-placement.mjs
 node --preserve-symlinks tools/qa/imports.mjs
@@ -150,7 +153,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.61 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.62 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.
@@ -177,9 +180,9 @@ node tools/guide/build.mjs pack-shots NP-Packs-guide.html --packs
 node tools/guide/check.mjs NP-Packs-guide.html --packs
 ```
 
-Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.61 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
+Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.62 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
 
-В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.61 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.62 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
 
 ---
 

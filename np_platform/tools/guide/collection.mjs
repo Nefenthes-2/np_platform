@@ -169,6 +169,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   }
   const [output, ...inputs] = args
   if (!output || !inputs.length)
-    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.61] [--frames=кадры.json]')
+    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.62] [--frames=кадры.json]')
   console.log(JSON.stringify(await buildCollection({ ...options, inputs, output }), null, 2))
 }
