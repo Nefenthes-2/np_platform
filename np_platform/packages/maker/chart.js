@@ -367,7 +367,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const fragment = !pan && !menu && fragments.gesture(point, event)
     const brush = pan || menu || unseen(point) ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
-    const piece = !pan && !menu && state.tool === 'select' && !addingToSelection(state, event) && event.pointerType !== 'touch'
+    // Multiple selection changes taps. A drag on its only member must still
+    // pick up that piece, just as a larger selection picks up the group.
+    const piece = !pan && !menu && state.tool === 'select' && !event.ctrlKey && !event.metaKey && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
     motion = { pointer: event.pointerId, rect, pos, point, frame, pan, menu, piece, fragment,
