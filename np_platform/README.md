@@ -4,9 +4,13 @@
 
 [Русский](README.ru.md) · [Design principles, in Russian](docs/PRINCIPLES.md) · [Authoring guide](docs/AUTHORING.md) · [Verification](docs/TESTING.md)
 
-**NP Platform 0.9.62 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
+**NP Platform 0.9.7 for Windows x64** starts in **NP Platform.exe**. The menu opens Maker, Runner, your settings and the [illustrated guides](docs/GUIDES.md). Standalone Maker and Runner are also available. Runner Web runs in a browser.
 
-**New in 0.9.62.** When a grid covers only part of its image, Maker and the GM view in Runner show the rest dimmed. Players and spectators see only the play area. The border has no cells or actions.
+**[Table shortcuts in 0.9.7](docs/TABLE-SHORTCUTS.md)** (Russian). **Alt+click** signals a cell, **Ctrl+K** finds visible objects, actions and private notes, and **F8** toggles the map view. The **i** panel explains connection and control, lets players mark themselves away or enable turn reminders, and lets the GM pause the table. Star an action to pin it for the current character.
+
+Use **F2** to rename a character, number a group of copies and enter `+5` or `*2` in editable fields in Maker and the GM workshop. A GM can adjust the next check once when the author enables it in the rules.
+
+**Map edges.** When a grid covers only part of its image, Maker and the GM view in Runner show the rest dimmed. Players and spectators see only the play area. The border has no cells or actions.
 
 **Grid alignment.** In Maker, open Grid → [Align grid](packages/maker/CALIBRATION.md). Mark two intersections five cells apart along both axes. Inspect the far edge, pieces and zones before applying. [Map layers](packages/maker/CAMERA.md) lets you adjust the grid opacity and hide coordinate labels independently.
 
@@ -157,7 +161,7 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.62` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.7` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
 
 ## Components
 
