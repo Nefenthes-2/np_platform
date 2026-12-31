@@ -81,7 +81,8 @@ export function tableStatus({ screen, stage, status, api, report, start, room, c
   const resume = command('resume', t('Продолжить игру'), 'next', () => send('room.break', { active: false }), 'rn-primary')
   const compose = box('rn-break-compose', label(t('Сообщение для всех · необязательно'), message), pause)
   const currentBreak = box('rn-break-current')
-  const commands = box('rn-status-break', el('h3', '', t('Приостановить игру для всех')),
+  const breakTitle = el('h3')
+  const commands = box('rn-status-break', breakTitle,
     note(t('Действия и часы приостановлены. Чат доступен.')), compose, resume)
   const enabled = input('', 'checkbox')
   enabled.dataset.table = 'next'
@@ -146,6 +147,7 @@ export function tableStatus({ screen, stage, status, api, report, start, room, c
     go.textContent = info.go === 'room' ? t('Комната') : t('Перейти к герою')
     const supported = next.diagnostics?.presence && !!api.exchange
     commands.hidden = !gm || !supported
+    breakTitle.textContent = intermission ? t('Общая пауза') : t('Приостановить игру для всех')
     currentBreak.hidden = !intermission
     currentBreak.textContent = intermission ? pauseText.textContent : ''
     compose.hidden = !!intermission
