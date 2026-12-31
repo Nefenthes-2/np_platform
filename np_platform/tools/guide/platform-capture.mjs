@@ -44,6 +44,7 @@ function route(id) {
   if (id.startsWith('pa94-')) return 'access'
   if (id.startsWith('t95-')) return 'table'
   if (id.startsWith('in60-')) return 'inspector'
+  if (id.startsWith('ed7-')) return 'editors'
   if (id.startsWith('fr61-')) return 'fragments'
   if (id.startsWith('ca61-')) return 'calibration'
   if (id.startsWith('mk51-')) return 'gestures'
@@ -53,7 +54,7 @@ function route(id) {
   return 'full'
 }
 
-for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'gestures', 'inspector', 'fragments', 'calibration', 'zones', 'graph']) {
+for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'gestures', 'inspector', 'editors', 'fragments', 'calibration', 'zones', 'graph']) {
   console.log('NP Platform ·', name)
   const output = execFileSync(electron, [root, '--smoke', '--smoke-platform', '--smoke-platform-' + name], {
     cwd: root, timeout: 240_000, windowsHide: true, env, encoding: 'utf8',
@@ -75,7 +76,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
     if (source === 'web') continue
     for (const [id, , actions] of steps) {
       if (route(id) !== name) continue
-      assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51|in60|fr61|ca61)-[a-z0-9-]+$/)
+      assert.match(id, /^(np9|pm9|ps9|pa94|t95|mk51|zl51|pg51|in60|fr61|ca61|ed7)-[a-z0-9-]+$/)
       await copyFrame(profile, frames, id, actions)
     }
   }
@@ -85,6 +86,7 @@ for (const name of ['full', 'network', 'maker', 'paper', 'access', 'table', 'ges
 const exercises = new Map([
   ['v51', 'portal-vote'], ['lt51', 'loot'], ['fh51', 'farhex'], ['w551', 'watch5'],
   ['tp7', 'table-presence'], ['tn7', 'turn-notice'], ['pm7', 'personal-map'], ['qs7', 'quick-access'], ['mo7', 'modifiers'],
+  ['we7', 'workshop-edits'],
   ['tu60', 'handover'], ['qp60', 'placement'], ['mt60', 'media-table'],
   ['dk60', 'desk-flow'], ['ir60', 'import-retry'], ['pv60', 'player-view'],
 ])

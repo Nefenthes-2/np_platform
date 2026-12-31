@@ -136,6 +136,7 @@ export async function smokePlatform({ win, menu, frames, current, guide, issues,
   const makerExercises = {
     gestures: () => import('./smoke-platform-gestures.js'),
     inspector: () => import('./smoke-platform-inspector.js'),
+    editors: () => import('./smoke-platform-editors.js'),
     fragments: () => import('./smoke-platform-fragments.js'),
     calibration: () => import('./smoke-platform-calibration.js'),
     zones: () => import('./smoke-platform-zones.js'),
