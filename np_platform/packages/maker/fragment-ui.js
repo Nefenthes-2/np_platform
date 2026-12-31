@@ -255,6 +255,9 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     if (preview) return 'target'
     if (event.ctrlKey || event.metaKey) return
     if (event.shiftKey) return contains(point) ? 'copy' : 'box'
+    // A zone may cover the whole board. Pick up its visible occupant first.
+    // The zone can still be moved from free ground or via the Move command.
+    if (shape?.kind === 'zone' && placement.markers.get(cellKey(point))?.length) return
     if (contains(point) && (selected || shape.ids.length > 1)) return 'move'
   }
   function drag(mode, from, point) {
