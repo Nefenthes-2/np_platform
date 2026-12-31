@@ -13,7 +13,7 @@ const screens = [
   /^\/packages\/project\/(?:generators|blank-type|src\/checks)\.js$/,
   /^\/packages\/engine\/(?:vision|grid|wilderness|generator-placement)\.js$/,
   /^\/desktop\/(?:shell\.js|top-bar\.(?:css|js)|blank-dialog\.(?:css|js)|launch-icons\.js|escape\.js|hints\.js|question\.js|library\.js|catalog\.js|panels\.css|theme\.css|library\.css|mark\.svg)$/,
-  /^\/packages\/shared\/(?:(?:game-symbols|zone-layers|map-fit|portal-network|blank-en|library-en|generator-en|appearance)\.js|entity-(?:group|access)\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
+  /^\/packages\/shared\/(?:(?:game-symbols|zone-layers|map-fit|number-edit|npc-names|inline-name|portal-network|blank-en|library-en|generator-en|appearance)\.js|entity-(?:group|access)\.js|wording\.js|generator-(?:editor\.css|(?:editor|model|preview)\.js))$/,
 ]
 const makerScreens = [
   /^\/desktop\/(?:maker\.html|maker-app\.js|maker-layout\.(?:css|js)|maker-docks\.js|maker-profile\.(?:css|js)|maker-preferences\.js|maker-english(?:-guide)?\.js)$/,
@@ -23,7 +23,7 @@ const runnerScreens = [
   /^\/web\/(?:import-media|media)\.js$/,
   /^\/desktop\/(?:index\.html|app\.js|sound(?:-set)?\.js|sound\.css|music-transfer\.js)$/,
   /^\/packages\/runner\/(?:(?:view|locale|locales\/[\w-]+)\.js|style\.css|ui\/[\w-]+\.(?:js|svg))$/,
-  /^\/packages\/runner\/(?:ui\/(?:ink|layout|turn-feedback|player-view|map-layers|excursion|preferences|world-palette|room-files|room-hub|paper|portal-vote|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format|picture-ids)\.js)$/,
+  /^\/packages\/runner\/(?:ui\/(?:ink|layout|turn-feedback|player-view|map-notes|focus-mode|command-search|modifiers|table-status|map-layers|excursion|preferences|world-palette|room-files|room-hub|paper|portal-vote|workshop|imports|session-dialogs|pack-dialogs)\.css|src\/(?:sketches|music-format|picture-ids)\.js)$/,
 ]
 
 export const platformHome = 'np://desktop/desktop/platform.html'

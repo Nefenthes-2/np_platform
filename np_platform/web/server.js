@@ -21,9 +21,15 @@ const files = new Set([
   '/packages/runner/locale.js', '/packages/shared/wording.js', '/packages/shared/zone-layers.js', '/packages/shared/map-fit.js',
   '/packages/shared/blank-en.js', '/packages/shared/library-en.js', '/packages/shared/appearance.js',
   '/packages/shared/generator-en.js',
+  ...['number-edit', 'npc-names', 'inline-name'].map(name => '/packages/shared/' + name + '.js'),
+  ...['editor-speed', 'personal-map', 'quick-access', 'modifiers', 'table-status'].map(name => '/packages/runner/locales/' + name + '.js'),
+  ...['map-notes', 'focus-mode', 'command-search', 'modifiers', 'table-status'].flatMap(name => [
+    '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
+  ]),
+  ...['favorites', 'map-notes-store', 'next-turn', 'table-ping'].map(name => '/packages/runner/ui/' + name + '.js'),
   ...['en', 'portal', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),
   '/packages/runner/ui/paper-board.js', '/packages/runner/ui/import-fields.js',
-  ...['forms','model','catalog','access'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
+  ...['forms','model','catalog','access','number','names'].map(part => '/packages/runner/ui/workshop-' + part + '.js'),
   ...['room-files', 'pack-dialogs', 'session-dialogs', 'room-hub', 'paper', 'portal-vote', 'turn-feedback', 'player-view', 'map-layers', 'workshop', 'imports'].flatMap(name => [
     '/packages/runner/ui/' + name + '.js', '/packages/runner/ui/' + name + '.css',
     '/packages/runner/locales/' + name + '.js',
