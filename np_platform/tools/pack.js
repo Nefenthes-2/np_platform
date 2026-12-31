@@ -97,6 +97,16 @@ async function assemble(component) {
     if (!(await lstat(src)).isFile()) throw Error('Expected file: ' + src)
     await copyFile(src, join(app, 'desktop', file))
   }
+  if (suite) {
+    // The editor walkthrough checks the chapter order and each arrow against the source lesson.
+    const book = join('tools', 'guide')
+    await mkdir(join(app, book), { recursive: true })
+    for (const file of ['geometry.mjs', 'platform-editors.json']) {
+      const src = join(root, book, file)
+      if (!(await lstat(src)).isFile()) throw Error('Expected file: ' + src)
+      await copyFile(src, join(app, book, file))
+    }
+  }
   if (component !== 'maker') {
     await mkdir(join(app, 'web'))
     for (const file of ['media.js', 'import-media.js']) {

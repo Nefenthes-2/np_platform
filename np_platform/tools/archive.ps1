@@ -86,6 +86,7 @@ $walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -F
 if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
 $platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platform-zones.js', 'desktop/smoke-platform-graph.js',
+    'tools/guide/geometry.mjs', 'tools/guide/platform-editors.json',
     'desktop/smoke-platform-editors.js', 'desktop/calibration-sample.js', 'desktop/smoke-platform-calibration.js', 'desktop/smoke-platform-fragments.js',
     'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
