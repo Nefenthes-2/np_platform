@@ -230,6 +230,33 @@ test('Перед восстановлением проверяются форм�
   assert.deepEqual(createSessionChanges(build, saved).save(), saved)
 })
 
+test('Поправка числа сохраняет результат ведущего для переноса даже после броска героя', () => {
+  const { model, send, view } = setup()
+  send(assign)
+  const edit = { kind: 'set', actor: 'ira', field: 'урон', expression: '+1' }
+  const event = send(edit)
+  assert.equal(event.changed, true)
+  assert.equal(model.record({ ...event, command: { ...event.command, expression: '+2' } }), false)
+  assert.equal(send({ ...edit, expression: '+0' }, 'gm', 'Лев').changed, false)
+  send(fight, 'a')
+  send(shoot, 'a')
+  assert.equal(view().entities.ira.fields.урон, 2)
+  const [change] = model.list()
+  assert.equal(change.author, author)
+  assert.deepEqual([change.before, change.after], [2, 3])
+  assert.deepEqual(model.preview().entities, { ira: { fields: { урон: 3 } } })
+})
+
+test('У образца сохраняется последнее явное число из группы, повтор на том же значении его не стирает', () => {
+  const { model, send, view } = setup()
+  const cmd = { kind: 'batch', op: 'set', actors: ['goblin'], field: 'щит' }
+  send({ ...cmd, expression: '-1' })
+  const value = view().entities.goblin.fields.щит
+  send({ ...cmd, expression: '*1' })
+  model.capture({ id: 'goblin', view: view(), author, label: 'Дозорный' })
+  assert.equal(model.list()[0].after.fields.щит, value)
+})
+
 test('PK-10. Бросок меняет три открытых поля, в пакет попадает только явное изменение урона', () => {
   const { build, model, session, send, view } = setup()
   const original = structuredClone(build)

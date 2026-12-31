@@ -120,9 +120,16 @@ function accepted(ctx, { user, command, result, away, before }) {
   if (view?.role !== 'gm' || view.scene !== ctx.scene.id || entry?.user !== 'gm' || entry.kind !== 'set' ||
       entry.revision !== view.revision || cmd?.kind !== 'set' || cmd.sessionId !== view.sessionId ||
       cmd.revision + 1 !== view.revision || cmd.actor !== id || cmd.field !== field || cmd.value !== value ||
+      cmd.expression !== command.expression ||
       ['requestId', 'sessionId', 'revision'].some(k => own(command, k) && command[k] !== cmd[k])) return
   const p = view.parameters?.find(p => p.id === id && p.field === field)
   if (!p || view.entities?.[id]?.type !== ctx.script.entities[id].type) return
+  // A relative edit has already been resolved and checked on the host. Export
+  // its confirmed result, never the expression or another field in the cascade.
+  if (cmd.expression !== undefined) {
+    const n = view.entities[id].fields[field]
+    return Number.isFinite(n) ? { kind: 'parameter', id, field, value: n } : undefined
+  }
   const row = { kind: 'parameter', id, field, value }
   if (typeof value !== 'number') return row
   // Статус меняет видимое число, а реакция может поменять и сам предел.
@@ -182,13 +189,20 @@ function authoredInputs(ctx, id, view) {
   const inputs = new Map()
   let origin = id
   for (let i = view.journal.length - 1; i >= 0; i--) {
-    const { user, command: cmd, created } = view.journal[i]
+    const { user, command: cmd, created, receipts } = view.journal[i]
     if (user !== 'gm') continue
     if (cmd.kind === 'undoBrush') { i--; continue }
     if (cmd.kind === 'stamp' && created.includes(origin)) origin = cmd.source
     if (((cmd.kind === 'set' && cmd.actor === origin) ||
-        (cmd.kind === 'batch' && cmd.op === 'set' && cmd.actors.includes(origin))) && !inputs.has(cmd.field))
-      inputs.set(cmd.field, cmd.value)
+        (cmd.kind === 'batch' && cmd.op === 'set' && cmd.actors.includes(origin))) && !inputs.has(cmd.field)) {
+      if (cmd.expression === undefined) inputs.set(cmd.field, cmd.value)
+      else {
+        // Each member can have a different result. Ignore no-op edits, and
+        // never sample subsequent game effects from the current character.
+        const change = receipts?.flatMap(r => r.changes ?? []).findLast(c => c.id === origin && c.field === cmd.field)
+        if (Number.isFinite(change?.after)) inputs.set(cmd.field, change.after)
+      }
+    }
   }
   requireThat(own(ctx.script.entities, origin) && ctx.script.entities[origin].type === entity.type,
     'Не найден исходный образец в кампании.')
