@@ -136,7 +136,7 @@ export function projectView(build, live, sessionId, user) {
     ? [...build.modes.values()].map(item => ({ ...describeMode(item), participants: membersOf(state, item) }))
     : canSwitch ? mode.to.filter(id => allowed(build, world, state, id)).map(id => describeMode(build.modes.get(id))) : []
   const view = {
-    sessionId, name: build.name, revision, time, scene: state.scene, role: gm ? 'gm' : 'player',
+    sessionId, projectId: build.profileScope, name: build.name, revision, time, scene: state.scene, role: gm ? 'gm' : 'player',
     mode: describeMode(mode), modes, roster: state.roster.filter(show), paused: state.paused,
     turns: { mode: turns.mode, round: turns.round, participants: turns.participants.filter(show), order: turns.order.filter(show),
       current: show(turns.current) ? turns.current : null },

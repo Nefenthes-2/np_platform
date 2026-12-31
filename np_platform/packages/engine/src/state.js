@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { compileProject } from '../../../script.js'
 import { counter, envelope, record, requireThat, token } from './protocol.js'
@@ -34,6 +35,10 @@ export function sessionBuild(source) {
   const { id, name, description, scene, script, ui } = source
   const build = structuredClone({ id, name, description, scene, script, ui })
   requireThat(token(build.id) && token(build.scene?.id), 'BUILD', 'Укажите сборку и сцену')
+  // Device-local preferences follow the project across saves and releases.
+  // Never publish the author's project key or use the display name for storage.
+  const identity = token(source.projectId) ? ['project', source.projectId] : ['build', id]
+  build.profileScope = createHash('sha256').update(JSON.stringify(identity)).digest('base64url')
   configureMaps(build.scene, source)
   configureModes(build)
   return build
