@@ -296,6 +296,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     if (type === 'check') {
       if (ok && batch) result.cells = answer.cells
       if (ok && route) result.path = answer.path
+      if (ok && cmd.kind === 'action' && answer.modifier) result.modifier = answer.modifier
       if (ok && (batch || route)) result.revision = answer.revision
       return wire.send({ type: 'result', rpc, result })
     }
