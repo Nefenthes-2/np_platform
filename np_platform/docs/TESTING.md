@@ -1,8 +1,44 @@
-# Проверка NP Platform 0.9.62
+# Проверка NP Platform 0.9.7
 
 В готовой поставке выберите «Руководства» или откройте `guides/index.html#np9-start` без подключения к сети. В [общем сборнике](GUIDES.md) есть первые шаги в новом меню, примеры создания кампании и главы «От черновика к игре». Сохраните отметку к шагу, закройте окно справки и снова откройте его. Восстановится запись текущего профиля.
 
-## Карты и фрагменты 0.9.62
+## Быстрые действия стола и редактирование
+
+[Памятка по 12 функциям](TABLE-SHORTCUTS.md) · [Числа, имена и серии](../packages/maker/FAST-EDIT.md) · [Карта и личные заметки](../packages/runner/PERSONAL-MAP.md)
+
+Из каталога `np_platform` выполните `npm test`. Для следующих сценариев укажите `PLAYWRIGHT_PATH` и `BROWSER_PATH`, как в [инструкции к руководствам](GUIDES.md). Используются отдельные настольные окна с тестовыми профилями и учебными проектами.
+
+```powershell
+node --preserve-symlinks packages/runner/qa/table-status.mjs
+node --preserve-symlinks packages/runner/qa/modifiers.mjs
+node --preserve-symlinks packages/maker/checks/modifier-form.mjs
+node --preserve-symlinks packages/maker/checks/editor-speed.mjs
+node --preserve-symlinks packages/runner/qa/workshop-speed.mjs
+node --preserve-symlinks packages/runner/qa/rename-caption.mjs
+node --preserve-symlinks packages/runner/qa/personal-map.mjs
+node --preserve-symlinks packages/runner/qa/quick-access.mjs
+node --preserve-symlinks packages/runner/qa/quick-access-desktop.mjs
+```
+
+- В комнате с двумя игроками проверьте видимую и скрытую клетки, смену карты, перерыв с чатом, смену ведущего и отзыв героя. Отдельно разорвите соединение вкладки и восстановите его. Проверьте, что предыдущая команда не отправилась снова.
+- При назначении поправки сравните расчёт у ведущего, у владельца и у второго участника. Проверьте прогноз, отказ, потерянный ответ, повтор и следующее действие. У закрытой поправки причина доступна только ведущему.
+- Для группы с разными числами проверьте абсолютный ввод, относительное изменение и отказ из-за ограничения одной строки. Введите имена вручную, подберите серию и отмените. При смене ведущего открытая правка подписи должна закрыться.
+- На каждой сетке переключите F8, найдите заметку через Ctrl+K и спрячьте клетку туманом. Передайте личную вещь и проверьте в поиске карточку и действие у обоих владельцев по очереди. Закрепление сохраняет прежнюю цену, цели и подтверждение.
+
+Для проверки собранного сервера задайте `NP_WEB_DIR` перед сценариями из `tools/qa`. После проверки верните прежнее значение переменной. Без неё эти сценарии используют исходники.
+
+```powershell
+node --preserve-symlinks tools/qa/table-presence.mjs --desktop
+node --preserve-symlinks tools/qa/turn-notice.mjs --desktop
+node --preserve-symlinks tools/qa/modifiers.mjs --desktop
+node --preserve-symlinks tools/qa/workshop-edits.mjs --desktop
+node --preserve-symlinks tools/qa/personal-map.mjs --desktop
+node --preserve-symlinks tools/qa/quick-access.mjs --desktop
+```
+
+В Windows запустите учебный маршрут в скрытом Electron командой `.\node_modules\electron\dist\electron.exe . --smoke --smoke-platform --smoke-platform-editors`. Он проверяет имя и число, серию по шаблону, отмену и повтор, а затем перечитывает сохранённый черновик.
+
+## Карты и фрагменты
 
 Для настольных проверок задайте `PLAYWRIGHT_PATH` и `BROWSER_PATH`, как в [руководстве по сборке](GUIDES.md). Из каталога `np_platform` запустите следующие команды.
 
@@ -124,8 +160,8 @@ node tools/guide/platform-capture.mjs qa/platform
 В собранной версии вместо `electron.exe .` передайте путь к `NP Platform.exe`. Для проверки Runner Web укажите Playwright и браузер, как в разделе ниже. Если опустить `NP_WEB_DIR`, проверяются исходники.
 
 ```powershell
-$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.62').Path
-node --preserve-symlinks tools/qa/platform-web.mjs --replace
+$env:NP_WEB_DIR = (Resolve-Path 'dist/NP-Runner-Web-0.9.7').Path
+node --preserve-symlinks tools/qa/platform-web.mjs --desktop --replace
 node --preserve-symlinks tools/qa/quick-placement.mjs
 node --preserve-symlinks tools/qa/imports.mjs
 node --preserve-symlinks tools/qa/workshop-wire.mjs
@@ -153,7 +189,7 @@ node tools/test.js
 node packages/maker/checks/browser.mjs
 node tools/pack.js
 node tools/pack-web.js
-node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.62 --shots=shots/web
+node tools/studio-check.mjs --dist=dist/NP-Runner-Web-0.9.7 --shots=shots/web
 ```
 
 Без `--dist` проверяется сервер из исходников. Через `--only=paint`, `--only=hex`, `--only=roles`, `--only=art`, `--only=chat`, `--only=preferences` или `--only=language` можно запустить один сценарий. Сетевые проверки используют временную комнату на этом компьютере. Сценарий чата задерживает отправку личного сообщения до смены ведущего и проверяет, что оно осталось у отправителя.
@@ -180,9 +216,9 @@ node tools/guide/build.mjs pack-shots NP-Packs-guide.html --packs
 node tools/guide/check.mjs NP-Packs-guide.html --packs
 ```
 
-Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.62 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
+Если нужны отдельные выпуски, эти команды соберут их по прежним сценариям. В 0.9.7 материалы Studio, Packs и Server доступны в [едином сборнике](GUIDES.md). Подготовьте его до запуска `npm run pack` и `npm run web:pack`.
 
-В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.62 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
+В PowerShell запустите `.\tools\archive.ps1 -WebBuild NP-Runner-Web-0.9.7 -CheckOnly`, чтобы сверить компоненты, общие сценарии, модули обмена, пакеты и примеры без записи архивов. Если собрано несколько папок одной версии, явно укажите имена через `-PlatformBuild`, `-MakerBuild`, `-Build` и `-WebBuild`. Для записи и проверки архивов повторите команду без `-CheckOnly`.
 
 ---
 
