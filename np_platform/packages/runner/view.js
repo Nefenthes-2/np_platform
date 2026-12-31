@@ -153,7 +153,7 @@ export function mountRunner(root, api) {
   const board = createBoard(stage, { pick, inspect, hint: target => !repainting && picker.hint(target),
     choosing: () => !repainting && picker.active(),
     area: () => !repainting && picker.area(), dragKind, beginDrag, preview, drop, cancel, mapControls,
-    note: (tile, target) => notes.decorate(tile, target),
+    note: (tile, target) => notes.decorate(tile, target), nameTag,
     placing: () => placing, canMark, mark: openMark, context: openContext })
   const ink = createInk({ stage, ...board.surface, windows, report, send: sketch, begin() {
     if (busy || gesture || modal.active() || panelOpen() || !state.view?.map) return false
@@ -256,6 +256,53 @@ export function mountRunner(root, api) {
     if (beginPersonalTool()) search.open()
   }
 
+  function nameTag(node, entity) {
+    if (!entity.anonymous) node.dataset.renameActor = entity.id
+    return node
+  }
+
+  function canRename() {
+    return typeof workshop.rename === 'function' && state.view?.role === 'gm' && state.extras?.workshop && !state.intermission &&
+      !disposed && !busy && !gesture && !picker.active() && !placing && !marking &&
+      !ink.active() && !palette.active && !board.panning() && !arrange.active() && !windows.moving() &&
+      !panelOpen() && !modal.active()
+  }
+
+  function renameAt(tag) {
+    const id = tag?.dataset.renameActor
+    if (!id || !state.view?.entities[id] || !canRename() || !beginPersonalTool()) return false
+    void workshop.rename(id, tag).catch(error => report(error.message, true))
+    return true
+  }
+
+  // Choosing a character can replace the caption before the second click.
+  // Match the exact surface, seat and id. A second press on the portrait
+  // or an active action target never starts text entry.
+  let captionClick
+  function pressCaption(event) {
+    const tag = event.target.closest?.('[data-rename-actor]')
+    const prior = captionClick
+    captionClick = null
+    if (!tag || event.defaultPrevented || event.button || event.detail < 1 || event.ctrlKey ||
+      event.shiftKey || event.altKey || event.metaKey || !canRename()) return
+    const id = tag.dataset.renameActor, part = tag.className || tag.tagName
+    const repeat = event.detail === 2 && prior && prior.id === id && prior.part === part &&
+      Math.hypot(prior.x - event.clientX, prior.y - event.clientY) < 6
+    if (repeat && renameAt(tag)) {
+      event.preventDefault()
+      event.stopPropagation()
+    } else captionClick = { id, part, x: event.clientX, y: event.clientY }
+  }
+
+  function renameFromFocus(node) {
+    if (!canRename()) return false
+    const nearby = node?.closest?.('.rn-cell,.rn-object,.rn-hero,.rn-profile')?.querySelector('[data-rename-actor]')
+    if (nearby?.getClientRects().length) return renameAt(nearby)
+    const tag = [...screen.querySelectorAll('[data-rename-actor]')].find(item =>
+      item.dataset.renameActor === selected && item.getClientRects().length)
+    return renameAt(tag)
+  }
+
   async function createAt(source, cell) {
     if (disposed || busy || panelOpen() || modal.active() || !state.extras?.workshop) return false
     pointer()
@@ -265,7 +312,7 @@ export function mountRunner(root, api) {
     return ok
   }
   const palette = worldPalette({
-    pointer, catalog: workshop.list, create: createAt, canCreate: () => !!state.extras?.workshop,
+    pointer, catalog: workshop.list, create: createAt, rename: workshop.rename, canCreate: () => !!state.extras?.workshop,
     placement: {
       screen, board: board.surface.board, scale: board.scale,
       ready: () => !disposed && !busy && !gesture && !modal.active() && !panelOpen() &&
@@ -1097,7 +1144,7 @@ export function mountRunner(root, api) {
     const show = tool('sheet', '', 'list', () => modal.sheet(e), 'rn-flat rn-push', t('Открыть полный лист'))
     const title = box('rn-line rn-profile', portrait(state, e),
       box('rn-identity', span('rn-type', e.type,
-        e.position && (' · ' + e.position.x + ', ' + e.position.y), e.hidden && t(' · скрыто')), el('h2', '', e.label)), show)
+        e.position && (' · ' + e.position.x + ', ' + e.position.y), e.hidden && t(' · скрыто')), nameTag(el('h2', '', e.label), e)), show)
     sheet.append(title)
     if (e.description) sheet.append(el('p', 'rn-bio', e.description))
     const bars = resources(e)
@@ -1225,7 +1272,7 @@ export function mountRunner(root, api) {
       b.classList.toggle('rn-turn', now)
       b.classList.toggle('rn-mine', mine)
       const stats = resources(e).slice(0, 2)
-      const name = box('rn-hero-title', e.label, e.hidden && icon('blind', 15))
+      const name = nameTag(box('rn-hero-title', e.label, e.hidden && icon('blind', 15)), e)
       const face = b.querySelector('.rn-portrait') ?? portrait(state, e)
       b.replaceChildren(face, box('rn-hero-body', name, ...stats.map((s, i) => meter(e, s, i)),
         !stats.length && span('rn-type', e.type)), ...(owner || mine ? [span('rn-you', (owner?.name ?? t('Вы')) + (owner?.away ? ' · ' + t('Отошёл') : ''))] : []))
@@ -1384,6 +1431,8 @@ export function mountRunner(root, api) {
     if (!replacement && view && view.revision < old.view.revision) return
     sequence++
     state = next
+    if (replacement || next.intermission || old.view?.revision !== view?.revision) captionClick = null
+    screen.toggleAttribute('data-can-rename', view?.role === 'gm' && !!next.extras?.workshop && !next.intermission)
     access.update(next)
     paper.update(next)
     vote.update()
@@ -1754,6 +1803,7 @@ export function mountRunner(root, api) {
   }
 
   function keyboard(event) {
+    captionClick = null
     if (layers.active()) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -1802,6 +1852,9 @@ export function mountRunner(root, api) {
     }
     else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === keys.journal && event.target.closest?.('.rn-log')) journal.toggle()
     else if (editing || (event.target !== document && event.target !== document.body && !screen.contains(event.target))) return
+    else if (!event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === 'F2') {
+      if (!renameFromFocus(event.target)) return
+    }
     else if (event.ctrlKey && !event.shiftKey && !event.metaKey && event.code === 'KeyK') findAtTable()
     else if (event.ctrlKey && event.code === 'KeyS' && ownsTable()) perform('saveGame')
     else if (event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -1877,6 +1930,7 @@ export function mountRunner(root, api) {
     event.preventDefault()
   }
 
+  screen.addEventListener('click', pressCaption, true)
   window.addEventListener('blur', suspendInput)
   window.addEventListener('keyup', releaseStep, true)
   document.addEventListener('pointerdown', pressTable, true)
@@ -1903,6 +1957,7 @@ export function mountRunner(root, api) {
       previewCard.destroy()
       picker.clear()
       stopDirection()
+      screen.removeEventListener('click', pressCaption, true)
       window.removeEventListener('blur', suspendInput)
       window.removeEventListener('keyup', releaseStep, true)
       document.removeEventListener('pointerdown', pressTable, true)

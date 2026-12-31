@@ -349,7 +349,7 @@ export function createBoard(stage, controls) {
         }
         cell.label = entity.label
         cell.target = { entity }
-        cell.button.replaceChildren(portrait(status, entity), box('', span('rn-type', entity.type), box('rn-name', entity.label),
+        cell.button.replaceChildren(portrait(status, entity), box('', span('rn-type', entity.type), nameTag(box('rn-name', entity.label), entity),
           ...resources(entity).map((stat, i) => meter(entity, stat, i))))
         cell.button.classList.toggle('rn-mark', selected === entity.id)
       }
@@ -630,6 +630,10 @@ export function createBoard(stage, controls) {
     return info
   }
 
+  function nameTag(node, entity) {
+    return controls.nameTag?.(node, entity) ?? node
+  }
+
   function paint(cell, entity) {
     const { button: tile, target: old } = cell
     const { x, y } = old
@@ -713,7 +717,10 @@ export function createBoard(stage, controls) {
       tile.classList.add('rn-piece')
       if (entity.hidden) tile.append(span('rn-veil', icon('blind', 15)))
       if (entity.anonymous === true) tile.append(span('rn-portrait', span('rn-initial', '?')))
-      else tile.append(portrait(status, entity), span('rn-tag', entity.label))
+      else {
+        const tag = span('rn-tag', entity.label)
+        tile.append(portrait(status, entity), target.stack ? tag : nameTag(tag, entity))
+      }
     } else if (raster) return
     else if (cost === 0 && !surface) {
       tile.classList.add('rn-wall')

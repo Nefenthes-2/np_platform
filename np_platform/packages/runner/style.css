@@ -862,6 +862,11 @@
   & .rn-scroll.rn-pan-key .rn-cell { cursor: grab }
   & .rn-scroll.rn-moving-figure ~ .rn-overview { visibility: hidden }
   & .rn-cell .rn-portrait, & .rn-cell .rn-tag { pointer-events: none }
+  &[data-can-rename] [data-rename-actor] {
+    cursor: text;
+    &:hover { text-decoration: underline dotted; text-underline-offset: 3px }
+  }
+  &[data-can-rename] .rn-cell .rn-tag[data-rename-actor] { pointer-events: auto }
   & .rn-overview {
     position: absolute; z-index: 5; right: 15px; bottom: 15px; overflow: hidden;
     box-sizing: content-box; padding-top: 14px;
