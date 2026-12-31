@@ -2,6 +2,11 @@
 @import './ui/turn-feedback.css';
 @import './ui/player-view.css';
 @import './ui/map-layers.css';
+@import './ui/map-notes.css';
+@import './ui/focus-mode.css';
+@import './ui/command-search.css';
+@import './ui/table-status.css';
+@import './ui/modifiers.css';
 @import './ui/layout.css';
 @import './ui/ink.css';
 @import '../shared/generator-editor.css';

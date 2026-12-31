@@ -19,13 +19,18 @@ import changes from './session-dialogs.js'
 import files from './room-files.js'
 import mapLayers from './map-layers.js'
 import playerView from './player-view.js'
+import modifiers from './modifiers.js'
+import tableStatus from './table-status.js'
+import editorSpeed from './editor-speed.js'
+import { quickAccess } from './quick-access.js'
+import { personalMap } from './personal-map.js'
 import turnFeedback from './turn-feedback.js'
 import hub from './room-hub.js'
 
 // The Russian source phrase is also the fallback when a translation is missing.
 export default {
   ...portal, ...access, ...soundEN, ...platform, ...blank, ...paper, ...workshop, ...table, ...library, ...web, ...preferences, ...dialogs, ...play, ...palette, ...generator,
-  ...packs, ...changes, ...files, ...hub, ...imports, ...turnFeedback, ...playerView, ...mapLayers,
+  ...packs, ...changes, ...files, ...hub, ...imports, ...modifiers, ...tableStatus, ...editorSpeed, ...personalMap, ...quickAccess, ...turnFeedback, ...playerView, ...mapLayers,
   'Настройки': 'Settings',
   'Закрыть': 'Close',
   'Отмена': 'Cancel',
