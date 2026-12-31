@@ -29,6 +29,7 @@ export function hexKeyHint(keys) {
 }
 
 const signs = {
+  F8: 'F8',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
   Minus: '−', Equal: '+', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
   Backquote: 'Ё', BracketLeft: '[ · Х', BracketRight: '] · Ъ', Semicolon: '; · Ж',
@@ -49,7 +50,7 @@ export function keyLabel(code, brief = false) {
 
 export function defaults(role, count = 9) {
   const keys = { north: 'ArrowUp', west: 'ArrowLeft', south: 'ArrowDown', east: 'ArrowRight',
-    walk: 'KeyW', next: 'KeyN', center: 'Home', minimap: 'KeyM',
+    walk: 'KeyW', next: 'KeyN', center: 'Home', minimap: 'KeyM', focusMode: 'F8',
     zoomOut: 'Minus', zoomIn: 'Equal', objects: 'KeyO', journal: 'KeyJ', dice: 'KeyD',
     endTurn: 'KeyT', endTeam: '', bindings: 'KeyK' }
   if (role === 'gm') keys.place = 'KeyP'
@@ -190,7 +191,7 @@ export function bindingPanel(status, current, actor, actionList, apply) {
     northwest: t('Гекс ↖ вверх влево'), northeast: t('Гекс ↗ вверх вправо'),
     southwest: t('Гекс ↙ вниз влево'), southeast: t('Гекс ↘ вниз вправо'),
     walk: t('Ходьба по правилам'), next: t('Выбрать следующую фигуру'), center: t('Вернуться к персонажу'),
-    minimap: t('Мини-карта'), zoomIn: t('Увеличить'), zoomOut: t('Уменьшить'), place: t('Расстановка ведущего'),
+    minimap: t('Мини-карта'), focusMode: t('Только карта'), zoomIn: t('Увеличить'), zoomOut: t('Уменьшить'), place: t('Расстановка ведущего'),
     objects: t('Объекты'), journal: t('Журнал'), dice: t('Кубики'), endTurn: t('Передать ход следующему'), endTeam: t('Завершить ход команды'), bindings: t('Настроить клавиши'),
   }
   const { view } = status, role = view.role
