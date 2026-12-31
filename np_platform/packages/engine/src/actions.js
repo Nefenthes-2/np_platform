@@ -16,6 +16,7 @@ import { afterAction, changeMode, modeId, zoneAt } from './modes.js'
 import { runStep } from './movement.js'
 import { brushText, isBrush } from './brushes.js'
 import { level } from './access.js'
+import { editNumbers } from './number-edits.js'
 
 function revoke(state, actor) {
   delete state.assignments[actor]
@@ -120,6 +121,7 @@ function administer(build, live, cmd, effects) {
       requireThat(token(field))
       const def = schema.types[build.script.entities[actor].type].fields[field]
       requireThat(def?.writable && !def.constant && !(index?.positions.has(actor) && [map.x, map.y].includes(field)))
+      if (cmd.expression !== undefined) return [editNumbers(world, [actor], field, cmd.expression, def.type)]
       return [world.set(actor, field, value)]
     }
     case 'ruling':

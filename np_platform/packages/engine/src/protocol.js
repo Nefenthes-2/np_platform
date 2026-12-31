@@ -55,7 +55,7 @@ const commands = {
   remove: ['actor'],
   assign: ['actor', 'player'],
   hide: ['actor', 'hidden'],
-  set: ['actor', 'field', 'value'],
+  set: ['actor', 'field'],
   place: ['actor', 'x', 'y'],
   paint: ['cells'],
   zoneVisibility: ['id', 'hidden'],
@@ -82,11 +82,17 @@ export function envelope(request) {
   const optional = kind === 'mode' ? ['participants', 'actor']
     : kind === 'paint' ? ['cost', 'material', 'visibility']
     : kind === 'stamp' ? ['cells', 'count', 'hidden']
-    : kind === 'batch' ? ['field', 'value']
+    : kind === 'batch' ? ['field', 'value', 'expression']
+    : kind === 'set' ? ['value', 'expression']
     : kind === 'ruling' ? ['change']
     : kind === 'cells' ? ['args', 'cells'] : kind === 'mark' ? ['shared'] : []
   requireThat(Object.keys(request).every(key => keys.includes(key) || optional.includes(key)) &&
     keys.every(key => Object.hasOwn(request, key) || (kind === 'action' && key === 'args')))
+  if (kind === 'set' || (kind === 'batch' && request.op === 'set')) {
+    requireThat(Object.hasOwn(request, 'value') !== Object.hasOwn(request, 'expression'))
+    if (Object.hasOwn(request, 'expression'))
+      requireThat(token(request.expression) && request.expression.length <= 128)
+  } else requireThat(!Object.hasOwn(request, 'expression'))
   if (Object.hasOwn(request, 'actor')) requireThat(token(request.actor))
   if (['action', 'route', 'cells'].includes(kind))
     requireThat(token(request.action) && record(request.args ?? {}) && request.args !== null)

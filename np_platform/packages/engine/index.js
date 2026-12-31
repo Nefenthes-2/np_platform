@@ -105,7 +105,7 @@ function makeSession(build, live, limits) {
         brush(user, cmd, true)
         return { ok: true }
       }
-      if (cmd.kind === 'portal') {
+      if (cmd.kind === 'portal' || (cmd.kind === 'set' && cmd.expression !== undefined)) {
         requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
         const candidate = draft(live, cmd.kind, undefined, { preview: true })
         execute(build, candidate, user, cmd)

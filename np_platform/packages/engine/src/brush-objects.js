@@ -1,4 +1,5 @@
 import { counter, requireThat, token } from './protocol.js'
+import { editNumbers } from './number-edits.js'
 import { freeCell } from './map.js'
 import { changePieces, checkCells } from './brush-maps.js'
 
@@ -127,7 +128,7 @@ export function batch(build, state, schema, cmd, live, receipts) {
   requireThat(Array.isArray(actors) && actors.length && actors.length <= 256 && new Set(actors).size === actors.length &&
     actors.every(id => token(id) && Object.hasOwn(build.script.entities, id)), 'BATCH', 'Выберите от 1 до 256 разных объектов')
   requireThat(['hide', 'show', 'set', 'erase'].includes(op) && (op === 'set'
-    ? token(field) && Object.hasOwn(cmd, 'value') : field === undefined && value === undefined),
+    ? token(field) && (Object.hasOwn(cmd, 'value') || Object.hasOwn(cmd, 'expression')) : field === undefined && value === undefined),
   'BATCH', 'Укажите операцию. Поле и значение нужны только для изменения поля.')
   if (op === 'erase') return erase(build, state, actors, live, receipts)
   if (op === 'set') {
@@ -140,7 +141,9 @@ export function batch(build, state, schema, cmd, live, receipts) {
       requireThat(writable(def) && def.type === common?.type && !(piece && (field === map.x || field === map.y)),
         'FIELD', 'Выберите общее изменяемое поле. Для координат используйте расстановку.')
     }
-    if (live) receipts.push(live.world.update(actors.map(id => ({ id, field, value }))))
+    if (live) receipts.push(cmd.expression !== undefined
+      ? editNumbers(live.world, actors, field, cmd.expression, common.type)
+      : live.world.update(actors.map(id => ({ id, field, value }))))
   } else {
     const hidden = new Set(state.hidden)
     for (const id of actors) {
