@@ -58,7 +58,7 @@ export function fragmentActions(ctx, wrap) {
           verifyPositions(verified, { x: active.axes[0], y: active.axes[1] }, result.placed)
         cancel()
         world.edit(label + ' · ' + summary, s => { s.campaign = candidate.campaign }, after(result, mode), verified)
-        if (choice) rememberLayers(state, plan, choice.keys, choice.remember)
+        if (plan) rememberLayers(state, plan, choice)
         world.board?.restoreFocus()
         const added = Array.from(result.mapping.values())
         world.message(label + ' · ' + (added.length && added.length < 4 ? 'ID ' + added.join(', ') : summary))
@@ -82,7 +82,7 @@ export function fragmentActions(ctx, wrap) {
       modal = dialog(world, w('Убрать с карты?', 'Remove from board?'), body,
         () => apply({}, modal), { ok: w('Убрать', 'Remove'), danger: true })
       modal.dataset.maker = 'fragment-delete'
-    } else if (plan) {
+    } else if (plan?.review) {
       modal = transferDialog(world, plan, mode, point, apply, preview)
     } else if (mode === 'copy' && (links.length || instances.rows.size > instances.people.size ||
         [...instances.rows.values()].some(item => item.member || Object.keys(item.partial).length))) {
@@ -91,7 +91,7 @@ export function fragmentActions(ctx, wrap) {
     if (modal) {
       modal.addEventListener('close', () => {
         cancel()
-        if (plan) preview()
+        if (plan?.review) preview()
         if (!document.querySelector('dialog[open]')) world.board?.restoreFocus()
       }, { once: true })
     } else apply({}).catch(error => world.message(error.message, true))

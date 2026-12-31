@@ -3,7 +3,7 @@ import { cellKey } from './modes.js'
 import { clearSelection } from './selection.js'
 import { boxSelection, captureFragment, layerKeys, numberKey, ruleLayers, selectedArea, selectionPatch,
   translatedAnchor } from './fragment-selection.js'
-import { captureTransfer, layerNames, selectedLayers, transferPlan } from './fragment-layers.js'
+import { captureTransfer, layerNames, rememberLayers, selectedLayers, transferPlan } from './fragment-layers.js'
 import { fragmentActions } from './fragment-actions.js'
 import { fragmentSummary } from './fragment-dialog.js'
 import { paintSelection, previewIssue } from './fragment-preview.js'
@@ -131,15 +131,15 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
       const action = mode === 'box' ? from ? w('Второй угол', 'Second corner') : w('Первый угол', 'First corner') :
         mode === 'move' ? w('Перенос', 'Move') : w('Вставка', 'Paste')
       const detail = clip ? fragmentSummary(clip) : at(from)
-      const next = plan ? w('Выбрать слои · Enter', 'Choose layers · Enter') : 'Enter / Esc'
-      const text = issue ? issue + (plan ? ' · ' + next : '') :
+      const next = plan?.review ? w('Выбрать слои · Enter', 'Choose layers · Enter') : 'Enter / Esc'
+      const text = issue ? issue + (plan?.review ? ' · ' + next : '') :
         action + ' ' + at(point) + ' · ' + (from || clip ? detail + ' · ' : '') + next
       if (text !== note.textContent) {
         note.textContent = text
         note.dataset.npHint = text
       }
       note.classList.toggle('mk-frag-invalid', !!issue)
-      offer.disabled = !point || !!issue && !plan
+      offer.disabled = !point || !!issue && !plan?.review
     }
     schedule()
   }
@@ -176,7 +176,7 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     const direct = drag && mode === 'move' && clip.kind === 'pieces'
     const plan = clip && !direct ? transferPlan(state, clip) : null
     if (plan) clip = selectedLayers(plan)
-    preview = { mode, clip, plan: plan?.entries.length > 1 ? plan : null, drag, from: mode === 'box' ? drag : undefined, hex }
+    preview = { mode, clip, plan, drag, from: mode === 'box' ? drag : undefined, hex }
     controls()
     aim(point)
     refresh()
@@ -187,7 +187,7 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
     try {
       if (!released) aim(point)
       const { mode, from, clip, issue, point: target, plan } = preview
-      if (!target || issue && !plan) {
+      if (!target || issue && !plan?.review) {
         if (issue && target) ctx.message(issue, true)
         if (released) cancel()
         return
@@ -224,7 +224,8 @@ export function fragmentTools(ctx, wrap, tiles, placement, schedule, focusPoint)
       if (name === 'copy') {
         state.clipboard = take()
         const plan = transferPlan(state, state.clipboard)
-        const detail = plan.entries.length > 1 ? w('Слоёв', 'Layers') + ' · ' + plan.entries.length : fragmentSummary(state.clipboard)
+        rememberLayers(state, plan)
+        const detail = plan.review ? w('Слоёв', 'Layers') + ' · ' + plan.entries.length : fragmentSummary(state.clipboard)
         ctx.message(w('Скопировано', 'Copied') + ' · ' + detail + ' · Ctrl+V')
         controls()
       } else if (name === 'delete') {

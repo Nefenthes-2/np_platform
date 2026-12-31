@@ -43,21 +43,22 @@ function options(clip) {
   return rows
 }
 
-// Remember the checked rows, not everything that happened to be under the
-// frame. A missing checked row invalidates the whole choice, never part of it.
+// Previews are disposable. A new wall or an extra zone must never opt itself
+// into a saved choice, and a missing checked row invalidates the whole set.
 export function transferPlan(state, clip) {
   const entries = options(clip)
   const keys = new Set(entries.map(row => row.key))
-  if (state.fragmentChoice?.some(key => !keys.has(key))) delete state.fragmentChoice
-  const remembered = !!state.fragmentChoice
-  const checked = new Set(state.fragmentChoice ?? (clip.kind === 'pieces' ? ['pieces'] : keys))
-  return { clip, entries, remembered, checked }
+  const remembered = !!state.fragmentChoice?.every(key => keys.has(key))
+  const defaults = clip.kind === 'pieces' ? ['pieces'] : keys
+  const checked = new Set(remembered ? state.fragmentChoice : defaults)
+  return { clip, entries, remembered, checked, review: entries.length > 1 }
 }
 
-export function rememberLayers(state, plan, checked, remember) {
-  const keys = remember ? plan.entries.filter(row => checked.has(row.key)).map(row => row.key) : []
-  if (keys.length) state.fragmentChoice = keys
-  else delete state.fragmentChoice
+// Only replace the selection on a new clipboard capture or a committed edit.
+// A transfer without a dialog keeps an existing compatible choice.
+export function rememberLayers(state, plan, choice) {
+  if (choice?.remember) state.fragmentChoice = [...choice.keys]
+  else if (choice || !plan.remembered) delete state.fragmentChoice
 }
 
 export function selectedLayers(plan, checked = plan.checked) {

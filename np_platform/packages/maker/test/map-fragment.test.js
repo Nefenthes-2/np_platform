@@ -265,7 +265,7 @@ test('Запомнены только отмеченные слои. Остал�
   assert.equal(plan.remembered, false)
   assert.deepEqual([...plan.checked], ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight'])
   const chosen = new Set(['pieces', 'zone:light'])
-  rememberLayers(state, plan, chosen, true)
+  rememberLayers(state, plan, { keys: chosen, remember: true })
   chosen.clear()
   const changed = {
     ...part, zones: [part.zones[1]], pieces: part.pieces.slice(1),
@@ -282,7 +282,7 @@ test('Запомнены только отмеченные слои. Остал�
     assert.equal(active.palette, null)
     next.checked.delete('pieces')
   }
-  rememberLayers(state, plan, plan.checked, false)
+  rememberLayers(state, plan, { keys: plan.checked, remember: false })
   assert.equal(transferPlan(state, part).remembered, false)
 })
 
@@ -297,12 +297,30 @@ test('Исчезновение отмеченного слоя сбрасыва�
     ['number:height', { ...part, numbers: [{ field: 'depth' }] }],
     ['sight', { ...part, layers: new Set(['walls', 'prices', 'landscape']) }],
   ]) {
-    rememberLayers(state, plan, new Set(['landscape', missing]), true)
+    rememberLayers(state, plan, { keys: new Set(['landscape', missing]), remember: true })
     const reset = transferPlan(state, other)
     assert.equal(reset.remembered, false, missing)
     assert.deepEqual([...reset.checked], reset.entries.map(e => e.key))
+    assert.equal(transferPlan(state, part).remembered, true, 'пробная вставка не меняет буфер')
+    rememberLayers(state, reset)
     assert.deepEqual([...transferPlan(state, part).checked], [...plan.checked])
   }
+})
+
+test('Предпросмотр одиночного слоя не сбрасывает выбор до выполнения команды', () => {
+  const part = take(room()), state = {}
+  rememberLayers(state, transferPlan(state, part), { keys: new Set(['pieces']), remember: true })
+  const single = take(room(), point(2, 2), point(2, 3), ['pieces'])
+  const same = transferPlan(state, single)
+  assert.equal(same.review, false)
+  assert.equal(same.remembered, true)
+  rememberLayers(state, same)
+  const different = transferPlan(state, take(room(), point(1, 2), point(1, 2), ['walls']))
+  assert.equal(different.review, false)
+  assert.equal(different.remembered, false)
+  assert.deepEqual([...transferPlan(state, part).checked], ['pieces'])
+  rememberLayers(state, different)
+  assert.equal(transferPlan(state, part).remembered, false)
 })
 
 test('Одна и та же клетка может обозначать фигуру, конкретную зону или землю без фигур', () => {
