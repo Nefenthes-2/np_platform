@@ -20,6 +20,7 @@ import { fragmentPanel } from './fragment-ui.js'
 import { chart } from './chart.js'
 import { mapLayersButton, outOfSight, readGridOpacity, readMapLayers } from './map-layers.js'
 import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
+import { mapAdjustment } from './map-adjustment.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
 import { numberLayer } from './numbers.js'
@@ -93,13 +94,18 @@ export function mapDialog(ctx, error) {
     note.textContent = width.readOnly ? 'Для изменения размера или цен выберите «В сцене» либо записываемое поле.' :
       other ? 'При переносе цены запишутся в выбранное поле кампании.' :
       found >= 0 && !next ? 'Отдельная сетка сцены не будет менять поле, используемое формулами.' :
-        'Изменение размера сохраняет верхний левый угол. Фигуры за границами отмечаются как ошибки.'
+        ''
     const shared = next && sceneBoards(home).filter(([id, board]) => id !== boardKey &&
       board?.map?.terrain?.id === next.id && board.map.terrain.field === next.field)
     if (shared?.length) note.textContent += ' Это поле также меняет цены на картах «' +
       shared.map(([id]) => id ?? home.id).join('», «') + '».'
   }
-  choose.onchange = update
+  const adjustment = mapAdjustment(ctx, { width, height, shape, background, input() {
+    const ref = refs[Number(choose.value)]
+    return { x: x.value.trim(), y: y.value.trim(), ref, useTarget: ref && !retain.value && Number(choose.value) !== found }
+  } })
+  choose.onchange = () => { update(); adjustment.update() }
+  retain.control.onchange = adjustment.update
   update()
   const clear = map && !home?.atlas && button('Убрать карту', 'trash', () =>
     confirmEdit(ctx, 'Убрать карту?', 'Сохранятся сущности и их координаты. Действия с выбором клетки потребуют изменения.' +
@@ -113,11 +119,12 @@ export function mapDialog(ctx, error) {
       pair(labeled('Ширина', width), labeled('Высота', height)), shape.node,
       map && row(button('Карты мира', 'link', () => { modal.close(); atlasDialog(world) }),
         graphButton(world, undefined, () => modal.close())),
-      background.node, hint('Подложка растягивается на всю карту. При тумане её видит только ведущий. Игроки видят сетку и доступные клетки без подложки.'),
+      background.node, adjustment.node, hint('Для готовой разметки совместите сетку с рисунком по образцу. При тумане подложку видит только ведущий.'),
       pair(labeled('Поле X', x), labeled('Поле Y', y)),
       labeled('Источник цен', choose), retain.node, note,
       hint('Координаты начинаются с нуля. Цена 0 означает стену.' + (home?.atlas ? ' Поля X и Y общие для всех карт.' : ''))),
     () => {
+      if (adjustment.previewing) return adjustment.commit()
       const ref = refs[Number(choose.value)]
       const useTarget = ref && !retain.value && Number(choose.value) !== found
       ctx.edit('Настроена карта', s => {
@@ -128,6 +135,7 @@ export function mapDialog(ctx, error) {
         background.write(s, s.campaign.scene.map, 'background')
       }, { ...boardPatch(ctx.state, boardKey), page: 'map', tool: 'select', camera: {}, mapFocus: null, cursor: null })
     }, { ok: map ? 'Применить' : 'Создать карту', extra: clear })
+  adjustment.mount(modal)
 }
 
 function removePiece(ctx, id) {

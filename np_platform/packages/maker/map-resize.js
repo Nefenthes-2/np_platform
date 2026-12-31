@@ -115,8 +115,9 @@ export function planResize(basis, options) {
   const resizing = width !== basis.width || height !== basis.height
   const changed = resizing || kind !== basis.grid
   const plan = { ...basis, ...size, resizing, changed, reposition, altered: 0, adjusted: 0, numbers: [] }
+  if (basis.replacement) plan.tiles = grid(width, height, basis.replacement)
   if (!changed) return plan
-  if (!basis.height) return { ...plan, tiles: grid(width, height) }
+  if (!basis.height) return { ...plan, tiles: grid(width, height, basis.replacement) }
   const scale = resizing && reposition
   const forward = scale ? projection(basis, size) : p => ({ x: p.x, y: p.y })
   const reverse = scale ? projection(size, basis) : p => p
@@ -137,7 +138,7 @@ export function planResize(basis, options) {
     }
     return rows
   }
-  plan.tiles = resizing ? resample(basis.tiles, 1) : basis.tiles
+  if (!basis.replacement && resizing) plan.tiles = resample(basis.tiles, 1)
   if (resizing && basis.landscape) {
     const { rows, legend } = basis.landscape
     const keys = Object.keys(legend)

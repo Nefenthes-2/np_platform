@@ -67,5 +67,5 @@ export function shapeControl(source, map) {
       'Сохранятся координаты и цены. Проверьте действия, зависящие от формы клеток.' : ''
   }
   reset(map)
-  return { node, reset, write(s, target) { writeShape(s, target, shape.value) } }
+  return { node, reset, control: shape, get value() { return shape.value }, write(s, target) { writeShape(s, target, shape.value) } }
 }

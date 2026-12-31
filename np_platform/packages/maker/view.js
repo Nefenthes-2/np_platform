@@ -684,6 +684,9 @@ export function mountMaker(root, bridge) {
       ['Стрелки, Enter', 'Выбрать клетку и применить инструмент'], ['Esc', 'Закрыть диалог или вернуться к обзору'],
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
+    pair(literal(word('Сетка', 'Grid')), literal(word(
+      'При выборе фона нажмите «По образцу». Для квадратов отметьте два пересечения, для гексов два центра. Панель можно передвинуть. Перед применением проверьте результат.',
+      'After choosing a background, click Measure. Mark two intersections for squares or two centres for hexes. Move the panel by its title. Check Result before applying.'))),
     pair(el('kbd', '', word('Shift + ЛКМ', 'Shift + drag')), literal(word(
       'В обзоре протяните рамку и отметьте слои в инспекторе. Тяните выделение для переноса или с Shift для копии.',
       'In View, draw a box and choose layers in the inspector. Drag the selection to move or Shift-drag to duplicate.'))),

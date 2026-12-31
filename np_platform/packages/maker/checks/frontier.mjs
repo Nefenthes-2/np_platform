@@ -55,6 +55,9 @@ export async function checkFrontier({ page, $, press, field, modal, button, sour
   const actualImage = async () => {
     await button('Выбрать файл', modal()).click()
     await page.waitForFunction(() => document.querySelector('[data-maker=map-background]')?.value === 'image1')
+    await $('[data-maker=grid-fit][data-ready=true]').waitFor()
+    await page.keyboard.press('Escape')
+    await $('[data-maker=grid-fit]').waitFor({state: 'detached'})
     await modal().locator('.mk-backdrop img').waitFor()
   }
   await page.setViewportSize({ width: 1024, height: 680 })

@@ -412,10 +412,14 @@ export function chooseImage(ctx, key, background = false) {
       selectImage.add(new Option(file.name, pending.id, false, true))
       preview.replaceChildren(picture(file))
       error.textContent = ''
+      if (background) await choice.onPick?.()
     } catch (e) { error.textContent = e.message }
     finally { add.disabled = false }
   })
-  return {
+  const choice = {
+    control: selectImage,
+    get id() { return selectImage.value },
+    get asset() { return selectImage.value === pending?.id ? pending.file : get(assets, selectImage.value) },
     node: stack(row(preview, labeled(background ? 'Подложка карты' : 'Изображение', selectImage), add), error),
     write(source, meta, field) {
       const id = selectImage.value
@@ -425,4 +429,5 @@ export function chooseImage(ctx, key, background = false) {
       else delete meta[field]
     },
   }
+  return choice
 }

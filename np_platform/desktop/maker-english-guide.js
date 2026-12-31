@@ -294,8 +294,8 @@ export const hints = {
     "Coordinates, costs, zones and pieces are preserved. Check your actions’ distance and movement formulas.",
   "Сохранятся координаты и цены. Проверьте действия, зависящие от формы клеток.":
     "Coordinates and costs are preserved. Review actions that depend on the cell shape.",
-  "Подложка растягивается на всю карту. При тумане её видит только ведущий. Игроки видят сетку и доступные клетки без подложки.":
-    "The background stretches over the entire map. With fog enabled, only the GM sees it. Players see the grid and visible cells without the background.",
+  "Для готовой разметки совместите сетку с рисунком по образцу. При тумане подложку видит только ведущий.":
+    "For preprinted maps, measure a sample to align the grid. With fog, only the GM can see the background.",
   "Координаты начинаются с нуля. Цена 0 означает стену.": "Coordinates start at zero. A cost of 0 marks a wall.",
   "Изменение размера сохраняет верхний левый угол. Фигуры за границами отмечаются как ошибки.":
     "Resizing preserves the upper left corner. Pieces outside the map are flagged as errors.",

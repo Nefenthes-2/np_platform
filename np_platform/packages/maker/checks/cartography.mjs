@@ -331,6 +331,8 @@ export async function checkCartography({ page, $, press, button, field, source, 
   assert.equal(marsh.rows[92][127], 'g')
   await button('Сетка').click()
   await field('Ширина').fill('132')
+  // Keep the existing cells anchored to the upper left and extend the edge.
+  await page.locator('[data-maker=map-reposition]').uncheck()
   await submit()
   assert.equal((await map()).landscape.rows[94].slice(125), code.repeat(3) + 'gggg')
   assert.deepEqual((await map()).terrain, library.campaign.scene.map.terrain)
