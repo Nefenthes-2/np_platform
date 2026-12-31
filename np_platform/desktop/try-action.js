@@ -114,7 +114,8 @@ export function tryAction(source, options) {
   if (!Number.isSafeInteger(seed))
     return failure(null, { code: 'SEED', path: 'seed', message: 'Нужно целое начальное значение' })
   try {
-    const world = compileProject(buildProject(source).script, { seed })
+    const build = buildProject(source)
+    const world = compileProject(build.script, { seed })
     // Предмет выбирают в форме. При совпадении имён приоритет остаётся за NP Script.
     if (via !== undefined && world.actions(actor).find(a => a.name === action)?.via?.source !== via) {
       return failure(seed, {
@@ -122,15 +123,32 @@ export function tryAction(source, options) {
         message: 'Одноимённое действие сейчас предоставляет другой источник или правило самого исполнителя',
       })
     }
-    const check = world.check(actor, action, args)
-    if (!check.ok) return failure(seed, check)
+    const meta = build.ui?.actions
+    const point = meta && Object.hasOwn(meta, action) && meta[action].modifier
+    let values = args, modifier
+    if (point) {
+      const by = options.adjustment ?? 0
+      if (Object.hasOwn(args, point.param) || !Number.isSafeInteger(by) || Math.abs(by) > 9999)
+        return failure(seed, { code: 'MODIFIER', path: 'adjustment', message: 'Укажите целую поправку от −9999 до 9999.' })
+      const base = world.get(actor, point.field)
+      const total = base + by
+      if (!Number.isFinite(total) || by !== 0 && total === base)
+        return failure(seed, { code: 'MODIFIER', path: 'adjustment', message: 'Проверьте значение поля и поправку.' })
+      modifier = { base, by, total }
+      values = { ...args, [point.param]: total }
+    } else if (options.adjustment != null) {
+      return failure(seed, { code: 'MODIFIER', path: 'adjustment', message: 'Для этого действия поправка не предусмотрена.' })
+    }
+    const check = world.check(actor, action, values)
+    if (!check.ok) return modifier ? { ...failure(seed, check), modifier } : failure(seed, check)
 
     const initial = world.save().entities
-    const receipt = world.run(actor, action, args)
+    const receipt = world.run(actor, action, values)
     const { changes, rolls, log } = receipt
     const statuses = statusChanges(initial, world.save().entities)
     const rows = { costs: check.costs, changes: netChanges(changes), rolls, log, statuses }
     const result = { ok: true, seed, ...limitedRows(rows) }
+    if (modifier) result.modifier = modifier
     result.changes = result.changes.map(showChange)
     result.log = result.log.map(line => excerpt(line))
     if (options?.details === true) result.details = trialDetails(receipt)

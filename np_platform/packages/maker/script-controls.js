@@ -303,7 +303,7 @@ export function dictionary(title, initial, keyLabel, valueLabel, suggestions, co
   const append = button('Добавить', 'plus', () => add().focus(), 'mk-subtle')
   append.setAttribute('aria-label', 'Добавить · ' + title)
   return {
-    node: stack(row(el('strong', '', title), spacer(), append), container), read,
+    node: stack(row(el('strong', '', title), spacer(), append), container), read, add,
     find: key => [...rows].find(r => r.name.value.trim() === key)?.text,
   }
 }

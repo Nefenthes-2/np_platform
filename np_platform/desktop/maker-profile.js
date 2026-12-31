@@ -1,6 +1,7 @@
 import { appearance, displayAppearance } from '../packages/shared/appearance.js'
 import { library } from './catalog.js'
 import { gameIcons, gamePaths } from '../packages/shared/game-symbols.js'
+import modifierEN from '../packages/maker/modifier-english.js'
 import inspectorEN from '../packages/maker/inspector-en.js'
 import blank from '../packages/shared/blank-en.js'
 import shelf from '../packages/shared/library-en.js'
@@ -327,6 +328,9 @@ function mapHint(value, tr) {
 }
 
 function makerText(node, value, tr, label) {
+  if ((node.closest('[data-check-binding]') || node.matches('.mk-form > .mk-alert') ||
+    node.closest('.mk-trial-output') && node.closest('dialog')?.querySelector('[data-check-binding]')) &&
+    own(modifierEN, value)) return tr(value, undefined, modifierEN)
   if (node.closest('[data-inspector-ui]') && own(inspectorEN, value)) return tr(value, undefined, inspectorEN)
   if (node.matches('.mk-hint[role=status]') && node.parentElement.querySelector('[data-field-search]')) {
     const found = /^Найдено · (\d+) из (\d+)$/.exec(value)
@@ -481,6 +485,7 @@ function makerText(node, value, tr, label) {
 }
 
 function makerAttribute(node, key, value, tr, label) {
+  if (node.closest('[data-check-binding]') && own(modifierEN, value)) return tr(value, undefined, modifierEN)
   if (node.closest('[data-inspector-ui]') && own(inspectorEN, value)) return tr(value, undefined, inspectorEN)
   if (node.matches('dialog.mk-cell-menu')) return cellTitle(value, tr)
   if (node.matches('[data-zone-field],.mk-layer-form input[type=range],[data-maker=figure-query],[data-field-search]'))

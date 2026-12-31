@@ -193,12 +193,18 @@ export function openTrial(ctx, source, type, section, action) {
     type + '» или его наследника с этим действием.'))
   const choose = select(actors.map(({ via, actor }) => [via || actor, entityTitle(source, via || actor)]))
   const parameters = get(source.rules.types[type][section], action).params
+  const point = !grant && get(source.campaign.ui?.actions, action)?.modifier
+  const adjustment = input('0')
+  adjustment.dataset.maker = 'check-trial'
+  const sample = point && stack(labeled('Поправка для пробы', adjustment, 'Целое от −9999 до 9999. Ноль оставит исходное значение.'),
+    el('code', '', point.field + ' → ' + point.param))
+  if (sample) sample.dataset.checkBinding = ''
   const seed = input(1, '', 'number')
   seed.step = 1
   const settings = el('details', 'mk-details', el('summary', '', 'Повторяемые броски'),
     labeled('Начальное число', seed, 'Одинаковое число воспроизводит броски при тех же условиях.'))
   const owner = box(''), argumentsBox = stack()
-  const inputs = stack(labeled(grant ? 'Источник действия' : 'Исполнитель', choose), owner, argumentsBox, settings)
+  const inputs = stack(labeled(grant ? 'Источник действия' : 'Исполнитель', choose), owner, argumentsBox, sample, settings)
   const output = box('mk-trial-output')
   output.setAttribute('aria-live', 'polite')
   const body = stack(box('mk-trial-columns', inputs, output),
@@ -216,7 +222,7 @@ export function openTrial(ctx, source, type, section, action) {
       temporary = select([['', 'Выберите героя'], ...compatible(source, choice.ownerType).map(id => [id, entityTitle(source, id)])])
       owner.replaceChildren(labeled('Владелец для пробы', temporary, 'Предмет свободен. Назначение действует только в этой пробе.'))
     } else if (grant) owner.replaceChildren(hint('Исполнитель · ' + entityTitle(source, choice.actor)))
-    controls = entries(parameters).map(([name, type]) => [name, argument(source, name, type, choice.actor)])
+    controls = entries(parameters).filter(([name]) => name !== point?.param).map(([name, type]) => [name, argument(source, name, type, choice.actor)])
     argumentsBox.replaceChildren(...controls.map(([, c]) => c.node))
     reset()
   }
@@ -227,11 +233,22 @@ export function openTrial(ctx, source, type, section, action) {
     const token = ++sequence
     const args = Object.fromEntries(controls.map(([name, c]) => [name, c.read()]))
     const trial = trialInput(source, choice, temporary?.value, action, args, numeric(seed.value, 'Начальное число'))
+    if (point) {
+      const value = adjustment.value.trim().replace(/^−/, '-')
+      check(/^[+-]?\d+$/.test(value) && Math.abs(Number(value)) <= 9999, 'Укажите целую поправку от −9999 до 9999.')
+      trial.options.adjustment = Number(value)
+    }
     output.replaceChildren(hint('Проверка правил…'))
     try {
       const answer = await ctx.api.tryAction(trial.source, { ...trial.options, details: true })
       if (token === sequence && output.isConnected) {
         output.replaceChildren(resultView(source, answer))
+        if (answer.modifier) {
+          const { base, by, total } = answer.modifier
+          const formula = el('strong', '', base + (by < 0 ? ' − ' : ' + ') + Math.abs(by) + ' = ' + total)
+          formula.dataset.maker = 'check-total'
+          output.prepend(formula)
+        }
         output.scrollTop = 0
       }
     } catch (e) {

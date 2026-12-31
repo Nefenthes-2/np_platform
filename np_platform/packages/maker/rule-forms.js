@@ -5,6 +5,7 @@ import {
 import { stepRecipe } from './board.js'
 import { quickCommand } from './effect-forms.js'
 import { areaControls } from './area.js'
+import { checkBinding } from './modifier-form.js'
 import { openTrial } from './trial.js'
 import { priorityControl } from './priority-dialog.js'
 import { typeChoices } from './type-choices.js'
@@ -329,6 +330,7 @@ export function actionDialog(ctx, type, sectionName, before, eventName) {
     }
     return values
   }
+  const adjustment = !trigger && !grant && checkBinding(meta.modifier, ownFields, params, binding, param)
   const builderError = box('mk-alert')
   const buildEffect = button('Изменить поле', 'plus', () => {
     try {
@@ -342,7 +344,7 @@ export function actionDialog(ctx, type, sectionName, before, eventName) {
       'Сначала добавьте одиночную связь с владельцем.')),
     trigger ? pair(labeled('Фильтр события change', eventField), priority.node) :
       stack(pair(labeled('Выбор в партии', binding), visibility.node), actionAccessHint(), entityTarget, groupNote, coords,
-        hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node),
+        hint('Недостающие параметры цели или клетки добавятся автоматически.'), params.node, adjustment?.node),
     condition.node, !trigger && costs.node, effects.node,
     !grant && quickCommand(ctx, effects, ownFields, trigger), row(buildEffect), builderError,
     !trigger && stack(heading('В NP Runner'), pair(symbol.node, panelOnly.node), labeled('Подсказка действия', help),
@@ -357,6 +359,7 @@ export function actionDialog(ctx, type, sectionName, before, eventName) {
       set(next, 'priority', priority.read())
     } else {
       const p = readParams(), cost = costs.read()
+      if (adjustment) set(ui, 'modifier', adjustment.read(p))
       set(next, 'params', names(p).length || own(old, 'params') ? p : undefined)
       set(next, 'cost', names(cost).length || own(old, 'cost') ? cost : undefined)
       if (label.value !== String(meta.label || '').replace(/[\r\n]/g, '')) optional(ui, 'label', label.value.trim())
