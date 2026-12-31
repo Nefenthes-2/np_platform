@@ -150,7 +150,10 @@ export function entityPreview({ screen, peek, board, status, blocked, open }) {
     linger = setTimeout(dismiss, 175)
   }
 
-  for (const key of ['pointerover', 'focusin']) screen.addEventListener(key, enter, { signal })
+  // Replacing a cell after walking (or opening a table under the mouse)
+  // fires pointerover even if the player hasn't moved the pointer. Only
+  // deliberate motion or keyboard focus should start the preview delay.
+  for (const key of ['pointermove', 'focusin']) screen.addEventListener(key, enter, { signal })
   for (const key of ['pointerout', 'focusout']) screen.addEventListener(key, leave, { signal })
   for (const key of ['pointerdown', 'scroll']) screen.addEventListener(key, e => {
     if ((anchor || pending) && !peek.contains(e.target)) close()

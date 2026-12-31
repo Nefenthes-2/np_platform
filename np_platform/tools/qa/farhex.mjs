@@ -490,6 +490,10 @@ async function journey(t) {
   await travel(t, xy(96, 60))
   await travel(t, xy(108, 68), 'dam')
   await travel(t, xy(118, 78))
+  // Let the hover delay expire while the pointer stays at the end of the
+  // route. Arriving under the pointer must not cover the next destination.
+  await t.page.waitForTimeout(420)
+  assert.equal(await t.at('.rn-peek:not([hidden])').count(), 0)
   await travel(t, xy(125, 88))
   await lastCorner(t)
   if (silver) await rest(t)
