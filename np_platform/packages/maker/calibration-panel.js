@@ -24,10 +24,11 @@ export function changeNotes(plan) {
   if (plan.adjusted) items.push(w('Сдвиг к свободному месту', 'Moved to free spaces') + ' · ' + plan.adjusted)
   const shared = new Set()
   for (const p of [...plan.pieces, ...plan.doors]) {
-    if (!p.moved) continue
-    for (const name of p.shared || []) shared.add(name)
+    if (!p.moved && !p.adjusted) continue
+    if (p.moved) for (const name of p.shared || []) shared.add(name)
     items.push(p.label + '  ' + position(p.before) + ' → ' + position(p) +
-      (p.adjusted ? w(' · ближайшая свободная', ' · nearest free space') : ''))
+      (p.limited ? w(' · границы координат', ' · coordinate limits') :
+        p.adjusted ? w(' · ближайшая свободная', ' · nearest free space') : ''))
   }
   if (shared.size) items.unshift(w('Общие координаты с картами', 'Coordinates shared with') + ' · ' + [...shared].join(', '))
   if (plan.numbers.length) items.push(w('Числовые слои', 'Number layers') + ' · ' + plan.numbers.map(v => v.field).join(', '))

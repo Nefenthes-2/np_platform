@@ -6,6 +6,7 @@ import { layerErrors, resizeLandscape } from './landscape.js'
 import { mapSettingsErrors } from './grid-settings.js'
 import { gridKind } from '../engine/grid.js'
 import { layerPreview } from './zone-paint.js'
+import { word as w } from './map-words.js'
 
 export function terrainOf(source, inspection, map = source.campaign.scene?.map) {
   const ref = map?.terrain
@@ -154,6 +155,35 @@ export function paint(source, inspection, stroke, cost) {
   writeTerrain(source, tiles, inspection)
 }
 
+// Only literal limits can be applied before the project has been evaluated.
+// Expressions and status modifiers are checked on the actual candidate below.
+export function positionLimits(inspection, map, id) {
+  const type = get(inspection?.entities, id)?.type
+  const fields = get(inspection?.schema?.types, type)?.fields
+  const x = get(fields, map.x), y = get(fields, map.y)
+  const min = spec => Number.isFinite(spec?.min) ? Math.ceil(spec.min) : 0
+  const max = spec => Number.isFinite(spec?.max) ? Math.floor(spec.max) : Infinity
+  return { left: min(x), right: max(x), top: min(y), bottom: max(y) }
+}
+
+export function acceptsPosition(bounds, point) {
+  return !bounds || (point.x >= bounds.left && point.x <= bounds.right &&
+    point.y >= bounds.top && point.y <= bounds.bottom)
+}
+
+export function verifyPositions(checked, axes, expected) {
+  for (const { id, label, x, y } of expected) {
+    const fields = get(checked.entities, id)?.fields
+    const a = get(fields, axes.x), b = get(fields, axes.y)
+    if (a === x && b === y) continue
+    const actual = Number.isFinite(a) && Number.isFinite(b) ? ' (' + a + ', ' + b + ')' : ''
+    throw new Error((label || id) + ' · ' + w('Правила меняют позицию', 'Rules change the position') +
+      ' (' + x + ', ' + y + ') →' + (actual || w(' нет координат', ' no coordinates')) + '. ' +
+      w('Проверьте границы полей координат или выберите другое место.',
+        'Check the coordinate field limits or choose another placement.'))
+  }
+}
+
 export function placeable(source, inspection, type) {
   const fields = fieldsOf(source, inspection, type)
   const map = source.campaign.scene?.map
@@ -180,6 +210,8 @@ export function place(source, inspection, id, x, y) {
   const map = source.campaign.scene.map
   const effective = layerPreview(source.campaign.scene, terrainOf(source, inspection)).tiles
   checkPlacement(source, effective, positions(source, inspection), id, x, y)
+  check(acceptsPosition(positionLimits(inspection, map, id), { x, y }),
+    w('Клетка за границами полей координат', 'Cell outside the coordinate field limits') + ' · ' + id)
   const entity = inCampaign(source, id)
   check(placeable(source, inspection, entity.type ?? catalogue(source).get(id)?.entity?.type),
     'Типу нужны изменяемые числовые поля ' + map.x + ' и ' + map.y + '.')

@@ -1,5 +1,5 @@
 import { boardPatch } from './atlas.js'
-import { rectangular, terrainOf } from './board.js'
+import { rectangular, terrainOf, verifyPositions } from './board.js'
 import { calibrate, changeNotes, resizeSummary } from './calibration-panel.js'
 import { decodeBackdrop } from './calibration-stage.js'
 import { paintResult } from './calibration-paint.js'
@@ -93,10 +93,12 @@ export function mapAdjustment(ctx, fields) {
       'The board changed. Open the settings again.'))
     const candidate = { ...source, campaign: copy(source.campaign), rules: { ...source.rules } }
     if (source.assets) candidate.assets = { ...source.assets }
-    writeResize(candidate, inspection, key, plan, { ...input(), background, fit, expandPolicy: true })
+    const params = input()
+    writeResize(candidate, inspection, key, plan, { ...params, background, fit, expandPolicy: true })
     const checked = await world.api.inspect(candidate)
     if (!live() || source !== world.source || !ctx.root.isConnected) return false
     check(checked?.errors?.length === 0, checked?.errors?.[0]?.message || w('Проверьте карту.', 'Check the board.'))
+    verifyPositions(checked, params, plan.pieces)
     const patch = { ...boardPatch(ctx.state, key), page: 'map', tool: 'select', visionId: null,
       camera: {}, mapFocus: null, id: null, cursor: null, multiple: false }
     world.edit(w('Подгонка сетки', 'Grid alignment') + ' · ' + plan.width + ' × ' + plan.height, draft => {

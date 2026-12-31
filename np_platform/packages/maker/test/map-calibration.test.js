@@ -9,6 +9,7 @@ import { newProject, copy } from '../model.js'
 import { addBoard } from '../atlas.js'
 import { makeLandscape } from '../landscape.js'
 import { createBlank } from '../entity-library.js'
+import { verifyPositions } from '../board.js'
 import { mapBasis, planResize, writeResize } from '../map-resize.js'
 import { gridOverImage, gridToImage, imageToGrid, measureGrid, storeFit } from '../map-calibration.js'
 
@@ -132,6 +133,19 @@ test('У края гекса ближайшая допустимая клетк�
     assert.ok(zones[0].cells.some(p => p.x === 6 && p.y === 1))
     assert.equal(map.terrain[0][6], 0)
   }
+})
+
+test('Предпросмотр учитывает границы осей типа и сверяет итог с рассчитанными координатами', async () => {
+  const original = await example('arena')
+  const { map } = original.campaign.scene
+  const { target, plan } = resize(original, 22, 15, { ref: Array.isArray(map.terrain) ? undefined : map.terrain })
+  const lev = plan.pieces.find(item => item.id === 'lev')
+  assert.equal(lev.x, 14)
+  assert.ok(lev.limited && lev.adjusted)
+  const checked = read(target)
+  verifyPositions(checked, map, plan.pieces)
+  assert.throws(() => verifyPositions(checked, map, [{ ...lev, x: 15 }]), /\(15, 7\).*\(14, 7\)/u)
+  assert.deepEqual(original.rules, target.rules)
 })
 
 test('Сжатие разрешает наложение фигур до ближайшего свободного места или явно отказывает', () => {

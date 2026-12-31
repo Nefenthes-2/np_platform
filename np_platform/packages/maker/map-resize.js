@@ -3,7 +3,7 @@
 // resampling the board on every pointer event.
 import { cellAt, cellCenter, gridKind, gridSize, neighbors } from '../engine/grid.js'
 import { boardSource, editBoard, otherBoards } from './atlas.js'
-import { configureMap, grid, positions, rectangular, terrainOf, writeTerrain } from './board.js'
+import { acceptsPosition, configureMap, grid, positionLimits, positions, rectangular, terrainOf, writeTerrain } from './board.js'
 import { ruleLayers } from './fragment-selection.js'
 import { writePolicy, writeShape } from './grid-settings.js'
 import { check, copy, entityLabel, group, inCampaign, list, same, set } from './model.js'
@@ -24,7 +24,7 @@ export function mapBasis(source, inspection, key = null) {
   const placement = positions(local, inspection)
   const kind = gridKind(source.rules.grid, map)
   const pieces = [...placement.pieces].map(([id, point]) => ({
-    id, ...point, label: entityLabel(source, id), reserve: placement.reserve.has(id),
+    id, ...point, label: entityLabel(source, id), reserve: placement.reserve.has(id), limits: positionLimits(inspection, map, id),
     shared: otherBoards(source.campaign.scene, key, id).map(([name, board]) => board.label || name || source.campaign.scene.id),
   }))
   const doors = []
@@ -58,10 +58,10 @@ function projection(from, to) {
   }
 }
 
-function freeSpot(layout, point, occupied) {
+function freeSpot(layout, point, occupied, limits) {
   const { tiles } = layout
   const height = tiles.length, width = tiles[0].length
-  const free = ({ x, y }) => tiles[y][x] > 0 && !occupied?.has(index(x, y, width))
+  const free = p => acceptsPosition(limits, p) && tiles[p.y][p.x] > 0 && !occupied?.has(index(p.x, p.y, width))
   if (free(point)) return point
   const seen = new Set([index(point.x, point.y, width)])
   const queue = [point]
@@ -166,13 +166,21 @@ export function planResize(basis, options) {
     check(inside(item, basis.width, basis.height), w('Проверьте начальную позицию', 'Check the starting position') + ' · ' + item.label)
     const goal = forward(item)
     check(inside(goal, width, height), w('За краем карты. Включите пересчёт', 'Outside board. Enable repositioning') + ' · ' + item.label)
-    const dest = scale && !mayWait ? freeSpot(effective, goal, used) : goal
+    let seed = goal
+    const limited = scale && !acceptsPosition(item.limits, goal)
+    if (limited) {
+      const { left, top, right, bottom } = item.limits
+      seed = { x: Math.max(left, Math.min(right, goal.x)), y: Math.max(top, Math.min(bottom, goal.y)) }
+      check(inside(seed, width, height) && acceptsPosition(item.limits, seed),
+        w('На карте нет допустимых координат', 'No valid coordinates on the board') + ' · ' + item.label)
+    }
+    const dest = scale && !mayWait ? freeSpot(effective, seed, used, item.limits) : seed
     if (used && !mayWait) used.add(index(dest.x, dest.y, width))
     const moved = item.x !== dest.x || item.y !== dest.y
     const adjusted = goal.x !== dest.x || goal.y !== dest.y
     if (moved) plan.altered++
     if (adjusted) plan.adjusted++
-    return { ...item, ...dest, before: { x: item.x, y: item.y }, moved, adjusted }
+    return { ...item, ...dest, before: { x: item.x, y: item.y }, moved, adjusted, limited }
   }
   plan.pieces = basis.pieces.map(item => place(item, occupied, item.reserve))
   plan.doors = basis.doors.map(item => place(item))
