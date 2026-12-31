@@ -1,5 +1,5 @@
 import { assetOf, catalogue, entityInfo, entityLabel, get, list, valuesOf } from './model.js'
-import { paintMapImage } from '../shared/map-fit.js'
+import { mapMargin, paintMapImage } from '../shared/map-fit.js'
 import { backgroundImage } from './asset-registry.js'
 import { markerPiece } from './board.js'
 import { terrainFrame } from './camera.js'
@@ -708,8 +708,30 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     }
   }
 
+  // A fitted ground canvas is cached and can slide across the viewport.
+  // Keep the outside artwork in board space so panning reveals the whole
+  // image, including parts that were off-screen on the first frame.
+  let margin, marginStep
+  function moveMargin({ left, top, step }) {
+    if (marginStep === undefined) {
+      const rim = mapMargin(map.backgroundFit, image, map, cols, rows)
+      if (rim) {
+        margin = box('mk-map-margin')
+        margin.append(rim)
+        ground.before(margin)
+      }
+    }
+    if (margin && marginStep !== step) {
+      margin.style.width = extent.width * step + 'px'
+      margin.style.height = extent.height * step + 'px'
+    }
+    marginStep = step
+    if (margin) margin.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)'
+  }
+
   function drawTerrain(frame, pan) {
     const art = !!(image?.complete && image.naturalWidth)
+    if (art && map.backgroundFit && !state.visionId) moveMargin(frame)
     const dpr = window.devicePixelRatio
     const cached = backdrop?.art === art && backdrop.dpr === dpr ? backdrop.area : null
     const area = terrainFrame(frame, pan, cached)

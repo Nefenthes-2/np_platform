@@ -247,6 +247,7 @@ export async function calibrationTutorial({ maker, frames, testPath, win, home, 
   await click(fit('apply'))
   await ready()
   await exists('.mk-chart[data-background=ready]')
+  await until(query('.mk-map-margin img') + '?.naturalWidth === 740', 'Затемнённый край плана')
   const undo = tool('undo'), redo = tool('redo')
   await frame('undo', '.mk-chart [data-cell="3,5"]', '.mk-chart [data-cell="9,5"]', undo)
   await click(undo)
@@ -254,10 +255,12 @@ export async function calibrationTutorial({ maker, frames, testPath, win, home, 
   assert.equal(await js(query(undo) + '.disabled'), true)
   assert.match(await text('.mk-map-head'), /11 × 6/)
   assert.equal(await js('!!' + query('.mk-chart[data-background=ready]')), false)
+  assert.equal(await js('!!' + query('.mk-map-margin')), false)
   await frame('redo', redo)
   await click(redo)
   await ready()
   await exists('.mk-chart[data-background=ready]')
+  await until(query('.mk-map-margin img') + '?.naturalWidth === 740', 'Затемнённый край плана')
   assert.match(await text('.mk-map-head'), /24 × 14/)
   await frame('save', tool('inspect'), '[data-quick=save]', tool('export'))
   await click(tool('inspect'))
@@ -288,8 +291,15 @@ async function playArchive({ maker, home, at, build }) {
   const picture = '.rn-map-background > img'
   await table.until('document.body.dataset.section === "runner" && ' + query(picture) + '?.style.visibility === "visible" && ' +
     query(picture) + '.getBoundingClientRect().width > 0 && ' + query(target) + '?.getClientRects().length')
-  // The Runner clips the original PNG inside the board. Measure the live
-  // rendered edges, independently of the values stored in the archive.
+  await table.until(query('.rn-map-margin img') + '?.naturalWidth === 740', 'Край подложки у ведущего')
+  // The outside art and the clipped interior must use the same transform.
+  const delta = await table.js(`(() => {
+    const rim = document.querySelector('.rn-map-margin img')
+    const image = document.querySelector('.rn-map-background > img').getBoundingClientRect()
+    const frame = rim.getBoundingClientRect()
+    return Math.max(...['left', 'top', 'width', 'height'].map(k => Math.abs(image[k] - frame[k])))
+  })()`)
+  assert.ok(delta < .05, 'Background alignment error: ' + delta)
   const edges = await table.js(`(() => {
     const node = document.querySelector('.rn-map-background > img')
     const layer = node.parentElement.getBoundingClientRect()
@@ -299,6 +309,7 @@ async function playArchive({ maker, home, at, build }) {
   })()`)
   checkCorners(...edges)
   const { view } = await table.invoke('status')
+  assert.equal(view.role, 'gm')
   assert.deepEqual(view.map.backgroundFit, build.scene.map.backgroundFit)
   assert.deepEqual(view.entities.ira.position, { x: 3, y: 5 })
   assert.equal(view.mode.id, 'Travel')

@@ -359,6 +359,7 @@
       outline: 1px solid #a48b4e29; outline-offset: 3px;
     }
   }
+  & .mk-map-margin { position: absolute; left: 0; top: 0; pointer-events: none; user-select: none }
   & .mk-ground, & .mk-stroke, & .mk-board { position: absolute; inset: 0; width: 100%; height: 100% }
   & .mk-ground, & .mk-stroke { pointer-events: none }
   /* Recalculating an inherited cursor on every tile can stall both ends of a

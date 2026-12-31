@@ -921,6 +921,14 @@
   /* Рельеф на иллюстрации уже нарисован. Поверх него остаются границы,
      лёгкая штриховка преград, выбранные подписи и текущие действия. */
   & .rn-grid:is([data-grid=hex],.rn-has-background) { background: #091417 }
+  & .rn-grid > .rn-map-margin {
+    position: absolute; inset: 0; overflow: clip; pointer-events: none; user-select: none; z-index: -3;
+  }
+  /* The dim image covers the frame's outer shadow. Keep the last playable
+     row distinct even if the source itself has a dark border. */
+  & .rn-grid:not([data-grid=hex]) > .rn-map-margin ~ .rn-map-background {
+    outline: 1px solid var(--gold);
+  }
   & .rn-grid > .rn-map-background {
     position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
     pointer-events: none; user-select: none; object-fit: fill;

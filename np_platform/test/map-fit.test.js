@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { fitMatrix, imageTransform, validFit } from '../packages/shared/map-fit.js'
+import { fitMatrix, imageCutout, imageTransform, validFit } from '../packages/shared/map-fit.js'
 import { blankProject, buildProject, decodeProject, decodeSave, encodeProject } from '../packages/project/index.js'
 import { sample } from '../packages/project/spec/sample.js'
 import { partyBytes, prepareParty } from '../desktop/party-state.js'
@@ -35,6 +35,32 @@ test('Прямоугольник под углом занимает ровно �
     nearly(mat[2] * 18, c * 24)
   }
   assert.deepEqual(fitMatrix(null, 10, 5), [1, 0, 0, 1, 0, 0])
+})
+
+test('Край рисунка учитывает поворот, смещение и контур крайних гексов', () => {
+  const image = { naturalWidth: 1024, naturalHeight: 768 }
+  const exact = { x: 0, y: 0, width: 1, height: 1, angle: 0 }
+  assert.equal(imageCutout(undefined, image, {}, 15, 15), undefined)
+  assert.equal(imageCutout(exact, image, {}, 15, 15), undefined)
+  assert.equal(imageCutout({ ...exact, width: 2, x: -.5 }, image, {}, 15, 15), undefined)
+  assert.equal(imageCutout(fit, { naturalWidth: 0 }, {}, 15, 15), undefined)
+  const crop = { x: 42 / 1024, y: 42 / 768, width: 960 / 1024, height: 704 / 768, angle: 0 }
+  for (const [i, [x, y]] of imageCutout(crop, image, {}, 15, 11).entries()) {
+    nearly(x * 1024, [42, 1002, 1002, 42][i])
+    nearly(y * 768, [42, 42, 746, 746][i])
+  }
+  for (const angle of [-90, 0, 7.5, 180]) {
+    const binding = { ...fit, angle }
+    const [a, b, c, d, x, y] = fitMatrix(binding, 1024, 768)
+    const points = imageCutout(binding, image, { grid: 'hex' }, 4, 3)
+    const ratio = 4.5
+    const outline = points.map(([u, v]) => [(a * u + c * v + x) * ratio, b * u + d * v + y])
+    assert.equal(outline.length, 2 * 4 + 2 * 3 + 2 * 4 + 2 * 2)
+    for (const [i, left, top] of [[0, 0, .1], [1, .5, 0], [8, 4, .1], [10, 4.5, .4], [14, 3.5, 1]]) {
+      nearly(outline[i][0], left)
+      nearly(outline[i][1], top)
+    }
+  }
 })
 
 test('Оригинал подложки и привязка входят в .npprj и .npsave, гость под туманом не получает ни того ни другого', () => {

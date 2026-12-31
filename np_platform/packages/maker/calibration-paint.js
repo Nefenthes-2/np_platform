@@ -1,5 +1,5 @@
 import { cellCenter, gridSize, hexHeight, rowStep } from '../engine/grid.js'
-import { paintMapImage } from '../shared/map-fit.js'
+import { fitMatrix, imageCutout, marginFilter, paintMapImage } from '../shared/map-fit.js'
 import { hexContour } from './hex-paint.js'
 import { materialColor } from './landscape.js'
 
@@ -132,6 +132,23 @@ export function paintPlan(g, plan, { scale, opacity = .6, art = false, content =
 
 export function paintBackdrop(g, plan, image, fit) {
   const size = gridSize(plan, plan.width, plan.height)
+  const cutout = imageCutout(fit, image, plan, plan.width, plan.height)
+  if (cutout) {
+    // Match the final map in the result view. The measurement view keeps
+    // the complete source at its original brightness for picking landmarks.
+    const outside = new Path2D()
+    outside.rect(0, 0, 1, 1)
+    outside.moveTo(...cutout[0])
+    for (const point of cutout) outside.lineTo(...point)
+    outside.closePath()
+    g.save()
+    g.scale(size.width, size.height)
+    g.transform(...fitMatrix(fit, image.naturalWidth, image.naturalHeight))
+    g.clip(outside, 'evenodd')
+    g.filter = marginFilter
+    g.drawImage(image, 0, 0, 1, 1)
+    g.restore()
+  }
   g.save()
   if (plan.grid === 'hex') g.clip(hexContour(plan, plan.width, plan.height))
   paintMapImage(g, image, fit, size.width, size.height)

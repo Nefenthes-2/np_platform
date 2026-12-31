@@ -798,6 +798,8 @@ export function createBoard(stage, controls) {
   function draw(scrolling = false) {
     if (!map || !size) return
     area = bounds()
+    background.bounds(Math.max(margin.x, Math.floor((area.width - extent.width) / 2)),
+      Math.max(margin.y, Math.floor((area.height - extent.height) / 2)))
     const rect = viewport(area, width, height, size, map)
     reference = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 }
     mini.frame(rect, area)

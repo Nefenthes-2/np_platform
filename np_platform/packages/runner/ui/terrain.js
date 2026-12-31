@@ -3,9 +3,11 @@
 // This layer has no pointer handling, rules, visibility calculation or game state.
 import { hexPath, sight } from './camera.js'
 import { cellBox, gridSize, hexHeight, isHex, rowStep } from '../../engine/grid.js'
-import { imageTransform, validFit } from '../../shared/map-fit.js'
+import { boardOutline, imageTransform, mapMargin, validFit } from '../../shared/map-fit.js'
 import { cellLabel, fontSize } from './cell-labels.js'
 import { symbolPath } from './widgets.js'
+
+export { boardOutline }
 
 // The image is a local asset delivered to this viewer. A portrait with the
 // same id must never accidentally unmask a player map after a board switch.
@@ -154,40 +156,24 @@ export function zoneSurface(layers, size, map) {
   return surface
 }
 
-// Outline only the outer edges. The number of vertices is proportional
-// to the perimeter, independent of the zoom or the number of tiles inside.
-export function boardOutline(map) {
-  if (!isHex(map)) return ''
-  const w = map.tiles[0].length, h = map.tiles.length
-  const { width, height } = gridSize(map, w, h)
-  const points = []
-  function add(x, y) {
-    points.push((x / width * 100).toFixed(6) + '% ' + (y / height * 100).toFixed(6) + '%')
-  }
-  for (let x = 0; x < w; x++) {
-    add(x, hexHeight / 4)
-    add(x + .5, 0)
-  }
-  for (let y = 0; y < h; y++) {
-    const right = w + (y & 1) / 2
-    add(right, y * rowStep + hexHeight / 4)
-    add(right, y * rowStep + rowStep)
-  }
-  for (let x = w - 1; x >= 0; x--) {
-    const left = x + ((h - 1) & 1) / 2
-    add(left + .5, height)
-    add(left, height - hexHeight / 4)
-  }
-  for (let y = h - 1; y > 0; y--) {
-    add((y & 1) / 2, y * rowStep + hexHeight / 4)
-    add(((y - 1) & 1) / 2, y * rowStep)
-  }
-  return 'polygon(' + points.join(',') + ')'
-}
-
 export function backgroundLayer(board, refresh) {
-  let image, source, shape
+  let image, source, shape, outside, padX, padY
+  // Confine the non-interactive art to existing space. A large crop must
+  // never create scrollbars or change the camera's reference point.
+  function bounds(x, y) {
+    if (padX === x && padY === y) return
+    padX = x
+    padY = y
+    if (outside) sizeMargin()
+  }
+  function sizeMargin() {
+    if (padX === undefined) return
+    outside.style.inset = -padY + 'px ' + -padX + 'px'
+    outside.style.padding = padY + 'px ' + padX + 'px'
+  }
   function clear() {
+    outside?.remove()
+    outside = undefined
     image?.remove()
     image = source = shape = undefined
     board.classList.remove('rn-has-background')
@@ -200,7 +186,8 @@ export function backgroundLayer(board, refresh) {
     }
     const map = status.view.map
     const fit = validFit(map.backgroundFit) ? map.backgroundFit : null
-    const key = [isHex(map), map.tiles[0].length, map.tiles.length, JSON.stringify(fit)].join('/')
+    const gm = status.view.role === 'gm'
+    const key = [gm, isHex(map), map.tiles[0].length, map.tiles.length, JSON.stringify(fit)].join('/')
     if (source === src && shape === key && (!image || image.parentNode === board)) return
     clear()
     source = src
@@ -217,6 +204,14 @@ export function backgroundLayer(board, refresh) {
         const extent = gridSize(map, map.tiles[0].length, map.tiles.length)
         node.style.transform = imageTransform(fit, node, extent)
         node.style.visibility = 'visible'
+        if (!gm || layer.parentNode !== board) return
+        const rim = mapMargin(fit, node, map, map.tiles[0].length, map.tiles.length)
+        if (!rim) return
+        outside = document.createElement('div')
+        outside.className = 'rn-map-margin'
+        sizeMargin()
+        outside.append(rim)
+        board.prepend(outside)
       }, { once: true })
     }
     node.alt = ''
@@ -234,7 +229,7 @@ export function backgroundLayer(board, refresh) {
     board.prepend(layer)
     board.classList.add('rn-has-background')
   }
-  return { update, clear, active: () => !!image }
+  return { update, clear, bounds, active: () => !!image }
 }
 
 // Keep the raster at roughly 400 CSS pixels per block at typical zoom.
