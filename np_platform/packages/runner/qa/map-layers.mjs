@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { cellCenter, gridSize } from '../../engine/grid.js'
 import { blankProject } from '../../project/index.js'
 import { cell, frame, session, table, tool } from './map-table.mjs'
 
@@ -53,14 +54,14 @@ async function test(browser, server, grid, large) {
     await at(toggle).focus()
     await page.keyboard.press('Enter')
     assert.ok(await at(layer('image')).evaluate(n => document.activeElement === n))
-    assert.equal(await page.locator('.rn-layer-picker input:checked').count(), 7)
+    assert.equal(await page.locator('.rn-layer-picker input:checked').count(), 8)
     await screenshot(page, 'layers-' + snap)
     await check('image', false)
     await at('.rn-map-background').waitFor({ state: 'detached' })
     assert.equal(await center.getAttribute('data-zone-count'), '1')
     await check('zones', false)
     assert.equal(await center.getAttribute('data-zone-count'), null)
-    for (const key of ['terrain','grid','labels','ink','fog']) await check(key, false)
+    for (const key of ['terrain','grid','labels','ink','fog','notes']) await check(key, false)
     await page.keyboard.press('Escape')
     await frame(page)
     assert.ok(await at(toggle).evaluate(n => document.activeElement === n))
@@ -94,13 +95,19 @@ async function test(browser, server, grid, large) {
       return max - min
     }, [...sample])
     assert.ok(contrast < 5, snap + ' · граница при выключенной сетке ' + contrast)
-    if (large) assert.deepEqual(await at(tool('minimap')).evaluate(canvas => {
-      const ctx = canvas.getContext('2d')
-      return [...ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data].slice(0, 3)
-    }), [51, 72, 73])
+    if (large) {
+      // The midpoint of a staggered board may lie on an antialiased edge.
+      const point = cellCenter(view.map, { x, y })
+      const extent = gridSize(view.map, view.map.tiles[0].length, view.map.tiles.length)
+      assert.deepEqual(await at(tool('minimap')).evaluate((canvas, { point, extent }) => {
+        const ctx = canvas.getContext('2d')
+        const px = point.x * canvas.width / extent.width, py = point.y * canvas.height / extent.height
+        return [...ctx.getImageData(px, py, 1, 1).data].slice(0, 3)
+      }, { point, extent }), [51, 72, 73])
+    }
     const hidden = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('np.runner.mapLayers.'))
       .flatMap(k => JSON.parse(localStorage[k])))
-    assert.equal((await hidden()).length, 7)
+    assert.equal((await hidden()).length, 8)
     await page.reload()
     await at(toggle).waitFor()
     await at(toggle).click()
@@ -109,11 +116,11 @@ async function test(browser, server, grid, large) {
     await at('.rn-map-background').waitFor()
     await at('[data-layers-reset]').click()
     assert.deepEqual(await hidden(), [])
-    assert.equal(await page.locator('.rn-layer-picker input:checked').count(), 7)
+    assert.equal(await page.locator('.rn-layer-picker input:checked').count(), 8)
     await page.keyboard.press('Escape')
     assert.equal(await center.getAttribute('data-zone-count'), '1')
     assert.equal(commands.length, 0)
-    console.log(snap, '7 layers, persistent profile, reset, no game commands')
+    console.log(snap, '8 layers, persistent profile, reset, no game commands')
   } catch (error) {
     await screenshot(page, 'error-' + snap)
     throw error

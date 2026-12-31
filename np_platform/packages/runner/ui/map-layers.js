@@ -3,7 +3,7 @@ import { box, button, head, input, el, note, span } from './widgets.js'
 
 const names = {
   image: 'Подложка карты', terrain: 'Рельеф', zones: 'Оформление зон',
-  grid: 'Сетка', labels: 'Подписи и отметки', fog: 'Затемнение тумана', ink: 'Рисунки',
+  grid: 'Сетка', labels: 'Подписи и отметки', fog: 'Затемнение тумана', ink: 'Рисунки', notes: 'Мои заметки',
 }
 const storageKey = profile => 'np.runner.mapLayers.v1.' + profile
 const options = Object.keys(names)

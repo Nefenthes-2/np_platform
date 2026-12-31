@@ -135,7 +135,7 @@ export function createBoard(stage, controls) {
     const pan = space || event.button === 1
     const target = !pan && locate(event)
     if (space) usedSpace = true
-    const kind = !pan && target?.entity && controls.dragKind(target.entity, event.shiftKey)
+    const kind = !pan && !event.altKey && target?.entity && controls.dragKind(target.entity, event.shiftKey)
     if (pan) event.preventDefault()
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, actor: kind ? target.entity : null, kind,
       left: scroller.scrollLeft, top: scroller.scrollTop, started: false, pan }
@@ -596,7 +596,7 @@ export function createBoard(stage, controls) {
 
   function tileAt(x, y, id) {
     const tile = button('', '', event => {
-      if (event.target.closest('.rn-pin') && controls.canMark()) controls.mark(cell.target)
+      if (!event.altKey && event.target.closest('.rn-pin') && controls.canMark()) controls.mark(cell.target)
       else controls.pick(cell.target, event)
     }, 'rn-cell')
     const cell = { button: tile, target: { x, y } }
@@ -708,6 +708,7 @@ export function createBoard(stage, controls) {
       tile.style.removeProperty('--rn-land')
     }
     if (!light) return
+    if (light === 2) controls.note?.(tile, target)
     if (entity) {
       tile.classList.add('rn-piece')
       if (entity.hidden) tile.append(span('rn-veil', icon('blind', 15)))

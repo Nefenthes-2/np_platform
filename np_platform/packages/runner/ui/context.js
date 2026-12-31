@@ -68,7 +68,7 @@ export function targetMenu(screen, api, access) {
     if (restore && old.anchor.isConnected) old.anchor.focus({ preventScroll: true })
   }
 
-  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, existing, creation, importFile, visibility, edit }) {
+  function show({ view, actor, target, anchor, event, blocked, choose, use, mark, note: personalNote, ping, existing, creation, importFile, visibility, edit }) {
     close()
     const menu = box('rn-target-menu')
     menu.setAttribute('role', 'menu')
@@ -202,6 +202,17 @@ export function targetMenu(screen, api, access) {
         const pin = item(t('Отметка'), 'eye', mark)
         pin.dataset.contextMark = ''
         footer.append(pin)
+      }
+      if (ping) {
+        const signal = item(t('Показать клетку'), 'aim', ping)
+        signal.dataset.contextPing = ''
+        signal.dataset.npHint = t('Показать клетку') + ' · Alt + ' + t('ЛКМ')
+        footer.append(signal)
+      }
+      if (personalNote) {
+        const personal = item(personalNote.label, 'book', personalNote.open)
+        personal.dataset.contextNote = ''
+        footer.append(personal)
       }
       if (importFile) {
         const load = item(t('Импорт'), 'import', importFile)
