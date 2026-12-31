@@ -27,6 +27,21 @@ test('A visible server hint is necessary and is delivered once per approach, acr
   assert.equal(approach(status), undefined)
 })
 
+test('Starting another battle with the same leader and order starts a new approach', () => {
+  const data = new Map()
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key) }
+  const fresh = cueHistory(storage)
+  const { ticket } = approach(game())
+  assert.equal(fresh(ticket), true)
+  assert.equal(fresh(ticket), false)
+  fresh(null)
+  assert.equal(data.size, 0)
+  assert.equal(cueHistory(storage)(ticket), true)
+  assert.equal(fresh(ticket), true)
+  assert.equal(fresh(ticket), false)
+})
+
 test('No cues for hidden, uncontrolled, free, finished or GM turns', () => {
   const status = game()
   for (const change of [v => { v.entities.one.anonymous = true }, v => { delete v.entities.one },

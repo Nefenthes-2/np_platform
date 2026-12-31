@@ -31,7 +31,10 @@ export function cueHistory(store) {
   return ticket => {
     if (last === ticket) return false
     last = ticket
-    try { (store ?? sessionStorage).setItem(seen, ticket) } catch { /* memory only */ }
+    try {
+      if (ticket === null) (store ?? sessionStorage).removeItem(seen)
+      else (store ?? sessionStorage).setItem(seen, ticket)
+    } catch { /* memory only */ }
     return true
   }
 }
@@ -60,6 +63,9 @@ export function nextTurn(stage, report) {
       profile = key
       if (key && !preferences.has(key)) preferences.set(key, turnPreference(key))
     }
+    // A subsequent battle may begin with the same actors and round number.
+    // A missing hint during a break, a reconnect or a fog change is not a reset.
+    if (next.view?.turns.mode === 'free') fresh(null)
     const turn = approach(next)
     if (!turn || !enabled() || next.view.paused || next.intermission || document.hidden) return clear()
     if (turn.ticket !== active) clear()
