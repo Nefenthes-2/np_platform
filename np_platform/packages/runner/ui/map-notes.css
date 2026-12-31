@@ -1,0 +1,62 @@
+/* A folded paper tab, not a second click target. Share the tile's transform,
+   shape, clipping and lifetime. Keep clear of the GM pin and the stack count. */
+.np-runner {
+  & .rn-cell > .rn-personal-marker {
+    pointer-events: none; user-select: none;
+    position: absolute; z-index: 0;
+    width: clamp(7px, 17%, 15px); height: clamp(9px, 23%, 19px);
+    left: 6%; bottom: 8%;
+    background: #142121;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 77%, 0 100%);
+    &::before {
+      content: ''; position: absolute; inset: 1px 1px 2px;
+      background: #ffce66; clip-path: inherit;
+    }
+  }
+  & .rn-grid[data-grid=hex] .rn-cell > .rn-personal-marker { left: 12%; bottom: 24% }
+  & .rn-sea[data-hidden-layers~=notes] .rn-personal-marker { display: none }
+  & .rn-cell:has(> .rn-personal-marker) > :is(.rn-portrait, .rn-tag) { z-index: 1 }
+  & .rn-captionbar :is([data-runner=mapNotes],[data-runner=focusMode]) { min-height: 24px; min-width: 24px }
+}
+
+.np-runner dialog.rn-map-notes {
+  width: min(390px, calc(100% - 24px)); max-width: none;
+  max-height: calc(100dvh - 28px); overflow: auto; overscroll-behavior: contain;
+  margin: auto min(3vw, 36px) auto auto;
+  padding: 14px; color: var(--ink); font: inherit;
+  background: var(--panel); border: 1px solid var(--gold);
+  border-radius: 6px; box-shadow: 0 15px 64px #010709a6;
+  &::backdrop { background: #03131352 }
+  & > * + * { margin-block-start: 10px }
+  & > header {
+    border-bottom: var(--edge); padding-bottom: 7px; color: var(--gold);
+    & button { margin-inline-start: auto; min-width: 30px }
+  }
+  & .rn-note { line-height: 1.4; font-size: 13px; overflow-wrap: anywhere }
+  & :is(button,input,textarea):focus-visible { outline: 2px solid var(--gold); outline-offset: -2px }
+  & :is(button,input) { min-height: 32px }
+  & textarea {
+    min-height: 100px; height: clamp(100px, 22vh, 185px); resize: vertical;
+    max-height: 49vh; line-height: 1.45; overflow-wrap: anywhere;
+  }
+  & .rn-note-coords, & .rn-note-actions {
+    display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  }
+  & .rn-note-coords .rn-label { flex: 1 1 60px }
+  & .rn-note-actions [data-note="delete"] { margin-inline-end: auto }
+  & :is([data-note="delete"],[data-note="confirm"]) { color: var(--danger) }
+  & .rn-note-confirm { border-top: var(--edge); padding-block-start: 12px }
+  & .rn-note-confirm h3 { margin-bottom: 12px }
+  & .rn-personal-error { color: var(--danger); overflow-wrap: anywhere }
+  & .rn-personal-error:empty { display: none }
+  & .rn-personal-list {
+    max-height: min(35vh, 340px); overflow-y: auto; overscroll-behavior: contain;
+    border-block: var(--edge); padding-block: 4px;
+    & > button {
+      width: 100%; gap: 10px; text-align: start; justify-content: flex-start;
+      & span:first-child { color: var(--gold); white-space: nowrap }
+      & span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    }
+    & p { padding: 12px 4px }
+  }
+}
