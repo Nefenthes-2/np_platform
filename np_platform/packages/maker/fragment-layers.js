@@ -73,7 +73,22 @@ export function selectedLayers(plan, checked = plan.checked) {
   const instances = pieces.length ? clip.instances : { rows: new Map(), people: new Set(), items: new Map() }
   const palette = layers.has('landscape') || layers.has('sight') ? clip.palette : null
   let cells = clip.cells, prices = clip.prices
-  if (!palette && !numbers.length && !layers.has('walls') && !layers.has('prices')) {
+  const walls = layers.has('walls'), costs = layers.has('prices')
+  if (!palette && !numbers.length && walls !== costs) {
+    // Wall and move cost share one source grid. Retain the selected half of
+    // it and any zone cells. Piece destinations are checked independently.
+    const required = new Set()
+    for (const { zone } of zones) for (const p of zone.cells) required.add(cellKey(p))
+    cells = []
+    prices = []
+    clip.cells.forEach((point, i) => {
+      const price = clip.prices[i]
+      if ((price === 0 ? walls : costs) || required.has(cellKey(point))) {
+        cells.push(point)
+        prices.push(price)
+      }
+    })
+  } else if (!palette && !numbers.length && !walls && !costs) {
     // Removed ground must not block a single piece near the edge of a map.
     const points = new Map()
     for (const p of pieces) points.set(cellKey(p), { x: p.x, y: p.y })

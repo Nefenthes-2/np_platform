@@ -110,6 +110,25 @@ export async function layerChoices({ page, open, room, ready, position, drag, sn
   assert.deepEqual(clipped.campaign.entities, original.campaign.entities)
   console.log('Overlapping zones, explicit cells, conflict recovery, cancel, undo and one remembered layer set OK')
 
+  // A single wall in the first cell fits at the bottom right corner even if
+  // excluded ground would have crossed both board edges.
+  await open(room())
+  await drag([1, 2], [3, 3], true)
+  await press('Control+c')
+  await paste(13, 9)
+  assert.ok(await accept.isDisabled())
+  await preset('none')
+  await layer('walls').check()
+  assert.ok(await accept.isEnabled())
+  await shot('last-wall')
+  await applyLayers('copy', ['walls'])
+  const corner = await snapshot()
+  assert.equal(corner.campaign.scene.map.terrain[9][13], 0)
+  assert.deepEqual(corner.campaign.entities, original.campaign.entities)
+  assert.deepEqual(corner.campaign.scene.zones, original.campaign.scene.zones)
+  await press('Control+z')
+  assert.deepEqual(await snapshot(), original)
+
   // Finishing a zone brush leaves the zone in the inspector. Shift-drag
   // immediately afterwards must start a new frame rather than clone the zone.
   await open(room())

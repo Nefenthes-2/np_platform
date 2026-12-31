@@ -377,3 +377,33 @@ test('Конфликт переходов показан до записи и с
   assert.equal(issue(point(4, 3), true), undefined)
   assert.equal(issue(point(4, 3), false, selectedLayers(plan, new Set(['prices']))), undefined)
 })
+
+test('Снятые цены и стены не растягивают фрагмент за край карты', () => {
+  for (const hex of [false, true]) {
+    const source = room(hex), { map } = source.campaign.scene
+    map.terrain[2][0] = 3
+    const target = point(13, 9)
+    const walls = selectedLayers(transferPlan({}, take(source)), new Set(['walls']))
+    assert.deepEqual(walls.cells, [point(1, 2)])
+    assert.deepEqual(walls.prices, [0])
+    assert.equal(previewIssue(map.terrain, {}, walls, target, false), undefined)
+    editFragment(source, check(source), null, walls, 'copy', target)
+    assert.equal(map.terrain[9][13], 0)
+    const sourceCell = point(0, 2)
+    const plan = transferPlan({}, take(source, sourceCell, point(1, 2)))
+    const prices = selectedLayers(plan, new Set(['prices']))
+    assert.deepEqual(prices.cells, [sourceCell])
+    assert.deepEqual(prices.prices, [3])
+    editFragment(source, check(source), null, prices, 'copy', point(13, 8))
+    assert.equal(map.terrain[8][13], 3)
+    const both = selectedLayers(plan, new Set(['prices', 'walls']))
+    assert.match(previewIssue(map.terrain, {}, both, target, false), /край/)
+    const mixed = selectedLayers(transferPlan({}, take(source)), new Set(['walls', 'zone:light']))
+    assert.deepEqual(mixed.cells, [point(1, 2), point(2, 3)])
+    assert.deepEqual(mixed.prices, [0, 1])
+    assert.match(previewIssue(map.terrain, {}, mixed, target, false), /край/)
+    assert.equal(map.terrain[2][0], 3)
+    assert.equal(map.terrain[2][1], 0)
+    check(source)
+  }
+})
