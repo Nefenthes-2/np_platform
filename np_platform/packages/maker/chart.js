@@ -11,6 +11,7 @@ import { mapRenderer } from './map-render.js'
 import { outOfSight } from './map-layers.js'
 import { layerDescription } from './zone-render.js'
 import { brushZone } from './zones.js'
+import { fragmentTools } from './fragment-ui.js'
 import { box } from './ui.js'
 import { addingToSelection, pointSelection, toggleId } from './selection.js'
 import { chooseTarget } from './selection-ui.js'
@@ -53,6 +54,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   let space = false, refresh = false, pointerFocus = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
+  const fragments = fragmentTools(ctx, wrap, tiles, placement, schedule, () => hover ?? focus)
+
   // Keep the fractional CSS box at non-integer Windows DPI. The viewport
   // rect includes the shell's CSS zoom, but our canvas and tiles inherit it
   // themselves. Pointer coordinates go through the inverse mapping in local().
@@ -86,7 +89,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       wrap.dataset.left = left
       wrap.dataset.top = top
     }
-    renderer.preview(frame, motion?.stroke, motion?.pan ? null : hover, drop ? null : selectedBrush(), motion?.drag, drop)
+    renderer.preview(frame, motion?.stroke, motion?.pan ? null : hover, drop ? null : selectedBrush(), motion?.drag, drop, fragments)
   }
   function schedule(full = false) {
     redraw ||= full
@@ -112,6 +115,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (!frame || motion) return
     changeCamera(zoomCamera(frame, factor, x, y))
     showPoint(x == null ? null : pointAt(frame, x, y))
+    if (hover) fragments.aim(hover)
   }
   function focusCell(x, y, center = false) {
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= cols || y >= rows) return
@@ -125,6 +129,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     now()
     active?.focus({ preventScroll: true })
     showPoint(focus)
+    fragments.aim(focus)
   }
   function local(event, rect = motion?.rect || wrap.getBoundingClientRect()) {
     return { x: (event.clientX - rect.left) * frame.width / rect.width,
@@ -205,6 +210,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       s => place(s, inspection, id, x, y), { id, cursor: point, mapFocus: point, layer: null })
   }
   function activate(point, event) {
+    if (fragments.active) return fragments.confirm(point)
     const { x, y } = point
     if (unseen(point)) {
       delete state.mapTap
@@ -276,7 +282,11 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   function cancel() {
     delete state.mapTap
     if (cancelPlacement(ctx)) { refreshIfNeeded(); return true }
-    if (!motion) return false
+    const wasFragment = fragments.cancel()
+    if (!motion) {
+      if (wasFragment) refreshIfNeeded()
+      return wasFragment
+    }
     const stroke = motion.stroke
     finish()
     if (stroke) ctx.message('Мазок отменён')
@@ -292,7 +302,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   }
   function target(event, final) {
     const selected = draggedSample(ctx, event, final)
-    if (!selected || !frame || motion || disposed || pendingPlacement(ctx)) return
+    if (!selected || !frame || motion || disposed || fragments.active || fragments.busy || pendingPlacement(ctx)) return
     event.preventDefault()
     const pos = local(event)
     const point = pointAt(frame, pos.x, pos.y)
@@ -333,7 +343,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     zoom(Math.exp(-clamp(delta, -260, 260) * 0.0026), p.x, p.y)
   }
   wrap.onpointerdown = event => {
-    if (!frame || motion || pendingPlacement(ctx) || event.button > 2 || !event.isPrimary) return
+    if (!frame || motion || fragments.busy || pendingPlacement(ctx) || event.button > 2 || !event.isPrimary) return
     event.preventDefault()
     // Let an edited price commit on blur before sampling the brush. Keep
     // arrow keys on the board through a subsequent asynchronous inspection.
@@ -345,12 +355,14 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const point = pointAt(frame, pos.x, pos.y)
     const menu = !!point && !space && event.button === 2
     const pan = !menu && (space || event.button !== 0 || !point)
+    if (menu && fragments.active) { fragments.cancel(); return }
+    const fragment = !pan && !menu && fragments.gesture(point, event)
     const brush = pan || menu || unseen(point) ? null : selectedBrush()
     if (brush && brush.tool !== 'zone' && event.altKey) return sample(point)
     const piece = !pan && !menu && state.tool === 'select' && !addingToSelection(state, event) && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
-    motion = { pointer: event.pointerId, rect, pos, point, frame, pan, menu, piece,
+    motion = { pointer: event.pointerId, rect, pos, point, frame, pan, menu, piece, fragment,
       stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
     wrap.classList.toggle('mk-dragging', pan)
     showPoint(point)
@@ -381,8 +393,16 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const pos = local(event)
     if (motion && !motion.stroke) {
       const dx = pos.x - motion.pos.x, dy = pos.y - motion.pos.y
-      const threshold = motion.piece ? clamp(frame.step / 2, 3, motionThreshold) : motionThreshold
-      if (motion.pan || motion.drag || Math.hypot(dx, dy) >= threshold) {
+      const threshold = motion.piece || motion.fragment ? clamp(frame.step / 2, 3, motionThreshold) : motionThreshold
+      if (motion.pan || motion.drag || motion.selecting || Math.hypot(dx, dy) >= threshold) {
+        if (motion.fragment) {
+          const point = pos.x >= 0 && pos.x < frame.width && pos.y >= 0 && pos.y < frame.height ?
+            pointAt(frame, pos.x, pos.y) : null
+          motion.selecting = true
+          fragments.drag(motion.fragment, motion.point, point)
+          showPoint(point)
+          return
+        }
         if (motion.piece) return dragPiece(pos)
         motion.pan = true
         wrap.classList.add('mk-dragging')
@@ -393,6 +413,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       }
     }
     const point = pointAt(frame, pos.x, pos.y)
+    if (!motion) fragments.aim(point)
     if (motion?.stroke) updateStroke(motion.stroke, point)
     showPoint(point)
   }
@@ -405,15 +426,17 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (motion?.pointer !== event.pointerId) return
     if (disposed || ctx.root.closest('[hidden]') || document.querySelector('dialog[open]')) return cancel()
     move(event)
-    const { stroke, pan, point, drag, menu } = motion
+    const { stroke, pan, point, drag, menu, selecting, fragment } = motion
     if (pan) {
       const p = local(event)
       showPoint(p.x < 0 || p.y < 0 || p.x >= frame.width || p.y >= frame.height ? null : pointAt(frame, p.x, p.y))
     }
     finish()
-    if (stroke || pan || drag || menu) delete state.mapTap
+    if (stroke || pan || drag || menu || fragment) delete state.mapTap
     try {
-      if (menu && !pan) {
+      if (selecting) fragments.confirm(null, true)
+      else if (fragment === 'target') fragments.confirm(point)
+      else if (menu && !pan) {
         if (!unseen(point)) cellMenu(ctx, placement, point, event, removePiece)
       } else if (drag) {
         if (drag.point && !hiddenTarget(drag.point) && !sameCell(drag.point, point)) putPiece(drag.id, drag.point)
@@ -456,7 +479,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (!direction || motion) return
     event.preventDefault()
     const n = event.shiftKey ? 10 : 1
-    focusCell(clamp(focus.x + direction[0] * n, 0, cols - 1), clamp(focus.y + direction[1] * n, 0, rows - 1))
+    const current = fragments.target || focus
+    focusCell(clamp(current.x + direction[0] * n, 0, cols - 1), clamp(current.y + direction[1] * n, 0, rows - 1))
   }
   function spaceDown(event) {
     if (event.code !== 'Space' || ctx.root.closest('[hidden]') || ctx.root.querySelector('dialog[open]')) return
@@ -515,11 +539,11 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     document.removeEventListener('keyup', spaceUp)
     window.removeEventListener('blur', blur)
   })
-  return { wrap, mini, fit, focusCell, zoom, setGridOpacity: renderer.setGridOpacity, cancel, endDrop, notice: renderer.notice, canSee: renderer.canSee,
+  return { wrap, mini, fragments, fit, focusCell, zoom, setGridOpacity: renderer.setGridOpacity, cancel, endDrop, notice: renderer.notice, canSee: renderer.canSee,
     restoreFocus: () => active?.focus({ preventScroll: true }),
     focusPoint: () => hover ?? focus,
     jump: () => jumpDialog(ctx),
-    get busy() { return !!motion || pendingPlacement(ctx) },
+    get busy() { return !!motion || fragments.busy || pendingPlacement(ctx) },
     deferRefresh() { refresh = true },
   }
 }

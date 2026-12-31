@@ -32,6 +32,14 @@ export function chooseIds(ids) {
 }
 
 export function toggleId(state, id) {
+  if (state.fragment && state.page === 'map') {
+    const group = state.fragment
+    const ids = new Set(group.layers.has('pieces') ? group.ids : [])
+    if (ids.has(id)) ids.delete(id)
+    else ids.add(id)
+    const fragment = { ...group, layers: new Set([...group.layers, 'pieces']), ids: [...ids] }
+    return { ...chooseIds(ids), fragment, cursor: group.anchor }
+  }
   const ids = new Set(selectionIds(state))
   if (ids.has(id)) ids.delete(id)
   else ids.add(id)
@@ -47,6 +55,8 @@ function sceneOf(source, key) {
 // a board restores its camera, never its old menu, object or cell.
 export function updateSelection(state, patch = {}, source) {
   const changedBoard = own(patch, 'boardKey') && patch.boardKey !== state.boardKey
+  if (changedBoard || own(patch, 'cursor') || own(patch, 'id') || own(patch, 'inspectedZone') ||
+      patch.visionId || patch.tool && patch.tool !== 'select' || patch.page && patch.page !== 'map') delete state.fragment
   const wasZone = state.inspectedZone != null
   if (patch.page && patch.page !== state.page || patch.tool) delete state.stackCell
   if (changedBoard) {

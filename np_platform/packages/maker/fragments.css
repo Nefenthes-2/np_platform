@@ -1,0 +1,42 @@
+.np-maker {
+  & .mk-map-foot .mk-frag-bar {
+    display: flex; flex: none; align-items: center; gap: 3px; min-width: 0;
+    & .mk-button { height: 27px; min-height: 27px; width: 29px; padding: 3px }
+    & .mk-button:hover, & .mk-button:focus-visible { color: var(--accent) }
+    &.mk-frag-placing { flex: 1 1 auto }
+    & .mk-frag-note { color: var(--accent); margin-right: auto }
+    & .mk-frag-invalid { color: var(--danger) }
+  }
+  & .mk-map-foot:has(.mk-frag-placing) :is(.mk-map-tip,.mk-coordinate,.mk-background-status) { display: none }
+  & .mk-chart[data-fragment], & .mk-chart[data-fragment] .mk-board * { cursor: crosshair }
+  & .mk-chart[data-fragment-invalid], & .mk-chart[data-fragment-invalid] .mk-board * { cursor: not-allowed }
+  & .mk-frag-panel {
+    border-left: 3px solid var(--accent); padding: 9px 10px 11px;
+    background: color-mix(in srgb,var(--accent) 6%,var(--panel));
+    & .mk-row { flex-wrap: wrap; font-size: 13px }
+    & .mk-row strong { margin-right: auto }
+    & .mk-button { min-height: 29px; padding: 3px 6px; font-size: 14px }
+  }
+  & .mk-frag-layers, & .mk-frag-actions {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3px 7px;
+    & .mk-toggle { font-size: 14px; min-width: 0; gap: 5px; overflow-wrap: anywhere }
+    & .mk-button { min-width: 0; overflow-wrap: anywhere; justify-content: flex-start }
+  }
+  & .mk-frag-actions { border-top: 1px solid var(--line); padding-top: 8px; gap: 6px }
+  & .mk-dialog.mk-frag-dialog {
+    width: min(660px,94vw);
+    & .mk-modal-body { padding: 14px 18px }
+    & .mk-frag-summary { color: var(--accent); font-weight: 600 }
+    & .mk-frag-options { display: grid; gap: 5px }
+    & .mk-frag-options:empty, & .mk-clone-error:empty, & .mk-clone-status:empty { display: none }
+    & .mk-frag-options .mk-hint { margin: -4px 0 2px 25px }
+    & .mk-clone { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line);
+      border-left: 3px solid var(--gold); background: var(--panel); overflow-wrap: anywhere }
+    & .mk-clone-list { display: grid; gap: 10px }
+    & .mk-clone-fields { display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+    & .mk-clone-status { display: grid; gap: 4px; font-size: 13px; color: var(--gold) }
+    & .mk-clone-error { color: var(--danger); font-size: 14px }
+    & [aria-invalid=true] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger) }
+    & .mk-row { flex-wrap: wrap }
+  }
+}

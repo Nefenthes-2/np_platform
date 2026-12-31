@@ -6,7 +6,8 @@ import { resourceErrors } from './resources.js'
 import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { clearSelection, reconcileSelection, updateSelection } from './selection.js'
-import { inspectorUI } from './selection-ui.js'
+import { inspectorUI, literal } from './selection-ui.js'
+import { word } from './map-words.js'
 import { draftPanel, finishInputFirst, forgetInspector, hasInspectorInput } from './inspector-draft.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
 import { atlasDialog, boardLabelDialog, selectorDialog } from './atlas-forms.js'
@@ -461,6 +462,7 @@ export function mountMaker(root, bridge) {
   }
   function changed(label, patch, verified) {
     history(label)
+    delete ctx.state.fragment
     delete ctx.state.mapTap
     delete ctx.state.readyToPlace
     if (ctx.state.tool === 'spawn') {
@@ -682,6 +684,15 @@ export function mountMaker(root, bridge) {
       ['Стрелки, Enter', 'Выбрать клетку и применить инструмент'], ['Esc', 'Закрыть диалог или вернуться к обзору'],
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
+    pair(el('kbd', '', word('Shift + ЛКМ', 'Shift + drag')), literal(word(
+      'В обзоре протяните рамку и отметьте слои в инспекторе. Тяните выделение для переноса или с Shift для копии.',
+      'In View, draw a box and choose layers in the inspector. Drag the selection to move or Shift-drag to duplicate.'))),
+    pair(el('kbd', '', 'Ctrl + C / V / D'), literal(word(
+      'Скопировать, вставить или дублировать на карте. Выберите место мышью или стрелками. Enter применяет, Esc отменяет.',
+      'Copy, paste or duplicate on the map. Target with the pointer or arrows, Enter to confirm and Esc to cancel.'))),
+    pair(el('kbd', '', 'Delete'), literal(word(
+      'Убрать выделенное с карты. Фигуры останутся в каталоге.',
+      'Clear the selection from the board. Pieces stay in the catalogue.'))),
     inspectorUI(pair(el('kbd', '', 'Ctrl + щелчок'), span('',
       'Добавить фигуру к выбору или убрать. На карте работает и Ctrl + Enter.'))),
     hint('В обзоре перетащите фигуру левой кнопкой мыши. Чтобы сдвинуть карту, тяните за пустое место. Esc отменяет перенос или мазок.'),
@@ -693,6 +704,10 @@ export function mountMaker(root, bridge) {
     const editing = event.target.closest?.('input,textarea,select,[contenteditable]')
     if (ctx.board?.busy) {
       if (event.key === 'Escape') ctx.board.cancel()
+      event.preventDefault()
+      return
+    }
+    if (!editing && ctx.board?.fragments?.key(event)) {
       event.preventDefault()
       return
     }

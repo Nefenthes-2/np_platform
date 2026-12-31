@@ -42,6 +42,10 @@ const paths = {
   formula: 'M19 4q-5-4-7 3L9 18q-2 6-6 2M6 10h10m-1 5 6 6m0-6-6 6',
   spark: 'M13 2 4 14h7l-1 8 10-13h-8Z',
   settings: 'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8M7 4h4v4H7ZM14 10h4v4h-4ZM9 16h4v4H9Z',
+  frame: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M3 12h.2M12 3h.2M21 12h.2M12 21h.2',
+  move: 'M12 2v20M2 12h20M8 6l4-4 4 4M6 8l-4 4 4 4M18 8l4 4-4 4M8 18l4 4 4-4',
+  paste: 'M8 5H4v16h16V5h-4M8 3h8v4H8ZM8 12h8m-8 4h6',
+  duplicate: 'M8 8h13v13H8ZM4 16H3V3h13v1M11 14.5h7m-3.5-3.5v7',
   copy: 'M8 8h13v13H8ZM4 16H3V3h13v1',
   help: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.3',
 }

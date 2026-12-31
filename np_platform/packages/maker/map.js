@@ -16,6 +16,7 @@ import { cellPanel, clearButton, inspectedPanel, mapOverview } from './inspector
 import { literal, multipleButton } from './selection-ui.js'
 import { groupPanel } from './inspector-group.js'
 import { addingToSelection, clearSelection, selected, toggleId } from './selection.js'
+import { fragmentPanel } from './fragment-ui.js'
 import { chart } from './chart.js'
 import { mapLayersButton, outOfSight, readGridOpacity, readMapLayers } from './map-layers.js'
 import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
@@ -280,7 +281,7 @@ export function mapPage(ctx) {
   placement.areas = layerPreview(source.campaign.scene, tiles)
   if (state.tool === 'select') {
     const pos = pieces.get(state.id)
-    if (state.id) state.cursor = pos && !state.selectedIds ? { x: pos.x, y: pos.y } : null
+    if (state.id && !state.fragment) state.cursor = pos && !state.selectedIds ? { x: pos.x, y: pos.y } : null
     if (state.cursor && tiles[state.cursor.y]?.[state.cursor.x] == null) Object.assign(state, clearSelection())
   }
   const errors = mapErrors(source, inspection, placement.areas)
@@ -322,7 +323,7 @@ export function mapPage(ctx) {
     tools.find(t => t[0] === state.tool)?.[2]
   const help = span('mk-map-tip', tip)
   help.dataset.npHint = tip
-  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool === 'spawn' ? 'place' : state.tool), board.notice, help, spacer(), status, unitCost))
+  const main = box('mk-map-panel', head, board.wrap, box('mk-map-foot', icon(state.tool === 'spawn' ? 'place' : state.tool), board.fragments.bar, board.notice, help, spacer(), status, unitCost))
   let nav
   if (tiles.length * tiles[0].length > 480) {
     board.toggleMini = () => {
@@ -337,7 +338,7 @@ export function mapPage(ctx) {
     brushFor(map, state) ? brushPanel(ctx, tiles, layer, () => mapDialog(ctx)) : inspector(ctx, tiles, placement, errors)
   const preview = (!layer || state.visionId) && (map.fog || placement.areas.concealed || state.visionId) && (state.tool === 'sight' || state.tool === 'select' || state.visionId) &&
     sightPicker(ctx, reserve.size ? new Map([...pieces].filter(([key]) => !reserve.has(key))) : pieces)
-  return { left, main, side: stack(bound, nav, preview, props) }
+  return { left, main, side: stack(bound, state.fragment && fragmentPanel(ctx), nav, preview, props) }
 }
 
 export function partyStrip(ctx) {

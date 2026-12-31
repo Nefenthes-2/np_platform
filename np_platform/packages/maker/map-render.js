@@ -833,7 +833,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     ghost.style.transform = 'translate(' + drag.pos.x + 'px,' + drag.pos.y + 'px) translate(-50%,-50%)'
     ghost.style.borderColor = drag.blocked ? 'var(--danger)' : 'var(--accent)'
   }
-  function preview(frame, stroke, hover, brush, drag, drop) {
+  function preview(frame, stroke, hover, brush, drag, drop, fragments) {
     const { width, height, left, top, step } = frame
     const g = prepare(marks, width, height)
     if (show.coordinates) axes(g, frame)
@@ -893,7 +893,8 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
       }
       g.globalAlpha = 1
     }
-    if (!hover) return
+    fragments?.paint(g, frame)
+    if (!hover || fragments?.active) return
     const r = !brush || stroke?.method === 'rect' ? 0 : brush.tool === 'zone' ?
       zone.layer && (state.zoneMethod || 'brush') === 'brush' ? Math.floor((state.zoneSize || 1) / 2) : 0 :
       state.method === 'brush' ? Math.floor(state.brushSize / 2) : 0

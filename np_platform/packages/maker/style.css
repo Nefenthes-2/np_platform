@@ -11,6 +11,7 @@
 @import './access.css';
 @import './portal-graph.css';
 @import './inspector.css';
+@import './fragments.css';
 @import '../shared/generator-editor.css';
 
 /* NP Maker · the outer application owns the 52 px product header. */
