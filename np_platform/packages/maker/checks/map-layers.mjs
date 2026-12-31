@@ -57,7 +57,7 @@ async function openPanel() {
   await panel.waitFor()
   assert.equal(await check('image').evaluate(n => n === document.activeElement), true)
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
-  assert.equal(await panel.locator('input').count(), 6)
+  assert.equal(await panel.locator('input[type=checkbox]').count(), 7)
   const overflow = await page.evaluate(() => [...document.querySelectorAll('.mk-map-head,.mk-map-panel,.mk-map-layers')]
     .filter(n => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth + 1 ||
       n.getBoundingClientRect().bottom > innerHeight + 1).map(n => n.className))
@@ -103,6 +103,32 @@ async function raster(canvas = '.mk-ground') {
     let sum = 0
     for (const byte of data) sum = (Math.imul(sum, 31) + byte) >>> 0
     return sum
+  })
+}
+
+// The same overlay also contains the antialiased edge of the selected
+// hexagon. Sample only the labels outside the fitted board, not the marker.
+async function coordinates() {
+  return chart.evaluate(host => {
+    const layer = host.querySelector('.mk-stroke')
+    const margin = Math.floor((+host.dataset.top - 3) * layer.height / host.clientHeight)
+    const data = layer.getContext('2d').getImageData(0, 0, layer.width, margin).data
+    return data.some((byte, i) => (i & 3) === 3 && byte > 128)
+  })
+}
+
+// Brightness across the common edge of two grass cells, away from glyphs,
+// labels and corners. A fainter grid must cover less of the background.
+async function edgeBrightness() {
+  return chart.evaluate(async host => {
+    const { cellCenter } = await import('/packages/engine/grid.js')
+    const canvas = host.querySelector('.mk-ground'), rect = canvas.getBoundingClientRect()
+    const { grid, left, top, step } = host.dataset
+    const p = cellCenter({ grid }, { x: 0, y: 0 }, +step), port = host.getBoundingClientRect()
+    const x = Math.round((port.left + +left + p.x + step / 2 - rect.left) * canvas.width / rect.width)
+    const y = Math.round((port.top + +top + p.y - rect.top) * canvas.height / rect.height)
+    return [...canvas.getContext('2d').getImageData(x - 2, y - 2, 5, 5).data]
+      .reduce((sum, value, i) => sum + (i % 4 === 3 ? 0 : value), 0)
   })
 }
 
@@ -152,9 +178,33 @@ async function visual(grid, language) {
   assert.match(await cell('2,2').getAttribute('aria-label'), /Слои карты/)
   await switchLayer('image', false)
   assert.equal(await chart.getAttribute('data-background'), null)
-  const withGrid = await raster()
+  const slider = panel.locator('[data-grid-opacity]')
+  const withGrid = await raster(), dark = await edgeBrightness(), withAxes = await coordinates()
+  assert.equal(withAxes, true)
+  await switchLayer('coordinates', false)
+  const bare = await coordinates()
+  assert.notEqual(bare, withAxes)
+  assert.ok(Math.abs(await edgeBrightness() - dark) <= 75)
+  await slider.fill('37')
+  await tick()
+  const faint = await raster(), mid = await edgeBrightness()
+  assert.notEqual(faint, withGrid)
+  assert.equal(await coordinates(), bare)
+  assert.equal(await slider.getAttribute('aria-valuetext'), '37%')
+  await slider.press('Home')
+  await tick()
+  const noGrid = await edgeBrightness()
+  assert.ok(dark < mid && mid < noGrid)
+  await slider.fill('37')
+  await tick()
   await switchLayer('grid', false)
+  assert.ok(await slider.isDisabled())
+  await switchLayer('coordinates', true)
+  assert.equal(await coordinates(), withAxes)
   const withNames = await raster()
+  // At most one brightness unit per RGB channel across the 5 × 5 sample.
+  assert.ok(Math.abs(await edgeBrightness() - noGrid) <= 75)
+  assert.ok(await cell('1,2').evaluate(tile => tile.classList.contains('mk-selected')))
   assert.notEqual(withGrid, withNames)
   await switchLayer('labels', false)
   assert.notEqual(withNames, await raster())
@@ -170,8 +220,11 @@ async function visual(grid, language) {
   assert.ok(await snapshot() === original)
   await open(project, language)
   await openPanel()
-  assert.equal(await panel.locator('input:not(:checked)').count(), 5)
+  assert.equal(await panel.locator('input[type=checkbox]:not(:checked)').count(), 5)
+  assert.equal(await slider.inputValue(), '37')
   await panel.locator('[data-layers-reset]').click()
+  assert.equal(await slider.inputValue(), '100')
+  assert.ok(await slider.isEnabled())
   assert.equal(await layers(), null)
   await finish()
   await ready()
@@ -337,6 +390,20 @@ async function blank() {
   await panel.waitFor()
   await page.keyboard.press('Space')
   assert.equal(await check('image').isChecked(), false)
+  const slider = panel.locator('[data-grid-opacity]')
+  const standard = await raster(), marks = await coordinates()
+  assert.ok(marks)
+  await slider.fill('0')
+  await tick()
+  const undecorated = await raster()
+  assert.notEqual(undecorated, standard)
+  await switchLayer('grid', false)
+  assert.equal(await raster(), undecorated)
+  assert.equal(await coordinates(), marks)
+  assert.equal(await $('.mk-cost').count(), 63)
+  await switchLayer('coordinates', false)
+  assert.notEqual(await coordinates(), marks)
+  assert.equal(await raster(), undecorated)
   await switchLayer('labels', false)
   assert.equal(await $('.mk-cost').count(), 0)
   assert.ok(await unit.isDisabled())

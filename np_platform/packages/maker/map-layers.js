@@ -3,11 +3,32 @@ import { lineIcon } from '../shared/game-symbols.js'
 import { box, button, el, heading, hint, mini, toggle } from './ui.js'
 
 const storageKey = 'np.maker.mapLayers.v1'
+const opacityKey = 'np.maker.gridOpacity.v1'
+
+export function readGridOpacity(storage) {
+  try {
+    const raw = (storage ?? globalThis.localStorage).getItem(opacityKey)
+    if (typeof raw === 'string' && /^(?:[0-9]|[1-9][0-9]|100)$/.test(raw)) return Number(raw)
+  } catch { /* Local preferences may be disabled. */ }
+  return 100
+}
+
+export function saveGridOpacity(value, storage) {
+  if (!Number.isInteger(value) || value < 0 || value > 100) return false
+  try {
+    const store = storage ?? globalThis.localStorage
+    if (value === 100) store.removeItem(opacityKey)
+    else store.setItem(opacityKey, String(value))
+    return true
+  } catch { return false }
+}
+
 const names = {
   image: ['Подложка карты', 'Map image'],
   terrain: ['Рельеф', 'Terrain'],
   zones: ['Оформление зон', 'Zone appearance'],
   grid: ['Сетка', 'Grid'],
+  coordinates: ['Координаты', 'Coordinates'],
   labels: ['Обозначения', 'Labels and markers'],
   fog: ['Затемнение тумана', 'Fog shading'],
 }
@@ -75,7 +96,34 @@ function openLayers(ctx) {
   const header = heading('', close)
   const note = hint(''), alert = hint('')
   alert.setAttribute('role', 'status')
-  const reset = button('', 'undo', () => { hidden.clear(); apply() }, 'mk-subtle')
+  const range = el('input')
+  range.type = 'range'
+  range.min = 0
+  range.max = 100
+  range.value = ctx.state.gridOpacity
+  range.dataset.gridOpacity = ''
+  const caption = el('span'), percent = el('output'), opacity = el('label', 'mk-grid-opacity')
+  opacity.append(caption, percent, range)
+  range.oninput = () => {
+    ctx.state.gridOpacity = range.valueAsNumber
+    ctx.board?.setGridOpacity(ctx.state.gridOpacity)
+    updateOpacity()
+  }
+  range.onchange = () => {
+    stored = saveGridOpacity(ctx.state.gridOpacity) && stored
+    words()
+    place()
+  }
+  const reset = button('', 'undo', () => {
+    hidden.clear()
+    range.value = ctx.state.gridOpacity = 100
+    apply()
+  }, 'mk-subtle')
+  function updateOpacity() {
+    range.disabled = hidden.has('grid')
+    range.setAttribute('aria-valuetext', range.value + '%')
+    percent.value = range.value + '%'
+  }
   const checks = new Map()
   for (const key of keys) {
     const { node, control } = toggle(' ', !hidden.has(key))
@@ -91,10 +139,14 @@ function openLayers(ctx) {
   reset.append(label)
   reset.dataset.layersReset = ''
   modal.append(header, box('mk-layer-options', ...checks.values()), note, alert, reset)
+  checks.get('grid').after(opacity)
   let stored = true
   function words() {
     const en = english()
     header.querySelector('h2').textContent = title()
+    caption.textContent = en ? 'Grid opacity' : 'Непрозрачность сетки'
+    range.setAttribute('aria-label', caption.textContent)
+    updateOpacity()
     modal.setAttribute('aria-label', title())
     close.dataset.npHint = en ? 'Close (Esc)' : 'Закрыть (Esc)'
     close.setAttribute('aria-label', close.dataset.npHint)
@@ -114,7 +166,7 @@ function openLayers(ctx) {
   }
   function apply() {
     for (const [key, node] of checks) node.querySelector('input').checked = !hidden.has(key)
-    stored = saveMapLayers(hidden)
+    stored = saveMapLayers(hidden) && saveGridOpacity(ctx.state.gridOpacity)
     words()
     // Like the mini-map switch, update only view state. Keep the dialog,
     // keyboard focus, active tool, selection and camera across a redraw.

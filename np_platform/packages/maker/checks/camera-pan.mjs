@@ -240,7 +240,7 @@ async function run() {
     language = 'ru', theme = 'emerald', brush = false, art = false, blank = false, space = false } = values
   const shape = values.shape, hide = values.hide?.split(',') ?? []
   assert.ok(!shape || ['square', 'circle', 'hex'].includes(shape))
-  assert.ok(hide.every(name => ['image', 'terrain', 'zones', 'grid', 'labels', 'fog'].includes(name)))
+  assert.ok(hide.every(name => ['image', 'terrain', 'zones', 'grid', 'coordinates', 'labels', 'fog'].includes(name)))
   assert.ok(!art || !hide.some(name => name === 'image' || name === 'zones'), 'The texture test needs both image layers')
   const cols = Number(values.cols ?? 128), rows = Number(values.rows ?? 96)
   const background = !!values.background

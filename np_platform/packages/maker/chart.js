@@ -515,7 +515,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     document.removeEventListener('keyup', spaceUp)
     window.removeEventListener('blur', blur)
   })
-  return { wrap, mini, fit, focusCell, zoom, cancel, endDrop, notice: renderer.notice, canSee: renderer.canSee,
+  return { wrap, mini, fit, focusCell, zoom, setGridOpacity: renderer.setGridOpacity, cancel, endDrop, notice: renderer.notice, canSee: renderer.canSee,
     restoreFocus: () => active?.focus({ preventScroll: true }),
     focusPoint: () => hover ?? focus,
     jump: () => jumpDialog(ctx),

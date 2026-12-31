@@ -218,7 +218,7 @@ function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, 
       }
     }
   }
-  if (show.grid) drawGrid(g, frame, plain)
+  if (show.grid) drawGrid(g, frame, plain, show.opacity)
   if (plain && show.labels) wallGuide(g, frame, tiles, editing)
 }
 
@@ -306,7 +306,10 @@ function floorTiles(g, { x0, x1, y0, y1, step, left, top }, tiles) {
   }
 }
 
-function drawGrid(g, frame, plain) {
+function drawGrid(g, frame, plain, opacity) {
+  if (!opacity) return
+  g.save()
+  g.globalAlpha = opacity
   const { x0, x1, y0, y1, left, top, step, hex } = frame
   g.beginPath()
   if (hex) {
@@ -331,6 +334,7 @@ function drawGrid(g, frame, plain) {
   g.strokeStyle = plain ? '#091c1c68' : '#0a211d80'
   g.lineWidth = 1
   g.stroke()
+  g.restore()
 }
 
 function axes(g, frame) {
@@ -438,6 +442,12 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   const { state, source } = ctx
   const { reserve, areas } = placement
   const show = mapDisplay(state.hiddenMapLayers)
+  show.opacity = (state.gridOpacity ?? 100) / 100
+  function setGridOpacity(value) {
+    show.opacity = value / 100
+    backdrop = null
+    redraw()
+  }
   const editingBase = ['floor', 'wall', 'waves', 'land', 'sight'].includes(state.tool) && !state.visionId
   const tiles = editingBase ? base : areas.tiles
   const scene = source.campaign.scene, hex = isHex(map)
@@ -492,7 +502,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   })
   const compact = cols * rows <= 480
   const classic = compact && !hex && !image && !map.landscape && !sight && !visible && !layer?.ready &&
-    !areas.layers.length && show.terrain && show.grid
+    !areas.layers.length && show.terrain
   actors.classList.toggle('mk-canvas-cells', !classic)
   actors.classList.toggle('mk-hex', hex)
   if (hex) actors.style.setProperty('--hex-shape', 'polygon(' + hexPoints + ')')
@@ -649,8 +659,13 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     const g = prepare(ground, width, height)
     const { outline, art } = terrain(g, left, top, step, step, frame)
     if (!layer?.ready && !editingBase) overlays.draw(g, frame)
-    if (classic && step >= 24) floorTiles(g, frame, tiles)
-    else tileDetails(g, frame, tiles, map, sight, modeMarks, zone?.index, visible, layer, art, state.tool, state.showUnitCost, show)
+    if (classic && step >= 24) {
+      if (show.grid && show.opacity) {
+        g.globalAlpha = show.opacity
+        floorTiles(g, frame, tiles)
+        g.globalAlpha = 1
+      }
+    } else tileDetails(g, frame, tiles, map, sight, modeMarks, zone?.index, visible, layer, art, state.tool, state.showUnitCost, show)
     if (!layer?.ready && step < 9 && modeMarks.size) {
       g.fillStyle = '#ffce67'
       for (const key of modeMarks.keys()) {
@@ -821,7 +836,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   function preview(frame, stroke, hover, brush, drag, drop) {
     const { width, height, left, top, step } = frame
     const g = prepare(marks, width, height)
-    if (show.grid) axes(g, frame)
+    if (show.coordinates) axes(g, frame)
     if (drag) dragPreview(frame, drag)
     if (hex) {
       for (const [key, node] of nodes) {
@@ -890,5 +905,5 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     if (hex) return hexCursor(g, frame, hover, r)
     g.strokeRect(left + a * step, top + b * step, (c - a) * step, (d - b) * step)
   }
-  return { draw, preview, endDrag, mini, zones, notice, canSee, markers: cells }
+  return { draw, preview, setGridOpacity, endDrag, mini, zones, notice, canSee, markers: cells }
 }

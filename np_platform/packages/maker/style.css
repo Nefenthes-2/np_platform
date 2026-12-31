@@ -276,6 +276,14 @@
       &:hover, &:focus-within { outline: 1px solid var(--accent) }
     }
     & input[type=checkbox] { margin: 0; width: 17px; height: 17px; accent-color: var(--accent) }
+    & .mk-grid-opacity {
+      display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px;
+      padding: 5px 9px 7px; color: var(--ink); font-size: 13px;
+      & output { font-variant-numeric: tabular-nums; color: var(--gold) }
+      & input { grid-column: 1 / -1; width: 100%; padding: 0; min-height: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent) }
+      &:has(:disabled) { opacity: .6 }
+      & input:disabled { cursor: auto }
+    }
     & [role=status] { color: var(--gold) }
     &:not([open]) { display: none }
   }

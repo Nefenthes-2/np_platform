@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mapDisplay, readMapLayers, saveMapLayers } from '../map-layers.js'
+import { mapDisplay, readMapLayers, saveMapLayers, readGridOpacity, saveGridOpacity } from '../map-layers.js'
 
 const key = 'np.maker.mapLayers.v1'
-const initial = { image: true, terrain: true, zones: true, grid: true, labels: true, fog: true }
+const initial = { image: true, terrain: true, zones: true, grid: true, coordinates: true, labels: true, fog: true }
 
 test('Автор скрывает любое сочетание слоёв независимо от проекта и цены единицы', () => {
   const values = new Map([['np.runner.mapLayers.v1.gm', '["terrain"]'], ['np.maker.showUnitCost', '1']])
@@ -46,4 +46,24 @@ test('При недоступном хранилище локальный выб
   hidden.clear()
   assert.equal(saveMapLayers(hidden, storage), false)
   assert.deepEqual(mapDisplay(hidden), initial)
+})
+
+test('Уровень линий сохраняется отдельно от флажков, ноль допустим', () => {
+  const values = new Map()
+  const storage = { getItem: key => values.get(key), setItem: (key, v) => values.set(key, v),
+    removeItem: key => values.delete(key) }
+  assert.equal(readGridOpacity(storage), 100)
+  saveMapLayers(new Set(['coordinates']), storage)
+  for (const n of [65, 1, 0, 100]) {
+    assert.equal(saveGridOpacity(n, storage), true)
+    assert.equal(readGridOpacity(storage), n)
+    assert.deepEqual([...readMapLayers(storage)], ['coordinates'])
+  }
+  assert.equal(values.size, 1)
+  for (const n of [-1, null, NaN, 2.4, '0', 101]) assert.equal(saveGridOpacity(n, storage), false)
+  for (const v of ['', 'NaN', '0x3', '-1', '101', '1.0', null])
+    assert.equal(readGridOpacity({ getItem: () => v }), 100)
+  const denied = () => { throw Error('disabled') }
+  assert.equal(readGridOpacity({ getItem: denied }), 100)
+  assert.equal(saveGridOpacity(1, { setItem: denied }), false)
 })

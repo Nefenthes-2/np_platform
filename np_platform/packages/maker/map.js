@@ -17,7 +17,7 @@ import { literal, multipleButton } from './selection-ui.js'
 import { groupPanel } from './inspector-group.js'
 import { addingToSelection, clearSelection, selected, toggleId } from './selection.js'
 import { chart } from './chart.js'
-import { mapLayersButton, outOfSight, readMapLayers } from './map-layers.js'
+import { mapLayersButton, outOfSight, readGridOpacity, readMapLayers } from './map-layers.js'
 import { armedFigure, dragSample, figureCatalog } from './map-menu.js'
 import { shapeControl } from './grid-forms.js'
 import { brushFor } from './landscape.js'
@@ -274,6 +274,7 @@ export function mapPage(ctx) {
     }
   }
   state.hiddenMapLayers ??= readMapLayers()
+  state.gridOpacity ??= readGridOpacity()
   const placement = positions(source, inspection)
   const { pieces, reserve } = placement
   placement.areas = layerPreview(source.campaign.scene, tiles)
