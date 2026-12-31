@@ -63,6 +63,15 @@ export function entityPreview({ screen, peek, board, status, blocked, open }) {
       const highest = Math.max(main.top + 4, Math.min(map.top + 4, map.bottom - h - 4))
       y = Math.max(highest, Math.min((a.top + a.bottom - h) / 2, map.bottom - h - 4))
     }
+    // A map preview may be open before the first click after starting a
+    // session. Keep the roster accessible when the opposite side is free.
+    if (map && !vertical) {
+      const strip = screen.querySelector('.rn-party')?.getBoundingClientRect()
+      const across = x < a.left ? right : left
+      const overlaps = at => strip && strip.width && at < strip.right && at + w > strip.left &&
+        y < strip.bottom && y + h > strip.top
+      if (overlaps(x) && across >= main.left + 4 && across + w <= main.right - 4 && !overlaps(across)) x = across
+    }
     peek.style.left = Math.max(4, Math.min(x - main.left, main.width - w - 4)) + 'px'
     peek.style.top = Math.max(4, Math.min(y - main.top, main.height - h - 4)) + 'px'
   }

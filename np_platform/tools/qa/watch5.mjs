@@ -125,8 +125,18 @@ async function exercise(attempt, size) {
       const faces = [...document.querySelectorAll('.rn-hero img')]
       return faces.length === 2 && faces.every(i => i.complete && i.naturalWidth)
     })
-    await choose('ira')
     const defense = size !== viewport
+    if (defense) {
+      // The practice button may leave the cursor over Rada. Her preview
+      // must not steal the first click on either member of the party.
+      await page.locator('[data-cell="1,1"]').hover()
+      await page.locator('.rn-peek[aria-label="Рада"]').waitFor()
+      for (const id of ['ira', 'lev']) assert.ok(await page.locator(hero(id)).evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      }))
+    }
+    await choose('ira')
     const style = defense ? 'Оборона' : 'Дуэль', training = defense ? 'Реакция' : 'Стойкость'
     await snap('fighter', hero('ira'), shortcut(style))
     await action(style)
