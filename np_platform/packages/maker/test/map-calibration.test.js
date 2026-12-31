@@ -120,6 +120,20 @@ test('Удвоение плана переносит фигурки и цены,
   assert.deepEqual(resize(s, 5, 4, { reposition: false }).target.campaign.scene.zones, s.campaign.scene.zones)
 })
 
+test('У края гекса ближайшая допустимая клетка может лежать в сдвинутом ряду', () => {
+  const source = newProject('Берег')
+  const { scene } = source.campaign
+  source.rules.grid = 'both'
+  scene.map = { grid: 'hex', x: 'x', y: 'y', terrain: [[1,1,0],[1,1,4],[1,1,1]], pieces: [] }
+  scene.zones = [{ id: 'shore', label: 'Берег', cells: [point(2, 1)], logic: { cost: 5 } }]
+  for (const grid of ['hex', 'square']) {
+    const { map, zones } = resize(source, 7, 5, { grid }).target.campaign.scene
+    assert.equal(map.terrain[1][6], 4)
+    assert.ok(zones[0].cells.some(p => p.x === 6 && p.y === 1))
+    assert.equal(map.terrain[0][6], 0)
+  }
+})
+
 test('Сжатие разрешает наложение фигур до ближайшего свободного места или явно отказывает', () => {
   const source = board()
   const { plan } = resize(source, 2, 2)

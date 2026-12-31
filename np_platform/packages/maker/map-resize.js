@@ -41,9 +41,20 @@ function projection(from, to) {
   const scaleX = end.width / start.width, scaleY = end.height / start.height
   return p => {
     const center = cellCenter(from, p)
-    const cell = cellAt(to, { x: center.x * scaleX, y: center.y * scaleY })
-    // The nearest centre at a hex outline can be outside an odd row.
-    return { x: clamp(cell.x, to.width), y: clamp(cell.y, to.height) }
+    const pixel = { x: center.x * scaleX, y: center.y * scaleY }
+    const cell = cellAt(to, pixel)
+    if (inside(cell, to.width, to.height)) return cell
+    // A clipped hex can be nearer a valid centre in the neighbouring
+    // staggered row. Test the nearest column in each candidate row.
+    let best, distance = Infinity
+    const row = clamp(cell.y, to.height)
+    for (let y = Math.max(row - 1, 0); y <= Math.min(row + 1, to.height - 1); y++) {
+      const x = clamp(Math.floor(pixel.x - (to.grid === 'hex' ? (y & 1) * .5 : 0)), to.width)
+      const c = cellCenter(to, { x, y })
+      const d = (c.x - pixel.x) ** 2 + (c.y - pixel.y) ** 2
+      if (d < distance) { best = { x, y }; distance = d }
+    }
+    return best
   }
 }
 
