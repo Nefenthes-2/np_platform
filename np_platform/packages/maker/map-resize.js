@@ -67,7 +67,7 @@ function freeSpot(layout, point, occupied, limits) {
   const queue = [point]
   for (let i = 0; i < queue.length; i++) {
     for (const cell of neighbors(layout, queue[i])) {
-      if (!inside(cell, width, height)) continue
+      if (!inside(cell, width, height) || !acceptsPosition(limits, cell)) continue
       const key = index(cell.x, cell.y, width)
       if (seen.has(key)) continue
       if (free(cell)) return cell
@@ -182,7 +182,18 @@ export function planResize(basis, options) {
     if (adjusted) plan.adjusted++
     return { ...item, ...dest, before: { x: item.x, y: item.y }, moved, adjusted, limited }
   }
-  plan.pieces = basis.pieces.map(item => place(item, occupied, item.reserve))
+  // Give a piece locked to a narrow range its choice before a free-moving
+  // piece can take the only reachable cell. Never reorder the roster itself.
+  const span = (low, high, size) => Math.max(0, Math.min(size - 1, high) - Math.max(0, low) + 1)
+  const area = ({ limits: b }) => b ?
+    span(b.left, b.right, width) * span(b.top, b.bottom, height) : width * height
+  const order = basis.pieces.map((_, i) => i)
+  if (scale) order.sort((a, b) => area(basis.pieces[a]) - area(basis.pieces[b]))
+  plan.pieces = []
+  for (const i of order) {
+    const item = basis.pieces[i]
+    plan.pieces[i] = place(item, occupied, item.reserve)
+  }
   plan.doors = basis.doors.map(item => place(item))
   return plan
 }

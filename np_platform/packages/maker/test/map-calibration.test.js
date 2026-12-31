@@ -148,6 +148,24 @@ test('Предпросмотр учитывает границы осей тип
   assert.deepEqual(original.rules, target.rules)
 })
 
+test('Сжатие оставляет единственную допустимую клетку неподвижной фигуре в любом порядке', () => {
+  const source = newProject('Двор')
+  const { entities, scene } = source.campaign
+  source.rules.types.Walker = { fields: { x: 1, y: 0 } }
+  source.rules.types.Door = { fields: { x: { default: 0, min: 0, max: 0 }, y: 0 } }
+  entities.walker = { type: 'Walker' }
+  entities.door = { type: 'Door' }
+  for (const pieces of [['walker', 'door'], ['door', 'walker']]) {
+    scene.map = { x: 'x', y: 'y', terrain: [[1,1,1,1]], pieces }
+    const { plan, target } = resize(source, 2, 1)
+    assert.deepEqual(plan.pieces.map(p => p.id), pieces)
+    assert.deepEqual(target.campaign.scene.map.pieces, pieces)
+    const result = read(target).entities
+    assert.equal(result.walker.fields.x, 1)
+    assert.equal(result.door.fields.x, 0)
+  }
+})
+
 test('Сжатие разрешает наложение фигур до ближайшего свободного места или явно отказывает', () => {
   const source = board()
   const { plan } = resize(source, 2, 2)
