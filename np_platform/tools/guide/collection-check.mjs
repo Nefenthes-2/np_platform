@@ -2,6 +2,7 @@
 // No intake folders, credentials, personal profile or local HTTP server.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { setTimeout as delay } from 'node:timers/promises'
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -60,8 +61,13 @@ try {
     await page.screenshot({ path: join(shots, key + '.png') })
   }
   async function download(selector) {
-    const [file] = await Promise.all([page.waitForEvent('download'), click(selector)])
-    return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
+    await at(selector).scrollIntoViewIfNeeded()
+    try {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), click(selector)])
+      return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
+    } catch (error) {
+      throw new Error('Download failed for ' + selector, { cause: error })
+    }
   }
 
   await visit('home')
@@ -203,7 +209,13 @@ try {
   await click('#links [href="#lesson/sound-every/19"]')
   await arrived('lesson/sound-every/19')
   await visit('files')
+  // Pace the real link clicks like individual saves, avoiding a rapid
+  // automated burst of downloads from one offline page in Chromium.
+  let previous = -Infinity
   for (const filename of inventory.files) {
+    const interval = performance.now() - previous
+    if (interval < 190) await delay(190 - interval)
+    previous = performance.now()
     const file = await download('#appendix [download="' + filename + '"]')
     assert.equal(file.name, filename)
     const expected = expectedFiles.find(f => f.name === filename)

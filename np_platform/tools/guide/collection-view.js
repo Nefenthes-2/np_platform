@@ -499,6 +499,7 @@ function renderStep(row, previous = false) {
 
 function showFiles(area) {
   const hints = {
+    modifier: 'Проба связи · поправка к проверке',
     printedGrid: 'Переправа · подгонка сетки по рисунку',
     rada: 'Рада · копия с новой дальностью',
     mist: 'Слой тумана · два слоя и триггер',
