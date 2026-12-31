@@ -127,8 +127,9 @@ export async function makerTutorial(maker, testPath) {
   await click(tool('use-sample'))
   const inRules = '[data-initial=имя] textarea'
   await fill(name, 'Лада')
+  await frame('caption', name)
   await fill(inRules, 'Лада')
-  await frame('copy', name, inRules, submit)
+  await frame('copy', inRules, submit)
   await click(submit)
   await ready()
   assert.equal(await count(actors), 7)
