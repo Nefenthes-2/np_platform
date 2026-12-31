@@ -110,6 +110,30 @@ async function numbers(lang) {
   const single = await saved()
   assert.equal(single.campaign.entities.ira.fields.подготовка, 4)
   assert.deepEqual(single.campaign.entities.lev, original.campaign.entities.lev)
+  await cell('3,1').dblclick()
+  const card = $('dialog[open]')
+  await card.locator('[data-card-field=подготовка] button').click()
+  await card.getByLabel('подготовка', { exact: true }).fill('+5')
+  await card.locator('[data-card-field=силы] button').click()
+  // Preparation also changes the cap from 6 to 11 in the same card.
+  await card.getByLabel('силы', { exact: true }).fill('*4')
+  await card.locator('button[type=submit]').click()
+  await card.locator('[role=alert]').filter({ hasText: /lev.*12 → 11/ }).waitFor()
+  await key('Escape')
+  await card.waitFor({ state: 'detached' })
+  assert.deepEqual(await saved(), single)
+  await cell('3,1').dblclick()
+  for (const [name, raw] of [['подготовка', '+5'], ['силы', '*3']]) {
+    await card.locator('[data-card-field="' + name + '"] button').click()
+    await card.getByLabel(name, { exact: true }).fill(raw)
+  }
+  await card.locator('button[type=submit]').click()
+  await card.waitFor({ state: 'detached' })
+  const both = structuredClone(single)
+  Object.assign(both.campaign.entities.lev.fields, { подготовка: 9, силы: 9 })
+  assert.deepEqual(await saved(), both)
+  await by('undo').click()
+  assert.deepEqual(await saved(), single)
   await open(decodeProject(encodeProject(single)), lang)
   await by('entities').click()
   await $('[data-entity=ira]').click()
@@ -203,12 +227,90 @@ async function names(lang) {
   console.log(lang, 'template series, private entities, local names, cancellation, undo and archive passed')
 }
 
+async function rename(lang) {
+  const doc = await example('lighthouse')
+  doc.campaign.templates = [{ id: 'watch', label: 'Страж', entity: structuredClone(doc.campaign.entities.ira),
+    hidden: true, ui: { visibility: 'private', team: 'Стража', description: 'Дозор' } }]
+  await open(doc, lang)
+  const original = await saved()
+  const changed = structuredClone(original)
+  const input = $('[data-inline-name]')
+  const close = () => input.waitFor({ state: 'detached' })
+  const checkPrompt = async label => {
+    await input.waitFor({ timeout: 3000 })
+    assert.equal(await input.inputValue(), label)
+    assert.equal(await input.getAttribute('aria-label'), lang === 'ru' ? 'Новое имя' : 'New name')
+    assert.ok(await input.evaluate(el => document.activeElement === el && el.selectionEnd === el.value.length))
+  }
+  const onMap = cell('0,1').locator('.mk-tile-name')
+  const rect = await onMap.boundingBox()
+  await page.mouse.dblclick(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await checkPrompt(original.campaign.ui.entities.ira.label)
+  await input.fill('Не записывать')
+  await key('Escape')
+  await close()
+  assert.deepEqual(await saved(), original)
+  await cell('0,1').press('F2')
+  await checkPrompt(original.campaign.ui.entities.ira.label)
+  await input.fill('  ')
+  await key('Enter')
+  assert.match(await $('[data-inline-error]').innerText(), lang === 'ru' ? /имя/ : /name/)
+  const newLabel = 'Луна <i>'
+  await input.fill(newLabel)
+  await shot('rename-' + lang)
+  await key('Enter')
+  await close()
+  changed.campaign.ui.entities.ira.label = newLabel
+  await ready()
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.cell), '0,1')
+  assert.equal(await onMap.textContent(), newLabel)
+  assert.equal(await onMap.locator('i').count(), 0)
+  assert.deepEqual(await saved(), changed)
+  await by('undo').click()
+  assert.deepEqual(await saved(), original)
+  await by('redo').click()
+  assert.deepEqual(await saved(), changed)
+  await $('[data-party=lev] [data-rename-entity]').dblclick()
+  await checkPrompt(changed.campaign.ui.entities.lev.label)
+  await $('[data-inline-cancel]').click()
+  await close()
+  await by('entities').click()
+  await $('[data-entity=ira] [data-rename-entity]').dblclick()
+  await checkPrompt(newLabel)
+  await input.fill('Марта')
+  await $('[data-inline-save]').click()
+  await close()
+  changed.campaign.ui.entities.ira.label = 'Марта'
+  await $('[data-entity=lev]').press('F2')
+  await checkPrompt(changed.campaign.ui.entities.lev.label)
+  await key('Escape')
+  await close()
+  assert.deepEqual(await saved(), changed)
+  await by('entity-library').click()
+  await $('[data-library-entry=watch] [data-rename-template]').dblclick()
+  await checkPrompt('Страж')
+  await input.fill('Дозорный')
+  await key('Enter')
+  await close()
+  changed.campaign.templates[0].label = 'Дозорный'
+  assert.equal(await $('[data-library-entry=watch] [data-rename-template]').textContent(), 'Дозорный')
+  await key('Escape')
+  await $('dialog[open]').waitFor({ state: 'detached' })
+  assert.deepEqual(await saved(), changed)
+  await open(decodeProject(encodeProject(changed)), lang)
+  assert.deepEqual(await saved(), changed)
+  console.log(lang, 'inline names on board, party, list, template, validation, cancel, undo and archive passed')
+}
+
 try {
   await page.goto(url)
   for (const lang of ['ru', 'en']) {
     await page.setViewportSize(lang === 'ru' ? { width: 1024, height: 680 } : { width: 1366, height: 768 })
-    await numbers(lang)
-    await names(lang)
+    if (!process.argv.includes('--rename')) {
+      await numbers(lang)
+      await names(lang)
+    }
+    await rename(lang)
   }
   assert.deepEqual(errors, [])
 } catch (error) {

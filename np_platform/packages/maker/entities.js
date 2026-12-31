@@ -12,6 +12,7 @@ import { copyReview } from './fragment-dialog.js'
 import { captureInstances, cloneInstances } from './entity-clones.js'
 import { word as w } from './map-words.js'
 import { suggestNames } from './names.js'
+import { headingName, listName } from './inline-rename.js'
 import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
 import { assignmentFields } from './team-forms.js'
@@ -276,7 +277,7 @@ function mapValueEditors(ctx, id) {
     field.dataset.fieldText = [name, caption, def.type].join(' ')
     const summary = button('', 'edit', () => {
       const editor = def.relation ? relationControl(source, def.type, value, id) :
-        valueControl(inspection?.schema ? { rules: inspection.schema } : source, def.type, value)
+        entityValue(inspection?.schema ? { rules: inspection.schema } : source, def, value)
       editor.control?.setAttribute('aria-label', name)
       const reset = mini('Отменить правку · ' + caption, 'undo', () => {
         edits.delete(name)
@@ -301,19 +302,43 @@ function mapValueEditors(ctx, id) {
   const node = el('details', 'mk-library-more', el('summary', '', 'Поля и связи · ' + rows.length),
     stack(fieldSearch(rows), listNode))
   node.open = true
-  return { node, write(project) {
+  return { node, get numeric() { return [...edits.values()].some(row => numberType(row.def.type)) }, write(project) {
+    const expected = Object.create(null)
     for (const [name, { field, def, value, caption, editor }] of edits) {
       try {
         const next = editor.read()
         if (def.required) check(next != null, 'Заполните обязательное значение.')
-        if (!same(value, next)) writeValue(editableEntity(project, id, 'campaign'), name, def, next)
+        if (!same(value, next)) {
+          writeValue(editableEntity(project, id, 'campaign'), name, def, next)
+          if (numberType(def.type)) expected[name] = next
+        }
       } catch (error) {
         revealField(field)
         editor.control?.focus()
         throw new Error('«' + caption + '» · ' + error.message)
       }
     }
+    return expected
   } }
+}
+
+// Keep the card and the single-field editor consistent when an expression
+// depends on another value in the same edit, including a dynamic maximum.
+async function verifyValues(ctx, modal, id, mutate) {
+  const source = ctx.source
+  const candidate = copy(source)
+  const expected = mutate(candidate)
+  const body = modal.querySelector('.mk-modal-body')
+  body.inert = true
+  try {
+    const checked = await ctx.api.inspect(candidate)
+    if (!modal.open || ctx.source !== source) return
+    const issue = checked.errors.find(e => !ctx.inspection?.errors?.some(old =>
+      old.path === e.path && old.message === e.message && old.code === e.code))
+    check(!issue, issue?.message)
+    checkNumbers(checked, id, expected)
+    return checked
+  } finally { body.inert = false }
 }
 
 export function appearanceDialog(ctx, id, fromMap = false) {
@@ -338,13 +363,13 @@ export function appearanceDialog(ctx, id, fromMap = false) {
     teams.node.hidden = inScene || !participant.value
     notice.hidden = !inScene || participant.value || !hasSpecificMembership(ctx.source.campaign.scene, id)
   }
-  dialog(ctx, 'Карточка · ' + id,
+  const modal = dialog(ctx, 'Карточка · ' + id,
     stack(pair(labeled('Подпись', name), symbol.node), values?.node, image.node, hint('Портрет имеет приоритет над значком.'),
       !same(meta, local) && hint('Показана итоговая карточка. Кампания сохранит только ваши правки. Снятие местной правки вернёт значение пакета.'),
-      participant.node, teams.node, notice, hidden.node, access.node, owner.node, greeting?.node), () => {
+      participant.node, teams.node, notice, hidden.node, access.node, owner.node, greeting?.node), async () => {
     const patch = access.read()
-    ctx.edit('Карточка · ' + id, s => {
-      values?.write(s)
+    const mutate = s => {
+      const expected = values?.write(s)
       const info = copy(meta)
       if (name.value !== (meta.label || id)) info.label = name.value.trim() || id
       set(info, 'icon', symbol.value || undefined)
@@ -361,7 +386,14 @@ export function appearanceDialog(ctx, id, fromMap = false) {
       patchAccess(changed, patch)
       if (!same(local, changed))
         set(group(s.campaign, 'ui', 'entities'), id, names(changed).length || s.pack_format !== 2 ? changed : undefined)
-    })
+      return expected
+    }
+    let checked
+    if (values?.numeric) {
+      checked = await verifyValues(ctx, modal, id, mutate)
+      if (!checked) return false
+    }
+    ctx.edit('Карточка · ' + id, mutate, {}, checked)
   })
 }
 
@@ -383,21 +415,14 @@ function editValue(ctx, id, layer, entity, name, field, effective) {
     async () => {
       const next = inherited.value ? undefined : editor.read()
       if (same(value, next)) return
-      const mutate = s => writeValue(editableEntity(s, id, layer), name, field, next)
+      const mutate = s => {
+        writeValue(editableEntity(s, id, layer), name, field, next)
+        return { [name]: next }
+      }
       let checked
       if (numberType(field.type) && next != null && layer === 'campaign') {
-        const candidate = copy(source)
-        mutate(candidate)
-        const body = modal.querySelector('.mk-modal-body')
-        body.inert = true
-        try {
-          checked = await ctx.api.inspect(candidate)
-          if (!modal.open || ctx.source !== source) return false
-          const issue = checked.errors.find(e => !ctx.inspection?.errors?.some(old =>
-            old.path === e.path && old.message === e.message && old.code === e.code))
-          check(!issue, issue?.message)
-          checkNumbers(checked, id, { [name]: next })
-        } finally { body.inert = false }
+        checked = await verifyValues(ctx, modal, id, mutate)
+        if (!checked) return false
       }
       ctx.edit('Значение · ' + id + '.' + name, mutate, {}, checked)
     })
@@ -438,6 +463,7 @@ export function entitiesPage(ctx) {
       event => ctx.go(addingToSelection(state, event) ? toggleId(state, key) : { id: key, layer: null }),
       isSelected(state, key))
     b.dataset.entity = key
+    listName(ctx, b, key, 'entities')
     return b
   })
   const choosing = state.multiple || state.selectedIds?.size > 1
@@ -533,7 +559,7 @@ export function entitiesPage(ctx) {
   }
   return {
     left,
-    main: stack(heading(literal(entityLabel(source, id)), badge(literal(id)), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
+    main: stack(heading(headingName(ctx, id, 'heading'), badge(literal(id)), mini('Подпись и портрет', 'image', () => appearanceDialog(ctx, id)),
       !blank && mini('Дублировать', 'copy', () => entityDialog(ctx, entity.type, id)), mini('Исходник сущности', 'code', raw),
       mini('Удалить из слоя', 'trash', () => removeDialog(ctx, id, fresh ? origin.key : selected))),
     !blank && row(labeled('Править слой', writeLayer), button('Тип · ' + entity?.type, 'book',
@@ -546,7 +572,7 @@ export function entitiesPage(ctx) {
         below && hint('Заменяет запись слоя «' + below.layer.title + '».'),
     blank ? blankSection(ctx, id) : section('Начальные значения', fieldSearch(rows, null, state, 'entity/' + id), rows.length ? rows : hint('В типе пока нет полей.')),
     row(button('Карточка и доступ', 'settings', () => appearanceDialog(ctx, id)), button('Исходник', 'code', raw))),
-    side: stack(box('mk-selected-head', box('mk-hero', portrait(source, id), stack(title(literal(entityLabel(source, id))),
+    side: stack(box('mk-selected-head', box('mk-hero', portrait(source, id), stack(title(headingName(ctx, id, 'inspector')),
       hint(blank ? 'Пустая сущность' : effective?.type))), clearButton(ctx)),
       row(hidden ? badge('Скрыто целиком') : ownerField ? badge('Личный предмет') : !preview && badge('Всем'),
         participant && badge('Участник'), placed && badge('На карте'), locate),

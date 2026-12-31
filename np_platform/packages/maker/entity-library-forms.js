@@ -11,6 +11,7 @@ import { captureInstances, cloneInstances } from './entity-clones.js'
 import { copyReview, duplicateDialog } from './fragment-dialog.js'
 import { word as w } from './map-words.js'
 import { instanceName, instanceNames, suggestNames } from './names.js'
+import { listName } from './inline-rename.js'
 import { checkNumbers, entityValue } from './number-field.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
@@ -373,10 +374,10 @@ export function openEntityLibrary(ctx, target, templateId) {
   const linked = command('use-group', target ? 'Заполнить со связями' : 'Создать со связями', 'link', () => {
     if (plan && ctx.source === source) groupDialog(ctx, inspection, selected, plan, modal)
   })
-  function refresh(id) {
+  function refresh(id, keepFilter = false) {
     source = ctx.source
     data = choices()
-    find.value = ''
+    if (!keepFilter) find.value = ''
     show(id)
   }
   function choose(sample) {
@@ -408,6 +409,9 @@ export function openEntityLibrary(ctx, target, templateId) {
       const b = item(sample.label, tab === 'types' ? sample.origin :
         [sample.entity?.type, sample.id].join(' · '), avatar(source, sample, true), () => choose(sample))
       b.dataset.libraryEntry = sample.id
+      if (tab !== 'types') listName(ctx, b, sample.id, 'library', {
+        template: tab === 'templates', refresh: id => refresh(id, true),
+      })
       return b
     }))
     choose(options.find(row => row.id === id) || options[0])

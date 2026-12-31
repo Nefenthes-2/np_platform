@@ -15,6 +15,8 @@ import { fragmentTools } from './fragment-ui.js'
 import { box } from './ui.js'
 import { addingToSelection, pointSelection, toggleId } from './selection.js'
 import { chooseTarget } from './selection-ui.js'
+import { hitsLabel } from '../shared/inline-name.js'
+import { renameAt } from './inline-rename.js'
 import {
   cancelPlacement, cellMenu, disposePlacement, draggedSample, editMapFigure, pendingPlacement, putSample,
 } from './map-menu.js'
@@ -254,15 +256,21 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const before = state.mapTap
     delete state.mapTap
     if (state.tool === 'select' && !addingToSelection(state, event) && ids.length <= 1) {
+      // Pointer capture redirects the up event to the viewport, even if the
+      // name was pressed. Test the actual label box at each of the two taps.
+      const label = ids.length && !state.visionId &&
+        wrap.querySelector('[data-cell="' + point.x + ',' + point.y + '"] .mk-tile-name')
+      const onName = hitsLabel(label, event)
       if (before && sameCell(before, point) && before.board === state.boardKey &&
         before.id === ids[0] && event.timeStamp - before.time < 450 &&
         Math.hypot(event.clientX - before.left, event.clientY - before.top) < motionThreshold) {
+        if (before.onName && onName) return renameAt(ctx, ids[0], label)
         if (ids.length) return editMapFigure(ctx, ids[0])
         if (state.readyToPlace && !placement.pieces.has(state.readyToPlace) && !hiddenTarget(point))
           return putSample(ctx, { kind: 'move', id: state.readyToPlace }, point)
         return cellMenu(ctx, placement, point, event, removePiece)
       }
-      state.mapTap = { ...point, board: state.boardKey, id: ids[0],
+      state.mapTap = { ...point, board: state.boardKey, id: ids[0], onName,
         time: event.timeStamp, left: event.clientX, top: event.clientY }
     }
     activate(point, event)
@@ -463,6 +471,16 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (!pointerFocus) showPoint(focus)
   })
   wrap.onkeydown = event => {
+    if (event.key === 'F2' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+        !motion && !pendingPlacement(ctx) && state.tool === 'select' && active && !unseen(focus)) {
+      event.preventDefault()
+      const ids = cells.get(focus.x + ',' + focus.y) || []
+      const id = ids.length === 1 ? ids[0] : ids.includes(state.id) ? state.id : undefined
+      const label = active.querySelector('.mk-tile-name')
+      if (id) renameAt(ctx, id, label?.getClientRects().length ? label : active)
+      else if (ids.length > 1) chooseTarget(ctx, placement, focus, active, true)
+      return
+    }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !motion &&
         state.tool === 'select' && !pendingPlacement(ctx)) {
       event.preventDefault()

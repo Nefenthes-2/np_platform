@@ -7,6 +7,7 @@ import {
 import { appearanceDialog } from './entities.js'
 import { propertyList } from './inspector-fields.js'
 import { isBlankEntity } from './entity-library.js'
+import { bindName, headingName } from './inline-rename.js'
 import { blankSection, libraryControls } from './entity-library-forms.js'
 import { boardPatch, otherBoards } from './atlas.js'
 import { atlasDialog, boardPicker, graphButton } from './atlas-forms.js'
@@ -197,7 +198,7 @@ function inspector(ctx, tiles, placement, errors) {
   if (tool === 'spawn') return stack(heading('Инспектор', settings), armedFigure(ctx), figureCatalog(ctx))
   const head = heading(target || (entity ? 'Фигура' : 'Сводка карты'), menu,
     tool === 'select' && multiple, settings, (point || entity) && clearButton(ctx))
-  const hero = entity && box('mk-hero', portrait(source, id), stack(title(literal(entityLabel(source, id))),
+  const hero = entity && box('mk-hero', portrait(source, id), stack(title(headingName(ctx, id, 'map-card')),
     box('mk-hint', blank ? 'Пустая фигура' : literal(entity.type), ' · ',
       location ? literal('(' + location.x + ', ' + location.y + ')') : 'Вне карты')))
   if (canPlace) dragSample(ctx, hero, { kind: 'move', id, label: entityLabel(source, id) })
@@ -383,7 +384,8 @@ export function partyStrip(ctx) {
     card.dataset.party = id
     const waiting = state.page === 'map' && own(scene?.map?.presence, id) &&
       get(values, scene.map.presence[id]) === false
-    card.append(portrait(source, id), box('mk-card-info', el('strong', '', waiting && 'Резерв · ', literal(entityLabel(source, id))),
+    card.append(portrait(source, id), box('mk-card-info', el('strong', '', waiting && 'Резерв · ',
+      bindName(ctx, id, 'party', literal(entityLabel(source, id)), card)),
       bars.length ? bars : hint(isBlankEntity(source, id) ? 'Пустая фигура' : entity?.type)))
     if (state.page === 'map' && scene.map && !entityInfo(source, id)?.ownerField &&
       (placeable(source, inspection, entity?.type) || isBlankEntity(source, id)))

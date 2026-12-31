@@ -566,6 +566,11 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     if (id) {
       const face = faceOf(id)
       const label = span('mk-tile-name', entityLabel(source, id))
+      label.setAttribute('translate', 'no')
+      if (state.tool === 'select' && !state.visionId && !state.multiple && !state.selectedIds?.size) {
+        tile.setAttribute('aria-keyshortcuts', 'F2')
+        if (occupants.length === 1) label.dataset.inlineLabel = ''
+      }
       face.style.width = face.style.height = 'var(--piece-size)'
       face.style.gridTemplate = 'minmax(0, 1fr) / minmax(0, 1fr)'
       // Geometry follows the camera without rebuilding portraits on zoom.

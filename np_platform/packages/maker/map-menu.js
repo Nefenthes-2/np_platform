@@ -10,6 +10,7 @@ import { blankFigure, mapChoices, mapDestination, needsValues, placeChoice, plac
 import { appearanceDialog } from './entities.js'
 import { copyToCell, instanceDialog, openEntityLibrary } from './entity-library-forms.js'
 import { isBlankEntity } from './entity-library.js'
+import { listName } from './inline-rename.js'
 import { hideZone, zoneDialog } from './zones.js'
 import { box, button, el, hint, icon, input, item, mini, picture, row, spacer, stack } from './ui.js'
 
@@ -159,6 +160,8 @@ function catalogueRows(ctx, entries, activate, dragging, first) {
         state.tool === 'select' && kind === 'move' && isSelected(state, id)))
       line.dataset.figureKind = kind
       line.dataset.figureId = id
+      if (dragging && ['move', 'entities', 'templates'].includes(kind))
+        listName(ctx, line, id, 'map-' + kind, { template: kind === 'templates' })
       line.dataset.npHint = [title, label, id].join(' · ')
       return dragging ? dragSample(ctx, line, entry) : line
     })

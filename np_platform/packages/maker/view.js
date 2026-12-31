@@ -7,6 +7,7 @@ import { validateSourceTransition } from './pack-model.js'
 import { mapErrors, positions } from './board.js'
 import { clearSelection, reconcileSelection, updateSelection } from './selection.js'
 import { inspectorUI, literal } from './selection-ui.js'
+import { renameSelection, stopRename } from './inline-rename.js'
 import { word } from './map-words.js'
 import { draftPanel, finishInputFirst, forgetInspector, hasInspectorInput } from './inspector-draft.js'
 import { atlasErrors, boardContext, boardPatch } from './atlas.js'
@@ -507,6 +508,7 @@ export function mountMaker(root, bridge) {
       next.registry.close()
       return false
     }
+    stopRename(ctx)
     for (const modal of root.querySelectorAll('dialog[open]')) modal.close()
     toast.hidden = true
     forgetInspector(ctx)
@@ -684,6 +686,9 @@ export function mountMaker(root, bridge) {
       ['Стрелки, Enter', 'Выбрать клетку и применить инструмент'], ['Esc', 'Закрыть диалог или вернуться к обзору'],
       ['Ctrl + Enter', 'Применить форму'],
     ].map(([keys, text]) => pair(el('kbd', '', keys), span('', text))),
+    pair(el('kbd', '', 'F2'), literal(word(
+      'Дважды щёлкните по имени фигуры, сущности или шаблона. Enter сохраняет подпись, Esc отменяет. ID и связи сохраняются.',
+      'Double-click a piece, entity or template name. Enter saves the label, Esc cancels. IDs and links stay the same.'))),
     pair(literal(word('Сетка', 'Grid')), literal(word(
       'При выборе фона нажмите «По образцу». Для квадратов отметьте два пересечения, для гексов два центра. Панель можно передвинуть. Перед применением проверьте результат.',
       'After choosing a background, click Measure. Mark two intersections for squares or two centres for hexes. Move the panel by its title. Check Result before applying.'))),
@@ -722,6 +727,9 @@ export function mountMaker(root, bridge) {
       if (editing && !editing.matches('select') && ['KeyZ', 'KeyY'].includes(event.code)) return
       run = { KeyS: () => save(event.shiftKey), KeyN: create, KeyO: open, KeyE: ctx.exportProject,
         KeyZ: () => travel(event.shiftKey), KeyY: () => travel(true) }[event.code]
+    } else if (!editing && !event.altKey && !event.shiftKey && event.key === 'F2') {
+      if (renameSelection(ctx)) event.preventDefault()
+      return
     } else if (event.key === 'Escape') {
       const { state } = ctx
       if (state.page === 'map' && (state.tool !== 'select' || state.visionId))
@@ -756,6 +764,7 @@ export function mountMaker(root, bridge) {
     source: () => ctx.draft.document(), dirty: () => ctx.draft.dirty || hasInspectorInput(ctx), markSaved,
     destroy() {
       destroyed = true
+      stopRename(ctx)
       forgetInspector(ctx)
       ctx.draft.registry.close()
       token++

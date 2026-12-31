@@ -1,9 +1,11 @@
+import { inlineEnglish } from '../../shared/inline-name.js'
 import { npcEnglish } from '../../shared/npc-names.js'
 import { numberEditEnglish } from '../../shared/number-edit.js'
 
 export default {
   ...numberEditEnglish,
   ...npcEnglish,
+  ...inlineEnglish,
   'Проверьте имена всех экземпляров.': 'Check the names of all copies.',
   'Правила ограничивают начальное значение «{field}».': 'The rules limit the starting value of “{field}”.',
   'Примеры на карте': 'Examples on the map',
