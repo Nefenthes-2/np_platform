@@ -13,15 +13,26 @@ export function fragmentSummary(clip) {
 // The checkboxes belong to this particular operation. Do not silently carry
 // a previous choice to another group or change the clipboard when cancelled.
 export function duplicateDialog(ctx, clip, at, perform) {
-  const bundle = clip.instances
+  const header = box('mk-frag-summary', fragmentSummary(clip), '  →  (' + at.x + ', ' + at.y + ')')
+  const review = copyReview(ctx, clip.instances, { header, roster: true, links: clip.links.length > 0 })
+  const modal = dialog(ctx, w('Копирование', 'Duplicate'), review.body, async () => {
+    const options = review.read()
+    return options ? perform(options, modal) : false
+  }, { cls: 'mk-frag-dialog', ok: w('Вставить', 'Paste'), extra: review.extra, focus: review.focus })
+  modal.dataset.maker = 'fragment-copy'
+  return modal
+}
+
+// Standalone entity editors can keep their layer, access and team controls.
+// All copy entry points share ID reservation, issue focus and ownership review.
+export function copyReview(ctx, bundle, config = {}) {
   const rows = [...bundle.rows.values()]
   const gear = rows.length - bundle.people.size
   const mutable = rows.some(item => Object.keys(item.partial).length)
   const members = rows.some(item => item.member && bundle.people.has(item.id))
   const choices = suggestCopies(ctx.source, bundle)
   const options = { choices }
-  const header = box('mk-frag-summary', fragmentSummary(clip), '  →  (' + at.x + ', ' + at.y + ')')
-  const body = stack(header)
+  const body = stack(config.header)
   body.setAttribute('translate', 'no')
   const detail = span('mk-muted')
   const settings = box('mk-frag-options')
@@ -30,6 +41,7 @@ export function duplicateDialog(ctx, clip, at, perform) {
     field.control.dataset.clone = key
     field.control.onchange = () => {
       options[key] = field.value
+      config.change?.(key, field.value)
       refresh()
     }
     settings.append(field.node)
@@ -46,8 +58,8 @@ export function duplicateDialog(ctx, clip, at, perform) {
   if (gear) option('inventory', w('Скопировать инвентарь', 'Copy inventory') + ' · ' + gear,
     w('У каждой вещи будет новый ID. Владельцем станет копия героя, добавленная в состав.',
       'Each item gets a new ID. Its owner will be the new hero, added to the roster.'))
-  if (members) option('members', w('Добавить копии участников в состав', 'Add copies of participants to the roster'))
-  if (clip.links.length) option('links', w('Скопировать переходы порталов', 'Copy portal connections'),
+  if (members && config.roster) option('members', w('Добавить копии участников в состав', 'Add copies of participants to the roster'))
+  if (config.links) option('links', w('Скопировать переходы порталов', 'Copy portal connections'),
     w('Связи с другой картой получат новые ID. Без галочки копируются только входы.',
       'Links to another board get new IDs. Leave off to copy only the doorways.'))
   body.append(settings)
@@ -76,7 +88,13 @@ export function duplicateDialog(ctx, clip, at, perform) {
   for (const item of rows) {
     const { id: key, partial } = item
     const choice = choices.get(key)
-    const id = input(choice.id), label = input(choice.label)
+    const primary = config.primary?.key === key ? config.primary : null
+    const id = primary?.id || input(choice.id), label = primary?.label || input(choice.label)
+    if (primary) {
+      if (primary.useSuggestedId) id.value = choice.id
+      label.value = choice.label
+      choices.set(key, { id: id.value, label: label.value })
+    }
     id.dataset.cloneId = key
     label.dataset.cloneLabel = key
     id.maxLength = label.maxLength = 256
@@ -86,7 +104,8 @@ export function duplicateDialog(ctx, clip, at, perform) {
     const state = span('mk-clone-status')
     const article = el('article', 'mk-clone',
       row(el('strong', '', item.label), span('mk-muted', key)),
-      box('mk-clone-fields', labeled('ID', id), labeled(w('Новое имя', 'New name'), label)), warning, state)
+      box('mk-clone-fields', labeled(primary ? w('ID сущности', 'Entity ID') : 'ID', id),
+        labeled(primary?.name || w('Новое имя', 'New name'), label)), warning, state)
     article.dataset.cloneSource = key
     list.append(article)
     fields.set(key, { article, id, label, warning, owner, state, partial })
@@ -115,12 +134,14 @@ export function duplicateDialog(ctx, clip, at, perform) {
       const keep = [], init = []
       for (const [field, def] of Object.entries(partial)) {
         const link = item.entity.relations?.[field]
-        const local = def.relation && !Array.isArray(link) && (bundle.people.has(link) ||
-          options.inventory && bundle.rows.has(link))
-        if (options.state || def.required || local) keep.push(field)
+        const local = def.relation && [link].flat().some(id => bundle.people.has(id) ||
+          options.inventory && bundle.rows.has(id))
+        const chosen = config.primary?.key === key ? config.primary.chosen?.(field) : undefined
+        if (chosen ?? (options.state || def.required || local)) keep.push(field)
         else init.push(field)
       }
       const lines = []
+      if (owner && !choices.has(owner)) lines.push(w('Владелец', 'Owner') + ' · ' + owner)
       if (owner && choices.has(owner)) lines.push(w('Новый владелец', 'New owner') + ' → ' + choices.get(owner).id)
       if (init.length) lines.push(w('Заново', 'Reset') + ' · ' + init.join(', '))
       if (keep.length) lines.push(w('Проверьте', 'Check') + ' · ' + keep.join(', '))
@@ -131,17 +152,15 @@ export function duplicateDialog(ctx, clip, at, perform) {
     return issues
   }
   refresh()
-  const modal = dialog(ctx, w('Копирование', 'Duplicate'), body, async () => {
-    const errors = refresh()
-    if (errors.size) {
+  return {
+    body, refresh, extra: [rows.length ? reset : null, issuesLabel],
+    focus: settings.querySelector('input') || list.querySelector('input'),
+    read() {
+      const errors = refresh()
+      if (!errors.size) return options
       query.value = ''
       refresh()
       fields.get(errors.keys().next().value).article.querySelector('[aria-invalid=true]').focus()
-      return false
-    }
-    return perform(options, modal)
-  }, { cls: 'mk-frag-dialog', ok: w('Вставить', 'Paste'), extra: [rows.length ? reset : null, issuesLabel],
-    focus: settings.querySelector('input') || list.querySelector('input') })
-  modal.dataset.maker = 'fragment-copy'
-  return modal
+    },
+  }
 }

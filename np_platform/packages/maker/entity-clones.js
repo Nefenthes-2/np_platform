@@ -102,22 +102,24 @@ function mappedLink(bundle, mapping, id) {
   return id
 }
 
-function copyValues(bundle, row, mapping, state) {
-  const instance = copy(row.entity)
+function copyValues(bundle, row, mapping, state, prepared) {
+  const instance = copy(prepared ?? row.entity)
+  const linkTo = id => prepared && id === row.id ? id : mappedLink(bundle, mapping, id)
   const { fields, relations } = instance
-  if (!state) {
+  if (!state && !prepared) {
     for (const [name, def] of entries(row.partial)) {
       if (!def.required && !def.relation && own(fields, name)) delete fields[name]
     }
   }
   for (const [key, link] of entries(relations)) {
-    const required = get(row.partial, key)?.required
-    const skip = !state && !required && key !== row.info.ownerField
+    const spec = get(row.partial, key)
+    const required = spec?.required
+    const skip = spec && !state && !prepared && !required && key !== row.info.ownerField
     if (Array.isArray(link)) {
       const ids = link.filter(id => !skip || mapping.has(id))
-      set(relations, key, ids.map(id => mappedLink(bundle, mapping, id)).filter(id => id != null))
+      set(relations, key, ids.map(linkTo).filter(id => id != null))
     } else {
-      const next = skip && !mapping.has(link) ? null : mappedLink(bundle, mapping, link)
+      const next = skip && !mapping.has(link) ? null : linkTo(link)
       check(!required || next != null, row.label + ' · ' + key + ' · ' +
         word('Для обязательной связи включите копирование инвентаря.',
           'Copy inventory to keep this required link.'))
@@ -125,7 +127,7 @@ function copyValues(bundle, row, mapping, state) {
       else set(relations, key, next)
     }
   }
-  if (row.info.ownerField) {
+  if (row.info.ownerField && !bundle.people.has(row.id)) {
     const owner = mapping.get(bundle.items.get(row.id))
     check(owner, word('У предмета нет нового владельца.', 'The item needs a new owner.'))
     set(group(instance, 'relations'), row.info.ownerField, owner)
@@ -148,8 +150,9 @@ export function cloneInstances(source, bundle, options = {}) {
   const prepared = []
   for (const [key, id] of mapping) {
     const row = bundle.rows.get(key)
-    const entity = copyValues(bundle, row, mapping, options.state)
-    const ui = { ...copy(row.info), label: choices.get(key).label.trim() }
+    const custom = options.edited?.get(key)
+    const entity = copyValues(bundle, row, mapping, options.state, custom?.entity)
+    const ui = { ...copy(custom?.ui ?? row.info), label: choices.get(key).label.trim() }
     prepared.push({ id, ui, entity, hidden: row.hidden })
   }
   for (const { id, ui, entity, hidden } of prepared) {
@@ -164,6 +167,7 @@ export function cloneInstances(source, bundle, options = {}) {
   for (const id of bundle.people) {
     if (!owners.has(id) && !(options.members && bundle.rows.get(id).member)) continue
     const next = mapping.get(id)
+    if (options.include) { options.include(source, next); continue }
     const assignments = new Map(teamAssignments(scene, next).map(([name, mode]) =>
       [name, mode.teams.findIndex(team => list(team?.members).includes(id))]))
     setMembership(scene, next, true, assignments)

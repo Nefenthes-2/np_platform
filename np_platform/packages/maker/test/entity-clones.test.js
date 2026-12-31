@@ -132,3 +132,31 @@ test('Копия копии продолжает ряд, самодостато�
   assert.equal(freeName(keys, 'brigade-19-2'), 'brigade-19-3')
   assert.equal(freeName(keys, 'Ира 2', ' '), 'Ира 4')
 })
+test('Одна вещь в каталоге сохраняет действующего владельца без второго героя', async () => {
+  const source = await example('expedition')
+  const bundle = capture(source, ['sabre'])
+  const owner = source.campaign.entities.sabre.relations.хозяин
+  const mapping = cloneInstances(source, bundle, { state: true })
+  assert.equal(mapping.size, 1)
+  assert.equal(source.campaign.entities['sabre-2'].relations.хозяин, owner)
+  assert.equal(source.campaign.entities.sabre.relations.хозяин, owner)
+  assert.deepEqual(inspect(source).errors, [])
+})
+
+test('У отдельной копии ручная ссылка на оригинал и новый владелец вещей', async () => {
+  const source = await example('expedition')
+  const bundle = capture(source, ['ira'])
+  const entity = copy(source.campaign.entities.ira)
+  entity.relations.напарник = 'ira'
+  entity.fields.сила = 5
+  const edited = new Map([['ira', { entity }]])
+  const mapping = cloneInstances(source, bundle, { inventory: true, edited })
+  const id = mapping.get('ira')
+  const result = inspect(source)
+  assert.deepEqual(result.errors, [])
+  assert.equal(result.entities[id].fields.сила, 5)
+  assert.equal(result.entities[id].fields.напарник, 'ira')
+  assert.equal(result.entities[id].fields.надето, mapping.get('sabre'))
+  assert.equal(result.entities[mapping.get('sabre')].fields.хозяин, id)
+  assert.deepEqual(source.campaign.entities.ira, bundle.rows.get('ira').entity)
+})

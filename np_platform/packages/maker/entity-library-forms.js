@@ -8,7 +8,7 @@ import {
 import { boardSource } from './atlas.js'
 import { placedSelection, placeInstance } from './map-catalog.js'
 import { captureInstances, cloneInstances } from './entity-clones.js'
-import { duplicateDialog } from './fragment-dialog.js'
+import { copyReview, duplicateDialog } from './fragment-dialog.js'
 import { word as w } from './map-words.js'
 import { valueControl } from './script-controls.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
@@ -436,11 +436,11 @@ export function openEntityLibrary(ctx, target, templateId) {
   return modal
 }
 
-function initialEditors(source, inspection, sample, target, fixed) {
+function initialEditors(source, inspection, sample, target, fixed, individual) {
   const { schema } = inspection
   // A package can supply the enum or structure used by a required field.
   const effective = { rules: schema }
-  const main = [], optional = [], readers = []
+  const main = [], optional = [], readers = [], switches = new Map()
   for (const [name, def] of entries(get(schema.types, sample.entity.type)?.fields)) {
     if (def.computed || own(fixed, name)) continue
     const initial = def.relation ? initialLink(sample, name) : get(sample.entity.fields, name)
@@ -482,6 +482,10 @@ function initialEditors(source, inspection, sample, target, fixed) {
       }
       linkHint()
     }
+    if (use && explicit && own(individual, name)) {
+      use.control.checked = false
+      switches.set(name, { use, sync })
+    }
     if (use) use.control.onchange = sync
     sync()
     const control = box('mk-library-field',
@@ -515,6 +519,13 @@ function initialEditors(source, inspection, sample, target, fixed) {
     el('summary', '', 'Значения из типа · ' + optional.length), stack(optional)) : null
   return {
     node: stack(fieldSearch([...main, ...optional], more), main, more),
+    takeValues(value) {
+      for (const { use, sync } of switches.values()) {
+        use.control.checked = value
+        sync()
+      }
+    },
+    chosen: name => switches.get(name)?.use.value,
     read() {
       const result = { fields: Object.create(null), relations: Object.create(null) }
       for (const read of readers) read(result)
@@ -556,7 +567,14 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
   const keepArt = artworkChoice(source, sample, target)
   const access = instancePolicy(source, sample, target)
   const fixed = destination?.fields || markerCoordinates(source, target)
-  const fields = initialEditors(source, inspection, sample, target, fixed)
+  const clone = target === undefined && sample.kind === 'entities'
+  const bundle = clone && captureInstances(source, inspection, {}, [sample.id])
+  const fields = initialEditors(source, inspection, sample, target, fixed, bundle && bundle.rows.get(sample.id).partial)
+  const review = clone && copyReview(ctx, bundle, {
+    primary: { key: sample.id, id: key, label, name: w('Имя сущности', 'Entity name'), chosen: fields.chosen },
+    change(name, value) { if (name === 'state') fields.takeValues(value) },
+  })
+  if (review) fields.node.addEventListener('change', review.refresh)
   const plan = destination && sample.kind === 'templates' ? linkedSamples(source, inspection, sample) : null
   const linked = plan?.members.length > 1 && command('map-group', 'Создать со связями', 'link',
     () => groupDialog(ctx, inspection, sample, plan, modal, destination))
@@ -567,19 +585,32 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
     'Новая сущность появится в кампании вне карты и состава. Доступ настраивается в карточке.'
   const hidden = sample.hidden === true || list(source.campaign.scene?.hidden).includes(target)
   const modal = dialog(ctx, caption, stack(summary(source, sample),
-    pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node, hint(note),
+    review ? review.body : pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node,
+    !review && hint(note),
     hidden && row(badge('Скрыто целиком'), stack(hiddenHelp())), access.node, fields.node), async () => {
     check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
-    const id = target ?? key.value.trim()
+    const policy = review && review.read()
+    if (review && !policy) return false
+    const id = review ? key.value : target ?? key.value.trim()
     const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value, access: access.read() }
     if (destination) Object.assign(options.fields, fixed)
     const accepted = await verifiedEdit(ctx, modal, (target ? 'Заполнена сущность · ' : 'Создана сущность · ') + id,
       s => {
-        applySample(s, inspection, sample, options)
+        if (review) {
+          // Respect explicitly edited relations (including "self" versus the
+          // source ID). Resolve inventory links after assigning every new ID.
+          const probe = { ...s, campaign: copy(s.campaign) }
+          applySample(probe, inspection, sample, options)
+          const edited = new Map([[sample.id, {
+            entity: probe.campaign.entities[id], ui: probe.campaign.ui.entities[id],
+          }]])
+          cloneInstances(s, bundle, { ...policy, edited })
+        } else applySample(s, inspection, sample, options)
         if (destination) placeInstance(s, inspection, id, destination)
       }, instanceSelection(ctx, id, sample.entity.type, destination))
     if (accepted) parent?.close()
     return accepted
-  }, { cls: 'mk-wide mk-instance', extra: linked, ok: target ? 'Применить' : 'Создать', focus: label })
+  }, { cls: 'mk-wide mk-instance' + (review ? ' mk-frag-dialog' : ''), extra: review ? review.extra : linked,
+    ok: target ? 'Применить' : 'Создать', focus: label })
   label.select()
 }

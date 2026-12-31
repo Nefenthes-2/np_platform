@@ -8,6 +8,9 @@ import { accessDetails, accessPreview, cardAccess, gmOnly, patchAccess, restrict
 import { exportButton, importButton } from './template-forms.js'
 import { isBlankEntity, isBlankType } from './entity-library.js'
 import { blankEntityDialog, blankSection, libraryControls, relationControl, saveTemplateButton } from './entity-library-forms.js'
+import { copyReview } from './fragment-dialog.js'
+import { captureInstances, cloneInstances } from './entity-clones.js'
+import { word as w } from './map-words.js'
 import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
 import { assignmentFields } from './team-forms.js'
@@ -51,7 +54,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   let n = 1
   while (all.has('e' + n)) n++
   const key = input('e' + n)
-  const label = input(duplicate ? entityLabel(source, duplicate) + ' · копия' : '', 'Например, Ира')
+  const label = input('', 'Например, Ира')
   const target = select(layers(source).map(l => [l.key, l.title]), 'campaign')
   const player = toggle('Добавить в состав участников', true)
   const teams = assignmentFields(ctx)
@@ -80,13 +83,68 @@ export function entityDialog(ctx, preferred, duplicate) {
     fields.append(stack(fieldSearch(rows), rows))
   }
   type.onchange()
-  dialog(ctx, duplicate ? 'Копия сущности' : 'Новая сущность',
+  if (duplicate) {
+    const bundle = captureInstances(source, inspection, {}, [duplicate])
+    let previous = player.value
+    if (entityInfo(source, duplicate)?.ownerField) {
+      player.control.disabled = true
+      player.control.checked = false
+      player.control.onchange()
+    }
+    const review = copyReview(ctx, bundle, {
+      primary: { key: duplicate, id: key, label, name: w('Подпись', 'Label'), useSuggestedId: true },
+      change(name, value) {
+        if (name !== 'inventory') return
+        if (value) previous = player.value
+        player.control.disabled = value
+        player.control.checked = value || previous
+        player.control.onchange()
+      },
+    })
+    const modal = dialog(ctx, 'Копия сущности',
+      stack(pair(labeled('Тип', type), labeled('Слой', target)), review.body,
+        row(player.node, hidden.node), teams.node, accessDetails(access)), async () => {
+        const options = review.read()
+        if (!options) return false
+        const candidate = copy(source)
+        const added = cloneInstances(candidate, bundle, { ...options, include: teams.include })
+        const id = added.get(duplicate)
+        const scene = candidate.campaign.scene
+        if (player.value && !list(scene.participants).includes(id)) teams.include(candidate, id)
+        setHidden(scene, id, hidden.value)
+        patchAccess(candidate.campaign.ui.entities[id], access.read())
+        const layer = layers(candidate).find(l => l.key === target.value)
+        check(layer, w('Выберите слой.', 'Choose a layer.'))
+        if (layer.key !== 'campaign') {
+          const records = candidate.campaign.entities
+          for (const key of added.values()) {
+            set(group(layer.data, 'entities'), key, records[key])
+            delete records[key]
+          }
+        }
+        const body = modal.querySelector('.mk-modal-body')
+        body.inert = true
+        try {
+          const checked = await ctx.api.inspect(candidate)
+          if (ctx.source !== source || !modal.open || !modal.isConnected) return false
+          check(checked?.errors?.length === 0, checked?.errors?.[0]?.message || w('Проверьте значения и связи.', 'Check values and links.'))
+          ctx.edit('Создана сущность · ' + id, draft => {
+            draft.campaign = candidate.campaign
+            if (layer.key !== 'campaign')
+              layers(draft).find(l => l.key === layer.key).data.entities = layer.data.entities
+          }, { page: 'entities', id, layer: layer.key, type: type.value }, checked)
+        } finally { body.inert = false }
+      }, { ok: 'Создать', focus: label, cls: 'mk-frag-dialog', extra: review.extra })
+    modal.dataset.maker = 'entity-copy'
+    return modal
+  }
+  dialog(ctx, 'Новая сущность',
     stack(pair(labeled('Тип', type), labeled('Слой', target)), pair(labeled('ID сущности', key), labeled('Подпись', label)),
       row(player.node, hidden.node), teams.node, fields, accessDetails(access)),
     () => {
       const id = projectKey(key.value.trim())
       check(!all.has(id), 'ID уже используется. Для замены выберите сущность и нужный слой.')
-      const entity = duplicate ? copy(all.get(duplicate).entity) : { type: type.value }
+      const entity = { type: type.value }
       for (const { name, def, editor } of editors) {
         if (editor.control?.value === '' && !def.relation && def.type !== 'String') continue
         writeValue(entity, name, def, editor.read())
@@ -95,7 +153,7 @@ export function entityDialog(ctx, preferred, duplicate) {
       ctx.edit('Создана сущность · ' + id, s => {
         const layer = layers(s).find(l => l.key === target.value)
         set(group(layer.data, 'entities'), id, entity)
-        const meta = duplicate ? copy(entityInfo(s, duplicate) || {}) : {}
+        const meta = {}
         meta.label = label.value.trim() || id
         patchAccess(meta, patch)
         set(group(s.campaign, 'ui', 'entities'), id, meta)
