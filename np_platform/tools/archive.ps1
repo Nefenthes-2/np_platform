@@ -86,6 +86,7 @@ $walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -F
 if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
 $platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platform-zones.js', 'desktop/smoke-platform-graph.js',
+    'desktop/calibration-sample.js', 'desktop/smoke-platform-calibration.js', 'desktop/smoke-platform-fragments.js',
     'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
     'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
@@ -95,6 +96,14 @@ $makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desk
     'desktop/maker-english.js', 'desktop/maker-english-guide.js',
     'desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
     'desktop/smoke-maker.js', 'packages/maker/portal-focus.js', 'packages/maker/pack-selection.js', 'packages/maker/map-layers.js',
+    'packages/maker/board.js', 'packages/maker/chart.js', 'packages/maker/entities.js', 'packages/maker/entity-clones.js',
+    'packages/maker/calibration-paint.js', 'packages/maker/calibration-stage.js', 'packages/maker/calibration-panel.js',
+    'packages/maker/calibration.css', 'packages/maker/grid-forms.js', 'packages/maker/grid-lines.js',
+    'packages/maker/map-adjustment.js', 'packages/maker/map-calibration.js', 'packages/maker/map-resize.js',
+    'packages/maker/map-render.js', 'packages/maker/map-words.js', 'packages/maker/map.js', 'packages/maker/map-fragment.js',
+    'packages/maker/fragment-actions.js', 'packages/maker/fragment-dialog.js', 'packages/maker/fragment-preview.js',
+    'packages/maker/fragment-selection.js', 'packages/maker/fragment-surface.js', 'packages/maker/fragment-ui.js',
+    'packages/maker/fragments.css', 'packages/maker/style.css', 'packages/maker/ui.js', 'packages/maker/view.js',
     'packages/maker/inspector-cell.js', 'packages/maker/inspector-draft.js', 'packages/maker/inspector-en.js',
     'packages/maker/inspector-fields.js', 'packages/maker/inspector-group.js', 'packages/maker/inspector-values.js',
     'packages/maker/inspector.css', 'packages/maker/selection.js', 'packages/maker/selection-ui.js',
@@ -108,7 +117,7 @@ $makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desk
 $tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js', 'packages/runner/ui/portal-vote.css',
     'packages/runner/locales/portal.js', 'packages/runner/src/picture-ids.js', 'packages/runner/ui/preferences.css',
     'packages/runner/locales/library.js', 'packages/runner/locales/web.js', 'packages/runner/locales/generator.js',
-    'packages/runner/ui/map-layers.js', 'packages/runner/ui/map-layers.css', 'packages/runner/locales/map-layers.js',
+    'packages/runner/ui/terrain.js', 'packages/runner/ui/map-layers.js', 'packages/runner/ui/map-layers.css', 'packages/runner/locales/map-layers.js',
     'packages/runner/ui/player-view.js', 'packages/runner/ui/player-view.css', 'packages/runner/locales/player-view.js',
     'packages/runner/ui/turn-feedback.js', 'packages/runner/ui/turn-feedback.css', 'packages/runner/locales/turn-feedback.js',
     'desktop/workshop.js', 'desktop/workshop-catalog.js', 'desktop/workshop-layer.js',
@@ -130,6 +139,8 @@ $projectModules = @('desktop/catalog.js', 'desktop/library.js', 'desktop/library
     'examples/loot.json', 'examples/art/loot.svg', 'examples/farhex.json', 'examples/art/farhex.svg',
     'examples/watch5.json', 'examples/art/watch5.svg', 'packages/project/src/portals.js',
     'packages/shared/blank-en.js', 'packages/shared/library-en.js', 'packages/shared/appearance.js', 'packages/shared/generator-en.js',
+    'packages/shared/map-fit.js', 'packages/project/src/maps.js', 'packages/engine/src/map.js',
+    'packages/engine/src/fields.js', 'packages/engine/src/fog.js',
     'packages/shared/portal-network.js', 'packages/shared/zone-layers.js', 'packages/engine/src/layers.js',
     'packages/engine/src/portals.js', 'packages/engine/src/zone-events.js', 'packages/engine/src/zone-state.js',
     'packages/engine/src/zone-view.js', 'packages/project/blank-type.js', 'packages/project/src/blank-project.js',
@@ -209,7 +220,7 @@ if ($WebBuild) {
         $webSample = Get-FileHash -LiteralPath (Join-Path $webDir $sample) -Algorithm SHA256
         if ($winSample.Hash -ne $webSample.Hash) { throw "Windows and web builds differ for $sample" }
     }
-    foreach ($asset in ($projectModules + $tableModules + @('examples/relay.json', 'examples/art/relay.svg', 'packages/runner/ui/terrain.js',
+    foreach ($asset in ($projectModules + $tableModules + @('examples/relay.json', 'examples/art/relay.svg',
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
         'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
         'desktop/room-services.js', 'desktop/party-state.js', 'desktop/host-transfer.js',

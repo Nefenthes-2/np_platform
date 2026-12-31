@@ -2,9 +2,13 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
-**NP Platform 0.9.60** opens with a main menu. Start **Maker** to write a campaign, or choose **Runner → New game** to play locally, host a room or join a group. The **Maker** or **Runner** button at the top left takes you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
+**NP Platform 0.9.61** opens with a main menu. Start **Maker** to write a campaign, or choose **Runner → New game** to play locally, host a room or join a group. The **Maker** or **Runner** button at the top left takes you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
 
-**New in 0.9.60.** Select a piece and then an empty cell in Maker. The [inspector](np_platform/packages/maker/INSPECTOR.md) follows the selection immediately. Ctrl-click to edit a common field across pieces. [Pan with the mouse wheel held down](np_platform/packages/maker/CAMERA.md) even with a brush active. In Runner, use Players to check a guest’s view. Enable repeated placement in the creation panel and press Esc to finish. The [new illustrated lessons](np_platform/docs/GUIDES.md#новые-уроки-0960) are available offline.
+**New in 0.9.61.** In Maker, open Grid → [Align grid](np_platform/packages/maker/CALIBRATION.md). Mark two intersections five cells apart along both axes. Inspect the far edge, pieces and zones before applying. [Map layers](np_platform/packages/maker/CAMERA.md) lets you adjust the grid opacity and hide coordinate labels independently.
+
+To [copy part of a board](np_platform/packages/maker/FRAGMENTS.md), Shift-drag a box from empty space in the selection tool, choose layers and press Ctrl+C, then Ctrl+V. Press Enter to confirm the location. You can copy a hero’s inventory and current field values independently. The [offline guide](np_platform/docs/GUIDES.md#новые-уроки-0961) includes a printable sample map.
+
+**Selection and controls.** Select a piece and then an empty cell in Maker. The [inspector](np_platform/packages/maker/INSPECTOR.md) follows the selection immediately. Ctrl-click to edit a common field across pieces. [Pan with the mouse wheel held down](np_platform/packages/maker/CAMERA.md) even with a brush active. In Runner, use Players to check a guest’s view. Enable repeated placement in the creation panel and press Esc to finish. The [new illustrated lessons](np_platform/docs/GUIDES.md#новые-уроки-0960) are available offline.
 
 Search for **0.9.51** in the campaign library to play [Одна находка на двоих](np_platform/docs/LOOT.md), [Сад солёного ветра](np_platform/docs/FARHEX.md) or [Соляной дозор](np_platform/docs/WATCH5.md). Their illustrated lessons start at `#lt51-open`, `#fh51-start` and `#w551-open` in the offline guide.
 
@@ -18,7 +22,7 @@ In Maker, drag a piece with the left mouse button. In Runner, hover over a piece
 
 - In the [GM workshop](np_platform/docs/WORKSHOP.md), start with a ruleset and an empty table. Turn an `empty_0` placeholder into a character, keep a custom template for this save, and preview a new damage formula. To continue elsewhere, take the base `.npprj` and its matching `.npsave`.
 - Open the [Sketchbook](np_platform/packages/runner/PAPER.md) for a shared map, private notes or a drawing for selected seats. Drawings stay in the current room.
-- Use [Guides](np_platform/docs/GUIDES.md) or `guides/index.html` in the packaged app for a searchable illustrated collection. The 0.9.60 walkthrough starts at `#np9-start`. See `#t95-open` for a blank table and `#t95-import` for character files.
+- Use [Guides](np_platform/docs/GUIDES.md) or `guides/index.html` in the packaged app for a searchable illustrated collection. The 0.9.61 walkthrough starts at `#np9-start`. See `#t95-open` for a blank table and `#t95-import` for character files.
 
 - Press **F5** in Maker for a [disposable playtest](np_platform/packages/maker/PREVIEW.md). Export a `.npprj`, then open it in Runner with **Your campaign**.
 - The GM can [paint terrain, place copies and edit groups](np_platform/packages/runner/WORLD-PALETTE.md). The room owner can [hand the GM role to a participant](np_platform/packages/runner/LEADERSHIP.md) while retaining file controls.
