@@ -99,6 +99,7 @@ export function stamp(build, state, schema, cmd, live, receipts, created) {
 function erase(build, state, actors, live, receipts) {
   const erased = new Set(actors)
   requireThat(actors.every(id => build.created?.has(id)), 'ERASE', 'Можно удалить только созданные в партии копии')
+  requireThat(!state.modifiers?.some(row => erased.has(row.actor)), 'ERASE', 'Сначала снимите поправки с листа копии')
   requireThat(!state.rulings?.some(row => erased.has(row.actor)), 'ERASE', 'Сначала удалите записи ведущего с листа копии')
   if (live) {
     // remove может обнулить необязательную ссылку или сократить коллекцию.

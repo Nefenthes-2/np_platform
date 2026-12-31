@@ -105,7 +105,7 @@ function makeSession(build, live, limits) {
         brush(user, cmd, true)
         return { ok: true }
       }
-      if (cmd.kind === 'portal' || (cmd.kind === 'set' && cmd.expression !== undefined)) {
+      if (cmd.kind === 'portal' || cmd.kind === 'modifier' || (cmd.kind === 'set' && cmd.expression !== undefined)) {
         requireThat(user === GM, 'FORBIDDEN', 'Только для ведущего')
         const candidate = draft(live, cmd.kind, undefined, { preview: true })
         execute(build, candidate, user, cmd)
@@ -136,8 +136,10 @@ function makeSession(build, live, limits) {
       }
       requireThat(cmd.kind === 'action')
       const prepared = preview(build, observed, user, cmd)
-      if (needsStep(prepared)) rehearse(user, cmd, prepared)
-      return { ok: true, costs: prepared.costs }
+      if (needsStep(prepared) || prepared.point) rehearse(user, cmd, prepared)
+      const result = { ok: true, costs: prepared.costs }
+      if (prepared.point?.applied && !prepared.point.hidden) result.modifier = prepared.point.applied
+      return result
     } catch (error) {
       return failure(user, error)
     }

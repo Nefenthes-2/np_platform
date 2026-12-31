@@ -1,4 +1,5 @@
 import { fieldMeta } from './fields.js'
+import { publicModifier } from './modifiers.js'
 
 // После публикации запись неизменна. Для следующих получателей не нужно
 // обходить отчёты каждого шага ещё раз. В кэше нет пользовательских прав.
@@ -47,7 +48,7 @@ export function deltas(build, entry) {
   return changes
 }
 
-export function publicEntry(build, entities, entry, user, filtered) {
+export function publicEntry(build, entities, entry, user, filtered, state) {
   const changes = deltas(build, entry).filter(({ id, field }) => {
     if (entities[id]?.fieldInfo[field]?.type !== 'Number') return false
     if (!filtered) return true
@@ -55,5 +56,7 @@ export function publicEntry(build, entities, entry, user, filtered) {
       (!item.players || item.players.includes(user)))
   })
   const summary = travel.has(entry) ? { ...entry.public, travel: true } : entry.public
+  const modifier = entry.modifier && publicModifier(entry, entities, user, state)
+  if (modifier) return changes.length ? { ...summary, changes, modifier } : { ...summary, modifier }
   return changes.length ? { ...summary, changes } : summary
 }

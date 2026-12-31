@@ -3,11 +3,13 @@ import { allowedFor, fieldReader, GM } from './fields.js'
 import { address, cards, level, privateNames } from './access.js'
 import { knowledge } from './fog.js'
 import { deltas } from './journal.js'
+import { configureModifiers, modifierReaders } from './modifiers.js'
 
 export function configureAudience(build, schema) {
   const { scene, ui } = build
   const restricted = meta => level(meta.visibility) !== 'public'
-  build.access = Object.values(ui?.entities ?? {}).some(e => restricted(e) || e.inventoryVisibility !== undefined) ||
+  configureModifiers(build, schema)
+  build.access = !!build.modifierPoints || Object.values(ui?.entities ?? {}).some(e => restricted(e) || e.inventoryVisibility !== undefined) ||
     Object.values(ui?.fields ?? {}).some(group => Object.values(group).some(restricted)) ||
     Object.values(ui?.actions ?? {}).some(restricted)
   const owners = new Map()
@@ -87,7 +89,8 @@ export function recordWitnesses(build, before, live) {
   const restricted = restrictedEntry(build, entry) || level(action?.visibility) !== 'public' ||
     entry.refs.some(id => level(build.ui?.entities?.[id]?.visibility) !== 'public')
   const changes = deltas(build, entry)
-  if (!restricted && !changes.length) return
+  const shared = entry.modifier && entry.modifier.visibility !== 'gm'
+  if (!restricted && !changes.length && !shared) return
   const players = before.fog && !before.fog.manualOnly
     ? new Set([...before.fog.sources.values()].map(s => s.player))
     : new Set(Object.values(before.state.assignments))
@@ -101,6 +104,7 @@ export function recordWitnesses(build, before, live) {
       viewers.push({ player, start, end })
   }
   if (restricted) entry.witnesses = viewers.map(t => t.player)
+  if (shared) entry.modifierReaders = modifierReaders(build, entry, viewers)
   // Проверка текущего листа сама по себе раскрыла бы старое значение
   // формулы, если в тот момент её источник был за туманом.
   if (!changes.length) return

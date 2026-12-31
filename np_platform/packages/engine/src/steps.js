@@ -4,6 +4,7 @@ import { GM, checkControl, fieldAllowed, offers, visible } from './view.js'
 import { argumentIds } from './actions.js'
 import { resolveTargets } from './access.js'
 import { shownCosts } from './costs.js'
+import { prepareModifier, ruleArgs } from './modifiers.js'
 import { freeCell, afterStep, directionsFor } from './map.js'
 import { isHex, hexDistance } from '../grid.js'
 import { visiblyFull } from './stacks.js'
@@ -138,7 +139,8 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
     if (user === GM) throw new Refusal('CELL', 'Клетка недоступна')
     throw new Refusal('RULE', refusal)
   }
-  const result = world.check(actor, name, args, scriptMap(build.scene.map, world, actor))
+  const bound = ruleArgs(prepared.point, args)
+  const result = world.check(actor, name, bound, scriptMap(build.scene.map, world, actor))
   if (!result.ok) {
     // Сохраняем LIMIT до выхода из перебора, чтобы не повторять
     // исчерпавший бюджет расчёт для каждой оставшейся клетки.
@@ -157,7 +159,7 @@ export function accepts(build, state, user, prepared, actor, args, { charges, tr
   if (user === GM) return { args, costs: result.costs }
   const prices = result.costs.filter(({ id, field }) =>
     !state.hidden.includes(id) && fieldAllowed(build, state, user, id, build.script.entities[id].type, field))
-  const costs = shownCosts(build, state, user, prepared, actor, args, prices)
+  const costs = shownCosts(build, state, user, prepared, actor, bound, prices)
   return prices.length === costs.length ? { args, costs } : { args, costs, prices }
 }
 
@@ -176,7 +178,15 @@ function target(build, live, user, prepared, actor, args, charges, known) {
 }
 
 export function preview(build, live, user, cmd, charges) {
-  return target(build, live, user, prepare(build, live, user, cmd), cmd.actor, cmd.args ?? {}, charges)
+  const prepared = prepare(build, live, user, cmd)
+  if (build.modifierPoints) {
+    prepared.point = prepareModifier(build, live, user, cmd)
+    // Подбор имени служебного аргумента должен давать тот же отказ, что
+    // неизвестный параметр. Ведущий получит точное пояснение.
+    if (prepared.point) requireThat(!prepared.offer.via && !Object.hasOwn(cmd.args ?? {}, prepared.point.param),
+      user === GM ? 'MODIFIER' : 'RULE', user === GM ? 'Значение проверки задаёт ведущий' : refusal)
+  }
+  return target(build, live, user, prepared, cmd.actor, cmd.args ?? {}, charges)
 }
 
 export function argsFor(input, args, x, y) {

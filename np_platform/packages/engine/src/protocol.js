@@ -66,6 +66,7 @@ const commands = {
   undoBrush: [],
   mark: ['x', 'y', 'text'],
   ruling: ['actor', 'slot', 'card'],
+  modifier: ['actor', 'action', 'by'],
   apply: ['actor', 'status'],
   clear: ['actor', 'status'],
   tick: ['actor'],
@@ -85,6 +86,7 @@ export function envelope(request) {
     : kind === 'batch' ? ['field', 'value', 'expression']
     : kind === 'set' ? ['value', 'expression']
     : kind === 'ruling' ? ['change']
+    : kind === 'modifier' ? ['reason', 'visibility']
     : kind === 'cells' ? ['args', 'cells'] : kind === 'mark' ? ['shared'] : []
   requireThat(Object.keys(request).every(key => keys.includes(key) || optional.includes(key)) &&
     keys.every(key => Object.hasOwn(request, key) || (kind === 'action' && key === 'args')))
@@ -96,6 +98,7 @@ export function envelope(request) {
   if (Object.hasOwn(request, 'actor')) requireThat(token(request.actor))
   if (['action', 'route', 'cells'].includes(kind))
     requireThat(token(request.action) && record(request.args ?? {}) && request.args !== null)
+  if (kind === 'modifier') requireThat(token(request.action))
   if (kind === 'mode') requireThat(token(request.mode))
   if (kind === 'portal') requireThat(token(request.id) && typeof request.accept === 'boolean')
   if (kind === 'clear') requireThat(token(request.status))

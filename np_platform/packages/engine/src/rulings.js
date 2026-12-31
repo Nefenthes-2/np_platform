@@ -1,4 +1,5 @@
 import { counter, record, requireThat, token } from './protocol.js'
+import { attachModifiers } from './modifiers.js'
 
 // A ruling belongs to the table. Its free text never becomes NP Script.
 // Rebuilding this list from history must not execute a second adjustment.
@@ -58,7 +59,8 @@ export function verifyAdjustment(entry) {
     changes[0].before + change.by === changes.at(-1).after
 }
 
-export function attachRulings(entities, state, gm) {
+export function attachRulings(entities, state, gm, build, user) {
+  attachModifiers(build, state, entities, user)
   for (const { actor, slot, card } of state.rulings ?? []) {
     if (!Object.hasOwn(entities, actor)) continue
     const entity = entities[actor]

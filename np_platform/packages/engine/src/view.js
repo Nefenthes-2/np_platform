@@ -150,12 +150,12 @@ export function projectView(build, live, sessionId, user) {
           !allowedFor(state, user, entry.command.actor, build.ui?.actions?.[entry.command.action]?.visibility)) return []
       const filtered = entry.disclosed !== undefined || build.atlas || state.sight || build.owners.size ||
         build.conditionalPieces || (build.filterBrush && entry.revision >= build.filterBrush)
-      return [publicEntry(build, entities, entry, user, filtered)]
+      return [publicEntry(build, entities, entry, user, filtered, state)]
     }),
   }
   if (mode.teams && view.turns.current !== null) view.turns.team = teamView(mode, state, user)
   attachPanels(build.ui, entities, state.mentions)
-  attachRulings(entities, state, gm)
+  attachRulings(entities, state, gm, build, user)
   if (view.map) {
     if (build.board) view.map.board = build.board
     attachZones(view, build, state, gm)

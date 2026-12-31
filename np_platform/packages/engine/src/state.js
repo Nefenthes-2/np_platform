@@ -25,6 +25,7 @@ import { noteTravel } from './journal.js'
 import { saveMemory, saveMaterials, loadMaterials } from './exploration.js'
 import { markCell, validateMarks } from './marks.js'
 import { verifyAdjustment } from './rulings.js'
+import { verifyModifier } from './modifiers.js'
 import { validateParameters } from './parameters.js'
 import { replayStacks } from './stacks.js'
 import { isStroke, replayStroke, verifyUndo } from './brushes.js'
@@ -146,6 +147,7 @@ function validateState(build, world, state, schema) {
   for (const [i, entry] of journal.entries()) {
     if (arrivals) admit(active, expected, arrivals.at.get(i))
     requireThat(validEntry(active, schema, entry, i + 1), 'STATE', 'Нарушена последовательность журнала')
+    verifyModifier(expected, entry)
     if (entry.kind === 'undoBrush') {
       verifyUndo(entry, undone)
       undone = undefined
@@ -230,6 +232,7 @@ function validateState(build, world, state, schema) {
   if (build.atlas) requireThat(active.board.id === state.board && boardKey(build, world) === state.board,
     'STATE', 'Текущая карта не совпадает с миром или журналом')
   requireThat(isDeepStrictEqual(expected.portal, state.portal), 'STATE', 'Предложение перехода расходится с журналом')
+  requireThat(isDeepStrictEqual(expected.modifiers, state.modifiers), 'STATE', 'Ситуационные поправки расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.rulings, state.rulings), 'STATE', 'Записи на листах расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.marks, state.marks), 'STATE', 'Отметки расходятся с журналом')
   requireThat(isDeepStrictEqual(expected.stacks, state.stacks), 'STATE', 'Группы расходятся с журналом')
@@ -298,7 +301,7 @@ export function open(build, saved, seed, limits) {
 
 export function draft(live, kind, prepared, { preview = false } = {}) {
   const { journal, marks, rulings, ...rest } = live.state
-  const metadataOnly = ['assign', 'hide', 'mark', 'pause', 'modeAccess'].includes(kind) || (kind === 'time' && !live.timed)
+  const metadataOnly = ['assign', 'hide', 'mark', 'pause', 'modeAccess', 'modifier'].includes(kind) || (kind === 'time' && !live.timed)
   const world = metadataOnly ? live.world : prepared ?? live.world.fork()
   const state = { ...structuredClone(rest), journal: preview ? [] : [...journal] }
   if (marks) state.marks = marks

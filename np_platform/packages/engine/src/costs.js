@@ -83,7 +83,11 @@ function inspector(build, state, prepared, actor, args) {
 
   const vars = new Map([['self', new Link(actor)], ['stacks', unknown]])
   if (via?.source) vars.set('source', new Link(via.source))
-  for (const [name, param] of Object.entries(offer.params)) vars.set(name, typed(param, args[name]))
+  for (const [name, param] of Object.entries(offer.params)) {
+    // Закрытый аргумент проверки не должен раскрыться как цена действия.
+    if (prepared.point?.hidden && prepared.point.param === name) continue
+    vars.set(name, typed(param, args[name]))
+  }
 
   function path(name, scope) {
     const [root, ...keys] = name.split('.')

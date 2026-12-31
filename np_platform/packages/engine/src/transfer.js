@@ -205,12 +205,14 @@ function relabelHistory(from, to, history, plan) {
     if (privateAction || privateTarget) {
       delete copy.public
       delete copy.witnesses
+      delete copy.modifierReaders
       delete copy.disclosed
     } else if (entry.public) {
       copy.public = { ...entry.public, text }
       if (closedValues) copy.disclosed = []
       if (noSight) {
         copy.witnesses = []
+        delete copy.modifierReaders
         delete copy.disclosed
       }
     }
@@ -250,6 +252,12 @@ function describeChanges(before, after, next, schema, replaced) {
 
 function migrate(from, to, saved, previous, plan) {
   const replaced = plan?.replaced
+  for (const { kind, command } of saved.journal) {
+    if (kind !== 'modifier') continue
+    const action = command.action
+    compatible(same(from.ui?.actions?.[action]?.modifier, to.ui?.actions?.[action]?.modifier),
+      'Изменилась привязка ситуационной поправки «' + action + '».')
+  }
   const { entities: rows, seed, entityOrder } = saved.world
   const old = previous?.world ?? compileProject(from.script, { state: saved.world })
   const left = old.schema(), right = describeProject(to.script)

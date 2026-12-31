@@ -7,6 +7,7 @@ import { moveClock } from './timers.js'
 import { boardFor, boardKey, validateSize, validateTerrain } from './atlas.js'
 import { markCell, validateMarks } from './marks.js'
 import { adjustment, recordRuling } from './rulings.js'
+import { consumeModifier, recordModifier, ruleArgs } from './modifiers.js'
 import { advance, removeParticipant } from './turns.js'
 import { turnEvents } from './zone-events.js'
 import { scriptMap } from './layers.js'
@@ -47,6 +48,7 @@ export function transition(build, world, state, user, cmd,
   switch (kind) {
     case 'action':
     case 'route': {
+      if (kind === 'action' && state.modifiers) consumeModifier(state, cmd)
       const { actions, movement } = build.modes.get(state.mode)
       requireThat(!actions || actions.includes(cmd.action), 'ACTION', 'Действие недоступно')
       const piece = build.scene.map?.pieces.includes(actor)
@@ -98,6 +100,9 @@ export function transition(build, world, state, user, cmd,
       requireThat(typeof hidden === 'boolean' && hidden !== state.hidden.includes(actor))
       if (hidden) state.hidden.push(actor)
       else state.hidden = state.hidden.filter(id => id !== actor)
+      return {}
+    case 'modifier':
+      recordModifier(build, world, state, cmd, replay)
       return {}
     case 'ruling':
       recordRuling(state, cmd)
@@ -175,6 +180,8 @@ export function describeCommand(build, cmd) {
     case 'set': return label + ' — изменено поле ' + cmd.field
     case 'place': return label + ' — позиция (' + cmd.x + ', ' + cmd.y + ')'
     case 'mark': return (cmd.text ? 'Отметка' : 'Отметка снята') + ' (' + cmd.x + ', ' + cmd.y + ')'
+    case 'modifier': return label + (cmd.by === null ? ' — поправка снята · ' : ' — поправка · ') +
+      (build.ui?.actions?.[cmd.action]?.label ?? cmd.action)
     case 'ruling': return label + (cmd.card ? ' — запись · ' + cmd.card.title : ' — запись снята')
     case 'apply': return label + ' — статус ' + cmd.status
     case 'clear': return label + ' — снят статус ' + cmd.status
@@ -302,7 +309,7 @@ export function execute(build, live, user, cmd, prepared) {
     const { offer } = prepared
     receipts.push(...prepared.receipts)
     if (kind === 'action' && !offer.input?.movement)
-      receipts.push(world.run(actor, action, args, scriptMap(build.scene.map, world, actor)))
+      receipts.push(world.run(actor, action, ruleArgs(prepared.point, args), scriptMap(build.scene.map, world, actor)))
     if (offer.input?.movement) {
       if (kind === 'route') live.index = prepared.index
       else {
@@ -355,6 +362,7 @@ export function execute(build, live, user, cmd, prepared) {
   if (summary) includePrivateRefs(build, refs, receipts)
   const entry = { revision, kind, text, user, command: structuredClone(cmd), receipts, refs }
   if (build.board) entry.board = build.board.id
+  if (prepared?.point?.applied) entry.modifier = prepared.point.applied
   if (motion) entry.motion = motion
   if (prepared?.landing) entry.stackedOn = prepared.landing.others.at(-1)
   if (after !== undefined) entry.after = after
