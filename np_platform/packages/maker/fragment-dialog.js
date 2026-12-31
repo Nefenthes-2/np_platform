@@ -29,7 +29,9 @@ export function copyReview(ctx, bundle, config = {}) {
   const rows = [...bundle.rows.values()]
   const gear = rows.length - bundle.people.size
   const mutable = rows.some(item => Object.keys(item.partial).length)
-  const members = rows.some(item => item.member && bundle.people.has(item.id))
+  const members = rows.filter(item => item.member && bundle.people.has(item.id))
+  const owners = new Set(rows.filter(item => !bundle.people.has(item.id)).map(item => bundle.items.get(item.id)))
+  const allOwners = members.every(item => owners.has(item.id))
   const choices = suggestCopies(ctx.source, bundle)
   const options = { choices }
   const body = stack(config.header)
@@ -46,6 +48,7 @@ export function copyReview(ctx, bundle, config = {}) {
     }
     settings.append(field.node)
     if (note) settings.append(hint(note))
+    return field
   }
   if (mutable || gear) {
     const intro = w('По умолчанию у копий новые значения по правилам типа. Обязательные поля без значения по умолчанию сохранятся.',
@@ -58,7 +61,8 @@ export function copyReview(ctx, bundle, config = {}) {
   if (gear) option('inventory', w('Скопировать инвентарь', 'Copy inventory') + ' · ' + gear,
     w('У каждой вещи будет новый ID. Владельцем станет копия героя, добавленная в состав.',
       'Each item gets a new ID. Its owner will be the new hero, added to the roster.'))
-  if (members && config.roster) option('members', w('Добавить копии участников в состав', 'Add copies of participants to the roster'))
+  const rosterLabel = w('Добавить копии участников в состав', 'Add copies of participants to the roster')
+  const roster = members.length && config.roster && option('members', rosterLabel)
   if (config.links) option('links', w('Скопировать переходы порталов', 'Copy portal connections'),
     w('Связи с другой картой получат новые ID. Без галочки копируются только входы.',
       'Links to another board get new IDs. Leave off to copy only the doorways.'))
@@ -116,6 +120,13 @@ export function copyReview(ctx, bundle, config = {}) {
   }
 
   function refresh() {
+    if (roster) {
+      const forced = !!options.inventory && allOwners
+      roster.control.checked = forced || !!options.members
+      roster.control.disabled = forced
+      roster.node.lastChild.textContent = options.inventory && !allOwners ?
+        w('Добавить и остальных участников', 'Also add the remaining participants') : rosterLabel
+    }
     const issues = copyIssues(ctx.source, bundle, options)
     const search = query.value.trim().toLocaleLowerCase()
     let count = 0

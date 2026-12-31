@@ -436,7 +436,9 @@ export function openEntityLibrary(ctx, target, templateId) {
   return modal
 }
 
-function initialEditors(source, inspection, sample, target, fixed, individual) {
+function initialEditors(source, inspection, sample, target, fixed, bundle) {
+  const individual = bundle && bundle.rows.get(sample.id).partial
+  const policy = { state: false, inventory: false }
   const { schema } = inspection
   // A package can supply the enum or structure used by a required field.
   const effective = { rules: schema }
@@ -451,7 +453,7 @@ function initialEditors(source, inspection, sample, target, fixed, individual) {
     use?.control.setAttribute('aria-label', 'Задать · ' + caption)
     const help = hint('')
     const content = stack()
-    let editor, edited = false
+    let editor, edited = false, picked = false, seed = initial
     const targets = def.relation && linkTargets(source, inspection, sample, name, target)
     function linkHint() {
       if (!targets || content.hidden) return
@@ -471,7 +473,7 @@ function initialEditors(source, inspection, sample, target, fixed, individual) {
       help.textContent = enabled ? '' : 'Из типа · ' + (own(def, 'default') ? display(def.default) : def.type)
       if (!enabled) return
       if (!editor) {
-        editor = def.relation ? relationControl(source, def.type, initial, target, targets) :
+        editor = def.relation ? relationControl(source, def.type, seed, target, targets) :
           valueControl(effective, def.type, explicit ? initial : def.default)
         if (editor.control) editor.control.setAttribute('aria-label', name)
         content.replaceChildren(editor.node)
@@ -483,10 +485,23 @@ function initialEditors(source, inspection, sample, target, fixed, individual) {
       linkHint()
     }
     if (use && explicit && own(individual, name)) {
-      use.control.checked = false
-      switches.set(name, { use, sync })
+      function follow() {
+        // A bag can be copied without taking unrelated mutable fields.
+        // Leave any explicit per-field override (including clearing it) intact.
+        if (picked || edited) return
+        const local = id => id === selfLink || (policy.inventory && bundle.rows.has(id))
+        const keepLinks = def.relation && !policy.state
+        const subset = keepLinks && Array.isArray(initial) ? initial.filter(local) : initial
+        const active = keepLinks && (Array.isArray(subset) ? !!subset.length : local(subset))
+        const next = active ? subset : initial
+        if (seed !== next) { seed = next; editor = undefined }
+        use.control.checked = policy.state || !!active
+        sync()
+      }
+      switches.set(name, { use, follow })
+      follow()
     }
-    if (use) use.control.onchange = sync
+    if (use) use.control.onchange = () => { picked = true; sync() }
     sync()
     const control = box('mk-library-field',
       row(el('strong', '', caption), caption.toLowerCase() !== name.toLowerCase() && span('mk-muted', name),
@@ -503,7 +518,7 @@ function initialEditors(source, inspection, sample, target, fixed, individual) {
       }
       // An untouched structure can have a different key order from its
       // declaration. Keep the source, including large numeric matrices, intact.
-      if (explicit && !edited) return
+      if (explicit && !edited && seed === initial) return
       try {
         const value = editor.read()
         if (def.required) check(value != null, 'Заполните обязательное значение.')
@@ -519,11 +534,9 @@ function initialEditors(source, inspection, sample, target, fixed, individual) {
     el('summary', '', 'Значения из типа · ' + optional.length), stack(optional)) : null
   return {
     node: stack(fieldSearch([...main, ...optional], more), main, more),
-    takeValues(value) {
-      for (const { use, sync } of switches.values()) {
-        use.control.checked = value
-        sync()
-      }
+    takeValues(key, value) {
+      policy[key] = value
+      for (const { follow } of switches.values()) follow()
     },
     chosen: name => switches.get(name)?.use.value,
     read() {
@@ -569,10 +582,10 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
   const fixed = destination?.fields || markerCoordinates(source, target)
   const clone = target === undefined && sample.kind === 'entities'
   const bundle = clone && captureInstances(source, inspection, {}, [sample.id])
-  const fields = initialEditors(source, inspection, sample, target, fixed, bundle && bundle.rows.get(sample.id).partial)
+  const fields = initialEditors(source, inspection, sample, target, fixed, bundle)
   const review = clone && copyReview(ctx, bundle, {
     primary: { key: sample.id, id: key, label, name: w('Имя сущности', 'Entity name'), chosen: fields.chosen },
-    change(name, value) { if (name === 'state') fields.takeValues(value) },
+    change: fields.takeValues,
   })
   if (review) fields.node.addEventListener('change', review.refresh)
   const plan = destination && sample.kind === 'templates' ? linkedSamples(source, inspection, sample) : null
