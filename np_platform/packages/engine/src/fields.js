@@ -91,6 +91,12 @@ export function fieldReader(build, live, state, user) {
     ? [{ width: index.width, height: index.tiles.length, scene: build.scene }] : []
   const hidden = new Set(state.hidden)
   const cache = new Map()
+  // Ссылки NP Script содержат ID, а не произвольный текст. Видимый ключ
+  // «sabre-2» сам по себе ничего не сообщает о наличии вещи «sabre».
+  function visibleLinks(value) {
+    if (Array.isArray(value)) return value.every(visibleLinks)
+    return value == null || typeof value === 'string' && !hidden.has(value) && Object.hasOwn(build.script.entities, value)
+  }
   function read(id, field, coordinate = false) {
     if ((!coordinate && hidden.has(id)) || layers.some(({ scene: { map } }) =>
       map.terrain.id === id && map.terrain.field === field)) return
@@ -111,7 +117,9 @@ export function fieldReader(build, live, state, user) {
       }
       value = details.value
     } else value = world.get(id, field)
-    if (referencesHidden(value, state.hidden, state.mentions) || (layers.length && containsMap(value, layers))) return
+    if (def.relation) {
+      if (!visibleLinks(value)) return
+    } else if (referencesHidden(value, state.hidden, state.mentions) || (layers.length && containsMap(value, layers))) return
     cache.set(tag, value)
     return value
   }

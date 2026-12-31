@@ -59,6 +59,34 @@ function start(source = privateKey(false)) {
   return { view, send, request, reload, get game() { return session } }
 }
 
+test('Сходные ID личных вещей сравниваются целиком в связях и как слова в тексте', () => {
+  const source = privateKey(false)
+  const { entities, ui } = source.campaign
+  entities['key-2'] = { type: 'Ключ', relations: { owner: 'lev' } }
+  ui.entities['key-2'] = { ownerField: 'owner', label: 'Второй жетон' }
+  const station = source.rules.types.Станция
+  station.fields.текст = { type: 'String', default: 'Рядом key-2' }
+  station.fields.список = { type: 'List<String>', default: ['key-2'] }
+  station.relations.пара = 'Set<Ключ>'
+  entities.station.relations.жетон = 'key-2'
+  entities.station.relations.пара = ['key-2', 'key']
+  const t = start(source)
+  for (const stage of ['до сохранения', 'после восстановления']) {
+    assert.equal(t.view('q').entities.station.fields.жетон, undefined)
+    t.send(assign('ira', 'p'))
+    t.send(assign('lev', 'q'))
+    const { fields } = t.view('q').entities.station
+    assert.equal(fields.жетон, 'key-2', stage)
+    assert.equal(fields.чужойЗапас, 4)
+    for (const key of ['текст', 'список', 'пара']) assert.equal(Object.hasOwn(fields, key), false, key)
+    assert.equal(t.view('p').entities.station.fields.жетон, undefined)
+    assert.equal(t.view('p').entities.station.fields.пара, undefined)
+    assert.equal(t.view('p').entities.station.fields.чужойЗапас, undefined)
+    assert.equal(t.view('gm').entities.station.fields.текст, 'Рядом key-2')
+    t.reload()
+  }
+})
+
 for (const fog of [true, false]) test('Личная вещь меняет владельца вместе с правами и действиями ' +
   (fog ? 'под туманом' : 'на открытой карте'), () => {
   const t = start(privateKey(fog))
