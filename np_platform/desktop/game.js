@@ -3,6 +3,7 @@ import { readSave, writeSave, buildProject, encodeSave, decodeSave, decodeProjec
 import { prepareParty, partyBytes, partySnapshot } from './party-state.js'
 import { createRunnerService } from '../packages/runner/index.js'
 import { options as roomOptions } from '../packages/runner/src/channel.js'
+import { presenceOp, intermissionDenial } from '../packages/runner/src/presence.js'
 import { exchangeRequest } from '../packages/runner/src/exchange.js'
 import { roomServices } from './room-services.js'
 import { readRoomReport } from './priority-desk.js'
@@ -162,7 +163,8 @@ export function gameController({ onChange, runner = createRunnerService, storage
   // Host-only, outside the rules protocol. Remote commands go directly to
   // the active Engine and cannot create, replace or inspect side sessions.
   function changeLocation(cmd) {
-    const { view, connection } = table.status()
+    const { view, connection, intermission } = table.status()
+    if (intermission) return intermissionDenial()
     if (!current || !['host', 'local'].includes(connection) || view?.role !== 'gm')
       return { ok: false, code: 'FORBIDDEN', message: 'Только для ведущего на компьютере владельца.' }
     if (cmd.sessionId !== view.sessionId || cmd.revision !== view.revision ||
@@ -242,6 +244,10 @@ export function gameController({ onChange, runner = createRunnerService, storage
   // UI operations never expose the low-level block or handshake methods.
   // Local downloads return bytes directly to the trusted file/HTTP adapter.
   async function exchange(op, payload = {}, sessionId) {
+    if (presenceOp(op)) {
+      if (practice) return practice.presence(op, payload, sessionId)
+      return table.exchange(op, payload, sessionId)
+    }
     if (practice) throw Error('В тренировке материалы комнаты недоступны.')
     // Runner binds these operations to the active seat and rechecks every
     // chunk. Do not copy the full game view or portraits for each 48 KiB.

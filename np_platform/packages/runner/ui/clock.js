@@ -40,21 +40,21 @@ export function gameTime({ available, advance, change, schedule = setTimeout, ca
 }
 
 export function tableClock({ screen, dispatch, report, blocked }) {
-  let session, current, dialog, face
+  let session, current, dialog, face, onBreak = false
   const loop = gameTime({
     available: () => !document.hidden && screen.getClientRects().length > 0 &&
-      current?.role === 'gm' && !current.paused && !blocked(),
+      current?.role === 'gm' && !current.paused && !onBreak && !blocked(),
     advance: () => dispatch({ kind: 'time', amount: 1 }),
     change: () => refresh(),
   })
 
   function refresh() {
     if (!face || !current) return
-    const active = loop.seconds
+    const active = !onBreak && loop.seconds
     face.replaceChildren(icon('time', 16), String(current.time))
     face.classList.toggle('np-clock-running', !!active)
     face.dataset.npHint = t('Игровое время · {time}', { time: current.time }) +
-      ' · ' + (active ? t('+1 каждые {seconds} с · нажмите для остановки', { seconds: active })
+      ' · ' + (onBreak ? t('Общая пауза') : active ? t('+1 каждые {seconds} с · нажмите для остановки', { seconds: active })
         : t('продвинуть или включить часы'))
     face.setAttribute('aria-label', face.dataset.npHint)
   }
@@ -90,7 +90,8 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     })
     toggle.dataset.clock = loop.seconds ? 'stop' : 'start'
     go.dataset.clock = 'advance'
-    go.disabled = toggle.disabled = !!current.paused
+    go.disabled = !!current.paused || onBreak
+    toggle.disabled = go.disabled && !loop.seconds
     const modeNames = new Map(current.modes.map(m => [m.id, m.label]))
     const details = current.timers?.map(timer =>
       t('{event} · шаг {every}', { event: timer.event, every: timer.every }) +
@@ -99,7 +100,7 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     dialog = el('dialog', 'np-sheet-dialog np-clock-dialog',
       box('np-sheet-heading', el('h2','', title), button(t('Закрыть'),'close',dismiss,'rn-flat')),
       box('np-sheet-content',
-        current.paused && note(t('Сейчас пауза. Чтобы двигать часы, продолжите игру.')),
+        (current.paused || onBreak) && note(t('Сейчас пауза. Чтобы двигать часы, продолжите игру.')),
         box('np-sheet-row', label(t('Добавить единиц времени'), amount), go),
         box('np-sheet-row', label(t('Интервал для шага на 1'), rate), toggle,
           note(t('Пока идёт выбор действия, открыто окно или стол скрыт, часы ждут. Пауза и загрузка партии останавливают часы.'))),
@@ -108,10 +109,11 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     dialog.setAttribute('aria-label', title)
     dialog.addEventListener('keydown', e => e.stopPropagation())
     dialog.addEventListener('cancel', e => { e.preventDefault(); dismiss() })
-    rate.disabled = !!loop.seconds
+    rate.disabled = !!loop.seconds || go.disabled
+    amount.disabled = go.disabled
     screen.append(dialog)
     dialog.showModal()
-    const primary = loop.seconds ? toggle : amount
+    const primary = loop.seconds ? toggle : go.disabled ? dialog.querySelector('button') : amount
     primary.focus()
   }
 
@@ -120,11 +122,12 @@ export function tableClock({ screen, dispatch, report, blocked }) {
     dismiss()
     face = current = session = null
   }
-  function observe({ view }) {
+  function observe({ view, intermission }) {
     if (view?.role !== 'gm') return close()
     if (view.sessionId !== session) close()
     if (view.paused) loop.stop()
-    if (dialog && view.revision !== current?.revision) dismiss()
+    if (dialog && (view.revision !== current?.revision || onBreak !== !!intermission)) dismiss()
+    onBreak = !!intermission
     session = view.sessionId
     current = view
     refresh()

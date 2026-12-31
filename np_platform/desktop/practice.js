@@ -50,13 +50,27 @@ export async function openPractice(build, { seed, change, leave, opponent }) {
       const turn = pending = { before: view, sessionId: view.sessionId, revision: view.revision, until: Date.now() + delay }
       schedule(turn)
     }
-    if (pending) result.practiceTurn = { actor, until: pending.until, failed: !!pending.failed }
+    if (pending && status.intermission) {
+      clearTimeout(timer)
+      pending.remaining ??= Math.max(0, pending.until - Date.now())
+    } else if (pending) {
+      if (pending.remaining != null && !pending.failed) {
+        pending.until = Date.now() + pending.remaining
+        delete pending.remaining
+        if (!pending.holds) schedule(pending)
+      }
+      result.practiceTurn = { actor, until: pending.until, failed: !!pending.failed }
+    }
     if (rounds.length) result.practiceReports = structuredClone(rounds)
     return result
   }
   function schedule(turn) {
     timer = setTimeout(() => {
-      if (!live || pending !== turn || turn.holds) return
+      if (!live || pending !== turn || turn.holds || turn.remaining != null) return
+      if (host.status().intermission) {
+        turn.remaining = 0
+        return
+      }
       try {
         const reply = host.dispatch({ kind: 'endTurn', actor: opponent.actor, sessionId: turn.sessionId, revision: turn.revision })
         if (reply.ok) return
@@ -100,7 +114,7 @@ export async function openPractice(build, { seed, change, leave, opponent }) {
     await assigned
     live = true
     return {
-      close, holdOpponent,
+      close, holdOpponent, presence: guest.exchange,
       table: {
         status: () => withBadge(guest.status()),
         check: guest.check, dispatch: guest.dispatch, sendChat: guest.sendChat, leave,
