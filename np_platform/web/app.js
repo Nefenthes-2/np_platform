@@ -141,9 +141,16 @@ function stopped() {
 function network(error) {
   if (document.body.dataset.stopped) return
   if (error) {
-    $('#transport p').textContent = error.message + (error.status === 410 ? '' : ' ' + t('Ждём восстановления связи.'))
+    const closed = error.status === 410
+    const state = runner?.transport(closed ? 'closed' : 'retry')
+    $('#lost-title').textContent = state?.[1] ?? (closed ? t('Связь прервана') : t('Восстанавливаем связь…'))
+    $('#transport p').textContent = state?.[2] ?? (closed ? t('Стол закрыт для этой вкладки. Откройте его заново.')
+      : t('Ждём восстановления связи.'))
     if (!interrupted.open) interrupted.showModal()
-  } else if (interrupted.open) interrupted.close()
+  } else if (interrupted.open) {
+    interrupted.close()
+    runner?.transport('back')
+  }
 }
 interrupted.oncancel = event => event.preventDefault()
 $('#transport button').onclick = () => location.reload()

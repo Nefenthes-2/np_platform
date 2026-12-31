@@ -952,7 +952,7 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
           icon(leader ? 'crown' : 'group'), el('strong', '', m.name),
           roles.length > 0 && span('rn-muted', roles.join(' · ')),
           local ? span('rn-push rn-muted', t('За столом')) : span('rn-push ' + (m.online ? 'rn-good' : 'rn-muted'),
-            m.online ? t('В сети') : t('Нет связи'))))
+            m.online ? m.away ? t('Отошёл') : t('В сети') : t('Нет связи'))))
         const team = box('rn-line rn-wrap')
         for (const [id, label] of m.characters) {
           const open = button(label, 'book', () => sheet(status().view.entities[id]), 'rn-flat')
@@ -1068,7 +1068,8 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
           if (m.id === me) tags.push(t('вы'))
           if (m.id === gmId && m.name !== t('Ведущий')) tags.push(t('ведущий'))
           if (m.id === hostId && (hostId !== gmId || materials)) tags.push(t('владелец комнаты'))
-          const online = span(m.online ? 'rn-good' : 'rn-muted', m.online ? t('В сети') : t('Нет связи'))
+          const online = span(m.online && !m.away ? 'rn-good' : 'rn-muted',
+            !m.online ? t('Нет связи') : m.away ? t('Отошёл') : t('В сети'))
           const row = box('rn-detail rn-wrap', span('', tags.join(' · ')))
           const files = m.online && hub.actions(m)
           const buttons = files ? box('rn-line rn-wrap rn-member-actions', online) : null

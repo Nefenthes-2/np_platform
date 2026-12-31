@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { modifierText } from './modifiers.js'
 import { actionButton, actionReason, directAction, singleTarget } from './action-access.js'
 import { actionIcon, box, button, editor, el, head, icon, label, note, targets } from './widgets.js'
 import { actionArea, distance, sight } from './camera.js'
@@ -428,7 +429,8 @@ export function actionPicker({ panel, board, api, access, dispatch, cancel, repo
         costText(view, costs, freeMovement(view, action)) : directAction(action) ? actionReason(answer)
           : refusal(answer, movement, mapGroup)
       const free = kind === 'action' && Array.isArray(costs) && !costs.length
-      return { ok, text, path, kind, free }
+      const adjustment = ok && modifierText(answer.modifier)
+      return { ok, text: adjustment ? text + ' · ' + adjustment : text, path, kind, free }
     }
 
     function save(key, answer) {
