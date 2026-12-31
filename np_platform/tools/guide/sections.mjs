@@ -9,6 +9,7 @@ export function sections(flag) {
       'platform-fragments.json', 'platform-calibration.json',
       'platform-zones.json', 'platform-graph.json', 'platform-vote.json', 'platform-access.json', 'platform-paper.json',
       'platform-desk.json', 'platform-placement.json', 'platform-retry.json', 'platform-player-view.json', 'platform-handover.json', 'platform-media.json',
+      'platform-presence.json', 'platform-personal-map.json', 'platform-quick-access.json', 'platform-modifiers.json',
       'platform-loot.json', 'platform-farhex.json', 'platform-watch5.json',
     ].flatMap(file =>
       JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))),

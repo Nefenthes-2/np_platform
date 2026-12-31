@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { arrows } from './geometry.mjs'
 import { gridSample, gridSteps } from '../../desktop/calibration-sample.js'
+import { modifierFile, modifierStep } from './modifier-file.mjs'
 import { sections } from './sections.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -43,7 +44,12 @@ const content = chapters.flatMap(({section, source, role, steps}) =>
   }))
 assert.equal(new Set(content.map(s => s.id)).size, content.length)
 const sample = content.some(step => gridSteps.includes(step.id)) ? gridSample() : null
+const project = content.some(step => step.id === modifierStep) ? modifierFile() : null
 const html = read(join(root, 'guide.html'), 'utf8')
+  .replace('@@CHECK_LINK@@', () => project ?
+    '<a id="check-project" hidden download="' + project.name + '" href="data:application/octet-stream;base64,' +
+      project.bytes.toString('base64') + '">Скачать ' + project.name + '</a>' : '')
+  .replace('@@CHECK_STEP@@', () => JSON.stringify(modifierStep))
   .replace('@@GRID_LINK@@', () => sample ?
     '<a id="grid-plan" hidden download="' + sample.name + '" href="data:image/png;base64,' +
       sample.bytes.toString('base64') + '">Скачать ' + sample.name + '</a>' : '')

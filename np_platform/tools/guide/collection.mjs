@@ -6,6 +6,7 @@ import { readGuide, addFrame } from './legacy.mjs'
 import { adjustment, catalogue } from './legacy-topics.mjs'
 import { gridSample, gridSteps } from '../../desktop/calibration-sample.js'
 import { makerResults, makerResult } from './maker-results.mjs'
+import { modifierFile, modifierStep } from './modifier-file.mjs'
 import { portalFile, roadFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { updateText } from './legacy-updates.mjs'
@@ -70,6 +71,10 @@ export async function collectGuides(inputs, { version, frames } = {}) {
   if (steps.has('pv60-start')) {
     steps.get('pv60-start').files = ['road']
     files.set('road', await roadFile())
+  }
+  if (steps.has(modifierStep)) {
+    steps.get(modifierStep).files = ['modifier']
+    files.set('modifier', modifierFile())
   }
   if (steps.has('v51-file')) {
     steps.get('v51-file').files = ['doors']

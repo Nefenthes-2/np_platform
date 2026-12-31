@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { decodeProject, buildProject } from '../../packages/project/index.js'
 import { makerResults, makerResult } from './maker-results.mjs'
 import { portalFile, roadFile } from './portal-file.mjs'
+import { modifierFile } from './modifier-file.mjs'
 import { gridSample } from '../../desktop/calibration-sample.js'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { readGuide } from './legacy.mjs'
@@ -89,6 +90,8 @@ try {
   const extra = process.argv[3] && !process.argv[3].startsWith('--')
   const workshop = extra && await readGuide(process.argv[3])
   const samples = Object.values(tableSamples()).filter(file => inventory.files.includes(file.name))
+  const project = modifierFile()
+  if (inventory.files.includes(project.name)) samples.push(project)
   const grid = gridSample()
   if (inventory.files.includes(grid.name)) samples.push(grid)
   if (inventory.files.includes('hidden-road.npprj')) samples.push(await roadFile())

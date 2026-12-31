@@ -10,11 +10,11 @@ export const topics = [
   ['combat', 'Бой и очередь', 'Ходите по одному, ведите команду и выбирайте цели на поле.',
     'tu60-outpost tu60-relay w551-open outpost two-choices round pushed combat-outpost combat-rescue arena-options combat-arena host-duel combat-duel bar relay-shelf'],
   ['table', 'Игровой стол', 'Панели, рисование и совместная работа на карте.',
-    'dk60-start t95-import ir60-start mt60-speaker mt60-import ps9-open desk orders pencil free-mode'],
+    'dk60-start pm7-start pm7-cell pm7-scale qs7-outpost t95-import ir60-start mt60-speaker mt60-import ps9-open desk orders pencil free-mode'],
   ['lead', 'Ведущему', 'Правьте мир, меняйте правила и управляйте видимостью.',
-    'qp60-blank t95-open pv60-start pv60-room np9-new np9-damage pa94-open 00-play 05-stamp host-scout host-check story grant signal'],
+    'qp60-blank mo7-open t95-open pv60-start pv60-room np9-new np9-damage pa94-open 00-play 05-stamp host-scout host-check story grant signal'],
   ['room', 'Комната и связь', 'Приглашения, роли, совместная игра и восстановление стола.',
-    'np9-online t95-players 08a-host host-room host-chat remote-wait relay-rights server-open server-play server-impact server-disconnected lan travel/for-gm'],
+    'np9-online t95-players tp7-start 08a-host host-room host-chat remote-wait relay-rights server-open server-play server-impact server-disconnected lan travel/for-gm'],
   ['trips', 'Вылазки', 'Создайте место встречи, наполните его и вернитесь к кампании.',
     'tpl-open-sample tpl-shelf tpl-objects tpl-on-map tpl-active tpl-delete tpl-author trip-shelf detour-shelf'],
   ['maker', 'Правила в NP Maker', 'Типы, формулы, эффекты и действия в визуальном редакторе.',
@@ -90,6 +90,8 @@ export function adjustment(chapter, step, version) {
 }
 
 const seeAlso = {
+  'pm7-start': 'pm7-cell', 'pm7-cell': 'pm7-scale', 'pm7-scale': 'qs7-outpost',
+  'qs7-outpost': 'tu60-outpost', 'tp7-start': 'tu60-relay', 'mo7-open': 't95-open',
   'tu60-outpost': 'tu60-relay', 'tu60-relay': 'relay-shelf', 'qp60-blank': 't95-open',
   'pv60-start': 'pv60-room', 'pv60-room': 'pa94-open', 'ir60-start': 't95-players',
   'in60-loot': 'in60-outpost', 'in60-outpost': 'mk51-open', 'pg51-packs-library': 'pm-open',
