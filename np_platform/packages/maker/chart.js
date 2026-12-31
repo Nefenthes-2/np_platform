@@ -374,6 +374,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     // still have valid cells there, but releasing outside always cancels.
     const point = pos.x >= 0 && pos.x < frame.width && pos.y >= 0 && pos.y < frame.height
       ? pointAt(frame, pos.x, pos.y) : null
+    if (!motion.drag) wrap.classList.add('mk-dragging')
     if (!motion.drag || !sameCell(point, motion.drag.point)) {
       const drag = motion.drag = { id, start, point, blocked: !point || hiddenTarget(point) }
       if (!drag.blocked && !sameCell(point, start)) {

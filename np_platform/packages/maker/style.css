@@ -361,7 +361,11 @@
   }
   & .mk-ground, & .mk-stroke, & .mk-board { position: absolute; inset: 0; width: 100%; height: 100% }
   & .mk-ground, & .mk-stroke { pointer-events: none }
-  & .mk-board { contain: layout size }
+  /* Recalculating an inherited cursor on every tile can stall both ends of a
+     pan. Keep the hit surface stable and let the overlay track the gesture. */
+  & .mk-board { contain: layout size; cursor: grab }
+  & .mk-chart.mk-paint > .mk-board { cursor: crosshair }
+  & .mk-chart:is(.mk-panning,.mk-dragging) > .mk-stroke { pointer-events: auto; cursor: inherit }
   & .mk-stroke { z-index: 5 }
   & .mk-chart.mk-paint { cursor: crosshair }
   & .mk-chart.mk-panning { cursor: grab }

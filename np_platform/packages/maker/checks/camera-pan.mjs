@@ -187,7 +187,8 @@ async function controls(page, chart, { x, y, dx, dy }, screen, cols) {
     const button = node.querySelector('[data-cell][tabindex="0"]')
     const bounds = node.getBoundingClientRect(), tile = button?.getBoundingClientRect()
     const canvas = node.querySelector('.mk-ground').getBoundingClientRect()
-    return { cell: button?.dataset.cell, focused: button === document.activeElement,
+    const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    return { cell: button?.dataset.cell, focused: button === document.activeElement, cursor: hit && getComputedStyle(hit).cursor,
       visible: !!tile && tile.right > bounds.left && tile.left < bounds.right &&
         tile.top < bounds.bottom && tile.bottom > bounds.top,
       left: +node.dataset.left, top: +node.dataset.top, x: canvas.x - bounds.x, y: canvas.y - bounds.y }
@@ -221,7 +222,8 @@ async function controls(page, chart, { x, y, dx, dy }, screen, cols) {
   await page.keyboard.press('0')
   await settle(page)
   const aligned = p => Math.abs(p.x + screen.left - p.left) < 0.1 && Math.abs(p.y + screen.top - p.top) < 0.1
-  return { held: held.cell === before.cell && held.focused, released: after.visible && after.focused,
+  return { cursor: held.cursor === 'grabbing' && after.cursor === before.cursor,
+    held: held.cell === before.cell && held.focused, released: after.visible && after.focused,
     geometry: aligned(held) && aligned(after) && Math.abs(held.x + dx) < 0.1 && Math.abs(held.y + dy) < 0.1,
     outside: released && outside.visible && outside.focused && outside.left === back.left && outside.top === back.top,
     keyboard: arrow.focused && arrow.visible && arrow.cell === [col + (col === cols - 1 ? -1 : 1), row].join(','),
