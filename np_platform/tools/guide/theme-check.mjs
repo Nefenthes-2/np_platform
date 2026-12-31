@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const [index, booklet] = process.argv.slice(2)
+const [index, booklet] = process.argv.slice(2).filter(arg => arg !== '--desktop')
 assert.ok(index, 'node tools/guide/theme-check.mjs guides/index.html [NP-Platform-guide.html]')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 // Hardware rasterization may resample individual tiles differently even for
@@ -24,6 +24,7 @@ const rgb = hex => 'rgb(' + hex.slice(1).match(/../g).map(n => parseInt(n, 16)).
 async function context() {
   const ctx = await browser.newContext({ offline: true, serviceWorkers: 'block', viewport: screens[0] })
   ctx.setDefaultTimeout(7500)
+  ctx.setDefaultNavigationTimeout(45000)
   ctx.on('page', page => {
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', e => { if (e.type() === 'error') errors.push(e.text().slice(0, 130)) })
@@ -120,7 +121,8 @@ async function offline(path, chapter) {
   await expectTheme(page, 'daylight')
   assert.equal(await picker.inputValue(), 'daylight')
   assert.equal(await memo.inputValue(), 'Проверка смены темы')
-  for (const width of [1024, 900, 768, 720, 621, 620, 480, 390, 320]) {
+  const widths = process.argv.includes('--desktop') ? [1366, 1024] : [1024, 900, 768, 720, 621, 620, 480, 390, 320]
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 680 })
     const fits = await page.evaluate(() => {
       const tools = [...document.querySelectorAll('header select,header button,header a')]

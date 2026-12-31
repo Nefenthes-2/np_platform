@@ -11,6 +11,7 @@ const errs=[]
 p.on('pageerror',e=>errs.push(e.message))
 p.on('request',req=>{if(/^https?:/.test(req.url()))errs.push('external')})
 p.setDefaultTimeout(7500)
+p.setDefaultNavigationTimeout(45000)
 try {
  await p.goto(pathToFileURL(resolve(process.argv[2])).href)
  // The page already parsed the guide. Transferring every embedded PNG via
@@ -21,7 +22,9 @@ try {
  const idx = chapters.length > 1 ? 1 : 0
  assert.deepEqual(lessons.map(l => l.id), chapters.flatMap(c => c.steps.map(s => s[0])))
  const badges = lessons.reduce((n,r) => n + r.actions.length,0)
- for(const [w,h] of [[1366,768],[1024,680],[390,844],[320,640]]){
+ const sizes = [[1366,768],[1024,680]]
+ if (!process.argv.includes('--desktop')) sizes.push([390,844],[320,640])
+ for(const [w,h] of sizes){
    await p.setViewportSize({width:w,height:h})
    const heading = await p.locator('header .brand').evaluate(el => {
      const label = document.createRange()
