@@ -29,7 +29,7 @@ async function setup(lang, run) {
     : { width: 1366, height: 768 }, serviceWorkers: 'block' })
   page.setDefaultTimeout(7500)
   const game = gameController(), restored = gameController()
-  const commands = [], errors = []
+  const commands = [], exchanges = [], errors = []
   const state = () => ({ ...game.table.status(), portraits: {} })
   const view = () => state().view
   const by = (tool, id) => page.locator('[data-workshop="' + tool + '"]' +
@@ -66,6 +66,7 @@ async function setup(lang, run) {
     await page.exposeFunction('statusNow', state)
     await page.exposeFunction('exchangeNow', async (...args) => {
       assert.match(args[0], /^workshop\.(list|preview|apply)$/)
+      exchanges.push(args[0])
       const answer = await game.exchange(...args)
       return { answer, state: state() }
     })
@@ -84,12 +85,18 @@ async function setup(lang, run) {
         async exchange(...args) {
           const { answer, state } = await window.exchangeNow(...args)
           runner.update(state)
+          if (args[0] === 'workshop.preview' && window.holdPreview) {
+            window.previewing = true
+            await window.holdPreview
+            window.holdPreview = null
+            window.previewing = false
+          }
           return answer
         },
       })
       runner.update(await window.statusNow())
     }, lang)
-    const actions = { page, lang, by, tool, world, shot, game, commands, view }
+    const actions = { page, lang, by, tool, world, shot, game, commands, view, exchanges }
     await run(actions)
     restored.recover(source, game.download())
     assert.deepEqual(restored.table.status().view.entities, view().entities)
@@ -253,9 +260,93 @@ async function names({ page, lang, by, tool, world, shot, game, view }) {
   assert.equal(await page.locator('форт').count(), 0)
 }
 
+async function rename({ page, lang, by, tool, world, shot, game, commands, view, exchanges }) {
+  const inline = page.locator('[data-inline-name]')
+  const close = () => inline.waitFor({ state: 'detached' })
+  const prompt = async id => {
+    await inline.waitFor({ timeout: 2400 })
+    assert.equal(await inline.inputValue(), view().entities[id].label)
+    assert.equal(await inline.getAttribute('aria-label'), lang === 'ru' ? 'Новое имя' : 'New name')
+    assert.ok(await inline.evaluate(el => document.activeElement === el && el.selectionEnd === el.value.length))
+  }
+  const key = value => page.keyboard.press(value)
+  const expected = structuredClone(view().entities)
+  const initial = game.download()
+  const original = view().sessionId
+  await tool('workshop').click()
+  await by('objects').click()
+  const name = by('entity', 'ira').locator('[data-inline-label]')
+  await name.dblclick()
+  await prompt('ira')
+  await inline.fill('Отмена')
+  await key('Escape')
+  await close()
+  assert.ok(await by('window').isVisible())
+  assert.deepEqual(game.download(), initial)
+  await by('entity', 'ira').press('F2')
+  await prompt('ira')
+  await inline.fill('')
+  await key('Enter')
+  assert.match(await page.locator('[data-inline-error]').innerText(), lang === 'ru' ? /имя/ : /name/)
+  // Hold a real server response and close before it reaches the editor.
+  await page.evaluate(() => { window.holdPreview = new Promise(resolve => { window.release = resolve }) })
+  await inline.fill('Не применять')
+  await key('Enter')
+  await page.waitForFunction(() => window.previewing)
+  await key('Escape')
+  await close()
+  await page.evaluate(() => window.release())
+  await page.waitForFunction(() => !window.previewing)
+  assert.ok(!exchanges.includes('workshop.apply'))
+  assert.deepEqual(game.download(), initial)
+  await by('window').locator('.rn-ws-main [data-inline-label]').dblclick()
+  await prompt('ira')
+  const label = 'Феня <i>'
+  await inline.fill(label)
+  await shot('rename-workshop')
+  await key('Enter')
+  await close()
+  await by('window').waitFor({ state: 'detached' })
+  assert.notEqual(view().sessionId, original)
+  expected.ira.label = label
+  assert.deepEqual(view().entities, expected)
+  assert.equal(exchanges.filter(name => name === 'workshop.apply').length, 1)
+  await world('list').click()
+  const row = world('check', 'lev')
+  await world('check', 'ira').check()
+  await row.locator('..').locator('[data-inline-label]').dblclick()
+  await prompt('lev')
+  await page.locator('[data-inline-cancel]').click()
+  await close()
+  assert.ok(await world('check', 'ira').isChecked())
+  assert.ok(!(await row.isChecked()))
+  await row.press('F2')
+  await prompt('lev')
+  await inline.fill('Мирон')
+  await shot('rename-palette')
+  await page.locator('[data-inline-save]').click()
+  await close()
+  expected.lev.label = 'Мирон'
+  assert.deepEqual(view().entities, expected)
+  assert.deepEqual(commands, [])
+  await tool('workshop').click()
+  await by('objects').click()
+  await by('entity', 'lev').click()
+  await by('label').fill('Незавершённая правка')
+  await by('entity', 'lev').press('F2')
+  assert.equal(await inline.count(), 0)
+  assert.equal(await by('label').inputValue(), 'Незавершённая правка')
+  await by('cancel').click()
+  assert.deepEqual(view().entities, expected)
+  console.log(lang, 'workshop and palette rename, late preview, selection, draft, permissions and links passed')
+}
+
 try {
   for (const lang of ['ru', 'en']) {
-    if (!process.argv.includes('--names')) await setup(lang, numbers)
-    await setup(lang, names)
+    if (!process.argv.includes('--rename')) {
+      if (!process.argv.includes('--names')) await setup(lang, numbers)
+      await setup(lang, names)
+    }
+    await setup(lang, rename)
   }
 } finally { await browser.close() }

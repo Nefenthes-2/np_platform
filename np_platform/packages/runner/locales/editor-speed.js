@@ -6,6 +6,7 @@ export default {
   ...numberEditEnglish,
   ...npcEnglish,
   ...inlineEnglish,
+  'Сначала примените правку или закройте Мастерскую.': 'Apply your current edit or close the workshop first.',
   'Проверьте имена всех экземпляров.': 'Check the names of all copies.',
   'Правила ограничивают начальное значение «{field}».': 'The rules limit the starting value of “{field}”.',
   'Примеры на карте': 'Examples on the map',

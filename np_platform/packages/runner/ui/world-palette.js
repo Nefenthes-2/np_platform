@@ -1,3 +1,4 @@
+import { nameGesture } from '../../shared/inline-name.js'
 import { languagePack, readLanguage, t } from '../locale.js'
 import { profileName } from './bindings.js'
 import { multipleNames } from './workshop-names.js'
@@ -83,7 +84,7 @@ function initial(view) {
 
 // The host draws the preview and submits one complete stroke on pointer-up.
 // Never arm on opening a tab, and keep the palette's drafts out of the save.
-export function worldPalette({ status, dispatch, report, change, select,
+export function worldPalette({ status, dispatch, report, change, select, rename,
   catalog, create, draw, library, importFile, placement, pointer: choosePointer, canCreate = () => true }) {
   const node = el('aside', 'rn-world-palette')
   node.dataset.runner = 'world-palette'
@@ -1055,6 +1056,17 @@ export function worldPalette({ status, dispatch, report, change, select,
           created.has(id) && t('Копия')].filter(Boolean).join(' · ')
         const text = span('rn-world-name', span('', hidden && icon('blind', 15), label || id), span('', detail))
         const caption = el('label', '', check, text)
+        if (rename && allowed() && !created.has(id) && !entity.anonymous) {
+          // A single click still toggles the row. A double-click on its
+          // name restores the original set, even after the first redraw.
+          nameGesture({ scope: node, key: id, label: text.firstElementChild, control: caption, focus: check, translate: t,
+            enabled: () => !pending && allowed() && available(getView()), remember: () => checked,
+            open(anchor, before) {
+              void rename(id, anchor)
+              if (before) setChecked(before)
+            },
+          })
+        }
         describe(caption, [titleOf(entity), type, hidden && t('Скрыт'), created.has(id) && t('Копия')].filter(Boolean).join(' · '))
         rows.append(box('rn-world-row', caption, locate, copy))
       }

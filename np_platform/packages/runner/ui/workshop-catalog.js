@@ -1,6 +1,7 @@
 import { t } from '../locale.js'
 import { box, el, fieldKeywords, head, icon, input, note, select, span } from './widgets.js'
 import { action, entityForm, formulaForm, mapForm, marked, objectForm } from './workshop-forms.js'
+import { bindWorkshopName } from './workshop-rename.js'
 import { findRows, groupLabels } from './workshop-model.js'
 
 const sources = {
@@ -35,7 +36,7 @@ function catalogue(tab, data) {
   }
 }
 
-function picker(tab, rows, choose) {
+function picker(tab, rows, choose, rename) {
   const hasBlank = tab === 'create' || tab === 'convert'
   const title = tab === 'formulas' ? t('Поиск по формулам') :
     tab === 'objects' ? t('Поиск объектов') : t('Поиск образцов')
@@ -85,7 +86,9 @@ function picker(tab, rows, choose) {
           () => choose(row.item), 'rn-ws-row')
         b.dataset.id = row.item.id
         if (hasBlank) b.dataset.kind = row.item.kind
-        b.append(icon(row.glyph, 16), box('', span('', row.title), row.detail && span('rn-muted', row.detail)))
+        const caption = span('', row.title)
+        if (tab === 'objects') bindWorkshopName(row.item, rename, caption, b)
+        b.append(icon(row.glyph, 16), box('', caption, row.detail && span('rn-muted', row.detail)))
         b.dataset.npHint = [row.title, row.detail].filter(Boolean).join(' · ')
         buttons.set(row.item, b)
         list.append(b)
@@ -136,7 +139,7 @@ function groupOffer(data, preview) {
     note(t('Вся группа появится вне карты. Управление останется у ведущего.')))
 }
 
-function split(tab, data, options, { change, preview, inspect, access, clear }, target) {
+function split(tab, data, options, { change, preview, inspect, access, clear, rename }, target) {
   const rows = catalogue(tab, data)
   // An object selected on the board may be beyond the first page.
   const wanted = tab === 'objects' ? options.id : tab === 'create' ? options.source : undefined
@@ -153,7 +156,7 @@ function split(tab, data, options, { change, preview, inspect, access, clear }, 
   const main = box('rn-ws-main')
   const offer = tab === 'create' && groupOffer(data, preview)
   const toggle = action('picker', '', '', () => expand(!expanded), 'rn-ws-toggle')
-  const shelf = picker(tab, rows, choose)
+  const shelf = picker(tab, rows, choose, rename)
   const node = box('rn-ws-split', toggle, shelf.node, main)
   const draft = tab === 'create' && options.participant ? { participant: true } : {}, formulas = new Map()
   let editor, expanded = false, current
@@ -173,7 +176,7 @@ function split(tab, data, options, { change, preview, inspect, access, clear }, 
       current = item
       shelf.selectRow(item)
       if (creating) editor = objectForm({ data, options, target, source: item, draft, change, preview })
-      else if (tab === 'objects') editor = entityForm({ entity: item, access, refresh: () => { if (main.isConnected && current === item) clear(true) },
+      else if (tab === 'objects') editor = entityForm({ entity: item, access, rename, refresh: () => { if (main.isConnected && current === item) clear(true) },
         convert: () => change('convert', item), inspect: inspect && (() => inspect(item.id)) })
       else editor = formulaForm(item, formulas)
       main.replaceChildren(editor.node)
@@ -201,7 +204,7 @@ function split(tab, data, options, { change, preview, inspect, access, clear }, 
 
 let panelNumber = 0
 
-export function workshopCatalog(data, options, { preview, inspect, access, clear }) {
+export function workshopCatalog(data, options, { preview, inspect, access, clear, rename }) {
   const tabs = el('div', 'rn-ws-tabs'), panel = box('rn-ws-panel')
   tabs.setAttribute('role', 'tablist')
   tabs.setAttribute('aria-label', t('Разделы мастерской'))
@@ -218,7 +221,7 @@ export function workshopCatalog(data, options, { preview, inspect, access, clear
     }
     if (!pages.has(tab) || target) {
       const page = tab === 'map' ? mapForm(data.grids) :
-        split(tab, data, options, { change, preview, inspect, access, clear }, target)
+        split(tab, data, options, { change, preview, inspect, access, clear, rename }, target)
       pages.set(tab, page)
     }
     current = pages.get(tab)

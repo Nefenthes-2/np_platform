@@ -1,3 +1,4 @@
+import { bindWorkshopName } from './workshop-rename.js'
 import { accessForm } from './workshop-access.js'
 import { suggestedName, workshopNames } from './workshop-names.js'
 import { numberPreview, numberText } from './workshop-number.js'
@@ -361,7 +362,7 @@ export function objectForm({ data, options, target, source, draft, change, previ
   }
 }
 
-export function entityForm({ entity, convert, inspect, access, refresh }) {
+export function entityForm({ entity, convert, inspect, access, refresh, rename }) {
   const panel = box('rn-ws-stack')
   const modes = new Map()
   const draft = { rename: entity.label, capture: entity.label }
@@ -409,7 +410,8 @@ export function entityForm({ entity, convert, inspect, access, refresh }) {
     modes.set('capture', action('capture', t('Сохранить как шаблон'), 'save', () => switchTo('capture')))
   if (modes.size) switchTo(modes.has('rename') ? 'rename' : modes.keys().next().value)
   const position = entity.position ? entity.position.x + ', ' + entity.position.y : t('Вне карты')
-  const node = box('rn-ws-stack', line(head(entity.label), span('rn-ws-id', entity.id)),
+  const title = bindWorkshopName(entity, rename, head(entity.label))
+  const node = box('rn-ws-stack', line(title, span('rn-ws-id', entity.id)),
     line(span('rn-good', entity.blank ? t('Пустой объект') : entity.type),
       span('rn-muted', position), entity.hidden && span('rn-muted', t('Скрыт')),
       entity.participant && span('rn-muted', t('В составе'))),

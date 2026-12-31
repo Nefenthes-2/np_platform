@@ -1,3 +1,4 @@
+import { startRename } from './workshop-rename.js'
 import { numberNotice } from './workshop-number.js'
 import { plannedNames } from './workshop-names.js'
 import { t } from '../locale.js'
@@ -92,7 +93,7 @@ function checkList(data) {
 // reply can arrive in either order. Never let a late reply select an object
 // in another room, in a second replacement, or under a new dialog.
 export function workshopWindow({ screen, api, status, report, select, openSheet }) {
-  let active, pending, disposed = false
+  let active, pending, renaming, disposed = false
 
   function discard() {
     const job = pending
@@ -143,12 +144,14 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
   function update(next = status()) {
     if (fetching && (workshopSeat(next) !== fetching.seat || workshopVersion(next) !== fetching.key)) fetching = null
     advance(next)
+    renaming?.observe(next)
     active?.observe(next)
   }
 
   function destroy() {
     disposed = true
     fetching = null
+    renaming?.close()
     discard()
     active?.close()
   }
@@ -175,6 +178,38 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
     return query.promise
   }
 
+  // All triggers use the same permission gate. Only the object list in
+  // this very workshop may open an editor above an existing modal.
+  async function rename(id, anchor, owner) {
+    if (disposed || renaming || adding || pending) return false
+    if (owner ? active !== owner || !owner.allowName() : active || document.querySelector('dialog[open]')) return false
+    const editor = startRename({ screen, api, status, report, list, id, anchor,
+      async apply(job, token) {
+        if (renaming !== editor || disposed || pending || owner && active !== owner) return false
+        pending = job
+        owner?.saving(true)
+        try {
+          const result = await api.exchange('workshop.apply', checkedPayload({ token }), job.from)
+          if (pending !== job) return false
+          if (result?.ok !== true) throw Error(t('Применение не подтверждено. Проверьте партию.'))
+          job.done = true
+          job.expected = result.sessionId
+          owner?.close(true)
+          advance(status())
+          return true
+        } catch (reason) {
+          if (pending === job) pending = null
+          if (active && active === owner) owner.saving(false)
+          throw reason
+        }
+      },
+    })
+    if (!editor) return false
+    renaming = editor
+    try { return await editor.done }
+    finally { if (renaming === editor) renaming = null }
+  }
+
   // Selection is the confirmation for a single new piece. A prepared token
   // is still required. Anything requiring input opens the ordinary editor.
   async function create(source, cell, placement) {
@@ -184,7 +219,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       placement = cell
       cell = placement.position
     }
-    if (adding || pending || active || disposed) return false
+    if (adding || pending || active || disposed || renaming) return false
     const initial = status()
     const seat = workshopSeat(initial)
     if (!seat) return false
@@ -245,7 +280,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
 
   async function open(options = {}) {
     const start = status(), seat = workshopSeat(start)
-    if (disposed || !seat || active || !screen.isConnected) return false
+    if (disposed || !seat || active || renaming || !screen.isConnected) return false
     discard()
     const sessionId = start.view.sessionId
     let board = start.view.map?.board?.id
@@ -272,13 +307,22 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
     dialog.setAttribute('aria-label', t('Мастерская'))
     closeButton.autofocus = true
     let busy, version, data, catalog, token, reviewId, reviewEdit, stale = false, focus, ready = false
-    const scope = { close, observe }
+    let dirty = false
+    const scope = { close, observe,
+      allowName() {
+        if (!observe(status()) || busy || token || stale) return false
+        if (dirty) error(t('Сначала примените правку или закройте Мастерскую.'))
+        return !dirty
+      },
+      saving(on) { busy = on ? 'apply' : null; footerState() },
+    }
     active = scope
 
     function close(keepJob = false) {
       if (active !== scope) return
       active = null
       if (!keepJob) {
+        renaming?.close()
         discard()
         options.placement?.stop()
       }
@@ -363,8 +407,10 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
           options = { id: options.id }
         }
         board = nextBoard
+        if (!retain) dirty = false
         const replacement = retain ? catalog : workshopCatalog(next, options, {
           preview, inspect: select && inspect, clear,
+          rename: (id, anchor) => rename(id, anchor, scope),
           access: async id => {
             if (!observe(status()) || stale) return
             const tag = data.stamp
@@ -515,7 +561,10 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
         ;(event.shiftKey ? nodes.at(-1) : nodes[0]).focus()
       }
     })
-    stage.addEventListener('input', () => { if (!stale) error('') })
+    stage.addEventListener('input', event => {
+      if (!event.target.matches('input[type=search], [data-workshop=filter]')) dirty = true
+      if (!stale) error('')
+    })
     stage.addEventListener('click', event => {
       if (!stale && event.target.closest('button')) error('')
     }, true)
@@ -528,7 +577,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
   // reach a delegated GM before their RPC finishes.
   async function applyImport(plan) {
     const now = status(), seat = workshopSeat(now)
-    if (active || adding || disposed || !seat || pending) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+    if (active || adding || renaming || disposed || !seat || pending) throw Error(t('Партия изменилась. Проверьте выбор заново.'))
     const job = pending = { seat, from: now.view.sessionId, id: plan.kind === 'entity' ? plan.id : undefined }
     try {
       const result = await api.exchange('workshop.apply', { token: plan.token }, job.from)
@@ -544,5 +593,5 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
     }
   }
 
-  return { open, list, create, update, destroy, applyImport }
+  return { open, list, create, rename: (id, anchor) => rename(id, anchor), update, destroy, applyImport }
 }
