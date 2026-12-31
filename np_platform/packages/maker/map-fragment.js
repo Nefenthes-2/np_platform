@@ -6,7 +6,7 @@ import {
 import { gridKind } from '../engine/grid.js'
 import { isLayer } from '../shared/zone-layers.js'
 import { boardSource, editBoard } from './atlas.js'
-import { terrainOf } from './board.js'
+import { acceptsPosition, terrainOf } from './board.js'
 import { cellKey } from './modes.js'
 import { checkUnlinked } from './zone-paint.js'
 import { cloneInstances, freeName } from './entity-clones.js'
@@ -16,6 +16,12 @@ import { word } from './map-words.js'
 
 export const outsideBoard = () => word('Фрагмент выходит за край карты.', 'The fragment extends beyond the board.')
 const moved = (clip, to) => point => translatePoint(clip.hex, point, clip.anchor, to)
+
+export function coordinateIssue(piece, p) {
+  if (acceptsPosition(piece.limits, p)) return
+  return word('Клетка за границами полей координат', 'Cell outside the coordinate field limits') +
+    ' · ' + piece.id + ' (' + p.x + ', ' + p.y + ')'
+}
 
 function inside(tiles, p) {
   return Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y) && tiles[p.y]?.[p.x] != null
@@ -28,6 +34,10 @@ function destinations(clip, target, tiles) {
   const cells = clip.cells.map(shift)
   check(cells.every(p => inside(tiles, p)) &&
     clip.pieces.every(p => inside(tiles, shift(p))), outsideBoard())
+  for (const piece of clip.pieces) {
+    const issue = coordinateIssue(piece, shift(piece))
+    if (issue) throw new Error(issue)
+  }
   return { cells, shift }
 }
 
@@ -152,5 +162,6 @@ export function editFragment(source, inspection, key, clip, mode, target, option
   if (mode === 'delete') return { ids, mapping }
   const shape = { kind: clip.kind, cells, anchor: { ...target }, ids, layers: new Set(clip.layers), hex: clip.hex }
   if (clip.kind === 'zone') shape.zone = indexes[0]
-  return { shape, ids, indexes, mapping }
+  const placed = clip.pieces.map((piece, index) => ({ id: ids[index], ...shift(piece) }))
+  return { shape, ids, placed, indexes, mapping }
 }

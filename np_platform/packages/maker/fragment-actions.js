@@ -1,4 +1,5 @@
 import { check, copy } from './model.js'
+import { verifyPositions } from './board.js'
 import { clearSelection, chooseIds, pointSelection } from './selection.js'
 import { selectionPatch } from './fragment-selection.js'
 import { editFragment } from './map-fragment.js'
@@ -52,6 +53,8 @@ export function fragmentActions(ctx, wrap) {
             ctx.root.closest('[hidden]') || (modal ? !modal.open : document.querySelector('dialog[open]'))) return false
         check(Array.isArray(verified?.errors), w('Нет результата проверки.', 'No validation result.'))
         check(!verified.errors.length, verified.errors[0]?.message || w('Проверьте расстановку.', 'Check placement.'))
+        if (result.placed?.length)
+          verifyPositions(verified, { x: clip.axes[0], y: clip.axes[1] }, result.placed)
         cancel()
         world.edit(label + ' · ' + summary, s => { s.campaign = candidate.campaign }, after(result, mode), verified)
         world.board?.restoreFocus()

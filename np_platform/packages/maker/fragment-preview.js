@@ -2,7 +2,7 @@ import { cellCenter, hexHeight, neighbors, rowStep } from '../engine/grid.js'
 import { materialColor } from './landscape.js'
 import { cellKey } from './modes.js'
 import { rectBounds, translatePoint } from './fragment-selection.js'
-import { outsideBoard } from './map-fragment.js'
+import { coordinateIssue, outsideBoard } from './map-fragment.js'
 import { word as w } from './map-words.js'
 
 const square = [[1, 0], [1, 1], [0, 1], [0, 0]]
@@ -169,6 +169,8 @@ export function previewIssue(tiles, placement, clip, target, move) {
   for (const piece of clip.pieces) {
     const p = shift(piece)
     if (tiles[p.y]?.[p.x] == null) return outsideBoard()
+    const issue = coordinateIssue(piece, p)
+    if (issue) return issue
     if (piece.reserve) continue
     const ids = placement.cells.get(cellKey(p))
     if (ids?.some(id => !placement.reserve.has(id) && !(move && clip.instances.people.has(id))))

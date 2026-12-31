@@ -10,6 +10,7 @@ import { createBlank } from '../entity-library.js'
 import { makeLandscape } from '../landscape.js'
 import { boxSelection, captureFragment, translatePoint } from '../fragment-selection.js'
 import { editFragment } from '../map-fragment.js'
+import { previewIssue } from '../fragment-preview.js'
 
 const point = (x, y) => ({ x, y })
 const at = (source, id) => source.campaign.entities[id].fields
@@ -44,6 +45,25 @@ function take(source, a = point(1, 2), b = point(3, 3), layers, board = null) {
   const view = check(source)
   return captureFragment(source, view, board, boxSelection(source, view, board, a, b, layers))
 }
+
+test('Жёсткая группа сохраняет смещения даже у границы координат одного из типов', () => {
+  const source = room()
+  const type = source.campaign.entities.empty_0.type
+  source.rules.types[type].fields.x.max = 6
+  const inspection = check(source)
+  const clip = take(source, point(2, 2), point(2, 3), ['pieces'])
+  const original = copy(source)
+  const where = point(7, 5)
+  const { terrain } = source.campaign.scene.map
+  assert.match(previewIssue(terrain, {}, clip, where, true), /empty_0/)
+  for (const mode of ['copy', 'move']) {
+    assert.throws(() => editFragment(source, inspection, null, clip, mode, where), /empty_0/)
+    assert.deepEqual(source, original)
+  }
+  const pasted = editFragment(source, inspection, null, clip, 'copy', point(6, 5))
+  assert.deepEqual(pasted.placed, [{ id: 'empty_0-2', x: 6, y: 5 }, { id: 'empty_1-2', x: 6, y: 6 }])
+  check(source)
+})
 
 test('Перенос комнаты с перекрытием берёт исходные значения один раз, сохраняет ID и внешнюю часть зоны', () => {
   const source = room()

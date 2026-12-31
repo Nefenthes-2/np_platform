@@ -1,7 +1,7 @@
 import { gridKind } from '../engine/grid.js'
 import { check, copy, get, list } from './model.js'
 import { boardSource } from './atlas.js'
-import { positions, terrainOf } from './board.js'
+import { positionLimits, positions, terrainOf } from './board.js'
 import { numberLayer } from './numbers.js'
 import { cellKey } from './modes.js'
 import { captureInstances } from './entity-clones.js'
@@ -111,7 +111,7 @@ export function captureFragment(source, inspection, key, shape) {
   const pieces = ids.map(id => {
     const point = spots.pieces.get(id)
     check(point && tiles[point.y]?.[point.x] != null, word('Проверьте расстановку', 'Check placement') + ' · ' + id)
-    return { id, ...point, reserve: spots.reserve.has(id) }
+    return { id, ...point, reserve: spots.reserve.has(id), limits: positionLimits(inspection, map, id) }
   })
   const prices = cells.map(({ x, y }) => tiles[y][x])
   const materials = (layers.has('landscape') || layers.has('sight')) && map.landscape
