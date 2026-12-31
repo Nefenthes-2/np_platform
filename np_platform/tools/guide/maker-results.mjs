@@ -16,11 +16,11 @@ function placeCopy({ rules, campaign: { entities, ui, scene } }) {
   rules.types.NPBlank_field_0 = { fields: { x: { type: 'Number' }, y: { type: 'Number' } } }
   entities.empty_0 = { type: 'NPBlank_field_0', fields: { x: 4, y: 3 } }
   ui.entities.empty_0 = { label: 'empty_0' }
-  const copy = entities.entity_0 = structuredClone(entities.ira)
+  const copy = entities['ira-2'] = structuredClone(entities.ira)
   Object.assign(copy.fields, { x: 1, y: 5, дальность: 7 })
-  copy.relations.товарищи = copy.relations.товарищи.map(id => id === 'ira' ? 'entity_0' : id)
-  ui.entities.entity_0 = { ...ui.entities.ira, label: 'Рада' }
-  scene.map.pieces.push('empty_0', 'entity_0')
+  copy.relations.товарищи = copy.relations.товарищи.map(id => id === 'ira' ? 'ira-2' : id)
+  ui.entities['ira-2'] = { ...ui.entities.ira, label: 'Рада' }
+  scene.map.pieces.push('empty_0', 'ira-2')
 }
 
 function paintMist({ rules, campaign: { scene } }) {

@@ -93,7 +93,7 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
       } finally { fire(from, 'dragend') }
     }, from, to)
     assert.equal(preview, 'free')
-    await ready()
+    await exists(tool('fragment-copy'))
   }
 
   await ready()
@@ -170,8 +170,16 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
   assert.equal(await js('document.querySelectorAll(' + JSON.stringify(shelf + ' [data-figure-id]') + ').length'), 1)
   await frame('drop', search, sample + ' .mk-item-text', destination)
   await drop(sample, destination)
+  const keep = '[data-clone=state]', paste = '[data-maker=fragment-copy] button[type=submit]'
+  await exists(keep)
+  assert.equal(await js(query(keep) + '.checked'), false)
+  assert.equal(await value('[data-clone-id=ira]'), 'ira-2')
+  await frame('choices', keep, paste)
+  await click(keep)
+  await click(paste)
+  await ready()
   await exists(label)
-  assert.equal(await text(label), 'Ира')
+  assert.equal(await text(label), 'Ира 2')
   assert.equal(await text(tile('2,2') + ' .mk-tile-name'), 'Ира')
 
   await frame('card', destination)
@@ -180,7 +188,7 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
   const range = dialog + '[data-card-field=дальность]'
   const input = range + ' input[aria-label=дальность]', submit = dialog + 'button[type=submit]'
   await exists(searchField)
-  assert.equal(await value(caption), 'Ира')
+  assert.equal(await value(caption), 'Ира 2')
   await fill(caption, 'Рада')
   await fill(searchField, 'даль')
   assert.equal(await js('document.querySelectorAll("dialog[open] [data-card-field]:not([hidden])").length'), 1)
@@ -198,7 +206,7 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
   await frame('save', tool('undo'), '[data-quick=save]')
   await click(tool('undo'))
   await ready()
-  assert.equal(await text(label), 'Ира')
+  assert.equal(await text(label), 'Ира 2')
   web.focus()
   for (const type of ['keyDown', 'keyUp']) web.sendInputEvent({ type, keyCode: 'Y', modifiers: ['control'] })
   await until(query(label) + '?.innerText === "Рада"', 'Повтор карточки через Ctrl+Y')
@@ -212,12 +220,12 @@ export async function gesturesTutorial({ maker, frames, testPath, win }) {
   const saved = buildProject(await readProject(join(testPath, 'Черновик')))
   const initial = JSON.parse(original).campaign.scene
   assert.deepEqual(saved.scene.participants, initial.participants)
-  assert.deepEqual(saved.scene.map.pieces, [...initial.map.pieces, 'empty_0', 'entity_0'])
-  const { empty_0: empty, ira, entity_0: copy } = saved.script.entities
+  assert.deepEqual(saved.scene.map.pieces, [...initial.map.pieces, 'empty_0', 'ira-2'])
+  const { empty_0: empty, ira, 'ira-2': copy } = saved.script.entities
   assert.deepEqual([empty.fields.x, empty.fields.y], [4, 3])
   assert.deepEqual([ira.fields.x, ira.fields.y, ira.fields.дальность], [2, 2, 6])
   assert.deepEqual([copy.fields.x, copy.fields.y, copy.fields.дальность], [1, 5, 7])
-  assert.equal(saved.ui.entities.entity_0.label, 'Рада')
+  assert.equal(saved.ui.entities['ira-2'].label, 'Рада')
   assert.equal(copy.fields.имя, 'Ира')
   assert.equal(saved.ui.entities.ira.label, 'Ира')
   assert.equal(await readFile(demo, 'utf8'), original)

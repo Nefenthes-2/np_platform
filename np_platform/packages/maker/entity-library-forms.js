@@ -7,6 +7,9 @@ import {
 } from './entity-library.js'
 import { boardSource } from './atlas.js'
 import { placedSelection, placeInstance } from './map-catalog.js'
+import { captureInstances, cloneInstances } from './entity-clones.js'
+import { duplicateDialog } from './fragment-dialog.js'
+import { word as w } from './map-words.js'
 import { valueControl } from './script-controls.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
@@ -518,6 +521,31 @@ function initialEditors(source, inspection, sample, target, fixed) {
       return result
     },
   }
+}
+
+// A catalogue row can refer to an unplaced character. Use the same review
+// as a fragment, while retaining the catalogue's normal occupancy checks.
+export function copyToCell(ctx, inspection, entry, destination) {
+  const { source, board } = ctx
+  const map = boardSource(source, destination.key).campaign.scene.map
+  const instances = captureInstances(source, inspection, map, [entry.id])
+  const clip = { kind: 'pieces', pieces: [entry], zones: [], links: [], instances }
+  const modal = duplicateDialog(ctx, clip, destination, options => {
+    check(source === ctx.source && board === ctx.board, w('Карта изменилась.', 'The board changed.'))
+    const id = options.choices.get(entry.id).id
+    const name = w('Копия', 'Copy') + ' · ' + id
+    return verifiedEdit(ctx, modal, name, candidate => {
+      cloneInstances(candidate, instances, options)
+      placeInstance(candidate, inspection, id, destination)
+      const presence = instances.rows.get(entry.id).presence
+      if (presence) {
+        const target = boardSource(candidate, destination.key).campaign.scene.map
+        set(target.presence ??= {}, id, presence)
+      }
+    }, placedSelection(id, destination))
+  })
+  modal.addEventListener('close', () => ctx.board?.restoreFocus(), { once: true })
+  return modal
 }
 
 export function instanceDialog(ctx, inspection, sample, target, parent, destination) {

@@ -8,7 +8,7 @@ import { addingToSelection, pointSelection, selected as isSelected, toggleId } f
 import { inspectorUI, literal, targetsAt, zoneLabel } from './selection-ui.js'
 import { blankFigure, mapChoices, mapDestination, needsValues, placeChoice, placedSelection } from './map-catalog.js'
 import { appearanceDialog } from './entities.js'
-import { instanceDialog, openEntityLibrary } from './entity-library-forms.js'
+import { copyToCell, instanceDialog, openEntityLibrary } from './entity-library-forms.js'
 import { isBlankEntity } from './entity-library.js'
 import { hideZone, zoneDialog } from './zones.js'
 import { box, button, el, hint, icon, input, item, mini, picture, row, spacer, stack } from './ui.js'
@@ -54,7 +54,8 @@ export async function putSample(ctx, selected, point) {
     const entry = options(ctx).find(row => row.kind === selected.kind && row.id === selected.id)
     check(entry, 'Образец недоступен. Выберите другой.')
     const destination = mapDestination(source, state.boardKey, point)
-    if (['templates', 'types', 'entities'].includes(entry.kind) && needsValues(source, inspection, entry, destination))
+    if (entry.kind === 'entities') return copyToCell(world, inspection, entry, destination)
+    if (['templates', 'types'].includes(entry.kind) && needsValues(source, inspection, entry, destination))
       return instanceDialog(world, inspection, entry, undefined, null, destination)
     const project = { ...source, campaign: copy(source.campaign) }
     if (entry.kind === 'blank' || entry.kind === 'move' && isBlankEntity(source, entry.id))
