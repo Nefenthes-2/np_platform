@@ -43,20 +43,20 @@ function options(clip) {
   return rows
 }
 
-// A single last choice, not a cache of past configurations. Changing the
-// source layer list invalidates it even if we come back to the old list.
+// Remember the checked rows, not everything that happened to be under the
+// frame. A missing checked row invalidates the whole choice, never part of it.
 export function transferPlan(state, clip) {
   const entries = options(clip)
-  const keys = entries.map(row => row.key)
-  const signature = JSON.stringify([...keys].sort())
-  if (state.fragmentChoice?.signature !== signature) delete state.fragmentChoice
+  const keys = new Set(entries.map(row => row.key))
+  if (state.fragmentChoice?.some(key => !keys.has(key))) delete state.fragmentChoice
   const remembered = !!state.fragmentChoice
-  const checked = new Set(state.fragmentChoice?.keys ?? (clip.kind === 'pieces' ? ['pieces'] : keys))
-  return { clip, entries, signature, remembered, checked }
+  const checked = new Set(state.fragmentChoice ?? (clip.kind === 'pieces' ? ['pieces'] : keys))
+  return { clip, entries, remembered, checked }
 }
 
 export function rememberLayers(state, plan, checked, remember) {
-  if (remember) state.fragmentChoice = { signature: plan.signature, keys: [...checked] }
+  const keys = remember ? plan.entries.filter(row => checked.has(row.key)).map(row => row.key) : []
+  if (keys.length) state.fragmentChoice = keys
   else delete state.fragmentChoice
 }
 

@@ -259,35 +259,50 @@ test('Северный тракт сохраняет экипировку и в�
   }
 })
 
-test('Одинаковые слои возвращают отмеченное. Любое отличие стирает выбор без возврата к старому набору', () => {
-  const state = {}, source = room(), part = take(source)
-  let plan = transferPlan(state, part)
+test('Запомнены только отмеченные слои. Остальные можно менять без сброса и автоматического включения', () => {
+  const state = {}, part = take(room())
+  const plan = transferPlan(state, part)
   assert.equal(plan.remembered, false)
-  const keys = ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight']
-  assert.deepEqual([...plan.checked], keys)
-  rememberLayers(state, plan, new Set(['pieces', 'zone:light']), true)
-  const next = { ...part, zones: [...part.zones].reverse(), pieces: part.pieces.slice(1) }
-  plan = transferPlan(state, next)
-  assert.equal(plan.remembered, true)
-  assert.deepEqual([...plan.checked], ['pieces', 'zone:light'])
-  plan.checked.delete('pieces')
-  assert.deepEqual([...transferPlan(state, part).checked], ['pieces', 'zone:light'], 'отмена не меняет память')
-  for (const other of [
-    { ...part, zones: [part.zones[1]] },
-    { ...part, zones: [part.zones[0], { zone: { ...part.zones[1].zone, id: 'sun' } }] },
-    { ...part, pieces: [] },
-    { ...part, prices: part.prices.map(() => 1) },
-    { ...part, numbers: [{ field: 'height' }] },
-    { ...part, layers: new Set(['walls', 'prices', 'landscape']) },
-  ]) {
-    const saved = transferPlan(state, part)
-    rememberLayers(state, saved, new Set(['zone:light']), true)
-    assert.equal(transferPlan(state, other).remembered, false)
-    assert.deepEqual([...transferPlan(state, part).checked], keys)
+  assert.deepEqual([...plan.checked], ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight'])
+  const chosen = new Set(['pieces', 'zone:light'])
+  rememberLayers(state, plan, chosen, true)
+  chosen.clear()
+  const changed = {
+    ...part, zones: [part.zones[1]], pieces: part.pieces.slice(1),
+    prices: part.prices.map(() => 1), numbers: [{ field: 'height' }],
   }
-  rememberLayers(state, plan, plan.checked, true)
+  for (const clip of [changed, { ...part, zones: [...part.zones].reverse() }, part]) {
+    const next = transferPlan(state, clip)
+    assert.equal(next.remembered, true)
+    assert.deepEqual([...next.checked], ['pieces', 'zone:light'])
+    const active = selectedLayers(next)
+    assert.deepEqual(active.zones.map(item => item.zone.id), ['light'])
+    assert.equal(active.pieces.length, clip.pieces.length)
+    assert.deepEqual(active.numbers, [])
+    assert.equal(active.palette, null)
+    next.checked.delete('pieces')
+  }
   rememberLayers(state, plan, plan.checked, false)
   assert.equal(transferPlan(state, part).remembered, false)
+})
+
+test('Исчезновение отмеченного слоя сбрасывает выбор, в том числе при замене именованной зоны или поля', () => {
+  const state = {}, part = { ...take(room()), numbers: [{ field: 'height' }] }
+  const plan = transferPlan(state, part)
+  for (const [missing, other] of [
+    ['pieces', { ...part, pieces: [] }],
+    ['zone:light', { ...part, zones: [part.zones[0]] }],
+    ['zone:light', { ...part, zones: [part.zones[0], { zone: { ...part.zones[1].zone, id: 'sun' } }] }],
+    ['walls', { ...part, prices: part.prices.map(() => 1) }],
+    ['number:height', { ...part, numbers: [{ field: 'depth' }] }],
+    ['sight', { ...part, layers: new Set(['walls', 'prices', 'landscape']) }],
+  ]) {
+    rememberLayers(state, plan, new Set(['landscape', missing]), true)
+    const reset = transferPlan(state, other)
+    assert.equal(reset.remembered, false, missing)
+    assert.deepEqual([...reset.checked], reset.entries.map(e => e.key))
+    assert.deepEqual([...transferPlan(state, part).checked], [...plan.checked])
+  }
 })
 
 test('Одна и та же клетка может обозначать фигуру, конкретную зону или землю без фигур', () => {

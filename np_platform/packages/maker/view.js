@@ -696,8 +696,8 @@ export function mountMaker(root, bridge) {
       'В обзоре протяните рамку и отметьте слои в инспекторе. Тяните выделение для переноса или с Shift для копии.',
       'In View, draw a box and choose layers in the inspector. Drag the selection to move or Shift-drag to duplicate.'))),
     pair(el('kbd', '', 'Ctrl + C / V / D'), literal(word(
-      'Скопировать, вставить или дублировать. Укажите место мышью или стрелками и Enter. Для нескольких слоёв проверьте флажки. «Запомнить выбор» действует до смены набора слоёв. Ctrl+Enter применяет, Esc отменяет.',
-      'Copy, paste or duplicate. Pick a location with the mouse or arrows and Enter. Review multiple layers. Remember selection applies until the layer list changes. Ctrl+Enter confirms and Esc cancels.'))),
+      'Скопировать, вставить или дублировать. Укажите место мышью или стрелками и Enter. Для нескольких слоёв проверьте флажки. «Запомнить выбор» действует, пока в выделении есть все отмеченные слои. Остальные слои не включаются автоматически. Ctrl+Enter применяет, Esc отменяет.',
+      'Copy, paste or duplicate. Pick a location with the mouse or arrows and Enter. Review multiple layers. Remember selection keeps only your checked layers as long as they are all present. Ctrl+Enter confirms and Esc cancels.'))),
     pair(el('kbd', '', 'Delete'), literal(word(
       'Убрать выделенное с карты. Фигуры останутся в каталоге.',
       'Clear the selection from the board. Pieces stay in the catalogue.'))),

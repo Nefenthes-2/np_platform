@@ -71,8 +71,8 @@ export function transferDialog(ctx, plan, mode, at, perform, preview) {
   const remember = toggle(w('Запомнить выбор', 'Remember selection'), plan.remembered)
   remember.control.dataset.rememberLayers = ''
   const memory = box('mk-transfer-memory', remember.node,
-    hint(w('До изменения набора слоёв или закрытия проекта.',
-      'Until the available layers change or you close the project.')))
+    hint(w('Пока проект открыт и в выделении есть все отмеченные слои.',
+      'While this project is open and all checked layers are present.')))
   const links = copying && clip.links.length && toggle(w('Скопировать переходы порталов', 'Copy portal connections'), false)
   if (links) {
     links.control.dataset.clone = 'links'

@@ -1,5 +1,6 @@
 // Real Maker interactions in the fixture from checks/fragments.mjs.
 import assert from 'node:assert/strict'
+import { createBlank } from '../entity-library.js'
 import { example } from '../../../desktop/examples.js'
 import { buildProject, decodeProject, encodeProject } from '../../project/index.js'
 
@@ -24,6 +25,56 @@ export async function layerChoices({ page, open, room, ready, position, drag, sn
     await transfer.waitFor({ state: 'detached' })
     await ready()
   }
+  // A 4×6 frame on the Northern Road has exactly one wall in the last
+  // row. Shortening it by one row must leave the five pieces checked alone.
+  const road = await example('expedition')
+  for (const [x, y] of [[12, 46], [11, 48]])
+    road.campaign.scene.map.pieces.push(createBlank(road, 'Боец', { x, y }))
+  await open(road)
+  await $('[data-party=ira]').click()
+  await press('Home')
+  await ready()
+  const untouched = await snapshot()
+  await drag([11, 45], [14, 50], true)
+  await press('Control+c')
+  await paste(11, 51)
+  assert.deepEqual(await checked(), ['pieces', 'landscape', 'walls', 'prices', 'sight', 'number:опасность'])
+  assert.deepEqual(await transfer.locator('.mk-transfer-size').allTextContents(), ['5', '24', '1', '23', '24', '24'])
+  await preset('pieces')
+  await remember.check()
+  await shot('five-one-wall')
+  await applyLayers('copy', ['pieces'])
+  const first = await snapshot()
+  assert.deepEqual(first.campaign.scene.map.landscape, untouched.campaign.scene.map.landscape)
+  assert.deepEqual(first.campaign.entities.world, untouched.campaign.entities.world)
+  assert.equal(first.campaign.scene.map.pieces.length, untouched.campaign.scene.map.pieces.length + 5)
+  await drag([11, 45], [14, 49], true)
+  await press('Control+c')
+  await paste(5, 45)
+  await shot('five-no-wall')
+  assert.equal(await layer('walls').count(), 0)
+  assert.deepEqual(await checked(), ['pieces'])
+  assert.ok(await remember.isChecked())
+  await applyLayers('copy', ['pieces'])
+  const second = await snapshot()
+  assert.equal(second.campaign.scene.map.pieces.length, first.campaign.scene.map.pieces.length + 5)
+  assert.deepEqual(second.campaign.scene.map.landscape, untouched.campaign.scene.map.landscape)
+  assert.deepEqual(second.campaign.entities.world, untouched.campaign.entities.world)
+  await press('Control+z')
+  assert.deepEqual(await snapshot(), first)
+  await drag([11, 45], [14, 50], true)
+  await press('Control+d')
+  await click(5, 45)
+  await copy.waitFor()
+  assert.ok(await remember.isChecked())
+  assert.deepEqual(await checked(), ['pieces'])
+  assert.ok(!await layer('walls').isChecked())
+  await shot('five-wall-again')
+  await escape()
+  await press('Control+z')
+  assert.deepEqual(await snapshot(), untouched)
+  console.log('Expedition 4×6 → 4×5 → 4×6, repeated paste, duplicate, one unchecked wall and five figures OK')
+
   const all = ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight']
   await open(room())
   const original = await snapshot()
@@ -64,10 +115,19 @@ export async function layerChoices({ page, open, room, ready, position, drag, sn
   await layer('pieces').uncheck()
   assert.ok(await accept.isEnabled())
   await escape()
-  // A different list invalidates the slot even when the new copy is never pasted.
+  // Removing an unchecked layer from the frame preserves the chosen zone.
   await $('[data-fragment-layer=prices]').uncheck()
   await press('Control+c')
+  await paste(6, 2)
+  assert.ok(await remember.isChecked())
+  assert.deepEqual(await checked(), ['zone:light'])
+  assert.equal(await layer('prices').count(), 0)
+  await escape()
+  // Excluding the chosen zone resets the slot even on a copy without a paste.
   await $('[data-fragment-layer=prices]').check()
+  await $('[data-fragment-layer=zones]').uncheck()
+  await press('Control+c')
+  await $('[data-fragment-layer=zones]').check()
   await press('Control+c')
   await paste(6, 2)
   assert.deepEqual(await checked(), all)
