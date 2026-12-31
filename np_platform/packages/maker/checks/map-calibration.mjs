@@ -276,6 +276,37 @@ async function hex(reopened) {
   console.log('Smaller EN window, pan, zoom, exact offsets and pitches, hex conversion, rotation and reopening OK')
 }
 
+async function movePrices() {
+  const source = blankProject(undefined, { width: 2, height: 2 })
+  const matrix = { type: 'List<List<Number>>' }
+  source.rules.types.Board = { fields: { price: matrix, other: matrix, depth: matrix } }
+  const input = { price: [[1, 0], [1, 3]], other: [[2, 2], [2, 2]], depth: [[0, 7], [8, 1]] }
+  source.campaign.entities.floor = { type: 'Board', fields: input }
+  source.campaign.scene.map.terrain = { id: 'floor', field: 'price' }
+  await open(source)
+  await settings()
+  const parent = $('dialog.mk-dialog[open]')
+  const selector = parent.getByLabel('Источник цен', { exact: true })
+  const change = await selector.locator('option').filter({ hasText: 'other' }).getAttribute('value')
+  await selector.selectOption(change)
+  await parent.getByLabel('Перенести текущие цены в выбранную сетку').check()
+  await parent.getByLabel('Ширина', { exact: true }).fill('4')
+  await parent.getByLabel('Высота', { exact: true }).fill('4')
+  await parent.locator('[data-maker=map-resize-numbers]').waitFor()
+  await parent.locator('button[type=submit]').click()
+  await submitted()
+  const target = await snapshot()
+  const { price, other, depth } = target.campaign.entities.floor.fields
+  assert.deepEqual(target.campaign.scene.map.terrain, { id: 'floor', field: 'other' })
+  assert.deepEqual(price, input.price)
+  assert.deepEqual(other[0], [1, 1, 0, 0])
+  assert.deepEqual(other[3], [1, 1, 3, 3])
+  assert.deepEqual(depth[0], [0, 0, 7, 7])
+  await press('Control+z')
+  assert.deepEqual((await snapshot()).campaign.entities.floor.fields, input)
+  console.log('Switching the price field while resizing preserves walls and independent rule layers OK')
+}
+
 async function plain() {
   await open(doc(9, 8))
   const old = await snapshot()
@@ -328,6 +359,7 @@ try {
   await page.goto(url)
   await hex(await square())
   await plain()
+  await movePrices()
   assert.deepEqual(errors, [])
 } catch (e) {
   console.error(errors, await $('.mk-fit-error,.mk-alert').allTextContents())

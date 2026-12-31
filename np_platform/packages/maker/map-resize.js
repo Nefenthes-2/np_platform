@@ -201,6 +201,9 @@ export function writeResize(source, inspection, key, plan, options) {
     if (!door.moved) continue
     source.campaign.scene.portals[door.index][door.end].spawn = { x: door.x, y: door.y }
   }
-  for (const { id, field, values } of plan.numbers)
+  for (const { id, field, values } of plan.numbers) {
+    // A caller can plan with the old field and select a different price field at commit.
+    if (ref?.id === id && ref.field === field) continue
     set(group(inCampaign(source, id), 'fields'), field, copy(values))
+  }
 }

@@ -44,7 +44,11 @@ export function mapAdjustment(ctx, fields) {
   }
   function base() {
     const { useTarget, ref } = input()
-    if (!useTarget) return { ...basis, numbers: !ref || ref.id !== map?.terrain?.id ? [] : basis.numbers }
+    if (!useTarget) {
+      // The new destination for prices may itself be one of the old auxiliary layers.
+      const numbers = basis.numbers.filter(layer => ref && layer.id === ref.id && layer.field !== ref.field)
+      return { ...basis, numbers }
+    }
     const target = terrainOf(ctx.source, inspection, { terrain: ref })
     return { ...basis, numbers: [], replacement: rectangular(target) ? target : [] }
   }
