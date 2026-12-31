@@ -1,4 +1,5 @@
 import { assetOf, catalogue, entityInfo, entityLabel, get, list, valuesOf } from './model.js'
+import { paintMapImage } from '../shared/map-fit.js'
 import { backgroundImage } from './asset-registry.js'
 import { markerPiece } from './board.js'
 import { terrainFrame } from './camera.js'
@@ -523,7 +524,7 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
       g.scale(sx, sy)
       if (outline) g.clip(outline)
       g.imageSmoothingEnabled = true
-      g.drawImage(image, 0, 0, extent.width, extent.height)
+      paintMapImage(g, image, map.backgroundFit, extent.width, extent.height)
       g.restore()
       if (wallsOnly) g.globalAlpha = frame?.step >= 9 ? 0.17 : 0.36
       else g.globalAlpha = layer?.ready || sight ? 0.75 : map.landscape ? 0.46 : 0.24

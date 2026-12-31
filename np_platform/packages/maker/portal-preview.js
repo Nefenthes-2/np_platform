@@ -2,6 +2,7 @@
 // Coordinates refer to the unscaled preview even when the graph is zoomed.
 import { cellAt, cellBox, cellCenter, gridSize, isHex } from '../engine/grid.js'
 import { assetOf } from './model.js'
+import { paintMapImage } from '../shared/map-fit.js'
 import { backgroundImage } from './asset-registry.js'
 import { materialAt, materialColor, validColor } from './landscape.js'
 import { box, el } from './ui.js'
@@ -52,7 +53,7 @@ function paint(canvas, board, frame, image) {
   g.clearRect(0, 0, width, height)
   g.translate(dx, dy)
   const backdrop = !!image?.naturalWidth
-  if (backdrop) g.drawImage(image, 0, 0, size.width * scale, size.height * scale)
+  if (backdrop) paintMapImage(g, image, board.map?.backgroundFit, size.width * scale, size.height * scale)
   // Large grids are sampled at the resolution of the preview. Exact hit
   // testing and the positions of doors and spawns use the original grid.
   const stride = Math.max(1, Math.floor(.65 / scale))

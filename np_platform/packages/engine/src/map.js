@@ -1,5 +1,6 @@
 import { requireThat, counter, record, token } from './protocol.js'
 import { gridKind, isHex, neighbors } from '../grid.js'
+import { validFit } from '../../shared/map-fit.js'
 import { validateVisibility } from './visibility.js'
 import { configureLayers, layerTiles } from './layers.js'
 
@@ -19,6 +20,8 @@ export function configureMaps(scene, { grid = 'square', assets }) {
     if (kind === 'hex') map.grid = kind
     if (map.background !== undefined) requireThat(token(map.background) && record(assets) &&
       Object.hasOwn(assets, map.background), 'MAP', 'Проверьте ссылку на фон карты')
+    if (map.backgroundFit !== undefined) requireThat(map.background !== undefined && validFit(map.backgroundFit),
+      'MAP', 'Проверьте привязку фона карты')
     configureLayers(board, assets)
   }
 }

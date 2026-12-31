@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import { compileProject } from '../script.js'
 import { blankProject, buildProject } from '../packages/project/index.js'
+import { validFit } from '../packages/shared/map-fit.js'
 import { ensure, key, record, reference, text } from '../packages/project/src/checks.js'
 
 const has = Object.hasOwn
 const gridFor = (grid, map) => map.grid ?? (grid === 'hex' ? 'hex' : 'square')
-const attrs = ['x', 'y', 'terrain', 'pieces', 'presence', 'landscape', 'background', 'fog', 'grid']
+const attrs = ['x', 'y', 'terrain', 'pieces', 'presence', 'landscape', 'background', 'backgroundFit', 'fog', 'grid']
 
 function boardOf(scene, board) {
   return board === null || board === scene.atlas?.home ? scene : reference(scene.atlas.boards, board, 'map.board')
@@ -31,9 +32,10 @@ export function mapEntries({ scene, script, grid, assets, maps }) {
       // A standalone pack can contain an overlay with only part of a board.
       // Check the surface separately before indexing it as a usable map.
       if (!script) {
-        const { background, ...input } = map
+        const { background, backgroundFit, ...input } = map
         map = checkSurface(input, grid).scene.map
         if (background !== undefined) map.background = background
+        if (backgroundFit !== undefined) map.backgroundFit = backgroundFit
       }
       let terrain = map.terrain
       if (terrainId !== undefined && script) {
@@ -43,6 +45,11 @@ export function mapEntries({ scene, script, grid, assets, maps }) {
       ensure(Array.isArray(terrain) && terrain.length && Array.isArray(terrain[0]), 'MAP', 'map.terrain',
         'для связанной или неполной карты нужен проект с её сеткой')
       row.surface = { grid: gridFor(grid, map), terrain, landscape: map.landscape, fog: map.fog }
+      if (map.backgroundFit !== undefined) {
+        ensure(map.background !== undefined && validFit(map.backgroundFit), 'MAP', 'map.backgroundFit',
+          'проверьте привязку подложки')
+        row.surface.backgroundFit = map.backgroundFit
+      }
       if (map.background !== undefined) {
         const image = reference(assets ?? {}, map.background, 'map.background')
         row.image = { id: map.background, ...image }
@@ -178,7 +185,11 @@ export function changeMap(env, row, { replace }) {
   if (grid !== gridFor(env.build.grid, map)) map.grid = grid
   map.terrain = structuredClone(terrain)
   setLandscape(env, map, landscape)
-  if (row.image) map.background = env.addAsset(row.image)
+  if (row.image) {
+    map.background = env.addAsset(row.image)
+    if (row.surface.backgroundFit) map.backgroundFit = { ...row.surface.backgroundFit }
+    else delete map.backgroundFit
+  }
   env.lines.push(info.label + ' · ' + info.width + ' × ' + info.height,
     'Фигуры и сценарии из файла не переносятся.')
   if (info.warning) env.lines.push(info.warning)
@@ -192,12 +203,14 @@ export function changeBackground(env, image) {
   if (!image) {
     ensure(map.background !== undefined, 'MISSING_REF', 'map.background', 'у карты нет фона')
     delete map.background
+    delete map.backgroundFit
     env.lines.push('Изображение останется в материалах проекта.')
     return { title: 'Убрать фон карты' }
   }
   const id = env.addAsset(image)
   ensure(id !== map.background, 'NO_CHANGE', 'map.background', 'это изображение уже служит фоном')
   map.background = id
+  delete map.backgroundFit
   env.lines.push(image.name, backgroundNotice(env, map))
   return { title: 'Сменить фон карты', id }
 }

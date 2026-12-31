@@ -7,7 +7,7 @@ import { record } from '../packages/project/src/checks.js'
 // Only the following authoring slots can be extended by a live import.
 const board = {
   map: { x: 'set', y: 'set', grid: 'set', terrain: 'set', landscape: 'set', fog: 'set',
-    presence: 'set', background: 'set', pieces: 'append' },
+    presence: 'set', background: 'set', backgroundFit: 'set', pieces: 'append' },
   zones: 'set',
 }
 const fields = {
@@ -64,7 +64,7 @@ function extend(before, delta, shape) {
       out[key] = [...(old ?? []), ...value]
     } else if (typeof type === 'object') out[key] = extend(old, value, type)
     else if (value === null) {
-      requireValid(type === 'detach' || ['background', 'landscape'].includes(key))
+      requireValid(type === 'detach' || ['background', 'backgroundFit', 'landscape'].includes(key))
       delete out[key]
     } else {
       requireValid(type === 'set' || (type === 'new' && old === undefined))

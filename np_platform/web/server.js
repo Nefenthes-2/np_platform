@@ -18,7 +18,7 @@ const files = new Set([
   '/packages/runner/src/picture-ids.js',
   ...['preferences', 'catalog', 'terrain'].map(part => '/packages/runner/ui/palette-' + part + '.js'),
   '/packages/runner/view.js', '/packages/runner/style.css',
-  '/packages/runner/locale.js', '/packages/shared/wording.js', '/packages/shared/zone-layers.js',
+  '/packages/runner/locale.js', '/packages/shared/wording.js', '/packages/shared/zone-layers.js', '/packages/shared/map-fit.js',
   '/packages/shared/blank-en.js', '/packages/shared/library-en.js', '/packages/shared/appearance.js',
   '/packages/shared/generator-en.js',
   ...['en', 'portal', 'action-access', 'platform', 'blank', 'dialogs', 'play', 'sound', 'palette', 'generator', 'web', 'preferences', 'library', 'table', 'files'].map(name => '/packages/runner/locales/' + name + '.js'),

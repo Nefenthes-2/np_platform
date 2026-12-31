@@ -1,5 +1,6 @@
 import { ensure, key, record, reference, references, text } from './checks.js'
 import { checkFog, checkLandscape } from './vision.js'
+import { validFit } from '../../shared/map-fit.js'
 import { passageIndex } from '../../shared/portal-network.js'
 
 function checkPresence(map, path, { entities, world, types, participants }) {
@@ -19,7 +20,7 @@ function checkPresence(map, path, { entities, world, types, participants }) {
 
 function checkMap(map, path, context, zones, home) {
   const { entities, world, types } = context
-  record(map, path, ['x', 'y', 'pieces', 'terrain', 'landscape', 'fog', 'presence', 'grid', 'background'])
+  record(map, path, ['x', 'y', 'pieces', 'terrain', 'landscape', 'fog', 'presence', 'grid', 'background', 'backgroundFit'])
   const { x, y, pieces, terrain, landscape, fog } = map
   if (map.grid !== undefined) {
     ensure(map.grid === 'square' || map.grid === 'hex', 'MAP', path + '.grid', 'выберите square или hex')
@@ -27,6 +28,8 @@ function checkMap(map, path, context, zones, home) {
       'для этой карты выберите ' + context.policy + ' или разрешите обе сетки в rules.grid')
   }
   if (map.background !== undefined) reference(context.assets, map.background, path + '.background')
+  if (map.backgroundFit !== undefined) ensure(map.background !== undefined && validFit(map.backgroundFit),
+    'MAP', path + '.backgroundFit', 'укажите подложку, область изображения и угол поворота')
   if (home) {
     for (const axis of ['x', 'y']) {
       ensure(map[axis] === home[axis], 'MAP', path + '.' + axis,

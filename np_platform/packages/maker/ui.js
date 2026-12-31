@@ -419,6 +419,7 @@ export function chooseImage(ctx, key, background = false) {
     node: stack(row(preview, labeled(background ? 'Подложка карты' : 'Изображение', selectImage), add), error),
     write(source, meta, field) {
       const id = selectImage.value
+      if (background && meta[field] !== id) delete meta.backgroundFit
       if (id && id === pending?.id) (source.assets ??= {})[id] = pending.file
       if (id) meta[field] = id
       else delete meta[field]

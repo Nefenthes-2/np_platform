@@ -3,6 +3,7 @@
 // This layer has no pointer handling, rules, visibility calculation or game state.
 import { hexPath, sight } from './camera.js'
 import { cellBox, gridSize, hexHeight, isHex, rowStep } from '../../engine/grid.js'
+import { imageTransform, validFit } from '../../shared/map-fit.js'
 import { cellLabel, fontSize } from './cell-labels.js'
 import { symbolPath } from './widgets.js'
 
@@ -198,25 +199,39 @@ export function backgroundLayer(board, refresh) {
       return
     }
     const map = status.view.map
-    const key = [isHex(map), map.tiles[0].length, map.tiles.length].join('/')
+    const fit = validFit(map.backgroundFit) ? map.backgroundFit : null
+    const key = [isHex(map), map.tiles[0].length, map.tiles.length, JSON.stringify(fit)].join('/')
     if (source === src && shape === key && (!image || image.parentNode === board)) return
     clear()
     source = src
     shape = key
-    const node = image = document.createElement('img')
+    const node = document.createElement('img')
+    const layer = image = fit ? document.createElement('div') : node
+    if (fit) {
+      layer.style.overflow = 'hidden'
+      Object.assign(node.style, { position: 'absolute', top: '0', left: '0', width: '100%', height: '100%',
+        maxWidth: 'none', transformOrigin: '0 0', visibility: 'hidden' })
+      layer.append(node)
+      node.addEventListener('load', () => {
+        if (image !== layer || !node.naturalWidth || !node.naturalHeight) return
+        const extent = gridSize(map, map.tiles[0].length, map.tiles.length)
+        node.style.transform = imageTransform(fit, node, extent)
+        node.style.visibility = 'visible'
+      }, { once: true })
+    }
     node.alt = ''
     node.draggable = false
-    node.className = 'rn-map-background'
-    node.style.clipPath = boardOutline(map)
+    layer.className = 'rn-map-background'
+    layer.style.clipPath = boardOutline(map)
     node.addEventListener('error', () => {
-      if (image !== node) return
-      node.remove()
+      if (image !== layer) return
+      layer.remove()
       image = undefined
       board.classList.remove('rn-has-background')
       refresh()
     }, { once: true })
     node.src = src
-    board.prepend(node)
+    board.prepend(layer)
     board.classList.add('rn-has-background')
   }
   return { update, clear, active: () => !!image }

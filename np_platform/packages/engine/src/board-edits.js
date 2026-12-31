@@ -47,6 +47,7 @@ export function planBoard(from, to, scene, previous, replaceMap) {
   if (replaceMap) compatible(after, 'Для импорта нужна карта текущей доски.')
   if (!before || !after) return false
   restoreKey(before, after, 'background')
+  restoreKey(before, after, 'backgroundFit')
   if (!replaceMap) return false
   compatible(Array.isArray(before.terrain) && Array.isArray(after.terrain),
     'Заменять можно только статическую карту на статическую. Настил этой карты задают правила.')

@@ -208,7 +208,10 @@ export function targetKnown(sight, input, x, y) {
 export function mapView(index, map, sight) {
   const result = { tiles: sight?.tiles ?? index.tiles }
   if (isHex(map)) result.grid = 'hex'
-  if (!sight && map.background !== undefined) result.background = map.background
+  if (!sight && map.background !== undefined) {
+    result.background = map.background
+    if (map.backgroundFit) result.backgroundFit = { ...map.backgroundFit }
+  }
   if (sight) result.fog = { rows: sight.rows }
   if (!map.landscape) return result
   const { rows, legend } = map.landscape
