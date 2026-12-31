@@ -100,13 +100,22 @@ export const commandLimit = 128 * 1024
 // изображений готовит отправитель по мере освобождения этого буфера.
 export function orderedSender(socket, write) {
   const queue = []
-  let busy = false, delivered
+  let busy = false, delivered, currentSignals
   function flush() {
     if (socket.destroyed || !socket.writable) return
     while (queue.length) {
       const value = queue.shift()
       // Несколько смен роли могут заменить друг друга до записи в TLS.
       if (value.handoff && delivered) value.previous = delivered
+      // Пока TLS ждал drain, клетка могла уйти в туман или сигнал мог
+      // истечь. Не посылаем координаты из старого кадра без текущего права.
+      const frame = value.presence
+      if (frame?.pings?.length) {
+        const now = Date.now()
+        const pings = frame.pings.filter(p => p.expiresAt > now &&
+          (currentSignals === frame.pings || currentSignals.some(latest => latest.id === p.id)))
+        value.presence = { ...frame, now, pings }
+      }
       if (!write(value)) return
       if (value.view) delivered = value.view.sessionId
       if (socket.writableNeedDrain) {
@@ -129,16 +138,17 @@ export function orderedSender(socket, write) {
     }
     // Отзываем неотправленные ответы, личные сообщения и остатки
     // изображений. Само подтверждение входа остаётся первым.
+    if (msg.presence?.pings) currentSignals = msg.presence.pings
     if (msg.handoff) queue.splice(queue[0]?.type === 'welcome' ? 1 : 0)
     else if (msg.type === 'edition') {
       for (let i = queue.length - 1; i >= 0; i--) {
         const { type, exchange } = queue[i]
-        if (type === 'extras' || type === 'picture' || type === 'paper' || queue[i].result?.sheet ||
+        if (type === 'extras' || type === 'picture' || type === 'paper' || type === 'presence' || queue[i].result?.sheet ||
             (exchange && ['result', 'error'].includes(type)))
           queue.splice(i, 1)
       }
     }
-    if (['sketches', 'paper'].includes(msg.type) && queue.at(-1)?.type === msg.type) queue.pop()
+    if (['sketches', 'paper', 'presence'].includes(msg.type) && queue.at(-1)?.type === msg.type) queue.pop()
     if (queue.length >= 128) return socket.destroy()
     queue.push(msg)
     if (!busy) {

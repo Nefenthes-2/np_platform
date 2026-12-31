@@ -7,6 +7,7 @@ import { sketchBoard } from './sketches.js'
 import { createPaper, paperVersion } from './paper.js'
 import { exchangeServer, exchangeVersion, paused, publicError, unavailable } from './exchange.js'
 import { uploadVersion } from './uploads.js'
+import { presenceOp, presenceVersion } from './presence.js'
 import { pictureVersion } from './pictures.js'
 import { pictureSource } from './picture-source.js'
 
@@ -32,7 +33,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
   const { owner } = lobby
   const paper = createPaper(() => [owner.id, ...Array.from(peers.values()).filter(p => p.paper).map(p => p.id)])
   const paperStatus = p => p === owner || p.paper ? { paper: paper.summary(p.id) } : {}
-  const { hooks } = game
+  const { hooks, presence } = game
   const workshops = new WeakMap()
 
   function workshopRpc(seat) {
@@ -59,13 +60,28 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
   }
 
+  function roomFrame(p, view) {
+    return p.wire?.presence ? { presence: presence.frame(p.id, view, p.inkSlot) } : {}
+  }
+
+  // A signal must not notify a seat outside its audience. No world packet,
+  // paper, portraits or private service summary is needed on this path.
+  function publishPresence(recipients) {
+    if (stopped) return
+    for (const p of peers.values()) {
+      if (p.wire?.presence && (!recipients || recipients.has(p.id)))
+        p.wire.send({ type: 'presence', sessionId, ...roomFrame(p) })
+    }
+    if (!recipients || recipients.has(owner.id)) game.changed()
+  }
+
   function updateLobby(except) {
     for (const p of peers.values()) {
       if (!p.wire || p === except) continue
       // Заявка ушедшего игрока исчезает одновременно с ним, даже без
       // следующего хода. Сами заявки получает только ведущий.
       const requests = p === lobby.leader ? lobby.offers(p).requests : undefined
-      p.wire.send({ type: 'lobby', ...lobby.roster(p), ...paperStatus(p), requests, sessionId, ...extras(p) })
+      p.wire.send({ type: 'lobby', ...lobby.roster(p), ...paperStatus(p), requests, sessionId, ...roomFrame(p), ...extras(p) })
     }
     game.changed()
   }
@@ -79,7 +95,9 @@ export async function startRoom({ host, port, name, password }, game, signal) {
 
   function edition(previous, notice = 'Ведущий обновил правила. Дождитесь подтверждения управления.', handoff, keepLeader, applied) {
     sessionId = game.view('gm').sessionId
+    const was = owner.id
     lobby.reset(handoff?.next ?? (keepLeader ? lobby.leader : undefined))
+    presence.rotate(was, owner.id)
     hooks.reset()
     for (const p of peers.values()) {
       if (!p.wire) continue
@@ -102,6 +120,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
 
   function detach(p, reason) {
     hooks.disconnect(p.id)
+    presence.disconnect(p.id, reason === 'leave')
     p.wire.pictures.clear()
     p.wire = null
     if (reason === 'leave') {
@@ -157,7 +176,8 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     const offers = lobby.offers(p, view)
     if (!p.wire.binaryPictures && !offers.notice)
       offers.notice = 'Режим без изображений. Для показа картинок обновите NP Runner у хоста и игрока.'
-    return { view, ...p.wire.pictures.frame(view), sketches: p.wire.sketches, ...offers, ...extras(p, view) }
+    return { view, ...p.wire.pictures.frame(view), sketches: p.wire.sketches,
+      ...offers, ...roomFrame(p, view), ...extras(p, view) }
   }
 
   function say(p, text, bound) {
@@ -255,7 +275,8 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     }
     if (typeof rpc !== 'string' || !rpc || rpc.length > 64) return wire.socket.destroy()
     if (type === 'exchange') {
-      if (!wire.exchange) return wire.send({ type: 'error', rpc, sessionId, ...publicError(unavailable()) })
+      if (!wire.exchange || (!wire.presence && presenceOp(msg.op)))
+        return wire.send({ type: 'error', rpc, sessionId, ...publicError(unavailable()) })
       return void wire.exchange(msg).catch(() => wire.socket.destroy())
     }
     if (!['chat', 'gmRoll', 'check', 'dispatch'].includes(type)) return wire.socket.destroy()
@@ -375,6 +396,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       if (wire.binaryPictures && msg.exchange === exchangeVersion) {
         wire.canHost = msg.canHost === true
         wire.uploads = msg.uploads === uploadVersion
+        wire.presence = msg.presence === presenceVersion
         wire.exchange = exchangeServer({
           handlers: hooks, rate, workshops, seat: () => lobby.seat(player, sessionId),
           connected: () => !stopped && player.wire === wire && lobby.online(player), send: wire.send,
@@ -398,7 +420,8 @@ export async function startRoom({ host, port, name, password }, game, signal) {
       wires.delete(wire)
       if (!stopped && player?.wire === wire) detach(player)
     })
-    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion, exchange: exchangeVersion, paper: paperVersion, uploads: uploadVersion })
+    wire.send({ type: 'hello', version: VERSION, salt, challenge, pictures: pictureVersion,
+      exchange: exchangeVersion, paper: paperVersion, uploads: uploadVersion, presence: presenceVersion })
   }
 
   const server = createServer({ key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000 }, accept)
@@ -439,7 +462,7 @@ export async function startRoom({ host, port, name, password }, game, signal) {
     peers.clear()
   }
   return { endpoint: { host, port: server.address().port }, local, localCommand, stop, checkEdition, edition, workshopRpc,
-    members: lobby.participants, ownerSeat: () => lobby.seat(owner, sessionId), refreshExtras, gmCommand,
+    members: lobby.participants, ownerSeat: () => lobby.seat(owner, sessionId), refreshExtras, publishPresence, gmCommand,
     get sessionId() { return sessionId }, get localUser() { return lobby.user(owner) },
     say: text => say(owner, text, true) }
 }

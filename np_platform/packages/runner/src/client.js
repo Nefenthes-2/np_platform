@@ -6,6 +6,7 @@ import { receivedSketches, sketchBoard } from './sketches.js'
 import { pictureVersion } from './pictures.js'
 import { uploadVersion } from './uploads.js'
 import { paperVersion } from './paper.js'
+import { presenceOp, presenceVersion, receivePresence } from './presence.js'
 import { pictureReader } from './picture-reader.js'
 
 // Local marker. An ordinary JSON result can never claim to be the receipt
@@ -30,6 +31,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     const pending = new Map()
     let gallery, ready = false, supportsPaper = false, uploads = false
     let step = 'hello', reason, link, key, fingerprint, challenge
+    let presence = false, authTime, latencyMs
     let leaving = false, ended = false, transferred = false, compatible = false, canHost = false
     const timeout = setTimeout(() => {
       if (gallery?.pending) return fail('Истекло время загрузки изображений комнаты.')
@@ -46,6 +48,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         link.portraits = {}
         link.extras = null
         link.paper = null
+        link.presence = null
       }
       const error = Error(reason ?? networkError())
       if (!link || !ready) return reject(error)
@@ -101,7 +104,8 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
     function sendRequest(type, payload) {
       return new Promise((resolve, reject) => {
         if (socket.destroyed || leaving || ended) return reject(Error('Нет связи с ведущим.'))
-        if (type === 'exchange' && (!compatible || (!uploads && /^(?:upload|music)\./.test(payload.op))))
+        if (type === 'exchange' && (!compatible || (!uploads && /^(?:upload|music)\./.test(payload.op)) ||
+            (!presence && presenceOp(payload.op))))
           return reject(unavailable())
         if (pending.size >= 64) return reject(Error('Дождитесь ответов ведущего.'))
         const drawing = type === 'dispatch' && payload.cmd?.kind === 'sketch'
@@ -130,6 +134,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         }
         const timer = setTimeout(() => socket.destroy(), type === 'exchange' ? 120000 : 25000)
         pending.set(rpc, { type, timer, resolve, reject, drawing, paper, delegate: payload.cmd?.kind === 'delegate',
+          started: performance.now(),
           op: payload.op, sessionId: link.view.sessionId })
       })
     }
@@ -221,6 +226,9 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         link.chat = msg.chat
         if (msg.type === 'lobby' && link.view.role === 'gm') link.requests = msg.requests ?? []
       }
+      if (presence && (msg.view || msg.type === 'lobby' || msg.type === 'presence')) {
+        link.presence = receivePresence(msg.presence, link.view, link.presence)
+      }
       if (msg.type === 'chat') link.chat = [...link.chat.slice(-199), msg.entry]
     }
     const send = channel(socket, snapshotLimit, msg => {
@@ -246,12 +254,14 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         compatible = msg.exchange === exchangeVersion
         supportsPaper = msg.paper === paperVersion
         uploads = compatible && msg.uploads === uploadVersion
+        presence = compatible && msg.presence === presenceVersion
         challenge = msg.challenge
         step = 'key'
         Promise.resolve(previous?.key ?? roomKey(password, msg.salt)).then(value => {
           if (socket.destroyed) return
           key = value
           step = 'authorized'
+          authTime = performance.now()
           send({ type: 'auth', version: VERSION, proof: proof(key, 'client', fingerprint, challenge) })
         }).catch(() => fail('Не удалось подтвердить пароль.'))
         return
@@ -259,11 +269,13 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'authorized' && step === 'authorized') {
         if (!matches(proof(key, 'host', fingerprint, challenge), msg.proof)) return fail('Ведущий не подтверждён.')
         step = 'welcome'
+        latencyMs = Math.round(performance.now() - authTime)
         canHost = compatible && callbacks.canHost()
         send({ type: 'enter', name, id: previous?.id, ticket: previous?.ticket,
           editions: true, delegation: true, pictures: pictureVersion,
           ...(supportsPaper && { paper: paperVersion }),
           ...(uploads && { uploads: uploadVersion }),
+          ...(presence && { presence: presenceVersion }),
           ...(compatible && { exchange: exchangeVersion, canHost }) })
         return
       }
@@ -272,6 +284,7 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           return fail('Не удалось войти в комнату.')
         compatible = compatible && msg.exchange === exchangeVersion
         uploads = compatible && uploads && msg.uploads === uploadVersion
+        presence = compatible && presence && !!msg.presence
         step = 'active'
         const unsure = previous?.unsure?.sessionId === msg.view.sessionId ? previous?.unsure : null
         const last = msg.lastSketch?.rpc === unsure?.rpc ? msg.lastSketch : msg.last
@@ -279,7 +292,8 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
           requestId: unsure.requestId,
           ok: last?.rpc === unsure.rpc ? last.ok : null,
         } : null
-        link = { endpoint: { host, port }, name, fingerprint, key, id: msg.id, ticket: msg.ticket, recovery, leave, request }
+        link = { endpoint: { host, port }, name, fingerprint, key, id: msg.id, ticket: msg.ticket,
+          recovery, leave, request, latencyMs }
         // Интерфейсы компьютера получателя остаются только у него.
         if (compatible && canHost) link.addresses = addresses()
         try { update(msg) }
@@ -295,6 +309,11 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
         if (portraits && !msg.ok) link.pictureWarning = 'Изображение недоступно. Можно продолжать без него.'
         if (!portraits) return
         link.portraits = portraits
+        return publish()
+      }
+      if (msg.type === 'presence') {
+        if (!presence || msg.sessionId !== link.view.sessionId || msg.presence?.revision !== link.view.revision) return
+        update(msg)
         return publish()
       }
       if (msg.type === 'extras') {
@@ -318,6 +337,10 @@ export function enterRoom({ host, port, password, name }, previous, callbacks, s
       if (msg.type === 'result' || msg.type === 'error') {
         const wait = pending.get(msg.rpc)
         if (!wait) return
+        // End-to-end response time for small exchanges, not a pure network
+        // delay. Leave downloads, maintenance calls and long edits out.
+        if (wait.type === 'chat' || wait.type === 'check' || presenceOp(wait.op))
+          link.latencyMs = Math.round(performance.now() - wait.started)
         if (wait.type === 'exchange') {
           pending.delete(msg.rpc)
           clearTimeout(wait.timer)

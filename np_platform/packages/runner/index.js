@@ -6,6 +6,7 @@ import { enterRoom } from './src/client.js'
 import { createSketches } from './src/sketches.js'
 import { createPaper } from './src/paper.js'
 import { roomMusic } from './src/music.js'
+import { createPresence, intermissionDenial, roomStatus } from './src/presence.js'
 import { copyPortraits, pictureCatalog } from './src/pictures.js'
 import { observers, seatOf } from './src/extensions.js'
 import { exchangeAnswer, exchangeCall, exchangeRequest, expired, paused } from './src/exchange.js'
@@ -19,21 +20,26 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
   let bindings = []
   const gm = { id: 'gm', name: 'Ведущий', online: true, inkSlot: 0 }
   const sketches = createSketches(randomUUID)
+  const presence = createPresence(recipients => {
+    if (room) room.publishPresence(recipients)
+    else if (engine && !link && !lost) changed()
+  })
   const music = roomMusic({
     viewFor: seat => engine.view(seat.gm ? 'gm' : seat.id),
     frozen: () => hooks.frozen(), refresh: refreshExtras,
   })
   const hooks = observers(extensions, () => {
     message = 'Не удалось обновить служебные данные комнаты. Проверьте состояние партии.'
-  }, music)
+  }, music, presence)
 
   function status() {
     if (link || lost) {
       const current = link ?? lost
+      const connection = link ? 'client' : 'disconnected'
       return {
         ...structuredClone({
-          connection: link ? 'client' : 'disconnected', me: current.id, endpoint: current.endpoint,
-          view: link?.view ?? null, members: link?.members ?? [],
+          connection, me: current.id, endpoint: current.endpoint, view: link?.view ?? null,
+          ...roomStatus(connection, link?.view, link?.members ?? [], link?.presence, link?.latencyMs),
           gmId: link?.gmId ?? null, hostId: link?.hostId ?? null,
           pool: link?.pool ?? [], requested: link?.requested ?? null, notice: link?.notice ?? '',
           ...(link?.view.role === 'gm' && { requests: link.requests }),
@@ -53,8 +59,11 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     // The local seat changes command sessions only on open, replace or a
     // leadership transition. Remember the published id for binary blocks.
     if (!room) localSessionId = view?.sessionId
+    const connection = room ? 'host' : engine ? 'local' : 'offline'
+    const frame = view && presence.frame(seat.me, view)
     return {
-      connection: room ? 'host' : engine ? 'local' : 'offline', ...structuredClone(seat),
+      connection, ...structuredClone(seat),
+      ...roomStatus(connection, view, seat.members, frame),
       paper: room ? seat.paper : localPaper?.summary(gm.id) ?? null,
       view, portraits: view ? pictures.portraits(view) : {},
       extras: view ? hooks.summary(room?.ownerSeat() ?? seatOf(gm, true, true, view.sessionId), view) : null,
@@ -94,6 +103,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     room?.stop(reason)
     link?.leave()
     if (room || link || lost || engine) hooks.reset()
+    presence.reset()
     pictures.clear()
     localSessionId = undefined
     room = link = lost = null
@@ -134,6 +144,10 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
   function replace(session, build, commit, context = {}) {
     requireOwner()
     if (operation) throw Error('Дождитесь подключения к комнате.')
+    if (presence.active) {
+      const { code, message } = intermissionDenial()
+      throw Object.assign(Error(message), { code, expose: true })
+    }
     room?.checkEdition()
     const keepLeader = context.keepLeader === true
     const applied = keepLeader && room?.workshopRpc(context.workshopSeat)
@@ -159,6 +173,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     excursion = context.excursion
     pictures.load(build.assets)
     if (!room) {
+      presence.rotate()
       hooks.reset()
       return changed()
     }
@@ -311,9 +326,13 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
         else handle.leave()
         throw Error('Подключение отменено.')
       }
-      if (handle.stop) room = handle
+      if (handle.stop) {
+        presence.rotate()
+        room = handle
+      }
       else {
         if (engine && !lost) hooks.reset()
+        presence.reset()
         pictures.clear()
         link = handle
       }
@@ -334,7 +353,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
     const game = {
       view: id => engine.view(id),
       resume: () => engine.resume(),
-      sketches,
+      sketches, presence,
       pictures,
       check: (id, cmd) => engine.check(id, cmd),
       hooks,
@@ -342,6 +361,7 @@ export function createRunnerService({ onChange = () => {}, extensions = {} } = {
       changed,
       failed() {
         room?.stop()
+        presence.reset()
         hooks.reset()
         room = null
         message = 'Сетевая комната закрыта из-за ошибки. Локальная партия продолжается.'
