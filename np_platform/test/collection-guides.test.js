@@ -196,4 +196,29 @@ test('Готовые примеры Maker доступны только с по�
   assert.equal(result('rada').script.entities.entity_0.fields.дальность, 7)
   assert.equal(result('mist').scene.zones[0].logic.properties.сила, 1)
   assert.equal(result('decks').scene.portals[0].to.board, 'map_2')
+  const current = await collectGuides([await add('current.html', booklet([rows[0]], '0.9.61'))])
+  const newer = decodeProject(current.files.get('rada').bytes)
+  assert.equal(newer.campaign.entities['ira-2'].fields.дальность, 7)
+  assert.ok(newer.campaign.scene.map.pieces.includes('ira-2'))
+  assert.ok(!newer.campaign.entities.entity_0)
+})
+
+test('У образца сетки два шага и один проверяемый рисунок', async t => {
+  const { add } = await files(t)
+  const ids = ['ca61-file', 'ca61-sample', 'ca61-points']
+  const rows = sections('--platform').chapters.flatMap(chapter => chapter.steps
+    .filter(([id]) => ids.includes(id))
+    .map(([id, title, actions, expect, note, edge]) => ({
+      id, title, section: chapter.section, role: chapter.role, actions, expect, note, edge, art: draw(actions.length), url,
+    })))
+  assert.deepEqual(rows.map(row => row.id), ids)
+  const all = await collectGuides([await add('grid.html', booklet(rows, '0.9.61'))])
+  assert.deepEqual([...all.files.keys()], ['printedGrid'])
+  const { name, bytes } = all.files.get('printedGrid')
+  assert.equal(name, 'field-grid.png')
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [740, 436])
+  const steps = all.data.chapters.flatMap(c => c.steps)
+  for (const id of ids.slice(0, 2)) assert.deepEqual(steps.find(s => s.id === id).files, ['printedGrid'])
+  assert.ok(!steps.find(s => s.id === ids[2]).files)
 })

@@ -12,15 +12,17 @@ export const makerResults = [
 const portraits = new URL('../../web/portraits/', import.meta.url)
 const image = (name, data) => ({ name, mime: 'image/png', data: data.toString('base64') })
 
-function placeCopy({ rules, campaign: { entities, ui, scene } }) {
+function placeCopy({ rules, campaign: { entities, ui, scene } }, version) {
+  // Keep the ID printed in the source lesson when collecting older books.
+  const key = /^0\.9\.(51|60)(?:-|$)/.test(version) ? 'entity_0' : 'ira-2'
   rules.types.NPBlank_field_0 = { fields: { x: { type: 'Number' }, y: { type: 'Number' } } }
   entities.empty_0 = { type: 'NPBlank_field_0', fields: { x: 4, y: 3 } }
   ui.entities.empty_0 = { label: 'empty_0' }
-  const copy = entities['ira-2'] = structuredClone(entities.ira)
+  const copy = entities[key] = structuredClone(entities.ira)
   Object.assign(copy.fields, { x: 1, y: 5, дальность: 7 })
-  copy.relations.товарищи = copy.relations.товарищи.map(id => id === 'ira' ? 'ira-2' : id)
-  ui.entities['ira-2'] = { ...ui.entities.ira, label: 'Рада' }
-  scene.map.pieces.push('empty_0', 'ira-2')
+  copy.relations.товарищи = copy.relations.товарищи.map(id => id === 'ira' ? key : id)
+  ui.entities[key] = { ...ui.entities.ira, label: 'Рада' }
+  scene.map.pieces.push('empty_0', key)
 }
 
 function paintMist({ rules, campaign: { scene } }) {
@@ -57,11 +59,11 @@ function addDeck({ rules, campaign: { entities, scene } }) {
   scene.boardLayout = { map_2: { x: 300, y: 0, region: 'Север', floor: '2', location: 'Башня' } }
 }
 
-export async function makerResult(id) {
+export async function makerResult(id, version) {
   const result = makerResults.find(item => item.id === id)
   if (!result) throw new Error('Unknown Maker lesson')
   const project = await example(id === 'rada' ? 'outpost' : 'lighthouse', image, portraits)
   const apply = { rada: placeCopy, mist: paintMist, decks: addDeck }
-  apply[id](project)
+  apply[id](project, version)
   return { name: result.name, bytes: encodeProject(project) }
 }

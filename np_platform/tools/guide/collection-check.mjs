@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { decodeProject, buildProject } from '../../packages/project/index.js'
 import { makerResults, makerResult } from './maker-results.mjs'
 import { portalFile, roadFile } from './portal-file.mjs'
+import { gridSample } from '../../desktop/calibration-sample.js'
 import { tableSamples } from '../../desktop/table-samples.js'
 import { readGuide } from './legacy.mjs'
 
@@ -73,6 +74,7 @@ try {
     return { lessons: lessons.length, rows: lessons.flatMap(c => c.steps).length, ids: ids.size,
       total: rows.length, missing: rows.filter(r => !r.image).map(r => r.id),
       pictures: [...new Set(rows.flatMap(r => [r.image, r.archive?.image]).filter(Boolean))].sort(),
+      lessonVersions: Object.fromEntries(rows.filter(r => r.files).map(r => [r.id, r.version])),
       files: Object.values(book.files).sort(), checks: book.checks.length,
       broken: links.filter(id => !ids.has(id)), buttons: book.chapters.some(c => c.buttons),
       comparisons: rows.filter(r => r.archive).length, updates: rows.filter(r => r.photoVersion).length }
@@ -87,14 +89,16 @@ try {
   const extra = process.argv[3] && !process.argv[3].startsWith('--')
   const workshop = extra && await readGuide(process.argv[3])
   const samples = Object.values(tableSamples()).filter(file => inventory.files.includes(file.name))
+  const grid = gridSample()
+  if (inventory.files.includes(grid.name)) samples.push(grid)
   if (inventory.files.includes('hidden-road.npprj')) samples.push(await roadFile())
   if (inventory.files.includes('two-doors.npprj')) samples.push(await portalFile())
-  for (const { id, name } of makerResults) {
-    if (inventory.files.includes(name)) samples.push(await makerResult(id))
+  for (const { id, name, step } of makerResults) {
+    if (inventory.files.includes(name)) samples.push(await makerResult(id, inventory.lessonVersions[step]))
   }
   const expectedFiles = [...(workshop?.files.values() ?? []), ...samples]
   if (workshop) assert.deepEqual(expectedFiles.map(f => f.name).sort(), inventory.files)
-  const { files, pictures, ...info } = inventory
+  const { files, pictures, lessonVersions, ...info } = inventory
   console.log({ ...info, files: files.length, images: pictures.length })
 
   assert.equal(await page.locator('#cards a.feature').count(), 3)

@@ -5,6 +5,7 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { arrows } from './geometry.mjs'
+import { gridSample, gridSteps } from '../../desktop/calibration-sample.js'
 import { sections } from './sections.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -41,7 +42,12 @@ const content = chapters.flatMap(({section, source, role, steps}) =>
     return {section, id, title, actions, expect, note, edge, role, art, url}
   }))
 assert.equal(new Set(content.map(s => s.id)).size, content.length)
+const sample = content.some(step => gridSteps.includes(step.id)) ? gridSample() : null
 const html = read(join(root, 'guide.html'), 'utf8')
+  .replace('@@GRID_LINK@@', () => sample ?
+    '<a id="grid-plan" hidden download="' + sample.name + '" href="data:image/png;base64,' +
+      sample.bytes.toString('base64') + '">Скачать ' + sample.name + '</a>' : '')
+  .replace('@@GRID_STEPS@@', () => JSON.stringify(gridSteps))
   .replace('@@THEME@@', () => read(join(root, 'theme.html'), 'utf8'))
   .replaceAll('@@EDITION@@', edition)
   .replaceAll('@@TITLE@@', title)

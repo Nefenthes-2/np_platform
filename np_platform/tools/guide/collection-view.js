@@ -499,6 +499,7 @@ function renderStep(row, previous = false) {
 
 function showFiles(area) {
   const hints = {
+    printedGrid: 'Переправа · подгонка сетки по рисунку',
     rada: 'Рада · копия с новой дальностью',
     mist: 'Слой тумана · два слоя и триггер',
     decks: 'Две палубы маяка · граф карт',
@@ -514,7 +515,7 @@ function showFiles(area) {
     badSound: 'Повреждённый архив для проверки отказа',
   }
   area.append(el('h1', '', 'Учебные файлы'), el('p', 'muted',
-    'Нажмите на имя файла для скачивания. Учебные проекты и звуки доступны без сети. Сохраните изменения в отдельной копии.'))
+    'Нажмите на имя файла для скачивания. Карты, проекты и звуки доступны без сети. Сохраните изменения в отдельной копии.'))
   const files = el('div', 'files')
   for (const [key, name] of Object.entries(data.files)) {
     const card = el('section', 'sheet')

@@ -141,7 +141,7 @@ ol{gap:9px}
 <div class="pager"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></div>
 <div class="grid"><section class="left" aria-label="Снимок экрана"><button id="picture" class="scene" aria-label="Увеличить снимок"><img alt=""><svg viewBox="0 0 1366 768" aria-hidden="true"></svg></button>
 <div class="tools"><span class="meta">Стрелки ← → листают шаги. Щелчок по снимку увеличивает его.</span><button data-show>Убрать стрелки</button><button id="expand">Увеличить ↗</button></div></section>
-<article class="sheet"><p class="tag" id="role"></p><h1 id="title" aria-live="polite"></h1><ol id="actions"></ol><div class="result"><b>Что должно получиться</b><p id="expect"></p></div><p class="note" id="note"></p>
+<article class="sheet"><p class="tag" id="role"></p><h1 id="title" aria-live="polite"></h1>@@GRID_LINK@@<ol id="actions"></ol><div class="result"><b>Что должно получиться</b><p id="expect"></p></div><p class="note" id="note"></p>
 <details class="edge"><summary>Что ещё проверить</summary><p id="edge-text"></p></details>
 <div class="tally"><div class="answers"><button data-score="ok">Работает</button><button class="bad" data-score="bug">Есть проблема</button></div><details id="details"><summary>Заметка к шагу</summary><textarea maxlength="3000" id="memo" aria-label="Заметка к шагу" placeholder="Что произошло, на каком шаге и в какой роли"></textarea></details></div>
 <div class="onlyPhone"><button data-prev>← Назад</button><button data-next class="primary">Дальше →</button></div></article></div>
@@ -218,6 +218,8 @@ function show() {
  indexVisible(false)
  at=pos
  const item=data[at],mem=marks[item.id]||{}
+ const sample=$('#grid-plan')
+ if(sample)sample.hidden=!@@GRID_STEPS@@.includes(item.id)
  $('.edge').open=false;$('#edge-text').textContent=extra[item.id]
  $('#list').value=String(at);$('#mobile').value=String(data.findIndex(s=>s.section===item.section))
  all('[data-section]').forEach(b=>b.dataset.section===item.section?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))

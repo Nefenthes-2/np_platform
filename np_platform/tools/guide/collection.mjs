@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readGuide, addFrame } from './legacy.mjs'
 import { adjustment, catalogue } from './legacy-topics.mjs'
+import { gridSample, gridSteps } from '../../desktop/calibration-sample.js'
 import { makerResults, makerResult } from './maker-results.mjs'
 import { portalFile, roadFile } from './portal-file.mjs'
 import { tableSamples } from '../../desktop/table-samples.js'
@@ -74,10 +75,15 @@ export async function collectGuides(inputs, { version, frames } = {}) {
     steps.get('v51-file').files = ['doors']
     files.set('doors', await portalFile())
   }
+  for (const step of gridSteps) {
+    if (!steps.has(step)) continue
+    steps.get(step).files = ['printedGrid']
+    if (!files.has('printedGrid')) files.set('printedGrid', gridSample())
+  }
   for (const { id, step } of makerResults) {
     if (!steps.has(step)) continue
     steps.get(step).files = [id]
-    files.set(id, await makerResult(id))
+    files.set(id, await makerResult(id, steps.get(step).version))
   }
   const additions = frames ? JSON.parse(await readFile(frames, 'utf8')) : {}
   if (!additions || Array.isArray(additions) || typeof additions !== 'object') throw Error('Проверьте файл кадров.')
@@ -163,6 +169,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   }
   const [output, ...inputs] = args
   if (!output || !inputs.length)
-    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.60] [--frames=кадры.json]')
+    throw Error('node tools/guide/collection.mjs <папка> <старое.html> [новое.html ...] [--version=0.9.61] [--frames=кадры.json]')
   console.log(JSON.stringify(await buildCollection({ ...options, inputs, output }), null, 2))
 }
