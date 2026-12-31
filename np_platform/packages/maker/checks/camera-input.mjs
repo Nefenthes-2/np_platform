@@ -30,6 +30,14 @@ function arm(chart) {
   const board = chart.querySelector('.mk-board')
   const inspector = document.querySelector('[data-pane=inspector]')
   const selected = document.querySelector('[data-party=ira][aria-pressed=true]')
+  let mounts = 0, removals = 0
+  const cells = new MutationObserver(list => {
+    for (const entry of list) {
+      mounts += entry.addedNodes.length
+      removals += entry.removedNodes.length
+    }
+  })
+  cells.observe(board, { childList: true })
   const original = [chart.dataset.left, chart.dataset.top, chart.dataset.step]
   const frames = [], positions = [], terrain = [], tasks = []
   let down, first, up, moving, done, count = 0, maxInputLag = 0
@@ -90,6 +98,7 @@ function arm(chart) {
     done = mark('end')
     abort.abort()
     changes.disconnect()
+    cells.disconnect()
     delete ground.clearRect
     tasks.push(...observer.takeRecords())
     observer.disconnect()
@@ -98,7 +107,7 @@ function arm(chart) {
     const { left, top, step } = chart.dataset
     const same = chart.isConnected && board.isConnected && inspector.isConnected &&
       !!inspector.getClientRects().length && (!selected || selected.isConnected && selected.matches('[aria-pressed=true]'))
-    return { frames, positions, terrain, down, first, moving, up, done, count, same, maxInputLag,
+    return { mounts, removals, frames, positions, terrain, down, first, moving, up, done, count, same, maxInputLag,
       origin: performance.timeOrigin, focus, longFrames: longFrames.filter(e => e.startTime >= down)
         .map(e => ({ at: e.startTime - down, ms: e.duration, style: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0,
           scripts: e.scripts.map(s => [s.sourceFunctionName, s.duration, s.forcedStyleAndLayoutDuration]) })),
@@ -218,6 +227,7 @@ export async function measure(page, chart, gesture, paints, profile) {
     ...(profile && { operations: profileTasks(trace) }),
     duration: round(up - down), driver, moves: data.count, maxInputLag: round(data.maxInputLag),
     presentation: compositor(trace, data, await paints?.()), raf: intervals(frames, down, end),
+    mounts: data.mounts, removals: data.removals,
     camera: intervals(positions.map(([t]) => t), down, up), passes: data.terrain.map(round),
     longTasks: data.tasks, longFrames: data.longFrames, focus: data.focus, travel: [round(travel(1)), round(travel(2))], crossings,
     offset: data.offset.map(round), same: data.same, dirty: data.dirty, zoomed: data.zoomed, dragging: data.dragging,

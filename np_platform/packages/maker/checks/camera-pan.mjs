@@ -12,12 +12,19 @@ import { measure } from './camera-input.mjs'
 const checkout = fileURLToPath(new URL('../../../', import.meta.url))
 const moduleAt = (root, path) => import(pathToFileURL(join(root, path)).href)
 
-export async function fixture({ root, grid, art, blank }, portrait) {
+export async function fixture({ root, grid, art, blank, cols = 128, rows = 96, background }, portrait) {
   const { example, emptyProject } = await moduleAt(root, 'desktop/examples.js')
   const { inspect } = await moduleAt(root, 'desktop/inspect.js')
   const source = blank ? emptyProject('plain') : await example('expedition', portrait)
   const { scene } = source.campaign
-  if (blank) scene.map = { x: 'x', y: 'y', terrain: Array.from({ length: 96 }, () => Array(128).fill(1)), pieces: [] }
+  if (blank) {
+    scene.map = { x: 'x', y: 'y', terrain: Array.from({ length: rows }, () => Array(cols).fill(1)), pieces: [] }
+    if (background) {
+      source.assets ??= {}
+      source.assets.riverArt = (await example('tidegate')).assets.riverArt
+      scene.map.background = 'riverArt'
+    }
+  }
   if (grid !== 'square') {
     source.rules.grid = 'both'
     scene.map.grid = grid
@@ -141,6 +148,7 @@ async function openMap(page, url, config) {
   }
   await page.keyboard.press('0')
   await settle(page)
+  if (config.background) await page.waitForSelector('.mk-chart[data-background=ready]')
   if (config.art) {
     assert.ok(+(await chart.getAttribute('data-step')) >= 6, 'Use a larger window to exercise real textures')
     await page.waitForSelector('.mk-chart[data-background=ready]')
@@ -161,20 +169,20 @@ async function openMap(page, url, config) {
   assert.equal(screen.grid, config.grid)
   assert.deepEqual(screen.viewport, [config.width, config.height])
   const { gridSize } = await moduleAt(config.root, 'packages/engine/grid.js')
-  const extent = gridSize({ grid: screen.grid }, 128, 96, screen.step)
+  const extent = gridSize({ grid: screen.grid }, config.cols, config.rows, screen.step)
   assert.ok(Math.abs(screen.width - 2 * screen.left - extent.width) < 0.1)
   assert.ok(Math.abs(screen.height - 2 * screen.top - extent.height) < 0.1)
   assert.equal(screen.tool, config.brush ? 'wall' : 'select')
   assert.ok(config.blank || screen.selected, 'Ира must stay selected')
   assert.equal(screen.language, config.language)
   assert.ok(Math.abs(screen.dpr - config.dpr) < 0.01)
-  assert.ok(Math.abs(Math.min(screen.left, screen.top) - 25) < 0.1, 'expected fit zoom')
+  if (screen.step < 164) assert.ok(Math.abs(Math.min(screen.left, screen.top) - 25) < 0.1, 'expected fit zoom')
   return { chart, screen }
 }
 
 // Outside the timed window, park the keyboard cell behind the clipped edge.
 // Releasing must restore an accessible anchor. Arrows and Fit must still work.
-async function controls(page, chart, { x, y, dx, dy }, screen) {
+async function controls(page, chart, { x, y, dx, dy }, screen, cols) {
   const snapshot = () => chart.evaluate(node => {
     const button = node.querySelector('[data-cell][tabindex="0"]')
     const bounds = node.getBoundingClientRect(), tile = button?.getBoundingClientRect()
@@ -193,15 +201,30 @@ async function controls(page, chart, { x, y, dx, dy }, screen) {
   await settle(page)
   const after = await snapshot()
   const [col, row] = after.cell.split(',').map(Number)
-  await page.keyboard.press(col === 127 ? 'ArrowLeft' : 'ArrowRight')
+  await page.keyboard.press(col === cols - 1 ? 'ArrowLeft' : 'ArrowRight')
   const arrow = await snapshot()
   await page.keyboard.press('0')
   await settle(page)
   const fit = await snapshot()
+  // Pointer capture must survive leaving the viewport and be released
+  // outside as well. A subsequent move must no longer pan the board.
+  await page.mouse.move(x, y)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(screen.x - 4, screen.y - 4, { steps: 4 })
+  await page.mouse.up({ button: 'middle' })
+  await settle(page)
+  const outside = await snapshot()
+  await page.mouse.move(x, y)
+  await settle(page)
+  const back = await snapshot()
+  const released = !await chart.evaluate(n => n.classList.contains('mk-dragging'))
+  await page.keyboard.press('0')
+  await settle(page)
   const aligned = p => Math.abs(p.x + screen.left - p.left) < 0.1 && Math.abs(p.y + screen.top - p.top) < 0.1
   return { held: held.cell === before.cell && held.focused, released: after.visible && after.focused,
     geometry: aligned(held) && aligned(after) && Math.abs(held.x + dx) < 0.1 && Math.abs(held.y + dy) < 0.1,
-    keyboard: arrow.focused && arrow.visible && arrow.cell === [col + (col === 127 ? -1 : 1), row].join(','),
+    outside: released && outside.visible && outside.focused && outside.left === back.left && outside.top === back.top,
+    keyboard: arrow.focused && arrow.visible && arrow.cell === [col + (col === cols - 1 ? -1 : 1), row].join(','),
     reset: fit.left === screen.left && fit.top === screen.top,
     clean: await page.locator('#draft-dot').isHidden() }
 }
@@ -211,7 +234,7 @@ async function run() {
   const { values } = parseArgs({ options: {
     root: string, grid: string, width: string, height: string, dpr: string, language: string, theme: string,
     duration: string, electron: flag, brush: flag, blank: flag, art: flag, space: flag, out: string, shots: string,
-    profile: flag, shape: string, hide: string,
+    profile: flag, shape: string, hide: string, cols: string, rows: string, background: flag,
   } })
   const { root = checkout, width = 1920, height = 1080, grid = 'square', dpr = 1, duration = 10200,
     language = 'ru', theme = 'emerald', brush = false, art = false, blank = false, space = false } = values
@@ -219,7 +242,11 @@ async function run() {
   assert.ok(!shape || ['square', 'circle', 'hex'].includes(shape))
   assert.ok(hide.every(name => ['image', 'terrain', 'zones', 'grid', 'labels', 'fog'].includes(name)))
   assert.ok(!art || !hide.some(name => name === 'image' || name === 'zones'), 'The texture test needs both image layers')
-  const config = { root: resolve(root), width: +width, height: +height, dpr: +dpr, grid, language, theme, brush, art, blank,
+  const cols = Number(values.cols ?? 128), rows = Number(values.rows ?? 96)
+  const background = !!values.background
+  assert.ok(blank || !(values.cols || values.rows || background), 'Only override geometry on a blank board')
+  assert.ok([cols, rows].every(n => Number.isInteger(n) && n > 1 && n <= 256))
+  const config = { cols, rows, background, root: resolve(root), width: +width, height: +height, dpr: +dpr, grid, language, theme, brush, art, blank,
     shape, hide }
   assert.ok(+duration >= 10000 && +duration <= 120000 && ['square', 'hex'].includes(grid))
   assert.ok(+width >= 1024 && +height >= 680 && +dpr >= 1 && +dpr <= 3)
@@ -249,11 +276,11 @@ async function run() {
     const result = await measure(page, chart, gesture, ui.paints, values.profile)
     if (space) await page.keyboard.up('Space')
     if (values.shots) await page.screenshot({ path: values.shots + '-end.png' })
-    const checks = await controls(page, chart, gesture, screen)
+    const checks = await controls(page, chart, gesture, screen, cols)
     const runtime = values.electron ? 'Electron' :
       await page.evaluate(() => navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chromium')
     const report = { runtime, version: ui.version, example: blank ? 'blank' : 'expedition',
-      board: [128, 96], grid, art, brush, space, theme, shape, hide, screen, gesture, ...result, checks, errors }
+      board: [cols, rows], grid, background, art, brush, space, theme, shape, hide, screen, gesture, ...result, checks, errors }
     const json = JSON.stringify(report)
     if (values.out) await writeFile(values.out, json + '\n')
     console.log(json)
@@ -263,6 +290,7 @@ async function run() {
     assert.ok(result.same && !result.dirty && !result.zoomed && !result.dragging, 'selection, stroke or zoom changed')
     assert.ok(result.offset.every(d => Math.abs(d) < 0.01), 'pointer returned but the map did not')
     assert.equal(result.focus.length, 0, 'focus moved while dragging')
+    assert.equal(result.mounts + result.removals, 0, 'fitted tiles replaced during a pan')
     assert.ok(Object.values(checks).every(Boolean), 'focus, geometry or keyboard navigation failed')
     assert.equal(result.passes.length, 0, 'full terrain repainted while moving at fit zoom')
     assert.ok(!result.presentation.over50 && !result.raf.over50 && !result.camera.over50 &&

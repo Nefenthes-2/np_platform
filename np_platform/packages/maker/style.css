@@ -247,7 +247,7 @@
   }
   & .mk-map-head h2 { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   & .mk-map-head select { flex: 1 1 200px; min-width: 84px; max-width: 280px; text-overflow: ellipsis; color: var(--gold) }
-  & .mk-map-foot { font-size: 13px; color: #c4cfbd; border-top: var(--faint) }
+  & .mk-map-foot { contain: layout size; font-size: 13px; color: #c4cfbd; border-top: var(--faint) }
   & .mk-map-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   & .mk-coordinate { color: #efdfb9; text-align: right }
   & .mk-map-foot .mk-unit-cost { flex: none; min-height: 26px; height: 26px; padding: 1px 8px; font-size: 13px }
@@ -336,7 +336,7 @@
     & > .mk-stack { gap: 6px; padding: 6px; background: var(--surface); border-radius: 2px }
   }
   & .mk-chart {
-    position: relative; min-height: 0; overflow: clip; isolation: isolate;
+    position: relative; min-height: 0; overflow: clip; isolation: isolate; contain: layout size;
     cursor: grab; touch-action: none; user-select: none; overscroll-behavior: contain;
     background:
       radial-gradient(ellipse at 50% 48%, #42655c80, transparent 67%),
@@ -351,6 +351,7 @@
   }
   & .mk-ground, & .mk-stroke, & .mk-board { position: absolute; inset: 0; width: 100%; height: 100% }
   & .mk-ground, & .mk-stroke { pointer-events: none }
+  & .mk-board { contain: layout size }
   & .mk-stroke { z-index: 5 }
   & .mk-chart.mk-paint { cursor: crosshair }
   & .mk-chart.mk-panning { cursor: grab }
@@ -404,25 +405,10 @@
     position: absolute; left: 0; top: 0; width: var(--step); height: var(--step); cursor: inherit;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 0; border-radius: 0; overflow: hidden;
-    border: 1px solid #112424dc; color: #fbf0d7;
-    background:
-      radial-gradient(circle at 7px 7px, #162e2ca1 1px, transparent 2px),
-      radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #162e2ca1 1px, transparent 2px),
-      repeating-linear-gradient(0deg, #ffffff03 0 2px, #14221d06 2px 5px, transparent 5px 8px),
-      repeating-linear-gradient(0deg, #1c28264d 0 1px, #f3edcf16 1px 2px, transparent 2px 25%),
-      linear-gradient(135deg, #657565, #485d54 84%);
-    box-shadow: inset 0 0 0 1px #f4dc9e33, inset 0 0 22px #10231f4d;
-    &.mk-shallow {
-      background:
-        repeating-radial-gradient(ellipse 75% 17% at 20% 140%, transparent 0 13%, #88c7bb40 15%, transparent 20% 45%),
-        linear-gradient(150deg, #426f6b, #285e61 55%, #214948);
-      & .mk-cost { color: #c4f6e5; background: #0b3534 }
-    }
-    &.mk-wall {
-      background: repeating-linear-gradient(135deg, #10181877 0 5px, transparent 5px 11px),
-        linear-gradient(#343f3b, #1c2a28);
-      box-shadow: inset 0 0 0 3px #293431, inset 0 0 0 5px #62685e, inset 0 0 25px #010707;
-      & .mk-cost { top: 50%; right: 50%; transform: translate(50%, -50%); background: transparent; color: #c1b799; font-size: 22px }
+    border: 1px solid transparent; color: #fbf0d7; background: transparent;
+    &.mk-shallow .mk-cost { color: #c4f6e5; background: #0b3534 }
+    &.mk-wall .mk-cost {
+      top: 50%; right: 50%; transform: translate(50%, -50%); background: transparent; color: #c1b799; font-size: 22px;
     }
     &.mk-selected, &.mk-target { outline: 3px solid var(--gold); outline-offset: -3px }
     &.mk-selected .mk-portrait { border-color: #ffde8d; box-shadow: 0 0 0 2px #6c4a26, 0 0 17px #eac57b9e }

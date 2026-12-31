@@ -222,6 +222,90 @@ function tileDetails(g, frame, tiles, map, sight, zones, selectedZone, visible, 
   if (plain && show.labels) wallGuide(g, frame, tiles, editing)
 }
 
+// Decorate the three kinds of plain square once per scale. The editor keeps
+// real buttons for hit testing, accessible names, costs and keyboard focus.
+// Repainting hundreds of CSS gradients and inset shadows on those buttons
+// when hover or focus changes can stall even a small, otherwise empty map.
+function floorStamp(step, kind) {
+  const tile = document.createElement('canvas')
+  const g = prepare(tile, step, step)
+  const wall = kind === 0, water = kind === 2
+  const shade = g.createLinearGradient(0, 0, wall ? 0 : step, step)
+  shade.addColorStop(0, wall ? '#343f3b' : water ? '#426f6b' : '#657565')
+  shade.addColorStop(1, wall ? '#1c2a28' : water ? '#214948' : '#485d54')
+  g.fillStyle = shade
+  g.fillRect(0, 0, step, step)
+  if (wall) {
+    g.strokeStyle = '#10181877'
+    g.lineWidth = 5
+    g.beginPath()
+    for (let x = 0; x < step * 2; x += 16) {
+      g.moveTo(x, 0)
+      g.lineTo(x - step, step)
+    }
+    g.stroke()
+    g.strokeStyle = '#293431'
+    g.lineWidth = 4
+    g.strokeRect(2, 2, step - 4, step - 4)
+    g.lineWidth = 2
+    g.strokeStyle = '#62685e'
+    g.strokeRect(5, 5, step - 10, step - 10)
+  } else if (water) {
+    g.strokeStyle = '#88c7bb40'
+    g.lineWidth = 1.5
+    for (let i = 0; i < 10; i++) {
+      g.beginPath()
+      g.ellipse(0.2 * step, 1.4 * step, 0.75 * step * i, 0.17 * step * i, 0, 0, 2 * Math.PI)
+      g.stroke()
+    }
+  } else {
+    for (let y = 0; y < step; y += 8) {
+      g.fillStyle = '#ffffff03'
+      g.fillRect(0, y, step, 2)
+      g.fillStyle = '#14221d06'
+      g.fillRect(0, y + 2, step, 3)
+    }
+    for (let i = 1; i < 4; i++) {
+      const y = Math.round(i * step / 4)
+      g.fillStyle = '#f3edcf16'
+      g.fillRect(0, y - 1, step, 1)
+      g.fillStyle = '#1c28264d'
+      g.fillRect(0, y, step, 1)
+    }
+    g.fillStyle = '#162e2ca1'
+    for (const p of [7, step - 7]) {
+      g.beginPath()
+      g.arc(p, p, 1.6, 0, Math.PI * 2)
+      g.fill()
+    }
+    const edge = Math.min(20, step / 2)
+    const shadow = g.createLinearGradient(0, 0, edge, 0)
+    shadow.addColorStop(0, '#10231f38')
+    shadow.addColorStop(1, '#10231f00')
+    g.fillStyle = shadow
+    for (let i = 0; i < 4; i++) {
+      g.fillRect(0, 0, edge, step)
+      g.translate(step, 0)
+      g.rotate(Math.PI / 2)
+    }
+    g.strokeStyle = '#f4dc9e33'
+    g.strokeRect(1.5, 1.5, step - 3, step - 3)
+  }
+  g.lineWidth = 1
+  g.strokeStyle = '#112424dc'
+  g.strokeRect(0.5, 0.5, step - 1, step - 1)
+  return tile
+}
+
+function floorTiles(g, { x0, x1, y0, y1, step, left, top }, tiles) {
+  const stamps = []
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const cost = tiles[y][x], kind = cost === 0 ? 0 : cost === 1 ? 1 : 2
+    const tile = stamps[kind] ??= floorStamp(step, kind)
+    g.drawImage(tile, left + step * x, top + step * y, step, step)
+  }
+}
+
 function drawGrid(g, frame, plain) {
   const { x0, x1, y0, y1, left, top, step, hex } = frame
   g.beginPath()
@@ -565,8 +649,8 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
     const g = prepare(ground, width, height)
     const { outline, art } = terrain(g, left, top, step, step, frame)
     if (!layer?.ready && !editingBase) overlays.draw(g, frame)
-    if (!classic || step < 24)
-      tileDetails(g, frame, tiles, map, sight, modeMarks, zone?.index, visible, layer, art, state.tool, state.showUnitCost, show)
+    if (classic && step >= 24) floorTiles(g, frame, tiles)
+    else tileDetails(g, frame, tiles, map, sight, modeMarks, zone?.index, visible, layer, art, state.tool, state.showUnitCost, show)
     if (!layer?.ready && step < 9 && modeMarks.size) {
       g.fillStyle = '#ffce67'
       for (const key of modeMarks.keys()) {
@@ -650,19 +734,24 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
   function draw(frame, focus, pan) {
     const { x0, x1, y0, y1, left, top, step } = frame
     // Read layout before writing the new transforms.
-    const mw = mini.clientWidth, mh = mini.clientHeight
+    const mw = compact ? 0 : mini.clientWidth, mh = compact ? 0 : mini.clientHeight
     drawTerrain(frame, pan)
     overview(frame, mw, mh)
     const names = step >= 24 || step > frame.overview
-    const resized = lastScale?.step !== step || lastScale?.names !== names
+    const fitted = step === frame.overview
+    const resized = lastScale?.step !== step || lastScale?.names !== names || lastScale?.fitted !== fitted
     if (resized) {
       scaleActors(frame, names)
-      lastScale = { step, names }
+      actors.style.willChange = fitted ? 'transform' : ''
+      lastScale = { step, names, fitted }
     }
 
     // Only the container moves when panning. A piece keeps its local position
     // and portrait until the zoom changes or it leaves the viewport.
     actors.style.transform = 'translate(' + left + 'px,' + top + 'px)'
+    // The whole overview fits in one viewport. Retain the same painted tiles
+    // when an edge is clipped by a pan, including at the zero offset.
+    if (pan && fitted && !resized) return nodes.get(focus.x + ',' + focus.y)
     const seen = new Set()
     function add(x, y) {
       const key = x + ',' + y
@@ -684,13 +773,14 @@ export function mapRenderer(ctx, base, placement, viewport, layer, map, redraw) 
       }
     }
     if (compact && step >= 24) {
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) add(x, y)
+      const right = fitted ? cols : x1, bottom = fitted ? rows : y1
+      for (let y = fitted ? 0 : y0; y < bottom; y++) for (let x = fitted ? 0 : x0; x < right; x++) add(x, y)
       // Let the keyboard anchor leave the clip while the pointer is held.
       if (pan) add(focus.x, focus.y)
     } else {
       if (names) {
         for (const { x, y } of pieces) {
-          if (x >= x0 && y >= y0 && x < x1 && y < y1) add(x, y)
+          if (fitted || x >= x0 && y >= y0 && x < x1 && y < y1) add(x, y)
         }
       }
       add(focus.x, focus.y)

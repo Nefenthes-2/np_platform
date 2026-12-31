@@ -50,7 +50,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
   wrap.dataset.grid = gridKind(source.rules.grid, map)
   wrap.classList.toggle('mk-paint', !!selectedBrush() || state.tool === 'spawn')
   let frame, hover, motion, drop, active, animation = 0, redraw = false, disposed = false
-  let space = false, refresh = false
+  let space = false, refresh = false, pointerFocus = false
   let focus = state.mapFocus ?? state.cursor ?? { x: 0, y: 0 }
 
   // Keep the fractional CSS box at non-integer Windows DPI. The viewport
@@ -86,7 +86,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
       wrap.dataset.left = left
       wrap.dataset.top = top
     }
-    renderer.preview(frame, motion?.stroke, hover, drop ? null : selectedBrush(), motion?.drag, drop)
+    renderer.preview(frame, motion?.stroke, motion?.pan ? null : hover, drop ? null : selectedBrush(), motion?.drag, drop)
   }
   function schedule(full = false) {
     redraw ||= full
@@ -126,8 +126,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     active?.focus({ preventScroll: true })
     showPoint(focus)
   }
-  function local(event) {
-    const rect = motion?.rect || wrap.getBoundingClientRect()
+  function local(event, rect = motion?.rect || wrap.getBoundingClientRect()) {
     return { x: (event.clientX - rect.left) * frame.width / rect.width,
       y: (event.clientY - rect.top) * frame.height / rect.height }
   }
@@ -338,9 +337,11 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     event.preventDefault()
     // Let an edited price commit on blur before sampling the brush. Keep
     // arrow keys on the board through a subsequent asynchronous inspection.
-    active?.focus({ preventScroll: true })
+    const rect = wrap.getBoundingClientRect()
+    pointerFocus = true
+    try { active?.focus({ preventScroll: true }) } finally { pointerFocus = false }
     if (disposed) return
-    const pos = local(event)
+    const pos = local(event, rect)
     const point = pointAt(frame, pos.x, pos.y)
     const menu = !!point && !space && event.button === 2
     const pan = !menu && (space || event.button !== 0 || !point)
@@ -349,7 +350,7 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     const piece = !pan && !menu && state.tool === 'select' && !addingToSelection(state, event) && event.pointerType !== 'touch'
       ? markerPiece(cells.get(point.x + ',' + point.y), state.id) : undefined
     wrap.setPointerCapture(event.pointerId)
-    motion = { pointer: event.pointerId, rect: wrap.getBoundingClientRect(), pos, point, frame, pan, menu, piece,
+    motion = { pointer: event.pointerId, rect, pos, point, frame, pan, menu, piece,
       stroke: brush ? startStroke(point, brush, event.shiftKey) : null }
     wrap.classList.toggle('mk-dragging', pan)
     showPoint(point)
@@ -386,7 +387,8 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
         motion.pan = true
         wrap.classList.add('mk-dragging')
         if (dx || dy || frame !== motion.frame) changeCamera(panCamera(motion.frame, dx, dy))
-        showPoint(null)
+        // The same square stays beneath the captured pointer. Resolve the
+        // final point at release (the camera can reach its limit).
         return
       }
     }
@@ -404,6 +406,10 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     if (disposed || ctx.root.closest('[hidden]') || document.querySelector('dialog[open]')) return cancel()
     move(event)
     const { stroke, pan, point, drag, menu } = motion
+    if (pan) {
+      const p = local(event)
+      showPoint(p.x < 0 || p.y < 0 || p.x >= frame.width || p.y >= frame.height ? null : pointAt(frame, p.x, p.y))
+    }
     finish()
     if (stroke || pan || drag || menu) delete state.mapTap
     try {
@@ -428,7 +434,9 @@ export function chart(ctx, tiles, placement, caption, status, removePiece, layer
     active = event.target
     active.tabIndex = 0
     state.mapFocus = focus = { x, y }
-    showPoint(focus)
+    // Pointer capture reports its own target. Don't lay out the status line
+    // for the previous keyboard cell between the press and the first move.
+    if (!pointerFocus) showPoint(focus)
   })
   wrap.onkeydown = event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !motion &&

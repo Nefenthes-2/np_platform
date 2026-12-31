@@ -6,6 +6,8 @@
 
 При минимальном масштабе весь рельеф, включая подложку и зоны, помещается на холсте размером с область карты. Maker рисует его по центру один раз и сдвигает готовое изображение вместе с фигурами. При увеличении остаётся ограниченная область с запасом на сдвиг по краям. Отдельно обновляются указатель, координаты и рамка на мини-карте.
 
+В небольших квадратных картах без подложки Maker заранее рисует образцы пола, стен и воды. Стоимость, имена фигур и фокус остаются на доступных с клавиатуры кнопках. Пока автор сдвигает карту в масштабе обзора, кнопки у краёв остаются на месте внутри перемещаемого слоя. Отдельно проверяется возврат в исходный пиксель.
+
 ## Что показывать на карте
 
 Вверху карты нажмите **Слои карты** перед кнопкой «Туман». Снимите флажки, чтобы убрать подложку, рельеф, оформление зон, сетку, обозначения или затемнение тумана. Изменения видны сразу. **Esc** закрывает список и возвращает фокус на кнопку. Число на ней показывает, сколько слоёв скрыто. **Показать все слои** возвращает исходный вид.
@@ -25,6 +27,8 @@
 node --preserve-symlinks --test packages/maker/test/camera-padding.test.js packages/maker/test/camera-pan.test.js packages/maker/test/map-layers.test.js
 node --preserve-symlinks packages/maker/checks/map-layers.mjs
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --out=square.json
+node --preserve-symlinks packages/maker/checks/camera-pan.mjs --electron --blank --cols=24 --rows=16 --out=plain.json
+node --preserve-symlinks packages/maker/checks/camera-pan.mjs --electron --blank --cols=24 --rows=16 --background --out=illustrated.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art --language=en --dpr=1.5 --out=hex.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --electron --out=native.json
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --electron --brush --space --width=1366 --height=768 --dpr=1.25 --out=brush.json
@@ -33,6 +37,8 @@ node --preserve-symlinks packages/maker/checks/camera-pan.mjs --brush --space --
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --blank --brush --width=1024 --height=680
 node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art --shape=hex --hide=terrain,labels,grid --dpr=1.5
 ```
+
+Параметры `--cols` и `--rows` задают размеры чистой карты для `--blank`. Повторите прогон с `--background` при тех же размерах. Полезно сравнить 20×24 (480 кнопок в крупном обзоре) и 32×24 (отрисовка рельефа и одна кнопка фокуса).
 
 Для сравнения добавьте `--root=../папка/np_platform` с другим исходным деревом и соседним NP Script. Запускайте по очереди на одном компьютере при одинаковых параметрах. Задайте разные пути `--out`. В Edge загружаются оригиналы портретов, в Electron — штатные уменьшенные копии из библиотеки. Параметр `--shots=prefix` сохраняет два снимка окна вне замера. Исходные проекты не перезаписываются.
 
@@ -52,6 +58,7 @@ node --preserve-symlinks packages/maker/checks/camera-pan.mjs --grid=hex --art -
 | `raf`, `camera` | Вызовы браузером `requestAnimationFrame` и обновления координат карты |
 | `frames`, `p95`, `max`, `over50`, `pauses` | Число кадров, 95-й процентиль и максимум интервала в мс, число пауз строго длиннее 50 мс и время каждой от начала жеста |
 | `driver`, `moves`, `maxInputLag` | Интервалы выдачи движений из Node, число полученных событий и наибольшая задержка при обработке ввода |
+| `mounts`, `removals` | Добавленные и снятые кнопки карты. Для масштаба обзора оба счётчика во время сдвига должны быть нулевыми |
 | `passes`, `longTasks`, `longFrames`, `focus` | Время полных перерисовок рельефа, долгие задачи, длинные кадры основного потока и переходы фокуса |
 | `operations` | При запуске с `--profile` — операции главного потока от 20 мс. Для долгих сообщений браузера выводится имя службы, если оно доступно. Трассировка влияет на время, такой прогон лучше проводить отдельно |
 | `offset`, `checks` | Остаточный сдвиг в CSS-пикселях и результаты отдельного жеста |
