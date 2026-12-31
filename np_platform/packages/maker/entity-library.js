@@ -28,7 +28,7 @@ function reservedIds(source) {
   return result
 }
 
-function autoIds(source) {
+export function autoIds(source) {
   const taken = reservedIds(source)
   // A dangling template link is a hint, not an invitation to assign an
   // unrelated automatic ID. Reusing it could invalidate an otherwise valid draft.
