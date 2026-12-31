@@ -6,6 +6,7 @@ export function sections(flag) {
     title: 'NP Platform · мастерская, карты, зоны, порталы и игра в комнате',
     chapters: [
       'platform.json', 'platform-table.json', 'platform-maker.json', 'platform-gestures.json', 'platform-inspector.json',
+      'platform-fragments.json', 'platform-calibration.json',
       'platform-zones.json', 'platform-graph.json', 'platform-vote.json', 'platform-access.json', 'platform-paper.json',
       'platform-desk.json', 'platform-placement.json', 'platform-retry.json', 'platform-player-view.json', 'platform-handover.json', 'platform-media.json',
       'platform-loot.json', 'platform-farhex.json', 'platform-watch5.json',

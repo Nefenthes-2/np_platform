@@ -12,6 +12,7 @@ export function testDialogs(dir) {
     destination: async (_title, name, ext) => process.argv.includes('--smoke-packs') &&
       ext === 'nppack' && name === 'panel-kit' ? join(dir, 'panel-kit.nppack') : join(dir, 'Партия.' + ext),
     choose: async (_title, filters) =>
+      _title === 'Подложка карты' && process.argv.includes('--smoke-platform-calibration') ? join(dir, 'field-grid.png') :
       _title === 'Подложка карты' && (process.argv.includes('--smoke-frontier') || process.argv.includes('--smoke-templates')) ?
         fileURLToPath(new URL('../examples/art/tidegate-court.jpg', import.meta.url)) :
       join(dir, 'Партия.' + (filters[0].extensions.find(ext => ['npsave','npent','npgen','nppack'].includes(ext)) || 'npprj')),
