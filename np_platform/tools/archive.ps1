@@ -86,13 +86,18 @@ $walkthrough = @(Get-ChildItem -LiteralPath (Join-Path $binary 'packs') -File -F
 if (!$walkthrough.Count) { throw 'Missing the pack exercise instructions' }
 foreach ($guide in $walkthrough) { $exercise += 'packs/' + $guide.Name }
 $platformModules = @('desktop/smoke-platform-gestures.js', 'desktop/smoke-platform-zones.js', 'desktop/smoke-platform-graph.js',
-    'desktop/calibration-sample.js', 'desktop/smoke-platform-calibration.js', 'desktop/smoke-platform-fragments.js',
+    'desktop/smoke-platform-editors.js', 'desktop/calibration-sample.js', 'desktop/smoke-platform-calibration.js', 'desktop/smoke-platform-fragments.js',
     'desktop/platform.html', 'desktop/platform.css', 'desktop/shore.svg', 'desktop/platform.js',
     'desktop/platform-host.js', 'desktop/platform-preload.cjs', 'desktop/platform-maker.js', 'desktop/recent.js',
     'desktop/guide-preload.cjs', 'desktop/smoke-platform-table.js', 'desktop/table-samples.js',
     'desktop/smoke-platform-access.js', 'desktop/smoke-platform.js', 'desktop/smoke-platform-tour.js',
     'desktop/smoke-platform-inspector.js', 'desktop/smoke-platform-maker.js', 'desktop/smoke-platform-paper.js')
-$makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desktop/maker-preferences.js',
+$makerModules = @(
+    'desktop/try-action.js', 'packages/maker/inline-rename.js', 'packages/maker/modifier-english.js',
+    'packages/maker/modifier-form.js', 'packages/maker/names.js', 'packages/maker/number-field.js',
+    'packages/maker/rule-forms.js', 'packages/maker/script-controls.js', 'packages/maker/template-forms.js',
+    'packages/maker/trial.js',
+    'desktop/maker-profile.js', 'desktop/maker-profile.css', 'desktop/maker-preferences.js',
     'desktop/maker-english.js', 'desktop/maker-english-guide.js',
     'desktop/maker-layout.js', 'desktop/maker-layout.css', 'desktop/maker-docks.js',
     'desktop/smoke-maker.js', 'packages/maker/portal-focus.js', 'packages/maker/pack-selection.js', 'packages/maker/map-layers.js',
@@ -114,7 +119,24 @@ $makerModules = @('desktop/maker-profile.js', 'desktop/maker-profile.css', 'desk
     'desktop/maker.html', 'desktop/maker-app.js', 'packages/maker/entity-library.js',
     'packages/maker/access.js', 'packages/maker/access.css', 'packages/maker/export-access.js',
     'packages/maker/entity-library-forms.js', 'packages/maker/entity-library.css')
-$tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js', 'packages/runner/ui/portal-vote.css',
+$tableModules = @(
+    'desktop/game.js', 'desktop/practice.js', 'desktop/session-changes.js', 'packages/runner/index.js',
+    'packages/runner/locales/editor-speed.js', 'packages/runner/locales/en.js', 'packages/runner/locales/modifiers.js',
+    'packages/runner/locales/personal-map.js', 'packages/runner/locales/quick-access.js',
+    'packages/runner/locales/table-status.js', 'packages/runner/src/channel.js', 'packages/runner/src/client.js',
+    'packages/runner/src/extensions.js', 'packages/runner/src/presence.js', 'packages/runner/src/room.js',
+    'packages/runner/ui/actions.js', 'packages/runner/ui/bindings.js', 'packages/runner/ui/clock.js',
+    'packages/runner/ui/command-search.css', 'packages/runner/ui/command-search.js', 'packages/runner/ui/context.js',
+    'packages/runner/ui/dialogs.js', 'packages/runner/ui/favorites.js', 'packages/runner/ui/focus-mode.css',
+    'packages/runner/ui/focus-mode.js', 'packages/runner/ui/map-notes-store.js', 'packages/runner/ui/map-notes.css',
+    'packages/runner/ui/map-notes.js', 'packages/runner/ui/modifiers.css', 'packages/runner/ui/modifiers.js',
+    'packages/runner/ui/next-turn.js', 'packages/runner/ui/parameters.js', 'packages/runner/ui/rulings.js',
+    'packages/runner/ui/table-ping.js', 'packages/runner/ui/table-status.css', 'packages/runner/ui/table-status.js',
+    'packages/runner/ui/workshop-catalog.js', 'packages/runner/ui/workshop-forms.js',
+    'packages/runner/ui/workshop-model.js', 'packages/runner/ui/workshop-names.js',
+    'packages/runner/ui/workshop-number.js', 'packages/runner/ui/workshop-rename.js',
+    'packages/runner/ui/world-tools.js',
+    'desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js', 'packages/runner/ui/portal-vote.css',
     'packages/runner/locales/portal.js', 'packages/runner/src/picture-ids.js', 'packages/runner/ui/preferences.css',
     'packages/runner/locales/library.js', 'packages/runner/locales/web.js', 'packages/runner/locales/generator.js',
     'packages/runner/ui/terrain.js', 'packages/runner/ui/map-layers.js', 'packages/runner/ui/map-layers.css', 'packages/runner/locales/map-layers.js',
@@ -135,7 +157,14 @@ $tableModules = @('desktop/portal-votes.js', 'packages/runner/ui/portal-vote.js'
     'desktop/workshop-edits.js', 'desktop/workshop-formulas.js', 'packages/runner/ui/workshop.js',
     'packages/runner/ui/workshop.css', 'packages/runner/src/paper.js', 'packages/runner/ui/paper.js',
     'packages/runner/ui/paper-board.js', 'packages/runner/ui/paper.css', 'packages/runner/locales/paper.js')
-$projectModules = @('desktop/catalog.js', 'desktop/library.js', 'desktop/library.css',
+$projectModules = @(
+    'packages/engine/index.js', 'packages/engine/src/actions.js', 'packages/engine/src/audience.js',
+    'packages/engine/src/brush-objects.js', 'packages/engine/src/journal.js', 'packages/engine/src/modifiers.js',
+    'packages/engine/src/number-edits.js', 'packages/engine/src/protocol.js', 'packages/engine/src/rulings.js',
+    'packages/engine/src/state.js', 'packages/engine/src/steps.js', 'packages/engine/src/transfer.js',
+    'packages/engine/src/view.js', 'packages/project/src/scene.js', 'packages/shared/inline-name.js',
+    'packages/shared/modifier-point.js', 'packages/shared/npc-names.js', 'packages/shared/number-edit.js',
+    'desktop/catalog.js', 'desktop/library.js', 'desktop/library.css',
     'examples/loot.json', 'examples/art/loot.svg', 'examples/farhex.json', 'examples/art/farhex.svg',
     'examples/watch5.json', 'examples/art/watch5.svg', 'packages/project/src/portals.js',
     'packages/shared/blank-en.js', 'packages/shared/library-en.js', 'packages/shared/appearance.js', 'packages/shared/generator-en.js',
@@ -168,7 +197,7 @@ foreach ($sample in ($exercise + $recipes)) {
     }
 }
 foreach ($asset in ($projectModules + $platformModules + $makerModules + $tableModules +
-        @('desktop/main.js', 'desktop/preload.cjs', 'desktop/top-bar.js', 'desktop/top-bar.css'))) {
+        @('desktop/protocol.js', 'desktop/main.js', 'desktop/preload.cjs', 'desktop/top-bar.js', 'desktop/top-bar.css'))) {
     $expected = (Get-FileHash -LiteralPath (Join-Path $root $asset) -Algorithm SHA256).Hash
     $products = @($platformDir)
     if ($asset -notin $platformModules) {
@@ -224,8 +253,8 @@ if ($WebBuild) {
         'examples/art/tidegate-court.jpg', 'examples/art/tidegate-river.png', 'examples/tidegate.json',
         'desktop/generator-file.js', 'desktop/generator-library.js', 'desktop/excursion-entities.js',
         'desktop/room-services.js', 'desktop/party-state.js', 'desktop/host-transfer.js',
-        'desktop/priority-desk.js', 'desktop/material-files.js', 'desktop/session-changes.js',
-        'packages/runner/src/pictures.js', 'packages/runner/src/channel.js', 'packages/runner/src/exchange.js',
+        'desktop/priority-desk.js', 'desktop/material-files.js',
+        'packages/runner/src/pictures.js', 'packages/runner/src/exchange.js',
         'packages/runner/ui/session-dialogs.js', 'packages/runner/ui/room-files.js', 'packages/runner/ui/pack-dialogs.js',
         'packages/shared/generator-editor.js', 'packages/shared/generator-editor.css', 'packages/shared/generator-model.js',
         'packages/shared/game-symbols.js','packages/shared/generator-preview.js', 'packages/engine/generator-placement.js', 'packages/project/generators.js',
@@ -238,7 +267,7 @@ if ($WebBuild) {
         $webAsset = Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256
         if ($winAsset.Hash -ne $webAsset.Hash) { throw "Windows and web builds differ for $asset" }
     }
-    foreach ($asset in @('web/bridge.js', 'web/media.js', 'web/media-client.js', 'web/import-media.js', 'web/server.js')) {
+    foreach ($asset in @('web/app.js', 'web/bridge.js', 'web/media.js', 'web/media-client.js', 'web/import-media.js', 'web/server.js')) {
         $expected = (Get-FileHash -LiteralPath (Join-Path $root $asset) -Algorithm SHA256).Hash
         if ($expected -ne (Get-FileHash -LiteralPath (Join-Path $webDir $asset) -Algorithm SHA256).Hash) {
             throw "Rebuild Web to update $asset"

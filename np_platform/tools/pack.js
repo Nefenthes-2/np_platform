@@ -87,7 +87,7 @@ async function assemble(component) {
   const specific = suite ? [...editor, ...table,
     'platform.js', 'platform.css', 'platform.html', 'platform-host.js', 'platform-maker.js', 'platform-preload.cjs', 'guide-preload.cjs',
     'recent.js', 'shore.svg', 'smoke-platform.js', 'smoke-platform-tour.js', 'smoke-platform-maker.js', 'smoke-platform-paper.js', 'smoke-platform-access.js',
-    'smoke-platform-table.js', 'table-samples.js', 'calibration-sample.js',
+    'smoke-platform-table.js', 'smoke-platform-editors.js', 'table-samples.js', 'calibration-sample.js',
     'smoke-platform-fragments.js', 'smoke-platform-calibration.js',
     'smoke-platform-gestures.js', 'smoke-platform-zones.js', 'smoke-platform-graph.js', 'smoke-platform-inspector.js',
   ] : component === 'maker' ? editor : table
