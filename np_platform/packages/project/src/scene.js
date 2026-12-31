@@ -3,6 +3,7 @@ import { checkAccess, entityAccessKeys } from './access.js'
 import { catalogBoards, checkMaps, sceneMaps } from './maps.js'
 import { checkModes } from './modes.js'
 import { checkPanels } from './panels.js'
+import { modifierPoint } from '../../shared/modifier-point.js'
 import { checkPortals } from './portals.js'
 
 function checkPractice({ practice, participants, hidden }, entities) {
@@ -225,10 +226,14 @@ function checkedUI(source, { entities, assets, types, scene, params, world }) {
   for (const [name, meta] of Object.entries(record(ui.actions, root + '.actions'))) {
     const path = root + '.actions.' + name
     ensure(params.has(name), 'MISSING_REF', path, 'не найдено действие «' + name + '»')
-    presentation(meta, path, ['input', 'visibility', 'panelOnly', 'hint', 'icon'])
+    presentation(meta, path, ['input', 'visibility', 'panelOnly', 'hint', 'icon', 'modifier'])
     checkIcon(meta.icon, path + '.icon')
     if (meta.hint !== undefined) text(meta.hint, path + '.hint', 2048)
     if (meta.input != null) checkInput(meta.input, path + '.input', params.get(name), types, allowCells)
+    if (meta.modifier !== undefined) {
+      const { error, key } = modifierPoint(name, meta, types)
+      ensure(!error, 'INPUT', path + '.modifier' + (key ? '.' + key : ''), error)
+    }
   }
   if (ui.panels !== undefined) checkPanels(ui.panels, types, params)
   ui.fields = inheritedFields(ui.fields, types)
