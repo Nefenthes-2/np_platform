@@ -7,6 +7,9 @@ const batch = 40
 const normalize = text => text.normalize('NFC').trim().toLowerCase().replaceAll('ё', 'е')
 const cell = ({ x, y }) => x + ', ' + y
 const visible = entity => entity && !entity.anonymous && !entity.hidden
+// As in the Objects window, position is optional. Only the GM may
+// inspect an object that the current view explicitly marks as hidden.
+const readable = (view, entity) => entity && !entity.anonymous && (!entity.hidden || view.role === 'gm')
 
 // The current view and personal map supply all searchable text. Never inspect a
 // build, a private field, a brief from a previous turn or a stored action name.
@@ -35,10 +38,13 @@ export function searchResults({ view, actor, actions = [], favorites = [], notes
       add('action', action.name, action.label, via ? who + ' · ' + via.label : who, actionIcon(action, index), action)
     }
   }
-  if (tab === 'all' || tab === 'figures') {
+  if (tab === 'all' || tab === 'objects') {
     for (const entity of Object.values(view.entities)) {
-      if (!visible(entity) || !entity.position) continue
-      add('figure', entity.id, entity.label, t('Фигура на карте') + ' · ' + cell(entity.position), 'place', entity)
+      if (!readable(view, entity)) continue
+      const { id, label, type, position, hidden } = entity
+      const detail = [position ? t('Фигура на карте') : t('Объект'), type,
+        position && cell(position), hidden && t('Скрыт от игроков')].filter(Boolean).join(' · ')
+      add(position ? 'figure' : 'object', id, label, detail, position ? 'place' : 'chest', entity, id)
     }
   }
   if (tab === 'all' || tab === 'notes') {
@@ -178,7 +184,7 @@ export function commandSearch({ root, status, acting, offers, reason, invoke, lo
     const title = el('h2', '', t('Поиск за столом'))
     const hero = span('rn-find-hero')
     const closeButton = button('', 'close', () => close(), 'rn-find-close', t('Закрыть'))
-    const prompt = t('Имя фигуры, действие или моя заметка')
+    const prompt = t('Имя или тип объекта, действие или моя заметка')
     const field = input('', 'search', prompt)
     field.setAttribute('role', 'combobox')
     field.setAttribute('aria-label', prompt)
@@ -206,7 +212,7 @@ export function commandSearch({ root, status, acting, offers, reason, invoke, lo
       field, filters, help, box('rn-find-scroll', grid, more, empty), footer)
     title.id = id + '-title'
     dialog.setAttribute('aria-labelledby', title.id)
-    const group = [['all', t('Все')], ['actions', t('Действия')], ['figures', t('Видимые фигуры')],
+    const group = [['all', t('Все')], ['actions', t('Действия')], ['objects', t('Объекты')],
       ['notes', t('Мои заметки')], ['favorites', t('Избранное')]]
     for (const [value, label] of group) {
       const filter = button(label, value === 'favorites' ? 'star' : '', () => {
@@ -257,13 +263,19 @@ export function commandSearch({ root, status, acting, offers, reason, invoke, lo
       const now = context()
       if (!now || now.id !== from.id || now.view.revision !== from.view.revision) return stale()
       if (row.kind === 'action') return run(from, row.item)
-      const current = row.kind === 'figure' ? now.view.entities[row.item.id] : notes().find(n => n.id === row.item.id)
-      if (!current || (row.kind === 'figure' && (!visible(current) || !current.position)) ||
-          current.label !== row.item.label || (row.kind === 'note' &&
-            (current.text !== row.item.text || current.x !== row.item.x || current.y !== row.item.y))) return stale()
+      if (row.kind === 'note') {
+        const current = notes().find(n => n.id === row.item.id)
+        if (!current || current.label !== row.item.label || current.text !== row.item.text ||
+            current.x !== row.item.x || current.y !== row.item.y) return stale()
+        close()
+        return openNote(current)
+      }
+      const current = now.view.entities[row.item.id]
+      if (!readable(now.view, current) || current.label !== row.item.label || current.type !== row.item.type ||
+          current.hidden !== row.item.hidden || current.position?.x !== row.item.position?.x ||
+          current.position?.y !== row.item.position?.y) return stale()
       close()
-      if (row.kind === 'figure') locate(current)
-      else openNote(current)
+      locate(current)
     }
 
     function append(row, index) {
@@ -324,7 +336,7 @@ export function commandSearch({ root, status, acting, offers, reason, invoke, lo
 
     function emptyText() {
       if (field.value.trim()) return t('Ничего не найдено. Измените запрос.')
-      if (tab === 'figures') return t('Здесь пока нет видимых фигур.')
+      if (tab === 'objects') return t('Здесь пока нет доступных объектов.')
       if (tab === 'notes') return t('Здесь пока нет доступных заметок.')
       if (!from.actor) return t('Выберите своего персонажа, чтобы увидеть его действия.')
       if (tab === 'favorites') return t('Нажмите звезду рядом с действием. Первые четыре появятся вверху панели действий.')

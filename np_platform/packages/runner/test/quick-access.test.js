@@ -9,8 +9,10 @@ import { changeFavorites, favoriteKey, favoriteStore, orderFavorites } from '../
 import { quickAccess } from '../locales/quick-access.js'
 import { readLanguage, setLanguage, t } from '../locale.js'
 
-async function table(story) {
-  const build = buildProject(await example(story))
+async function table(story, edit) {
+  const source = await example(story)
+  edit?.(source)
+  const build = buildProject(source)
   const game = createSession(build, { seed: 1 })
   const view = () => game.view('player1')
   function send(body, user = 'gm') {
@@ -33,13 +35,19 @@ function memory() {
 }
 
 test('В «Маяке» поиск не раскрывает чужой инвентарь, переданная команда уходит из избранного', async () => {
-  const { game, view, send, search } = await table('lighthouse')
+  const { game, view, send, search } = await table('lighthouse', source => {
+    source.campaign.ui.entities.key.ownerField = 'owner'
+  })
   const favorites = ['Передать', 'Настроить', 'Шаг']
   const before = game.save()
   const key = search({ query: '  кЛюЧ иРа  ', favorites })
   assert.deepEqual(key.map(row => row.label), ['Передать ключ', 'Настроить'])
   assert.deepEqual(key[0].item.input, { kind: 'entity', param: 'target' })
-  assert.equal(search({ query: 'ключ', tab: 'figures' }).length, 0)
+  const items = search({ query: 'ключ', tab: 'objects' })
+  assert.deepEqual(items.map(row => [row.kind, row.item.id]), [['object', 'key']])
+  assert.match(items[0].detail, /Объект · Ключ/)
+  assert.equal(items[0].item.position, undefined)
+  assert.deepEqual(search({ query: 'Станция', tab: 'objects' }).map(row => row.item.id), ['station'])
   assert.deepEqual(search({ query: 'Лев' }).map(row => row.label), ['Лев'])
   assert.deepEqual(game.save(), before)
   for (const x of [1, 2]) send({ kind: 'action', actor: 'ira', action: 'Шаг', args: { x, y: 1 } }, 'player1')
@@ -59,13 +67,34 @@ test('Поиск в «Заслоне» оставляет штатные цел�
   assert.deepEqual(actions[0].item.params, { цели: 'Set<Противник>' })
   assert.deepEqual(search({ query: 'резервист' }).map(row => row.label), ['Резервист'])
   send({ kind: 'hide', actor: 'reserve', hidden: true })
-  assert.equal(search({ tab: 'figures' }).some(row => row.item.id === 'reserve'), false)
+  assert.equal(search({ tab: 'objects' }).some(row => row.item.id === 'reserve'), false)
   assert.deepEqual(search({ query: '5, 2' }).map(row => row.label), ['Разведчик'])
   const notes = [{ id: 'm', x: 2, y: 2, label: 'Дерево', text: 'Укрытие у ёлки' }]
   assert.deepEqual(search({ notes, query: 'Елки укрытие' }).map(row => row.item), notes)
-  assert.deepEqual(search({ notes, query: 'Дерево', tab: 'figures' }), [])
+  assert.deepEqual(search({ notes, query: 'Дерево', tab: 'objects' }), [])
   assert.deepEqual(search({ query: 'Укрытие' }), [])
   assert.deepEqual(searchResults({}), [])
+})
+
+test('Ключ с открытой карточкой остаётся доступен, выданные команды переходят только владельцу', async () => {
+  const { search, send } = await table('lighthouse')
+  assert.deepEqual(search({ query: 'ключ', tab: 'objects' }).map(r => r.item.id), ['key'])
+  for (const x of [1, 2]) send({ kind: 'action', actor: 'ira', action: 'Шаг', args: { x, y: 1 } }, 'player1')
+  send({ kind: 'action', actor: 'ira', action: 'Передать', args: { target: 'lev' } }, 'player1')
+  assert.deepEqual(search({ query: 'ключ' }).map(r => [r.kind, r.item.id]), [['object', 'key']])
+  assert.deepEqual(search({ query: 'ключ', tab: 'actions' }), [])
+})
+
+test('Вне карты поиск учитывает текущую роль и выдаёт только разрешённую карточку', async () => {
+  const { game, search, send } = await table('lighthouse')
+  send({ kind: 'hide', actor: 'station', hidden: true })
+  assert.deepEqual(search({ tab: 'objects', query: 'станция' }), [])
+  const view = game.view('gm')
+  const rows = searchResults({ view, tab: 'objects', query: 'станция' })
+  assert.deepEqual(rows.map(row => row.item.id), ['station'])
+  assert.match(rows[0].detail, /Скрыт от игроков/)
+  view.entities.station.anonymous = true
+  assert.deepEqual(searchResults({ view, query: 'станция' }), [])
 })
 
 test('Избранное совпадает при повторном открытии только у того же героя, роли, профиля и проекта', async () => {

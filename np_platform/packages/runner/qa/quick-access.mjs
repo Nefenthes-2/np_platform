@@ -146,7 +146,11 @@ async function guests(browser) {
     return { ...tab, me: status.me }
   }
   try {
-    const build = buildProject(await example('lighthouse'))
+    const source = await example('lighthouse')
+    // The library key has a public card. Give it owner-only visibility
+    // here to test revocation of the item as well as both granted actions.
+    source.campaign.ui.entities.key.ownerField = 'owner'
+    const build = buildProject(source)
     host.open(createSession(build, { seed: 1 }), build)
     const { endpoint } = await host.host({ host: '127.0.0.1', port: 0, name: 'Мастер', password })
     server = await serveRunner({ port: 0, desktopPort: endpoint.port, returnWindowMs: 200 })
@@ -162,6 +166,15 @@ async function guests(browser) {
         host.status().view.revision)
     }
     await send({ kind: 'assign', actor: 'ira', player: first.me })
+    await find('ключ')
+    await click(dialog + ' [data-filter=objects]')
+    assert.deepEqual(await rows(), ['Ключ'])
+    assert.match(await at('.rn-find-detail').innerText(), /Object · Ключ/)
+    await key('Enter')
+    await gone()
+    await at('.rn-identity h2').filter({ hasText: 'Ключ' }).waitFor()
+    assert.equal(commands.length, 0)
+    await click('.rn-hero[data-actor=ira]')
     await click('[data-tab=actions]')
     await click(star('Шаг'))
     await find('Шаг')
@@ -229,6 +242,14 @@ async function guests(browser) {
     await second.at('[data-action="Шаг"]').waitFor()
     await tools(second).find('Шаг')
     assert.equal(await second.at(dialog + ' [data-pin]').getAttribute('aria-pressed'), 'false')
+    await tools(second).key('Escape')
+    await send({ kind: 'assign', actor: 'lev', player: second.me })
+    await second.page.waitForFunction(() => document.querySelector('.rn-hero[data-actor=lev] .rn-you'))
+    await tools(second).find('ключ')
+    await tools(second).click(dialog + ' [data-filter=objects]')
+    assert.deepEqual(await tools(second).rows(), ['Ключ'])
+    await tools(second).key('Enter')
+    await second.at('.rn-identity h2').filter({ hasText: 'Ключ' }).waitFor()
     assert.equal(second.commands.length, 0)
     console.log('TLS Web EN · two profiles, intermission, turn, hidden piece, role, grant transfer and control OK')
   } finally {
@@ -288,7 +309,7 @@ async function reopen(browser, server) {
           .evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)))
         assert.equal((await rows()).length, 40)
         await click('.rn-find-more')
-        assert.equal((await rows()).length, 66)
+        assert.equal((await rows()).length, 68)
         await at(query).fill('станционный щит 60')
         await key('Enter')
         await at(cell(11, 6) + ':focus').waitFor()
@@ -296,7 +317,7 @@ async function reopen(browser, server) {
       } finally { await close() }
     }
     assert.equal(sessions.size, 3)
-    console.log('Web · 66 results, long captions, same profile reopening two projects OK')
+    console.log('Web · 68 results, long captions, same profile reopening two projects OK')
   } finally { await profile.close() }
 }
 
