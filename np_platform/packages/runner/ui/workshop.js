@@ -1,4 +1,5 @@
 import { numberNotice } from './workshop-number.js'
+import { plannedNames } from './workshop-names.js'
 import { t } from '../locale.js'
 import { box, el, head, icon, note, span } from './widgets.js'
 import { checkedPayload, groupLabels, workshopSeat, workshopVersion } from './workshop-model.js'
@@ -203,8 +204,9 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       const edit = { kind: 'create', source: current?.id ?? null, participant, ...(position && { position }) }
       if (count > 1) edit.count = count
       const previous = placement?.previous
+      Object.assign(edit, plannedNames(data.entities, current, placement, count))
       if (previous?.kind === 'create' && previous.source === edit.source && position) {
-        for (const key of ['fields', 'custom', 'label', 'participant', 'hidden']) {
+        for (const key of ['fields', 'custom', 'participant', 'hidden']) {
           if (Object.hasOwn(previous, key)) edit[key] = previous[key]
         }
         if (current?.hidden) edit.hidden = true
@@ -212,7 +214,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       async function completeFields(problem) {
         if (!valid()) return false
         placement?.editing()
-        await open({ source: edit.source, ...position, participant, problem, count, placement })
+        await open({ source: edit.source, ...position, participant, problem, count, labels: edit.labels, placement })
         if (!active && !pending) placement?.stop()
         return false
       }

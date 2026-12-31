@@ -5,6 +5,7 @@ import {
 } from './model.js'
 import { boardSource, checkOtherPositions, editBoard } from './atlas.js'
 import { place, placeable } from './board.js'
+import { instanceName } from './names.js'
 import {
   applySample, createBlank, entityChoices, initialLink, isBlankEntity, linkTargets,
   markerCoordinates, nextEntityId, positionBlank,
@@ -69,7 +70,8 @@ export function placeChoice(source, inspection, sample, destination) {
     id = createBlank(source, undefined, fields)
   } else {
     check(!sample.ui?.ownerField, 'Личные предметы нельзя размещать на карте.')
-    id = applySample(source, inspection, sample, { id: nextEntityId(source, 'entity_'), fields })
+    const label = instanceName(source, sample.label || sample.id)
+    id = applySample(source, inspection, sample, { id: nextEntityId(source, 'entity_'), label, fields })
   }
   placeInstance(source, inspection, id, destination)
   return id

@@ -1,3 +1,27 @@
+.np-runner {
+  & .np-name-picker {
+    --name-accent: var(--gold); --name-muted: var(--muted); --name-danger: var(--danger);
+    min-width: 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    font-size: 13px; overflow-wrap: anywhere;
+    & summary { cursor: pointer; color: var(--name-accent); padding: 6px 0 }
+    & summary:focus-visible { outline: 1px solid var(--name-accent); outline-offset: -1px }
+    & .np-name-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px }
+    & .np-name-actions label { display: flex; gap: 6px; align-items: center }
+    & input[data-npc-start] { width: 62px; min-width: 0 }
+    & button { min-height: 30px; padding: 3px 8px; font-size: 13px }
+    & .np-name-help, & .np-name-settings > label { display: block; color: var(--name-muted); margin: 4px 0 }
+    & textarea { width: 100%; margin-top: 5px; resize: vertical }
+    & .np-name-note:not(:empty) { margin: 4px 0; color: var(--name-accent) }
+    & [data-error=true]:not(:empty) { color: var(--name-danger) }
+    & .np-name-list:not(:empty) {
+      display: grid; gap: 4px; max-height: 170px; overflow: auto; overscroll-behavior: contain; padding: 2px 6px 2px 2px;
+      & label { display: grid; grid-template-columns: minmax(32px, 30%) minmax(0, 1fr); align-items: center; gap: 7px }
+      & input { min-width: 0; width: 100% }
+      & span { color: var(--name-muted); font-variant-numeric: tabular-nums }
+    }
+  }
+}
+
 .np-runner .rn-number-result {
   display: grid; gap: 2px; min-width: 0; font-size: 13px; font-weight: normal;
   line-height: 1.35; color: var(--accent); overflow-wrap: anywhere;

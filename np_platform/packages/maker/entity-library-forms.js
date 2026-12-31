@@ -10,6 +10,7 @@ import { placedSelection, placeInstance } from './map-catalog.js'
 import { captureInstances, cloneInstances } from './entity-clones.js'
 import { copyReview, duplicateDialog } from './fragment-dialog.js'
 import { word as w } from './map-words.js'
+import { instanceName, instanceNames, suggestNames } from './names.js'
 import { checkNumbers, entityValue } from './number-field.js'
 import { accessDetails, accessPreview, cardAccess, instanceAccess, patchAccess } from './access.js'
 import { typeDialog } from './rule-forms.js'
@@ -47,7 +48,8 @@ export function blankEntityDialog(ctx, id) {
   const access = !id && cardAccess(source)
   const note = id ? 'При смене имени связи сохранятся.' : 'Добавится в кампанию без полей и участия в сцене.'
   dialog(ctx, id ? 'Изменить имя' : 'Пустая сущность',
-    stack(labeled('Имя сущности', name), row(badge('ID · ' + key), hint(note)), access && accessDetails(access)), () => {
+    stack(labeled('Имя сущности', name), suggestNames(source, name).node,
+      row(badge('ID · ' + key), hint(note)), access && accessDetails(access)), () => {
       check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
       if (id) ctx.edit('Имя сущности · ' + id, s => renameBlank(s, id, name.value))
       else {
@@ -577,12 +579,14 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
   const source = ctx.source
   const key = input(target ?? nextEntityId(source, 'entity_'))
   key.readOnly = target !== undefined
-  const label = input(initialLabel(source, sample, target))
+  const initial = initialLabel(source, sample, target)
+  const label = input(target === undefined ? instanceName(source, initial) : initial)
   const keepArt = artworkChoice(source, sample, target)
   const access = instancePolicy(source, sample, target)
   const fixed = destination?.fields || markerCoordinates(source, target)
   const clone = target === undefined && sample.kind === 'entities'
   const bundle = clone && captureInstances(source, inspection, {}, [sample.id])
+  const suggestions = !clone && instanceNames(source, key, label, initial, target === undefined && !destination)
   const fields = initialEditors(source, inspection, sample, target, fixed, bundle)
   const review = clone && copyReview(ctx, bundle, {
     primary: { key: sample.id, id: key, label, name: w('Имя сущности', 'Entity name'), chosen: fields.chosen },
@@ -596,10 +600,11 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
     target ? 'Заполнить сущность' : 'Новый экземпляр'
   const note = destination ? 'Выберите недостающие значения и связи. Координаты уже заданы. Фигура появится вне состава участников.' :
     target ? 'ID и участие в сцене сохранятся. Изменения можно отменить.' :
-    'Новая сущность появится в кампании вне карты и состава. Доступ настраивается в карточке.'
+    w('Экземпляры появятся вне карты и состава. Доступ можно изменить в карточке.',
+      'Copies start off the map and outside the roster. Change access on the object card.')
   const hidden = sample.hidden === true || list(source.campaign.scene?.hidden).includes(target)
   const modal = dialog(ctx, caption, stack(summary(source, sample),
-    review ? review.body : pair(labeled('Имя сущности', label), labeled('ID сущности', key)), keepArt?.node,
+    review ? review.body : pair(labeled('Имя сущности', label), labeled('ID сущности', key)), suggestions?.node, keepArt?.node,
     !review && hint(note),
     hidden && row(badge('Скрыто целиком'), stack(hiddenHelp())), access.node, fields.node), async () => {
     check(ctx.source === source, 'Проект изменился. Откройте форму ещё раз.')
@@ -607,8 +612,11 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
     if (review && !policy) return false
     const id = review ? key.value : target ?? key.value.trim()
     const options = { ...fields.read(), target, id, label: label.value, keepArt: keepArt?.value, access: access.read() }
+    const series = suggestions && suggestions.read()
     if (destination) Object.assign(options.fields, fixed)
-    const accepted = await verifiedEdit(ctx, modal, (target ? 'Заполнена сущность · ' : 'Создана сущность · ') + id,
+    const action = series ? w('Создано экземпляров', 'Copies created') + ' · ' + series.length :
+      (target ? 'Заполнена сущность · ' : 'Создана сущность · ') + id
+    const accepted = await verifiedEdit(ctx, modal, action,
       s => {
         if (review) {
           // Respect explicitly edited relations (including "self" versus the
@@ -619,10 +627,14 @@ export function instanceDialog(ctx, inspection, sample, target, parent, destinat
             entity: probe.campaign.entities[id], ui: probe.campaign.ui.entities[id],
           }]])
           cloneInstances(s, bundle, { ...policy, edited })
+        } else if (series) {
+          for (const row of series) applySample(s, inspection, sample, { ...options, ...row })
         } else applySample(s, inspection, sample, options)
         if (destination) placeInstance(s, inspection, id, destination)
       }, instanceSelection(ctx, id, sample.entity.type, destination), '',
-      result => checkNumbers(result, id, options.fields))
+      result => {
+        for (const entry of series || [options]) checkNumbers(result, entry.id, options.fields)
+      })
     if (accepted) parent?.close()
     return accepted
   }, { cls: 'mk-wide mk-instance' + (review ? ' mk-frag-dialog' : ''), extra: review ? review.extra : linked,

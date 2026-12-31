@@ -1,5 +1,6 @@
 import { languagePack, readLanguage, t } from '../locale.js'
 import { profileName } from './bindings.js'
+import { multipleNames } from './workshop-names.js'
 import { changeNumber, numberNotice, numberPreview, numberRow } from './workshop-number.js'
 import { creationPanel, newCatalog, sourceDrag } from './palette-catalog.js'
 import { defaultOrder, pinLimit, preferences } from './palette-preferences.js'
@@ -404,8 +405,9 @@ export function worldPalette({ status, dispatch, report, change, select,
 
   function confirmCreation() {
     const { source, count } = confirmation
+    const names = multipleNames(getView(), source, count)
     body.append(hint(t('Вне карты')), el('strong', '', source?.label || t('Пустая сущность')),
-      hint(t('Экземпляров · {n}', { n: count })),
+      hint(t('Экземпляров · {n}', { n: count })), names.node,
       hint(source?.hidden ? t('Скрыт от игроков') : t('Видимость определяется правилами стола.')),
       hint(t('Управление выдаётся отдельно в меню «Ведущий» → «Назначить персонажей».')))
     const back = tool('cancel-many', t('Назад'), () => {
@@ -417,7 +419,7 @@ export function worldPalette({ status, dispatch, report, change, select,
     const label = t('Создать · {n}', { n: count })
     footer.append(back, tool('create-many', label, () => {
       if (!confirmation?.many || confirmation.revision !== getView()?.revision || creating) return
-      void place(source, undefined, count)
+      attempt(() => place(source, undefined, count, undefined, names.read()))
     }, 'check', label, 'rn-primary'))
   }
 
@@ -440,13 +442,13 @@ export function worldPalette({ status, dispatch, report, change, select,
     }
   }
 
-  async function place(source, position, count = 1, refocus) {
+  async function place(source, position, count = 1, refocus, labels) {
     if (!available(getView()) || !canAdd() || creating || pending) return false
     const sample = armed
     const restoreCamera = position && rememberCamera()
     const { query, filter, shown, outside, listTop } = draft.catalog
     const request = creating = {
-      position, count, previous: sample?.previous,
+      position, count, previous: sample?.previous, ...(labels && { labels }),
       from: view.sessionId, scene: view.scene, board: view.map?.board?.id,
       current: () => creating === request && available(getView()) && canAdd(),
       editing() { request.inEditor = true },

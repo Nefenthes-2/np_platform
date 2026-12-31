@@ -1,4 +1,5 @@
 import { copyIssues, suggestCopies } from './entity-clones.js'
+import { suggestNames } from './names.js'
 import { box, button, dialog, el, hint, input, labeled, row, span, stack, toggle } from './ui.js'
 import { word as w } from './map-words.js'
 
@@ -74,6 +75,23 @@ export function copyReview(ctx, bundle, config = {}) {
   query.oninput = () => refresh()
   if (rows.length) {
     body.append(row(el('strong', '', w('Проверьте новые ID и имена', 'Review new IDs and names')), detail))
+    // Change only the selected instances. Keep inventory names and the
+    // pending ID/link mapping intact, including entries outside the filter.
+    const keys = [...bundle.people]
+    if (keys.length) body.append(suggestNames(ctx.source, null, bundle.rows.get(keys[0]).label, {
+      external: {
+        size: keys.length,
+        read: () => keys.map(id => fields.get(id).label.value),
+        write(labels) {
+          keys.forEach((key, index) => {
+            fields.get(key).label.value = labels[index]
+            choices.get(key).label = labels[index]
+          })
+          query.value = ''
+          refresh()
+        },
+      },
+    }).node)
     if (rows.length > 6) body.append(query)
     body.append(list)
   }

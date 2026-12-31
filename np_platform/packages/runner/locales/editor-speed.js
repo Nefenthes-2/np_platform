@@ -1,7 +1,10 @@
+import { npcEnglish } from '../../shared/npc-names.js'
 import { numberEditEnglish } from '../../shared/number-edit.js'
 
 export default {
   ...numberEditEnglish,
+  ...npcEnglish,
+  'Проверьте имена всех экземпляров.': 'Check the names of all copies.',
   'Правила ограничивают начальное значение «{field}».': 'The rules limit the starting value of “{field}”.',
   'Примеры на карте': 'Examples on the map',
   'Значение изменилось. Проверьте результат и снова нажмите «Изменить».': 'The value changed. Review the result and click “Change” again.',

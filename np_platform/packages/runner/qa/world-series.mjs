@@ -90,6 +90,7 @@ async function repeat(t, grid) {
   await square(5, 3).click()
   assert.equal(applies(), 0)
   const before = await at('.rn-scroll').evaluate(el => [el.scrollLeft, el.scrollTop])
+  const labels = []
   for (const x of [3, 4, 5]) {
     const tile = square(x, 2)
     await tile.hover()
@@ -98,8 +99,10 @@ async function repeat(t, grid) {
     const row = await stamp(x, 2)
     assert.equal(row.type, 'Character')
     assert.equal(row.fields.hp, 8)
+    labels.push(row.label)
     assert.deepEqual(await at('.rn-scroll').evaluate(el => [el.scrollLeft, el.scrollTop]), before)
   }
+  assert.deepEqual(labels, [labels[0], labels[0] + ' 2', labels[0] + ' 3'])
   await square(5, 2).click()
   await page.keyboard.press('Escape')
   await reset()
@@ -196,6 +199,8 @@ async function bulk(t, map) {
   await shot(page, 'many-' + map)
   const created = await submit(() => w('create-many').press('Enter'))
   assert.equal(Object.keys(created.entities).length, 50)
+  const copies = Object.values(created.entities).filter(item => item.id.startsWith('empty_'))
+  assert.equal(new Set(copies.map(item => item.label)).size, 48)
   assert.ok(Object.values(created.entities).filter(item => item.id.startsWith('empty_'))
     .every(item => !item.position && item.fields.quantity === 3))
   assert.equal(await count.inputValue(), '48')

@@ -11,6 +11,7 @@ import { blankEntityDialog, blankSection, libraryControls, relationControl, save
 import { copyReview } from './fragment-dialog.js'
 import { captureInstances, cloneInstances } from './entity-clones.js'
 import { word as w } from './map-words.js'
+import { suggestNames } from './names.js'
 import { placeable } from './board.js'
 import { boardPatch } from './atlas.js'
 import { assignmentFields } from './team-forms.js'
@@ -140,7 +141,7 @@ export function entityDialog(ctx, preferred, duplicate) {
   }
   dialog(ctx, 'Новая сущность',
     stack(pair(labeled('Тип', type), labeled('Слой', target)), pair(labeled('ID сущности', key), labeled('Подпись', label)),
-      row(player.node, hidden.node), teams.node, fields, accessDetails(access)),
+      suggestNames(source, label, () => type.value).node, row(player.node, hidden.node), teams.node, fields, accessDetails(access)),
     () => {
       const id = projectKey(key.value.trim())
       check(!all.has(id), 'ID уже используется. Для замены выберите сущность и нужный слой.')

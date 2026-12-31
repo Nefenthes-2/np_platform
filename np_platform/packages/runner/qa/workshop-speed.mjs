@@ -191,8 +191,71 @@ async function numbers({ page, lang, by, tool, world, shot, game, commands, view
   assert.deepEqual(game.download(), unchanged)
 }
 
+async function names({ page, lang, by, tool, world, shot, game, view }) {
+  const list = page.locator('[data-npc-label]')
+  const labels = () => list.evaluateAll(controls => controls.map(input => input.value))
+  const roll = () => page.locator('[data-npc-action=random]').click()
+  const original = game.download()
+  await tool('workshop').click()
+  await by('create').click()
+  await by('source', 'campaign:ira').click()
+  await by('label').fill('Страж')
+  await by('count').fill('3')
+  assert.deepEqual(await labels(), ['Страж 1', 'Страж 2', 'Страж 3'])
+  await page.locator('.np-name-settings > summary').click()
+  await page.locator('[data-npc-dictionary]').fill('Пелла\nНорис\nЭлвис\n<Форт>')
+  await page.locator('[data-npc-action=save]').click()
+  await roll()
+  const first = await labels()
+  assert.equal(new Set(first).size, 3)
+  await roll()
+  assert.notDeepEqual(await labels(), first)
+  await page.locator('.np-name-settings > summary').click()
+  await page.locator('[data-npc-action=number]').click()
+  await list.nth(1).fill('Лоцман')
+  await by('hidden').check()
+  await shot('name-review')
+  await by('preview').click()
+  await by('apply').waitFor()
+  assert.match(await page.locator('.rn-ws-review').innerText(), /Лоцман/)
+  await by('back').click()
+  assert.deepEqual(await labels(), ['Страж 1', 'Лоцман', 'Страж 3'])
+  await by('preview').click()
+  await by('apply').click()
+  await by('window').waitFor({ state: 'detached' })
+  assert.notDeepEqual(game.download(), original)
+  const ids = ['empty_0', 'empty_1', 'empty_2']
+  assert.deepEqual(ids.map(id => view().entities[id].label), ['Страж 1', 'Лоцман', 'Страж 3'])
+  for (const id of ids) {
+    const item = view().entities[id]
+    assert.equal(item.fields.станция, 'station')
+    assert.ok(item.hidden)
+    assert.equal(item.position, undefined)
+  }
+  const after = game.download()
+  await world('add').click()
+  await world('add-outside').click()
+  await world('create-count').fill('3')
+  await world('use-source', 'campaign:ira').click()
+  await page.locator('[data-npc-base]').fill('Страж')
+  assert.deepEqual(await labels(), ['Страж 2', 'Страж 4', 'Страж 5'])
+  await list.first().fill('Ира из резерва')
+  await shot('palette-names')
+  await world('cancel-many').click()
+  assert.deepEqual(game.download(), after)
+  await world('use-source', 'campaign:ira').click()
+  assert.equal(await page.locator('[data-npc-dictionary]').inputValue(), 'Пелла\nНорис\nЭлвис\n<Форт>')
+  await page.locator('[data-npc-base]').fill('Страж')
+  await list.first().fill('<Форт>')
+  await world('create-many').click()
+  await until(() => !!view().entities.empty_5)
+  assert.deepEqual(['empty_3', 'empty_4', 'empty_5'].map(id => view().entities[id].label), ['<Форт>', 'Страж 4', 'Страж 5'])
+  assert.equal(await page.locator('форт').count(), 0)
+}
+
 try {
   for (const lang of ['ru', 'en']) {
-    await setup(lang, numbers)
+    if (!process.argv.includes('--names')) await setup(lang, numbers)
+    await setup(lang, names)
   }
 } finally { await browser.close() }

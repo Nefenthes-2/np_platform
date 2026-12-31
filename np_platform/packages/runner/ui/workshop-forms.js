@@ -1,4 +1,5 @@
 import { accessForm } from './workshop-access.js'
+import { suggestedName, workshopNames } from './workshop-names.js'
 import { numberPreview, numberText } from './workshop-number.js'
 import { t } from '../locale.js'
 import { cellBox, gridSize } from '../../engine/grid.js'
@@ -255,7 +256,8 @@ export function objectForm({ data, options, target, source, draft, change, previ
   const custom = !source && (draft.custom ??= customFields(target?.custom))
   const fields = source && fieldSet(source, map, !target && options.problem && options.source === source.id)
   const id = target?.id ?? nextId
-  const name = marked(input(draft.label ?? target?.label ?? '', 'text', source?.label || id), 'label')
+  const suggested = target ? undefined : suggestedName(data.entities, source?.label)
+  const name = marked(input(draft.label ?? target?.label ?? '', 'text', suggested || source?.label || id), 'label')
   const conceal = draft.conceal ??= new Map()
   const origin = source?.id ?? null
   const hidden = check('hidden', t('Скрыть от игроков'),
@@ -309,6 +311,10 @@ export function objectForm({ data, options, target, source, draft, change, previ
     count.required = true
     body.append(quantity)
   }
+  const bySource = draft.suggestions ??= new Map()
+  const labels = bySource.has(origin) ? bySource.get(origin) : origin === options.source ? options.labels : undefined
+  const picker = workshopNames(data.entities, name, source?.label, count, labels)
+  body.append(picker.node)
   let x, y
   if (canPlace) {
     x = number('x', draft.x ?? cell?.x ?? 0, 0, map.width - 1)
@@ -321,6 +327,7 @@ export function objectForm({ data, options, target, source, draft, change, previ
       if (quantity) {
         quantity.hidden = place.field.checked
         count.disabled = quantity.hidden
+        picker.refresh()
       }
       fields?.place(place.field.checked)
     }
@@ -339,12 +346,14 @@ export function objectForm({ data, options, target, source, draft, change, previ
     },
     keep() {
       conceal.set(origin, hidden.field.checked)
+      bySource.set(origin, picker.snapshot())
       Object.assign(draft, { label: name.value, participant: participant.field.checked })
       if (count) draft.count = count.value
       if (place) Object.assign(draft, { x: x.value, y: y.value, place: place.field.checked })
     },
     read: () => objectEdit({ source, target, map }, {
-      label: name.value, hidden: hidden.field.checked, participant: participant.field.checked,
+      label: name.value.trim() || (suggested && suggested !== source?.label ? suggested : ''),
+      labels: picker.read(), hidden: hidden.field.checked, participant: participant.field.checked,
       position: place && place.field.checked && { x: x.valueAsNumber, y: y.valueAsNumber },
       count: count && !count.disabled ? count.valueAsNumber : 1,
       fields: fields && fields.read(), custom: custom && custom.read(),

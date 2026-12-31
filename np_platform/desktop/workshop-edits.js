@@ -148,15 +148,22 @@ function member(work, home, edit, env, allocated = env.catalog.nextId) {
 // Reserve IDs from the same catalog as a single edit. The private layer is
 // validated, installed and journalled once, even for a full set of copies.
 function createObjects(work, home, edit, env) {
-  const { count = 1, ...spec } = edit
+  const { count = 1, labels, ...spec } = edit
   requireValue(Number.isInteger(count) && count >= 1 && count <= 64,
     'Укажите целое количество от 1 до 64.')
   requireValue(count === 1 || !has(spec, 'position'), 'Несколько экземпляров можно создать только вне карты.')
-  const first = member(work, home, spec, env)
+  if (has(edit, 'labels')) {
+    requireValue(count > 1 && Array.isArray(labels) && labels.length === count && !has(spec, 'label'),
+      'Проверьте имена всех экземпляров.')
+    for (let n = 0; n < count; n++) checkedName(labels[n])
+  }
+  const named = n => labels ? { ...spec, label: labels[n] } : spec
+  const first = member(work, home, named(0), env)
   if (count === 1) return first
   const ids = [first.id]
-  for (let n = 1; n < count; n++) ids.push(member(work, home, spec, env, env.next()).id)
-  first.lines.splice(1, 0, '× ' + count + ' · ' + ids.join(', '))
+  for (let n = 1; n < count; n++) ids.push(member(work, home, named(n), env, env.next()).id)
+  if (labels) first.lines.splice(1, 0, ...ids.slice(1).map((id, i) => id + ' · ' + labels[i + 1].trim()))
+  else first.lines.splice(1, 0, '× ' + count + ' · ' + ids.join(', '))
   return first
 }
 

@@ -122,11 +122,93 @@ async function numbers(lang) {
   console.log(lang, 'relative edits, bounds, mixed selection, cancellation, undo and archive passed')
 }
 
+async function names(lang) {
+  const doc = await example('lighthouse')
+  const template = { id: 'watch', label: 'Страж', entity: structuredClone(doc.campaign.entities.ira),
+    hidden: true, ui: { visibility: 'private', team: 'Стража', description: 'Дозор' } }
+  doc.campaign.templates = [template]
+  await open(doc, lang)
+  const original = await saved()
+  const modal = $('dialog[open]').last()
+  const count = $('[data-npc-count]')
+  const labels = $('[data-npc-label]')
+  const action = id => $('[data-npc-action="' + id + '"]')
+  const dictionary = $('[data-npc-dictionary]')
+  const values = () => labels.evaluateAll(rows => rows.map(row => row.value))
+  const start = async () => {
+    await by('entity-library').click()
+    await by('use-sample').click()
+    await count.fill('3')
+    assert.deepEqual(await values(), ['Страж 1', 'Страж 2', 'Страж 3'])
+  }
+  await by('entities').click()
+  await start()
+  await shot('numbering-' + lang)
+  await $('.np-name-settings > summary').click()
+  await dictionary.fill('Радомир\nЯра\n<Лунь>\nЯра')
+  await action('save').click()
+  await action('random').click()
+  const first = await values()
+  assert.deepEqual(new Set(first), new Set(['Радомир', 'Яра', '<Лунь>']))
+  await action('random').click()
+  assert.notDeepEqual(await values(), first)
+  await key('Escape')
+  await count.waitFor({ state: 'detached' })
+  await key('Escape')
+  await modal.waitFor({ state: 'detached' })
+  assert.deepEqual(await saved(), original)
+  await start()
+  assert.equal(await dictionary.inputValue(), 'Радомир\nЯра\n<Лунь>')
+  await labels.nth(1).fill('Лоцман')
+  await count.fill('4')
+  assert.equal(await labels.nth(1).inputValue(), 'Лоцман')
+  await count.fill('3')
+  await labels.last().fill('')
+  await modal.locator('button[type=submit]').click()
+  assert.equal(await labels.last().getAttribute('aria-invalid'), 'true')
+  await labels.last().fill('<Лунь>')
+  await modal.locator('button[type=submit]').click()
+  await modal.waitFor({ state: 'detached' })
+  const created = await saved()
+  const ids = ['entity_0', 'entity_1', 'entity_2']
+  const ui = created.campaign.ui.entities
+  assert.deepEqual(ids.map(id => ui[id].label), ['Страж 1', 'Лоцман', '<Лунь>'])
+  for (const id of ids) {
+    assert.equal(created.campaign.entities[id].relations.станция, 'station')
+    assert.equal(ui[id].visibility, 'private')
+    assert.equal(ui[id].team, 'Стража')
+    assert.ok(created.campaign.scene.hidden.includes(id))
+    assert.ok(!created.campaign.scene.map.pieces.includes(id))
+  }
+  assert.deepEqual(created.campaign.templates, original.campaign.templates)
+  assert.ok(!JSON.stringify(created).includes('Радомир'))
+  await by('undo').click()
+  assert.deepEqual(await saved(), original)
+  await by('redo').click()
+  assert.deepEqual(await saved(), created)
+  await open(decodeProject(encodeProject(created)), lang)
+  await by('entities').click()
+  await by('entity-library').click()
+  await by('use-sample').click()
+  await count.fill('3')
+  assert.deepEqual(await values(), ['Страж 2', 'Страж 3', 'Страж 4'])
+  await $('.np-name-settings > summary').click()
+  await action('reset').click()
+  assert.ok(!(await dictionary.inputValue()).includes('Радомир'))
+  await key('Escape')
+  await count.waitFor({ state: 'detached' })
+  await key('Escape')
+  await modal.waitFor({ state: 'detached' })
+  assert.deepEqual(await saved(), created)
+  console.log(lang, 'template series, private entities, local names, cancellation, undo and archive passed')
+}
+
 try {
   await page.goto(url)
   for (const lang of ['ru', 'en']) {
     await page.setViewportSize(lang === 'ru' ? { width: 1024, height: 680 } : { width: 1366, height: 768 })
     await numbers(lang)
+    await names(lang)
   }
   assert.deepEqual(errors, [])
 } catch (error) {

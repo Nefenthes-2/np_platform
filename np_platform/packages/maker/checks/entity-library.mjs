@@ -74,7 +74,7 @@ export async function checkEntityLibrary({ page, $, press, field, modal, source,
   assert.equal(await field('станция').inputValue(), 'station')
   await field('x').fill('')
   await ok()
-  await modal().getByRole('alert').filter({ hasText: /числом/ }).waitFor()
+  await modal().getByRole('alert').filter({ hasText: /«x» · Введите число/ }).waitFor()
   await cancel(1)
   await cancel(0)
   assert.deepEqual(await source(), before)

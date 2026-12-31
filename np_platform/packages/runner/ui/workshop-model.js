@@ -1,5 +1,6 @@
 import { t } from '../locale.js'
 import { changeNumber } from './workshop-number.js'
+import { checkedLabel } from '../../shared/npc-names.js'
 
 // A seat can lose its authority without a change of world revision. A new
 // session on the same seat is expected only while an apply is in flight.
@@ -113,7 +114,7 @@ export function parseField(field, raw) {
 // Only the selected catalogue entry defines writable properties. Coordinates
 // are supplied once, through position. Off-map objects can have ordinary
 // numeric fields with the same names as the board's axes.
-export function objectEdit({ source, target, map }, { label, hidden, participant, position, fields, custom, count = 1 }) {
+export function objectEdit({ source, target, map }, { label, labels, hidden, participant, position, fields, custom, count = 1 }) {
   if (target && !target.blank) throw Error(t('Преобразовать можно только пустой объект.'))
   const edit = target ? { kind: 'convert', id: target.id } : { kind: 'create' }
   edit.source = source?.id ?? null
@@ -122,7 +123,10 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
     if (target || position) throw Error(t('Несколько экземпляров можно создать только вне карты.'))
     edit.count = count
   }
-  if (label.trim()) edit.label = label.trim()
+  if (labels !== undefined) {
+    if (count === 1 || !Array.isArray(labels) || labels.length !== count) throw Error(t('Проверьте имена всех экземпляров.'))
+    edit.labels = Array.from(labels, name => checkedLabel(name, t))
+  } else if (label.trim()) edit.label = label.trim()
   edit.hidden = !!hidden
   edit.participant = !!participant
   if (position) {
