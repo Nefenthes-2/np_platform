@@ -37,7 +37,8 @@ const op = id => page.locator('[data-operation="' + id + '"]')
 const field = id => page.locator('[data-blank="' + id + '"]')
 const choose = id => page.locator('[data-blank-source="' + id + '"]').click()
 const runner = id => page.locator('[data-runner="' + id + '"]').first()
-const sizes = [[1024, 680], [720, 480], [568, 320], [390, 844], [320, 568]]
+const desktop = process.argv.includes('--desktop')
+const sizes = desktop ? [[1366, 768], [1024, 680]] : [[1024, 680], [720, 480], [568, 320], [390, 844], [320, 568]]
 
 // Inspect the wire, not the hydrated JS objects. The local project API can
 // represent an image as a string, but neither HTTP direction should do so.
@@ -145,8 +146,9 @@ async function saveCopy(button, note, needsProject) {
   const [response, download] = await Promise.all([reply('save'), page.waitForEvent('download'), button.click()])
   assert.equal(response.headers()['content-type'], 'application/octet-stream')
   assert.match(download.suggestedFilename(), /\.npsave$/)
-  await note.filter({ hasText: download.suggestedFilename() }).waitFor()
-  const text = await note.innerText()
+  const confirmation = note.filter({ hasText: download.suggestedFilename() })
+  await confirmation.waitFor()
+  const text = await confirmation.innerText()
   assert.ok(text.includes(download.suggestedFilename()), text)
   assert.equal(text.includes('.npprj'), needsProject, text)
   return response.body()
@@ -412,14 +414,14 @@ try {
   assert.equal(hex.map.tiles[0].length, 13)
 
   // Use the narrow library again with an active table and its Resume button.
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize(desktop ? { width: 1024, height: 680 } : { width: 320, height: 568 })
   assert.equal(await fullscreen(), full)
   const rules = await fileCampaign(file('Правила.npscript', script), 'Правила из файла')
   const raw = JSON.parse(script)
   assert.deepEqual(rules.rules.types, raw.types)
   assert.deepEqual(rules.campaign.templates.map(row => row.id).sort(), Object.keys(raw.entities).sort())
   assert.ok((await readFile(scriptURL)).equals(script))
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize(desktop ? { width: 1366, height: 768 } : { width: 390, height: 844 })
   const legacy = file('Маяк.json', Buffer.from(JSON.stringify(original)))
   for (const upload of [projectFile, legacy]) {
     const fresh = await fileCampaign(upload, 'Копия ' + upload.name)
