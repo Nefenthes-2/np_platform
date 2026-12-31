@@ -162,6 +162,8 @@ export function editFragment(source, inspection, key, clip, mode, target, option
   if (mode === 'delete') return { ids, mapping }
   const shape = { kind: clip.kind, cells, anchor: { ...target }, ids, layers: new Set(clip.layers), hex: clip.hex }
   if (clip.kind === 'zone') shape.zone = indexes[0]
+  // Reusing the result should not pick up unrelated zones at the destination.
+  else if (indexes.length) shape.zoneIndexes = new Set(indexes)
   const placed = clip.pieces.map((piece, index) => ({ id: ids[index], ...shift(piece) }))
   return { shape, ids, placed, indexes, mapping }
 }

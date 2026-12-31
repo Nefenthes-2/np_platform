@@ -8,7 +8,10 @@ import { newProject, copy, Draft } from '../model.js'
 import { addBoard } from '../atlas.js'
 import { createBlank } from '../entity-library.js'
 import { makeLandscape } from '../landscape.js'
-import { boxSelection, captureFragment, translatePoint } from '../fragment-selection.js'
+import { captureTransfer, transferPlan, selectedLayers, rememberLayers } from '../fragment-layers.js'
+import { positions } from '../board.js'
+import { zoneCells } from '../modes.js'
+import { boxSelection, captureFragment, selectedArea, translatePoint } from '../fragment-selection.js'
 import { editFragment } from '../map-fragment.js'
 import { previewIssue } from '../fragment-preview.js'
 
@@ -254,4 +257,123 @@ test('Северный тракт сохраняет экипировку и в�
     assert.equal(entities[item].fields.хозяин, actor)
     assert.equal(entities.ira.fields.надето, 'sabre')
   }
+})
+
+test('Одинаковые слои возвращают отмеченное. Любое отличие стирает выбор без возврата к старому набору', () => {
+  const state = {}, source = room(), part = take(source)
+  let plan = transferPlan(state, part)
+  assert.equal(plan.remembered, false)
+  const keys = ['pieces', 'zone:mist', 'zone:light', 'landscape', 'walls', 'prices', 'sight']
+  assert.deepEqual([...plan.checked], keys)
+  rememberLayers(state, plan, new Set(['pieces', 'zone:light']), true)
+  const next = { ...part, zones: [...part.zones].reverse(), pieces: part.pieces.slice(1) }
+  plan = transferPlan(state, next)
+  assert.equal(plan.remembered, true)
+  assert.deepEqual([...plan.checked], ['pieces', 'zone:light'])
+  plan.checked.delete('pieces')
+  assert.deepEqual([...transferPlan(state, part).checked], ['pieces', 'zone:light'], 'отмена не меняет память')
+  for (const other of [
+    { ...part, zones: [part.zones[1]] },
+    { ...part, zones: [part.zones[0], { zone: { ...part.zones[1].zone, id: 'sun' } }] },
+    { ...part, pieces: [] },
+    { ...part, prices: part.prices.map(() => 1) },
+    { ...part, numbers: [{ field: 'height' }] },
+    { ...part, layers: new Set(['walls', 'prices', 'landscape']) },
+  ]) {
+    const saved = transferPlan(state, part)
+    rememberLayers(state, saved, new Set(['zone:light']), true)
+    assert.equal(transferPlan(state, other).remembered, false)
+    assert.deepEqual([...transferPlan(state, part).checked], keys)
+  }
+  rememberLayers(state, plan, plan.checked, true)
+  rememberLayers(state, plan, plan.checked, false)
+  assert.equal(transferPlan(state, part).remembered, false)
+})
+
+test('Одна и та же клетка может обозначать фигуру, конкретную зону или землю без фигур', () => {
+  const source = room(), inspection = check(source)
+  const state = { cursor: point(2, 3) }
+  const selection = () => selectedArea({ source, inspection, state }, positions(source, inspection))
+  const plan = () => transferPlan(state, captureTransfer(source, inspection, null, selection()))
+  const base = plan()
+  assert.ok(!base.checked.has('pieces'))
+  assert.deepEqual(base.clip.pieces, [])
+  assert.deepEqual(base.clip.zones.map(z => z.zone.id), ['mist', 'light'])
+  state.inspectedZone = 1
+  assert.deepEqual([...plan().checked], ['zone:light'])
+  state.inspectedZone = null
+  state.id = 'empty_1'
+  const actor = plan()
+  assert.deepEqual([...actor.checked], ['pieces'])
+  assert.deepEqual(actor.entries.map(row => row.key), ['pieces', 'zone:mist', 'zone:light', 'landscape', 'prices', 'sight'])
+  const drag = captureTransfer(source, inspection, null, selection(), true)
+  assert.deepEqual(drag.zones, [])
+  assert.equal(drag.palette, null)
+  const before = copy(source.campaign.scene)
+  const onlyPiece = selectedLayers(actor)
+  assert.equal(onlyPiece.kind, 'pieces')
+  assert.equal(selectedLayers(actor, new Set()), undefined)
+  editFragment(source, inspection, null, onlyPiece, 'move', point(6, 3))
+  assert.deepEqual(source.campaign.scene, before)
+  assert.deepEqual(at(source, 'empty_1'), point(6, 3))
+  check(source)
+})
+
+test('Копирование одной из перекрывающихся зон не забирает фигуру, соседнюю зону и фон', () => {
+  const source = room(), { scene } = source.campaign
+  const p = point(2, 3), target = point(7, 3)
+  scene.zones[0].cells.push(target)
+  const base = copy(source)
+  const part = take(source, p, p), plan = transferPlan({}, part)
+  const chosen = selectedLayers(plan, new Set(['zone:light']))
+  assert.equal(chosen.instances.rows.size, 0)
+  assert.deepEqual(chosen.numbers, [])
+  assert.equal(chosen.palette, null)
+  const result = editFragment(source, check(source), null, chosen, 'copy', target,
+    { inventory: true, state: true, members: true, links: true })
+  assert.deepEqual(source.campaign.entities, base.campaign.entities)
+  assert.deepEqual(scene.map, base.campaign.scene.map)
+  assert.deepEqual(scene.zones.slice(0, 2), base.campaign.scene.zones)
+  assert.deepEqual(scene.zones[2].cells, [target])
+  assert.equal(scene.zones[2].id, 'light-2')
+  const recaptured = captureFragment(source, check(source), null, result.shape)
+  assert.deepEqual(recaptured.zones.map(z => z.zone.id), ['light-2'])
+  assert.equal(part.zones.length, 2)
+  assert.equal(part.pieces.length, 1)
+  assert.equal(buildProject(decodeProject(encodeProject(source))).id, buildProject(source).id)
+})
+
+test('Выключенные слои не мешают на краю и не копируют чужие связи порталов', () => {
+  const source = room()
+  addBoard(source, check(source), { key: 'top', label: 'Этаж', clone: true })
+  const { scene } = source.campaign
+  const door = { id: 'exit', label: 'Дверь', logic: { portal: true }, cells: [point(3, 3)] }
+  scene.zones.push(door)
+  scene.atlas.boards.top.zones = [copy(door)]
+  scene.portals = [{ id: 'stair', label: 'Подъём', twoWay: true,
+    from: { board: 'start', zone: 'exit', spawn: point(3, 3) },
+    to: { board: 'top', zone: 'exit', spawn: point(3, 3) } }]
+  const plan = transferPlan({}, take(source))
+  const plain = selectedLayers(plan, new Set(['pieces']))
+  const linked = selectedLayers(plan, new Set(['zone:exit']))
+  assert.equal(plain.links.length, 0)
+  assert.equal(linked.links.length, 1)
+  assert.equal(selectedLayers(plan, new Set(['zone:mist'])).links.length, 0)
+  editFragment(source, check(source), null, plain, 'copy', point(12, 4), { links: true })
+  assert.equal(scene.portals.length, 1)
+  assert.deepEqual(at(source, 'empty_0-2'), point(13, 4))
+  assert.deepEqual(at(source, 'empty_1-2'), point(13, 5))
+  check(source)
+})
+
+test('Конфликт переходов показан до записи и снимается отключением слоя', () => {
+  const source = room(), scene = source.campaign.scene
+  scene.zones.push({ mode: 'turns', cells: [point(3, 3), point(4, 3)] })
+  const view = check(source)
+  const plan = transferPlan({}, take(source, point(3, 3), point(3, 3)))
+  const map = { ...positions(source, view), modeZones: zoneCells(scene) }
+  const issue = (p, move, clip = selectedLayers(plan)) => previewIssue(scene.map.terrain, map, clip, p, move)
+  assert.match(issue(point(4, 3), false), /переход/)
+  assert.equal(issue(point(4, 3), true), undefined)
+  assert.equal(issue(point(4, 3), false, selectedLayers(plan, new Set(['prices']))), undefined)
 })

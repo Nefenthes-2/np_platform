@@ -76,7 +76,13 @@ export function selectedArea(ctx, placement) {
     return { kind: 'zone', hex, cells, ids: [], anchor: cells[0],
       zone: state.inspectedZone, layers: new Set(['zones']) }
   }
-  if (state.cursor) return boxSelection((ctx.world || ctx).source, inspection, state.boardKey, state.cursor, state.cursor)
+  if (state.cursor) {
+    // Picking the cell in a stack explicitly leaves its occupants out.
+    const cell = boxSelection((ctx.world || ctx).source, inspection, state.boardKey, state.cursor, state.cursor)
+    cell.layers.delete('pieces')
+    cell.ids = []
+    return cell
+  }
 }
 
 export function captureFragment(source, inspection, key, shape) {
@@ -95,6 +101,7 @@ export function captureFragment(source, inspection, key, shape) {
   if (layers.has('zones')) {
     list(scene.zones).forEach((zone, index) => {
       if (shape.zone != null && index !== shape.zone) return
+      if (shape.zoneIndexes && !shape.zoneIndexes.has(index)) return
       const part = list(zone.cells).filter(p => keys.has(cellKey(p)))
       if (part.length) zones.push({ index, zone: copy({ ...zone, cells: part }) })
     })

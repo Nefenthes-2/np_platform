@@ -166,6 +166,18 @@ export function previewIssue(tiles, placement, clip, target, move) {
     const p = shift(cell)
     if (tiles[p.y]?.[p.x] == null) return outsideBoard()
   }
+  if (placement.modeZones?.size && clip.zones.length) {
+    const moving = new Set(clip.zones.map(item => item.index))
+    for (const { zone, index } of clip.zones) {
+      if (zone.id) continue
+      for (const cell of zone.cells) {
+        const p = shift(cell)
+        const key = cellKey(p), occupied = placement.modeZones.get(key)
+        if (occupied == null || move && (occupied === index || moving.has(occupied) && clip.keys.has(key))) continue
+        return w('Уже есть переход в режим', 'A mode trigger already occupies this cell') + ' · ' + p.x + ', ' + p.y
+      }
+    }
+  }
   for (const piece of clip.pieces) {
     const p = shift(piece)
     if (tiles[p.y]?.[p.x] == null) return outsideBoard()
