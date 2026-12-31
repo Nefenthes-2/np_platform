@@ -113,7 +113,7 @@ export function grid(width, height, before = [], cost = 1) {
     Array.from({ length: width }, (_, x) => before[y]?.[x] ?? cost))
 }
 
-function writeTerrain(source, tiles, inspection) {
+export function writeTerrain(source, tiles, inspection) {
   const map = source.campaign.scene.map
   if (Array.isArray(map.terrain)) map.terrain = tiles
   else {
