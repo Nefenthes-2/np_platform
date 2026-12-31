@@ -1,3 +1,17 @@
+.np-runner .rn-number-result {
+  display: grid; gap: 2px; min-width: 0; font-size: 13px; font-weight: normal;
+  line-height: 1.35; color: var(--accent); overflow-wrap: anywhere;
+  & > span:first-child:not(.rn-number-tip) {
+    white-space: pre-line; font-variant-numeric: tabular-nums; max-height: 7em;
+    overflow: auto; overscroll-behavior: contain; margin-top: 3px;
+  }
+  &.rn-negative { color: var(--danger) }
+  & .rn-number-tip { display: none; color: var(--muted) }
+  &:empty { display: none }
+}
+.np-runner :is(.rn-parameter, .rn-world-panel) .rn-number-tip { display: block }
+.np-runner .rn-number-result:has(> span + span) .rn-number-tip { display: block }
+
 /* Native modal inside .np-runner. The library and the form scroll independently
    so the active action, validation message and cancellation stay in reach. */
 .np-runner dialog.rn-workshop {

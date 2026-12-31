@@ -1,6 +1,7 @@
 // Command preparation for the GM palette. The engine is authoritative about
 // permissions, references, terrain, occupancy and whether a whole edit is legal.
 import { t } from '../locale.js'
+import { changeNumber, numberRow } from './workshop-number.js'
 import { matchesSource, searchTerms } from './widgets.js'
 
 export const limits = Object.freeze({ paint: 1024, zone: 1024, stamp: 64, batch: 256 })
@@ -128,7 +129,7 @@ export function stampOptions(view, source, visibility, count) {
   return options
 }
 
-export function batchCommand(view, ids, { op, field, value }) {
+export function batchCommand(view, ids, { op, field, value, expression }) {
   const tools = requireTools(view)
   if (!['hide', 'show', 'set', 'erase'].includes(op)) throw Error(t('Выберите действие.'))
   const actors = [...new Set(ids)]
@@ -140,12 +141,17 @@ export function batchCommand(view, ids, { op, field, value }) {
     throw Error(t('Удалять можно только копии, созданные в партии.'))
   const command = { kind: 'batch', actors, op }
   if (op === 'set') {
-    if (!field || value === undefined) throw Error(t('Выберите поле.'))
+    if (!field || (value === undefined && expression === undefined)) throw Error(t('Выберите поле.'))
     if (protectedAxes(tools.coordinates, actors).includes(field.name) ||
         !actors.every(id => supports(view.entities[id], field)))
       throw Error(t('Не у всех объектов доступно это поле.'))
     command.field = field.name
-    command.value = value
+    if (expression !== undefined) {
+      if (value !== undefined || typeof expression !== 'string' || !/^Number\??$/.test(field.type))
+        throw Error(t('Не у всех объектов доступно это поле.'))
+      for (const id of actors) changeNumber(expression, numberRow(view, view.entities[id], field.name))
+      command.expression = expression.trim()
+    } else command.value = value
   }
   return command
 }
@@ -207,5 +213,5 @@ export function brushCommand(view, brush, input) {
     actors.push(entity.id)
   }
   if (!actors.length) throw Error(t('Под кистью нет подходящих фигур.'))
-  return batchCommand(view, actors, { op: brush.mode, field: brush.field, value: brush.value })
+  return batchCommand(view, actors, { op: brush.mode, field: brush.field, value: brush.value, expression: brush.expression })
 }

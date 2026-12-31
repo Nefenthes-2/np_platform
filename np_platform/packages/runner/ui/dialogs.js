@@ -4,6 +4,7 @@ import { playerView } from './player-view.js'
 import { roomHub } from './room-hub.js'
 import { rulesDialog } from './editions.js'
 import { showParameters } from './parameters.js'
+import { changeNumber, numberPreview, numberRow, numberText } from './workshop-number.js'
 import { showExcursion } from './excursion.js'
 import { bindingPanel, hexKeyHint, keyLabel } from './bindings.js'
 import { isHex } from '../../engine/grid.js'
@@ -471,6 +472,35 @@ export function dialogs({ layer, body, toast, status, api, update, report, dispa
       const info = entity.fieldInfo[field]
       const key = [field, info.label, info.type].join(' ')
       if (entity.editable?.includes(field)) {
+        if (view.role === 'gm' && /^Number\??$/.test(info.type)) {
+          const control = input(numberText(value))
+          control.setAttribute('aria-label', info.label || field)
+          let base = numberRow(view, entity, field)
+          const optional = info.type === 'Number?'
+          const preview = numberPreview(control, () => [base], { optional })
+          const form = formRow(info.label, control, t('Изменить'), () => {
+            const now = status().view, item = now?.entities?.[actor]
+            if (now?.role !== 'gm' || now.sessionId !== view.sessionId ||
+                !item?.editable?.includes(field) || item.fieldInfo[field]?.type !== info.type) {
+              close()
+              throw Error(t('Параметр больше недоступен. Откройте список заново.'))
+            }
+            const latest = numberRow(now, item, field)
+            if (latest.value !== base.value || latest.min !== base.min || latest.max !== base.max) {
+              base = latest
+              preview.show()
+              control.focus()
+              throw Error(t('Значение изменилось. Проверьте результат и снова нажмите «Изменить».'))
+            }
+            const expression = control.value.trim()
+            const unset = optional && !expression
+            if (!unset) changeNumber(expression, base)
+            return { kind: 'set', actor, field, sessionId: now.sessionId, revision: now.revision,
+              ...(unset ? { value: null } : { expression }) }
+          })
+          form.firstElementChild.append(preview.node)
+          return { key, node: form, text: () => control.value }
+        }
         const edit = editor(view, info.type, value)
         const form = formRow(info.label, edit.field, t('Изменить'), () => ({ kind: 'set', actor, field, value: edit.read() }))
         return { key, node: optionFinder(edit.field, field, info.label, form),

@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { changeNumber, numberNotice, numberPreview, numberText } from './workshop-number.js'
 import { box, button, editor, el, input, note, span } from './widgets.js'
 
 // Определение приходит с представлением ведущего. Значение и границы
@@ -49,6 +50,7 @@ function control(view, item) {
     field.value = item.value
     return { field, read: () => field.value }
   }
+  if (item.type === 'Number') return { field: input(numberText(item.value)) }
   return editor(view, item.type, item.value)
 }
 
@@ -56,6 +58,9 @@ function rowFor(index, initial, status, dispatch) {
   const { view } = status()
   const { sessionId } = view
   const { field, read } = control(view, initial)
+  let baseline = initial
+  const numeric = initial.type === 'Number'
+  const preview = numeric && numberPreview(field, () => [baseline])
   const current = span('rn-parameter-value'), range = span('rn-muted')
   const submit = button(t('Применить'), 'check')
   submit.type = 'submit'
@@ -68,7 +73,7 @@ function rowFor(index, initial, status, dispatch) {
     box('rn-line rn-wrap', title, span('rn-muted', initial.owner)),
     initial.hint && note(initial.hint),
     box('rn-line rn-wrap', current, range),
-    box('rn-form-row', field, submit), feedback)
+    box('rn-form-row', field, submit), preview?.node, feedback)
   row.dataset.parameter = index
   row.noValidate = true
 
@@ -105,7 +110,11 @@ function rowFor(index, initial, status, dispatch) {
       if (edited) review(true)
       else {
         revision = now.revision
-        if (read() !== item.value) field.value = item.value
+        if (numeric) {
+          baseline = item
+          field.value = numberText(item.value)
+          preview.reset()
+        } else if (read() !== item.value) field.value = item.value
         message('')
       }
     }
@@ -114,7 +123,7 @@ function rowFor(index, initial, status, dispatch) {
   field.addEventListener('input', () => {
     changes++
     edited = true
-    field.removeAttribute('aria-invalid')
+    if (!numeric) field.removeAttribute('aria-invalid')
     if (revision === status().view.revision) message('')
   })
   row.addEventListener('submit', async event => {
@@ -124,12 +133,18 @@ function rowFor(index, initial, status, dispatch) {
     if (!item) return
     if (revision !== status().view.revision) {
       revision = status().view.revision
+      baseline = item
+      if (numeric) preview.show()
       review(false)
       message(t('Сейчас в партии {value}. Проверьте ввод и нажмите «Применить».', { value: display(item.value) }))
       field.focus()
       return
     }
-    const value = read(), error = parameterError(item, value)
+    let value, error
+    try {
+      value = numeric ? changeNumber(field.value, { value: item.value }) : read()
+      error = parameterError(item, value)
+    } catch (reason) { error = reason.message }
     if (error) {
       field.setAttribute('aria-invalid', 'true')
       message(error, true)
@@ -144,7 +159,8 @@ function rowFor(index, initial, status, dispatch) {
     pending = true
     submit.setAttribute('aria-disabled', 'true')
     message(t('Применяем…'))
-    const result = await dispatch({ kind: 'set', actor: item.id, field: item.field, value, sessionId, revision })
+    const amount = numeric ? { expression: field.value.trim() } : { value }
+    const result = await dispatch({ kind: 'set', actor: item.id, field: item.field, ...amount, sessionId, revision })
     pending = false
     submit.removeAttribute('aria-disabled')
     if (result?.ok && changes === change) edited = false
@@ -152,7 +168,7 @@ function rowFor(index, initial, status, dispatch) {
     if (!latest) return
     if (result?.ok && !edited) message(t('Применено · {value}', { value: display(latest.value) }))
     else if (result?.code === 'STALE') review(true)
-    else if (!result?.ok) message(result?.message || t('Нет подтверждения. Проверьте текущее значение перед повтором.'), true)
+    else if (!result?.ok) message(numberNotice(result?.message) || t('Нет подтверждения. Проверьте текущее значение перед повтором.'), true)
   })
   refresh()
   return { row, refresh, match: [initial.label, initial.owner, initial.field, initial.hint].join(' ').toLocaleLowerCase() }

@@ -48,7 +48,7 @@ async function setup() {
     const { origin: from, pathname } = new URL(route.request().url())
     if (from !== origin || pathname === '/favicon.ico') return route.abort()
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
-    if (!/^\/(?:desktop\/theme\.css|packages\/(?:engine\/grid\.js|shared\/(?:generator-editor\.css|wording\.js)|runner\/(?:[\w-]+\/)?[\w-]+\.(?:js|css)))$/.test(pathname)) {
+    if (!/^\/(?:desktop\/theme\.css|packages\/(?:engine\/grid\.js|shared\/(?:generator-editor\.css|(?:wording|number-edit|npc-names|inline-name|blank-en|generator-en|library-en|game-symbols|appearance|map-fit)\.js)|runner\/(?:[\w-]+\/)?[\w-]+\.(?:js|css)))$/.test(pathname)) {
       errors.push(pathname)
       return route.abort()
     }
@@ -224,6 +224,7 @@ async function setup() {
 }
 
 async function fit(width, height) {
+  if (process.argv.includes('--desktop') && width < 1024) return
   await page.setViewportSize({ width, height })
   const bounds = await panel.evaluate(d => {
     const rect = d.getBoundingClientRect()
@@ -940,7 +941,7 @@ try {
   await objects()
   await formulas()
   await lifecycle()
-  await responsive()
+  if (!process.argv.includes('--desktop')) await responsive()
   assert.deepEqual(errors, [])
   console.log('Workshop UI OK')
 } finally {

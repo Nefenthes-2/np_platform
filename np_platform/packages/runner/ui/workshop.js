@@ -1,3 +1,4 @@
+import { numberNotice } from './workshop-number.js'
 import { t } from '../locale.js'
 import { box, el, head, icon, note, span } from './widgets.js'
 import { checkedPayload, groupLabels, workshopSeat, workshopVersion } from './workshop-model.js'
@@ -223,7 +224,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
       try {
         plan = await api.exchange('workshop.preview', checkedPayload({ stamp: data.stamp, edit }), from)
       } catch (reason) {
-        return await completeFields(reason.message)
+        return await completeFields(numberNotice(reason.message))
       }
       if (!valid() || !plan?.token) return false
       job = pending = { seat, from, id: plan.id, edit, placement }
@@ -303,7 +304,7 @@ export function workshopWindow({ screen, api, status, report, select, openSheet 
     function error(message, notice = false) {
       if (!message) stage.querySelector('[aria-invalid=true]')?.removeAttribute('aria-invalid')
       feedback.classList.toggle('rn-ws-notice', notice)
-      feedback.textContent = message
+      feedback.textContent = numberNotice(message)
     }
 
     function footerState() {

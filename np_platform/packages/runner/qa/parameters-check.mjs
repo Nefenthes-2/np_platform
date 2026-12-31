@@ -12,6 +12,9 @@ import { serveRunner } from '../../../web/server.js'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const shots = process.env.NP_SCREENSHOTS
 const errors = [], commands = []
+const desktop = process.argv.includes('--desktop')
+const narrow = desktop ? { width: 1024, height: 680 } : { width: 390, height: 600 }
+const regular = desktop ? { width: 1366, height: 768 } : { width: 1024, height: 600 }
 let browser, page
 const tool = name => page.locator('[data-runner="' + name + '"]').first()
 const row = index => page.locator('[data-parameter="' + index + '"]')
@@ -75,7 +78,7 @@ async function signal(doc) {
   assert.match(await row(0).innerText(), /Шагов на ракету/)
   assert.match(await row(0).innerText(), /только следующий запуск/)
   await shot('parameters')
-  await page.setViewportSize({ width: 390, height: 600 })
+  await page.setViewportSize(narrow)
   await number.fill('13')
   await number.press('Enter')
   assert.match(await row(0).getByRole('status').innerText(), /от 1 до 12/)
@@ -95,6 +98,8 @@ async function signal(doc) {
   assert.equal(commands.length, 1)
   const updated = await dispatch(() => number.press('Enter'))
   assert.equal(commands[1].revision, changed.revision)
+  assert.equal(commands[1].expression, '4')
+  assert.equal(Object.hasOwn(commands[1], 'value'), false)
   assert.equal(updated.entities.flare.fields.длительность, 4)
   assert.match(await row(0).innerText(), /Применено/)
   const toggle = row(1).locator('select')
@@ -104,7 +109,7 @@ async function signal(doc) {
     assert.equal(result.entities.flare.fields.запуск, allow)
   }
   await page.keyboard.press('Escape')
-  await page.setViewportSize({ width: 1024, height: 600 })
+  await page.setViewportSize(regular)
   await page.locator('[data-panel="gear"]').click()
   const fired = await dispatch(() => page.locator('[data-sheet-action="Сигнал"]').click())
   assert.equal(fired.entities.ira.fields.сигнал, 4)
@@ -113,10 +118,10 @@ async function signal(doc) {
   await page.keyboard.press('Escape')
   await page.locator('dialog[data-character-panel][open]').waitFor({ state: 'detached' })
   await tool('sheet').click()
-  await page.setViewportSize({ width: 390, height: 600 })
+  await page.setViewportSize(narrow)
   const clear = page.locator('[data-clear-status="Подсветка"]')
   const confirm = tool('confirmClear')
-  const draft = page.locator('.rn-dialog.rn-sheet .rn-form-row input[type=number]').first()
+  const draft = page.locator('.rn-dialog.rn-sheet .rn-form-row input[data-number-edit]').first()
   await draft.fill('777')
   await clear.press('Enter')
   await page.keyboard.press('Escape')
@@ -139,7 +144,7 @@ async function signal(doc) {
   assert.equal(ended.entities.flare.fields.заряды, 1)
   assert.deepEqual(commands.map(c => c.kind), ['set','set','set','set','action','clear','clear'])
   await page.locator('.rn-dialog').waitFor({ state: 'detached' })
-  await page.setViewportSize({ width: 1024, height: 600 })
+  await page.setViewportSize(regular)
   await tool('sheet').click()
   await tool('statusName').selectOption('Подсветка')
   await dispatch(() => tool('applyStatus').click())
@@ -185,7 +190,7 @@ async function many(doc) {
   }
   await open(doc)
   await tool('parameters').click()
-  await page.setViewportSize({ width: 390, height: 600 })
+  await page.setViewportSize(narrow)
   assert.equal(await page.locator('[data-parameter]').count(), 64)
   const search = page.getByRole('searchbox')
   await search.fill('запас63')

@@ -49,6 +49,8 @@ function fieldSet({ schema, entities, build, self }, entity, origin) {
       options = schema.enums[base].map(id => ({ id, label: id }))
     }
     fields.push({ name, label, type: def.type, required: def.required === true, relation: def.relation,
+      ...(base === 'Number' && Number.isFinite(def.min) && { min: def.min }),
+      ...(base === 'Number' && Number.isFinite(def.max) && { max: def.max }),
       ...(value !== undefined && { value: structuredClone(value) }), ...(options && { options }) })
   }
   return fields

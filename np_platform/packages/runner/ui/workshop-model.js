@@ -1,4 +1,5 @@
 import { t } from '../locale.js'
+import { changeNumber } from './workshop-number.js'
 
 // A seat can lose its authority without a change of world revision. A new
 // session on the same seat is expected only while an apply is in flight.
@@ -93,10 +94,7 @@ export function parseField(field, raw) {
       throw Error(t('Уберите повтор в поле «{name}».', { name }))
     return raw
   }
-  if (type === 'Number') {
-    if (!raw.trim() || !Number.isFinite(Number(raw))) throw Error(t('Введите число в поле «{name}».', { name }))
-    return Number(raw)
-  }
+  if (type === 'Number') return changeNumber(raw, { ...field, label: name })
   if (type === 'Boolean') {
     if (raw !== 'true' && raw !== 'false') throw required()
     return raw === 'true'
@@ -160,7 +158,7 @@ export function objectEdit({ source, target, map }, { label, hidden, participant
         control = 'custom-type'
         if (!['Number', 'String', 'Boolean'].includes(type)) throw Error(t('Выберите тип поля.'))
         control = 'custom-value'
-        return { name, type, value: parseField({ name, type, required: true }, row.raw) }
+        return { name, type, value: parseField({ name, type, value: row.before ?? 0, required: true }, row.raw) }
       } catch (reason) {
         reason.workshopCustom = index
         reason.workshopControl = control

@@ -1,5 +1,6 @@
 import { languagePack, readLanguage, t } from '../locale.js'
 import { profileName } from './bindings.js'
+import { changeNumber, numberNotice, numberPreview, numberRow } from './workshop-number.js'
 import { creationPanel, newCatalog, sourceDrag } from './palette-catalog.js'
 import { defaultOrder, pinLimit, preferences } from './palette-preferences.js'
 import { brushName, terrainPanel, visibilityPanel } from './palette-terrain.js'
@@ -331,7 +332,7 @@ export function worldPalette({ status, dispatch, report, change, select,
       const sample = view.entities[armed.source]
       return t('Копии · {name}', { name: sample ? titleOf(sample) : armed.source })
     }
-    return [operationNames()[armed.mode], armed.field?.label].filter(Boolean).join(' · ')
+    return [operationNames()[armed.mode], armed.field?.label, armed.expression].filter(Boolean).join(' · ')
   }
 
   function arm(options) {
@@ -715,7 +716,7 @@ export function worldPalette({ status, dispatch, report, change, select,
         return true
       }
       // Runner already reports a refused command to the table.
-      if (result?.message && !panel.hidden) message(result.message, true)
+      if (result?.message && !panel.hidden) message(numberNotice(result.message), true)
       return false
     } catch (error) {
       if (pending === marker && available(getView())) message(error.message, true)
@@ -1099,11 +1100,24 @@ export function worldPalette({ status, dispatch, report, change, select,
       const options = { op: data.op }
       if (data.op === 'set') {
         options.field = current
-        options.value = fieldValue(current, data.raw ?? '', data.clear)
+        if (current && !data.clear && /^Number\??$/.test(current.type)) {
+          options.expression = (data.raw ?? '').trim()
+          // Check the syntax before arming. Values under the brush may change
+          // between strokes and are checked together once the targets are known.
+          if (onMap) changeNumber(options.expression, { value: 0 })
+          else if (data.before && !sameValues(data, entities, current)) {
+            data.before = valuesOf(entities, current)
+            throw Error(t('Партия изменилась. Проверьте выбор заново.'))
+          }
+        } else options.value = fieldValue(current, data.raw ?? '', data.clear)
       }
       if (onMap) {
         arm({ mode: data.op, ...options })
-      } else return submit(batchCommand(getView(), draft.checked, options))
+      } else {
+        const result = submit(batchCommand(getView(), draft.checked, options))
+        if (options.expression) result?.then(ok => { if (ok) data.before = undefined })
+        return result
+      }
     }
     if (onMap) brushFooter(submitOperation)
     else {
@@ -1113,12 +1127,21 @@ export function worldPalette({ status, dispatch, report, change, select,
     }
   }
 
+  function valuesOf(entities, field) {
+    return new Map(entities.map(e => [e.id, e.fields[field.name]]))
+  }
+
+  function sameValues(data, entities, field) {
+    return entities.every(e => !data.before.has(e.id) || data.before.get(e.id) === e.fields[field.name])
+  }
+
   function fieldPanel(entities, data, fields) {
     const choices = fields.map(f => [f.key, [...new Set([f.label, f.name, f.type])].join(' · ')])
     const field = fields.find(f => f.key === data.key)
     choices.unshift(['', t('Выберите поле.')])
     const choice = control('field', t('Поле'), dropdown(choices, field?.key ?? ''), value => {
       data.key = value
+      data.before = undefined
       data.raw = ''
       data.clear = false
       message('')
@@ -1149,16 +1172,25 @@ export function worldPalette({ status, dispatch, report, change, select,
       edit.placeholder = 'JSON'
       edit.value = data.raw
     } else {
-      edit = input(data.raw, type === 'Number' ? 'number' : 'text')
-      if (type === 'Number') edit.step = 'any'
+      edit = input(data.raw)
     }
     const name = t('Новое значение')
+    const number = type === 'Number', sampleOnly = data === draft.pieces
     control('value', name, edit, value => {
       data.raw = value
+      if (number && !sampleOnly) data.before = valuesOf(entities, field)
       message('')
     }, 'input')
     const value = optionFinder(edit, 'value', name, labeled(name, edit))
     body.append(value)
+    let preview
+    if (number) {
+      const shown = sampleOnly ? entities.filter(e => e.editable?.includes(field.name) &&
+        e.fieldInfo?.[field.name]?.type === field.type).slice(0, 6) : entities
+      preview = numberPreview(edit, () => shown.map(entity => numberRow(view, entity, field.name)), { sample: sampleOnly })
+      if (data.raw) preview.show()
+      body.append(preview.node)
+    }
     if (field.type !== type) {
       const clear = control('unset', t('Сбросить значение'), input('', 'checkbox'), () => {
         data.clear = clear.checked
@@ -1167,6 +1199,8 @@ export function worldPalette({ status, dispatch, report, change, select,
       })
       function updateValue() {
         availability(edit, data.clear && t('Снимите отметку «Сбросить значение», чтобы ввести новое.'))
+        preview?.refresh()
+        if (preview) preview.node.hidden = !!data.clear
         const finder = value.querySelector('.rn-finder')
         if (finder) finder.hidden = !!data.clear
       }

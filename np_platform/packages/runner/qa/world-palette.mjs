@@ -43,7 +43,7 @@ async function route(request) {
   const { pathname, origin: from } = new URL(request.request().url())
   if (from !== origin) return request.abort()
   if (pathname === '/') return request.fulfill({ contentType: 'text/html', body: html })
-  if (!/^\/(?:desktop\/theme\.css|packages\/(?:engine\/grid\.js|shared\/(?:generator-editor\.css|wording\.js)|runner\/(?:[\w-]+\/)?[\w-]+\.(?:js|css)))$/.test(pathname)) {
+  if (!/^\/(?:desktop\/theme\.css|packages\/(?:engine\/grid\.js|shared\/(?:generator-editor\.css|(?:wording|number-edit|npc-names|inline-name|blank-en|generator-en|library-en|game-symbols|appearance|map-fit)\.js)|runner\/(?:[\w-]+\/)?[\w-]+\.(?:js|css)))$/.test(pathname)) {
     if (pathname !== '/favicon.ico') errors.push('Unexpected request ' + pathname)
     return request.abort()
   }
@@ -227,6 +227,7 @@ async function stamp() {
   await by('arm').click()
   assert.equal(await draw([...cells, gm().entities.panel.position]), true)
   assert.deepEqual(commands.at(-1).actors, ids)
+  assert.equal(commands.at(-1).expression, '2')
   assert.ok(ids.every(id => gm().entities[id].fields.силы === 2))
   await by('pieces').click()
   await by('operation').selectOption('erase')
@@ -267,7 +268,7 @@ async function objects() {
   await frame('list')
   await by('batch').click()
   await idle()
-  assert.deepEqual(commands.at(-1), { kind: 'batch', op: 'set', actors: ['ira', 'lev'], field: 'силы', value: 0 })
+  assert.deepEqual(commands.at(-1), { kind: 'batch', op: 'set', actors: ['ira', 'lev'], field: 'силы', expression: '0' })
   assert.equal(gm().entities.ira.fields.силы, 0)
   assert.equal(gm().entities.lev.fields.силы, 0)
   await by('clear').click()
@@ -331,7 +332,7 @@ async function workshop() {
   await by('search').fill('Мастер ')
   assert.equal(await panel().locator('b').count(), 0)
   assert.match(await panel().textContent(), /<b>Мастер<\/b>/)
-  await page.setViewportSize({ width: 360, height: 480 })
+  if (!process.argv.includes('--desktop')) await page.setViewportSize({ width: 360, height: 480 })
   await fit(280, 248)
   await frame('small')
   await by('operation').selectOption('show')

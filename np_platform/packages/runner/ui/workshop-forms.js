@@ -1,4 +1,5 @@
 import { accessForm } from './workshop-access.js'
+import { numberPreview, numberText } from './workshop-number.js'
 import { t } from '../locale.js'
 import { cellBox, gridSize } from '../../engine/grid.js'
 import { box, button, el, fieldFinder, head, icon, input, label, note, optionFinder, select, span } from './widgets.js'
@@ -93,8 +94,7 @@ function editField(field) {
       if (!field.required || value == null) pairs.unshift(['', field.required ? t('Выберите…') : t('Нет значения')])
       control = select(pairs, String(value ?? ''))
     } else if (type === 'Number') {
-      control = input(value ?? '', 'number')
-      control.step = 'any'
+      control = input(numberText(value))
     } else if (structured(field)) {
       control = el('textarea', 'rn-ws-code')
       control.rows = 3
@@ -119,6 +119,9 @@ function editField(field) {
     control.setAttribute('aria-label', field.label || field.name)
     if (field.required) control.setAttribute('aria-required', 'true')
     wrapper.append(optionFinder(control, field.name, field.label || field.name, label(fieldTitle(field), control)))
+    if (type === 'Number' && control.tagName === 'INPUT') {
+      wrapper.append(numberPreview(control, () => [field], { optional: !field.required && value == null || field.type === 'Number?' }).node)
+    }
     if (none) wrapper.append(none.node)
     read = () => none?.field.checked ? null : control.value
   }
@@ -138,7 +141,8 @@ function customFields(saved = []) {
     const slot = box('rn-ws-value')
     // Keep a draft per type so switching back does not erase the old value.
     const values = new Map([['Number', '0'], ['String', ''], ['Boolean', 'false']])
-    if (field) values.set(field.type, String(field.value))
+    const before = field?.type === 'Number' ? field.value : 0
+    if (field) values.set(field.type, field.type === 'Number' ? numberText(before) : String(field.value))
     let active, read
     const render = () => {
       if (read) values.set(active, read())
@@ -146,10 +150,8 @@ function customFields(saved = []) {
       const raw = values.get(active)
       let value
       if (active === 'Boolean') value = select(yesNo(), raw)
-      else if (active === 'Number') {
-        value = input(raw, 'number')
-        value.step = 'any'
-      } else {
+      else if (active === 'Number') value = input(raw)
+      else {
         value = el('textarea')
         value.rows = /[\r\n]/.test(raw) ? 3 : 1
         value.value = raw
@@ -159,6 +161,11 @@ function customFields(saved = []) {
       const initial = value.value
       read = () => value.value === initial ? raw : value.value
       slot.replaceChildren(label(t('Значение'), value))
+      if (active === 'Number') {
+        const preview = numberPreview(value, () => [{ value: before }])
+        if (raw !== numberText(before)) preview.show()
+        slot.append(preview.node)
+      }
     }
     render()
     type.onchange = render
@@ -174,7 +181,7 @@ function customFields(saved = []) {
     }
     name.oninput()
     const row = box('rn-ws-custom', label(t('Имя поля'), name), label(t('Тип'), type), slot, remove)
-    entries.set(row, () => ({ name: name.value, type: type.value, raw: read() }))
+    entries.set(row, () => ({ name: name.value, type: type.value, raw: read(), before }))
     rows.append(row)
     filter?.refresh(true)
     return name
