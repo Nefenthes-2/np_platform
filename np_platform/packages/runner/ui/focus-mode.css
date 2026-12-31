@@ -1,0 +1,34 @@
+/* Keep the map, decisions, turn cues and alerts on their existing surfaces.
+   Leave a narrow strip clear of cell hits, even at the edge of a large board. */
+.np-runner.rn-tabletop.rn-map-only {
+  & .rn-body > .rn-game { display: block }
+  & .rn-game > :is(.rn-menu, .rn-slot),
+  & .rn-game > .rn-center > :is(.rn-slot, .rn-captionbar, .rn-world-palette),
+  & .rn-body > .rn-floats > .rn-window { display: none }
+  & .rn-body > .rn-game > .rn-center {
+    height: 100%; width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    & > .rn-map-area { grid-area: 2 / 1 }
+    & .rn-overview { display: none }
+    & .rn-turn-cue { top: 42px }
+  }
+  & .rn-focus-strip {
+    grid-area: 1 / 1;
+    display: flex; align-items: center; gap: 12px;
+    min-width: 0; min-height: 34px; padding: 2px 6px 2px 14px;
+    color: var(--ink); background: var(--panel); border-bottom: var(--edge);
+  }
+  & .rn-focus-notice {
+    color: var(--gold); font-weight: 600;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  & .rn-focus-strip button {
+    flex: none; margin-inline-start: auto; min-height: 29px; padding: 2px 8px; gap: 8px;
+    &:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px }
+  }
+  & .rn-focus-strip kbd {
+    font: 600 12px var(--sans); color: var(--accent);
+    padding: 1px 5px; border: var(--edge); border-radius: 4px;
+  }
+}
