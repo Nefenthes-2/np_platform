@@ -175,6 +175,12 @@ export function projectView(build, live, sessionId, user) {
   if (typeof build.description === 'string' && !state.mentions?.(build.description)) view.description = build.description
   if (gm) Object.assign(view, { assignments: state.assignments, pending: state.pending, modeAccess: state.modeAccess,
     worldTools: worldTools(build, live) })
+  // A filtered queue can skip the real next actor. Give only that actor's
+  // player a positive hint, and only while both ends of the handover are visible.
+  if (!gm && view.turns.current !== null && turns.mode === 'turns' && turns.order.length > 1) {
+    const next = turns.order[(turns.order.indexOf(turns.current) + 1) % turns.order.length]
+    if (entities[next]?.controlled && !entities[turns.current]?.controlled) view.nextTurn = next
+  }
   if (gm && build.timers.length) view.timers = build.timers
   if (gm && build.ui?.parameters?.length) view.parameters = parameterView(build.ui.parameters, world, entities)
   return structuredClone(view)
