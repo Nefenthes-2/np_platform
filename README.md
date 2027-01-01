@@ -2,6 +2,14 @@
 
 [Русский](README.ru.md) · [Player guide](np_platform/README.md) · [Authoring](np_platform/docs/AUTHORING.md) · [Testing](np_platform/docs/TESTING.md)
 
+## Design philosophy
+
+We call our approach **dirty rule agnosticism**. NP grew out of tabletop RPGs. Our goal is for authors to build and play many kinds of tabletop games with Maker and NP Script, without changing the platform’s JavaScript for each game.
+
+Chess is a useful test. A piece can have a character sheet, and the table can still have a GM. What matters is that players can take turns, castle and capture en passant, and that the rules distinguish checkmate from stalemate. We care about how faithfully the game plays. A custom interface for every game is optional.
+
+## Getting started
+
 **NP Platform 0.9.7** opens with a main menu. Start **Maker** to write a campaign, or choose **Runner → New game** to play locally, host a room or join a group. The **Maker** or **Runner** button at the top left takes you back without closing your draft or game. **F11** switches fullscreen on and off. Standalone Maker, Runner and Runner Web are still available.
 
 **[Table shortcuts in 0.9.7](np_platform/docs/TABLE-SHORTCUTS.md)** (Russian). **Alt+click** signals a cell, **Ctrl+K** finds visible objects, actions and private notes, and **F8** toggles the map view. The **i** panel explains connection and control, lets players mark themselves away or enable turn reminders, and lets the GM pause the table. Star an action to pin it for the current character.
