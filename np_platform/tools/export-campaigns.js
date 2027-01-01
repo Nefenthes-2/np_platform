@@ -4,7 +4,7 @@ import { app } from 'electron'
 import { strict as assert } from 'node:assert'
 import { mkdir, mkdtemp, lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { portrait } from '../desktop/files.js'
 import { example } from '../desktop/examples.js'
@@ -15,11 +15,13 @@ import { signalEdition } from '../desktop/signal-demo.js'
 import { exportLegacy090, exportPrevious, exportTabletop } from './travel/previous.mjs'
 
 async function assemble() {
-  const target = process.argv.at(-1)
+  const dir = resolve(process.argv.at(-1))
+  const target = basename(dir)
   if (!/^NP-[a-zA-Z0-9._-]+-win-x64(?:-\d+)?$/.test(target)) throw Error('Expected a new Windows build name.')
-  const base = fileURLToPath(new URL('../dist/', import.meta.url))
-  const dir = join(base, target)
-  for (const path of [base, dir]) {
+  const stage = dirname(dir)
+  assert.match(basename(stage), /^\.np-[a-zA-Z0-9]{6}$/)
+  assert.equal(basename(dirname(stage)), 'dist')
+  for (const path of [dirname(stage), stage, dir]) {
     const info = await lstat(path)
     assert.ok(info.isDirectory() && !info.isSymbolicLink())
   }

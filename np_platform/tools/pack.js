@@ -2,36 +2,18 @@
 // No in-place changes to a previous package, the checkout or Electron.
 import { cp, copyFile, mkdir, readFile, lstat, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
-import { basename, extname, join, relative } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { build, windows } from './dist-history.mjs'
 import { distributeGuides } from './guide/distribute.mjs'
 import { exportLanguages } from './language-samples.mjs'
 import { exportGeneratorSamples } from './generator-samples.mjs'
 import { exportPackSamples } from './pack-examples.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const dist = join(root, 'dist')
 const electron = join(root, 'node_modules', 'electron', 'dist')
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-if (process.platform !== 'win32' || process.arch !== 'x64')
-  throw Error('This distribution requires Windows x64.')
-if (!/^[\w.-]+$/.test(pkg.version)) throw Error('Invalid version')
-if ((await readFile(join(electron, 'version'), 'utf8')).trim() !== pkg.devDependencies.electron)
-  throw Error('The local Electron version differs from the lock file. Run npm ci.')
-await mkdir(dist, { recursive: true })
-if ((await lstat(dist)).isSymbolicLink()) throw Error('Choose a local dist directory.')
-
-async function allocate(product) {
-  const name = `${product.replace(' ', '-')}-${pkg.version}-win-x64`
-  for (let i = 1; i < 1000; i++) {
-    const dir = join(dist, i > 1 ? name + '-' + i : name)
-    try { await mkdir(dir); return dir } catch (error) {
-      if (error.code !== 'EEXIST') throw error
-    }
-  }
-  throw Error('No unused output directory.')
-}
 
 async function copy(src, dest, allowed) {
   const omit = new Set(['test', 'tests', 'spec', 'checks', 'qa', 'node_modules', 'dist', 'out', 'coverage'])
@@ -49,11 +31,15 @@ async function copy(src, dest, allowed) {
 }
 
 const { library } = await import('../desktop/catalog.js')
-async function assemble(component) {
+export async function packWindows(component, dir) {
+  if (process.platform !== 'win32' || process.arch !== 'x64')
+    throw Error('This distribution requires Windows x64.')
+  if (!/^[\w.-]+$/.test(pkg.version)) throw Error('Invalid version')
+  if ((await readFile(join(electron, 'version'), 'utf8')).trim() !== pkg.devDependencies.electron)
+    throw Error('The local Electron version differs from the lock file. Run npm ci.')
   const suite = component === 'platform'
   const product = suite ? 'NP Platform' : component === 'maker' ? 'NP Maker' : 'NP Runner'
-  const dir = await allocate(product)
-  console.log('Building ' + dir)
+  console.log('Building ' + basename(dir))
   await copy(electron, dir)
   await copyFile(join(electron, 'electron.exe'), join(dir, product + '.exe'))
   const app = join(dir, 'resources', 'app')
@@ -124,7 +110,7 @@ async function assemble(component) {
 
   await copyFile(join(root, 'docs', 'Adventures.txt'), join(dir, 'Adventures.txt'))
   if (component !== 'maker') await exportLanguages(dir)
-  const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), basename(dir)], {
+  const child = spawnSync(join(electron, 'electron.exe'), [join(root, 'tools', 'export-campaigns.js'), dir], {
     cwd: root, windowsHide: true, stdio: 'inherit', timeout: 90000,
   })
   if (child.error) throw child.error
@@ -134,11 +120,10 @@ async function assemble(component) {
   await distributeGuides(root, dir)
   for (const key of [...library.map(row => row.key), 'guard', 'guard-shift', 'expedition-signal'])
     if (!(await lstat(join(dir, 'campaigns', key + '.npprj'))).isFile()) throw Error('Missing ' + key)
-  console.log('Ready · ' + relative(root, join(dir, product + '.exe')))
 }
 
-const targets = process.argv[2] ? [process.argv[2]] : ['platform', 'maker', 'runner']
-for (const component of targets) {
-  if (!['platform', 'maker', 'runner'].includes(component)) throw Error('Choose platform, maker or runner.')
-  await assemble(component)
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const targets = process.argv[2] ? [process.argv[2]] : windows
+  if (targets.some(key => !windows.includes(key))) throw Error('Choose platform, maker or runner.')
+  await build(root, pkg.version, targets, packWindows)
 }

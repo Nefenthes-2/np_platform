@@ -161,7 +161,11 @@ Use `npm run runner:check` to check the guest UI in Electron. The web suites `np
 
 Use `npm run bench` for a local comparison of recompilation, branching from existing rules, producing the host view and committing a command.
 
-Run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.7` to include the web distribution from `npm run web:pack`. The script verifies each ZIP entry and preserves previous archives.
+### Local distributions
+
+On Windows x64, run `npm run dist` for Platform, Maker, Runner, Runner Web, five ZIPs and SHA-256 checksums. A successful build keeps the last **three complete sets** in `dist`, in completion order across versions. A failed build leaves the previous sets in place. `npm run dist:plan` previews cleanup. The builder skips unregistered or modified files. [Storage and separate builds](docs/TESTING.md#dist).
+
+For separate packaging, run [`.\tools\archive.ps1`](tools/archive.ps1) in PowerShell to create separate Windows ZIPs, a ZIP containing both source trees, and SHA-256 checksums. For a subsequent build pass its exact folder names with `-PlatformBuild`, `-MakerBuild` and `-Build` (Runner). Add `-WebBuild NP-Runner-Web-0.9.7` to include the web distribution from `npm run web:pack`. The script checks every ZIP entry before recording the set.
 
 ## Components
 

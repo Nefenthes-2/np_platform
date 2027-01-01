@@ -1,12 +1,23 @@
 # Run in Windows PowerShell or pwsh after npm run pack.
 [CmdletBinding()]
-param([string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '', [switch] $CheckOnly, [string] $PlatformBuild = '')
+param(
+    [string] $Build = '', [string] $MakerBuild = '', [string] $WebBuild = '',
+    [switch] $CheckOnly, [string] $PlatformBuild = '', [string] $Stage = ''
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
 $language = Join-Path (Split-Path -Parent $root) 'npscript_core_engine'
 $dist = Join-Path $root 'dist'
+if ($Stage) {
+    $dir = Get-Item -LiteralPath $Stage -Force
+    if (!$dir.PSIsContainer -or $dir.Name -cnotmatch '^\.np-[a-zA-Z0-9]{6}$' -or
+        $dir.Parent.Name -cne 'dist' -or ($dir.Parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Expected a private build directory inside dist'
+    }
+    $dist = $dir.FullName
+}
 $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($version -notmatch '^[\w.-]+$') { throw 'Invalid version' }
 $base = "NP-Runner-$version-win-x64"
@@ -28,6 +39,7 @@ $MakerBuild = Resolve-NPWindowsBuild $MakerBuild $makerBase 'MakerBuild'
 $makerDir = Join-Path $dist $MakerBuild
 $Build = Resolve-NPWindowsBuild $Build $base 'Build'
 $binary = Join-Path $dist $Build
+if ($Stage) { $WebBuild = Resolve-NPWindowsBuild $WebBuild "NP-Runner-Web-$version" 'WebBuild' }
 foreach ($folder in @($root, $language, $dist, $platformDir, $binary, $makerDir)) {
     $dir = Get-Item -LiteralPath $folder -Force
     if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Expected a local directory: $folder" }
@@ -376,3 +388,9 @@ $lines = @(Write-NPArchive $platform $platformZip
            if ($WebBuild) { Write-NPArchive $web $webZip })
 $lines | Set-Content -LiteralPath $checks -Encoding ASCII -NoNewline:$false
 $lines
+if (!$Stage) {
+    $parts = @($PlatformBuild, $MakerBuild, $Build)
+    if ($WebBuild) { $parts += $WebBuild }
+    & node (Join-Path $PSScriptRoot 'dist.mjs') --record @parts
+    if ($LASTEXITCODE -ne 0) { throw 'Verified archives written. Check dist history before cleanup.' }
+}
